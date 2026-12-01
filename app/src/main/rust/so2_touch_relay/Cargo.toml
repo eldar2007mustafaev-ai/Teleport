@@ -1,0 +1,23 @@
+[package]
+name = "so2_touch_relay"
+version = "141.0.0"
+edition = "2021"
+
+[dependencies]
+so2_evdev = { path = "../libs/so2_evdev" }
+so2_uinput = { path = "../libs/so2_uinput" }
+so2_snap_dsp = { path = "../libs/so2_snap_dsp" }
+so2_kalman_stab = { path = "../libs/so2_kalman_stab" }
+so2_ipc_cfg = { path = "../libs/so2_ipc_cfg" }
+so2_oem_compat = { path = "../libs/so2_oem_compat" }
+so2_fortress_rt = { path = "../libs/so2_fortress_rt" }
+so2_pulse_guard = { path = "../libs/so2_pulse_guard" }
+so2_trap_matrix = { path = "../libs/so2_trap_matrix" }
+so2_input_envelope = { path = "../libs/so2_input_envelope" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

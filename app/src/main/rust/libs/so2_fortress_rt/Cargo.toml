@@ -1,0 +1,4 @@
+[package]
+name = "so2_fortress_rt"
+version = "141.0.0"
+edition = "2021"

@@ -1,0 +1,10 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+static const size_t RELAY_SEAL_COUNT = 0;
+static const uint8_t RELAY_SEAL_SEED[16] = {
+    0x31, 0x7A, 0xC4, 0x59, 0xE2, 0x0B, 0x8F, 0x66,
+    0x1D, 0x94, 0xA3, 0x48, 0xF0, 0x25, 0x6C, 0xDE
+};
+static const uint8_t RELAY_SEAL_HASHES[1][64] = {{0}};

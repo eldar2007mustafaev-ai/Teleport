@@ -1,0 +1,102 @@
+name: Validate Sign and Publish Config
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - "config/config.json"
+      - "config/config.schema.json"
+      - ".github/workflows/publish-config.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-config:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout private repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install jsonschema
+        run: pip install jsonschema
+
+      - name: Validate config.json against schema and safety rules
+        run: |
+          python3 - <<'EOF'
+          import json, re, sys
+          from jsonschema import validate
+
+          with open("config/config.schema.json", "r", encoding="utf-8") as f:
+              schema = json.load(f)
+          with open("config/config.json", "r", encoding="utf-8") as f:
+              cfg = json.load(f)
+
+          validate(instance=cfg, schema=schema)
+
+          allowed_prefixes = ("settings put ", "cmd ", "am ", "setprop ", "device_config ")
+          forbidden_substrings = (";", "&&", "||", "|", "`", "$(", "pm uninstall")
+          forbidden_words = re.compile(r"\b(rm|reboot|dd|su)\b", re.IGNORECASE)
+
+          seen_ids = set()
+          for cap in cfg["payload"]["capsules"]:
+              cid = cap["id"]
+              if cid in seen_ids:
+                  sys.exit(f"Duplicate capsule id: {cid}")
+              seen_ids.add(cid)
+              cmds = cap["commands"]
+              if len(cmds) > 20:
+                  sys.exit(f"Too many commands in {cid}")
+              for c in cmds:
+                  cmd = c.strip()
+                  if len(cmd) > 256:
+                      sys.exit(f"Command too long in {cid}")
+                  if not any(cmd.startswith(p) for p in allowed_prefixes):
+                      sys.exit(f"Command not in whitelist: {cmd}")
+                  if any(bad in cmd for bad in forbidden_substrings):
+                      sys.exit(f"Forbidden token in command: {cmd}")
+                  if forbidden_words.search(cmd):
+                      sys.exit(f"Forbidden word in command: {cmd}")
+          print("Validation passed")
+          EOF
+
+      - name: Sign config.json with Ed25519
+        env:
+          CONFIG_SIGNING_PRIVATE_KEY: ${{ secrets.CONFIG_SIGNING_PRIVATE_KEY }}
+        run: |
+          mkdir -p dist_config
+          cp config/config.json dist_config/config.json
+          printf "%s\n" "$CONFIG_SIGNING_PRIVATE_KEY" > /tmp/private.pem
+          chmod 600 /tmp/private.pem
+          openssl pkeyutl -sign -inkey /tmp/private.pem -rawin -in dist_config/config.json | xxd -p -c 256 | tr -d '\n' > dist_config/config.json.sig
+          openssl pkey -in /tmp/private.pem -pubout -out /tmp/public.pem
+          xxd -r -p dist_config/config.json.sig > /tmp/sig.bin
+          openssl pkeyutl -verify -pubin -inkey /tmp/public.pem -rawin -in dist_config/config.json -sigfile /tmp/sig.bin
+          rm -f /tmp/private.pem /tmp/public.pem /tmp/sig.bin
+
+      - name: Publish to public config repository
+        env:
+          PUBLIC_REPO_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+          PUBLIC_CONFIG_REPO: ${{ secrets.PUBLIC_CONFIG_REPO }}
+        run: |
+          git clone "https://x-access-token:${PUBLIC_REPO_TOKEN}@github.com/${PUBLIC_CONFIG_REPO}.git" public_repo
+          cp dist_config/config.json public_repo/config.json
+          cp dist_config/config.json.sig public_repo/config.json.sig
+          touch public_repo/.nojekyll
+          cd public_repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add config.json config.json.sig .nojekyll
+          if git diff --cached --quiet; then
+            echo "No changes to publish"
+          else
+            git commit -m "Publish signed config"
+            git push origin HEAD:main
+          fi

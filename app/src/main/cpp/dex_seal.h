@@ -1,0 +1,10 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+static const size_t DEX_SEAL_COUNT = 0;
+static const uint8_t DEX_SEAL_SEED[16] = {
+    0x6B, 0x1E, 0xA9, 0x42, 0xD7, 0x83, 0x0C, 0xF5,
+    0x58, 0xB4, 0x2F, 0x91, 0xE6, 0x3A, 0x70, 0xCD
+};
+static const uint8_t DEX_SEAL_HASHES[1][64] = {{0}};

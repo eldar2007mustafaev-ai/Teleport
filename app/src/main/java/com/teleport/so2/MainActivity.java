@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -17,19 +18,14 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
-import android.view.Gravity;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.webkit.ValueCallback;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -39,15 +35,14 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final int FILE_CHOOSER_RESULT_CODE = 3005;
-    private ValueCallback<Uri[]> filePathCallback;
-
-    private WebView webView;
+    private NativeTeleportUi nativeUi;
+    private AndroidBridge activeBridge;
+    private TeleportNotifControl.UiStateSyncListener notifSyncListener;
     private WindowManager windowManager;
 
     private View crosshairView;
     private WindowManager.LayoutParams crosshairParams;
-    private String currentCrosshairType = "off";
+    private String currentCrosshairType = StrVault.d(24351, new byte[]{14,31,-50});
     private int crosshairScale = 50;
     private int crosshairOpacity = 100;
 
@@ -69,10 +64,10 @@ public class MainActivity extends Activity {
     private static final int OVERLAY_TYPE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             : WindowManager.LayoutParams.TYPE_PHONE;
-            
-    private static final int COLOR_CROSSHAIR_DEFAULT = Color.parseColor("#D946EF");
-    private static final int COLOR_CROSSHAIR_FALLBACK = Color.parseColor("#00E5FF");
-    
+
+    private static final int COLOR_CROSSHAIR_DEFAULT = Color.parseColor(StrVault.d(27934, new byte[]{17,24,117,-107,-35,81,28}));
+    private static final int COLOR_CROSSHAIR_FALLBACK = Color.parseColor(StrVault.d(31517, new byte[]{-20,3,-32,76,52,37,-43}));
+
     private int crosshairColor = COLOR_CROSSHAIR_DEFAULT;
 
     private static class CyberTrashView extends View {
@@ -103,10 +98,6 @@ public class MainActivity extends Activity {
         public void setHovered(boolean isHover) {
             if (this.hovered != isHover) {
                 this.hovered = isHover;
-                animate().scaleX(isHover ? 1.10f : 1.0f)
-                        .scaleY(isHover ? 1.10f : 1.0f)
-                        .setDuration(120)
-                        .start();
                 invalidate();
             }
         }
@@ -116,116 +107,113 @@ public class MainActivity extends Activity {
             super.onDraw(canvas);
             float w = getWidth();
             float h = getHeight();
-            float pad = 12f;
-            pillRect.set(pad, pad, w - pad, h - pad);
+            float r = h / 2f;
+            pillRect.set(4f, 4f, w - 4f, h - 4f);
 
-            if (hovered) {
-                bgPaint.setColor(Color.parseColor("#F24C0519"));
-                borderPaint.setColor(Color.parseColor("#FF2E93"));
-                iconPaint.setColor(Color.parseColor("#FF2E93"));
-            } else {
-                bgPaint.setColor(Color.parseColor("#EB140828"));
-                borderPaint.setColor(Color.parseColor("#A855F7"));
-                iconPaint.setColor(Color.parseColor("#00E5FF"));
-            }
+            bgPaint.setColor(hovered ? Color.parseColor(StrVault.d(35100, new byte[]{100,-25,31,-5,-111,-25,-22})) : Color.parseColor(StrVault.d(38683, new byte[]{-24,-43,-60,-14,66,-37,-76,106,12})));
+            borderPaint.setColor(hovered ? Color.parseColor(StrVault.d(42266, new byte[]{-72,-47,-10,82,-29,50,-114})) : Color.parseColor(StrVault.d(45849, new byte[]{-35,118,-54,-66,-18,117,66})));
+            iconPaint.setColor(Color.WHITE);
 
-            canvas.drawRoundRect(pillRect, 999f, 999f, bgPaint);
-            canvas.drawRoundRect(pillRect, 999f, 999f, borderPaint);
+            canvas.drawRoundRect(pillRect, r, r, bgPaint);
+            canvas.drawRoundRect(pillRect, r, r, borderPaint);
 
-            float cx = pad + 62f;
+            float cx = 56f;
             float cy = h / 2f;
+            canvas.drawLine(cx - 18f, cy - 12f, cx + 18f, cy - 12f, iconPaint);
+            canvas.drawLine(cx - 7f, cy - 18f, cx + 7f, cy - 18f, iconPaint);
+            binBody.set(cx - 13f, cy - 10f, cx + 13f, cy + 16f);
+            canvas.drawRoundRect(binBody, 4f, 4f, iconPaint);
+            canvas.drawLine(cx - 5f, cy - 3f, cx - 5f, cy + 10f, iconPaint);
+            canvas.drawLine(cx + 5f, cy - 3f, cx + 5f, cy + 10f, iconPaint);
 
-            binBody.set(cx - 17f, cy - 9f, cx + 17f, cy + 21f);
-            canvas.drawRoundRect(binBody, 6f, 6f, iconPaint);
-
-            canvas.drawLine(cx - 6f, cy - 2f, cx - 6f, cy + 14f, iconPaint);
-            canvas.drawLine(cx + 6f, cy - 2f, cx + 6f, cy + 14f, iconPaint);
-
-            float lidOffsetY = hovered ? -8f : -3f;
-            canvas.drawLine(cx - 22f, cy - 11f + lidOffsetY, cx + 22f, cy - 11f + lidOffsetY, iconPaint);
-            canvas.drawLine(cx - 8f, cy - 17f + lidOffsetY, cx + 8f, cy - 17f + lidOffsetY, iconPaint);
-
-            String label = hovered ? "ОТПУСТИТЕ ДЛЯ УДАЛЕНИЯ" : "УДАЛИТЬ КНОПКУ «TP»";
             Paint.FontMetrics fm = textPaint.getFontMetrics();
-            float textY = cy - (fm.ascent + fm.descent) / 2f;
-            textPaint.setColor(hovered ? Color.parseColor("#FFE4E6") : Color.parseColor("#F3E8FF"));
-            canvas.drawText(label, cx + 40f, textY, textPaint);
+            float ty = cy - (fm.ascent + fm.descent) / 2f;
+            canvas.drawText(hovered ? StrVault.d(28928, new byte[]{-103,50,54,-85,-43,18,72,-25,50,-36,-66,-47,105,25,122,101,75,-52}) : StrVault.d(28969, new byte[]{1,105,-93,114,124,-75,-102,9,-70,32,-122,-92}), cx + 32f, ty, textPaint);
         }
+    }
+
+    private boolean isTabletDevice() {
+        Configuration cfg = getResources().getConfiguration();
+        return cfg != null && cfg.smallestScreenWidthDp >= 600;
+    }
+
+    private void applySafeOrientation() {
+        try {
+            if (isTabletDevice()) {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+            } else {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.parseColor(StrVault.d(49432, new byte[]{-38,114,-58,-104,-116,127,44}))));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+        applySafeOrientation();
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            Display display = getWindowManager().getDefaultDisplay();
-            Display.Mode currentMode = display.getMode();
-            Display.Mode bestMode = currentMode;
-            float maxRate = 0f;
-            for (Display.Mode mode : display.getSupportedModes()) {
-                if (mode.getPhysicalWidth() == currentMode.getPhysicalWidth()
-                        && mode.getPhysicalHeight() == currentMode.getPhysicalHeight()
-                        && mode.getRefreshRate() > maxRate) {
-                    maxRate = mode.getRefreshRate();
-                    bestMode = mode;
-                }
-            }
-            lp.preferredDisplayModeId = bestMode.getModeId();
-            getWindow().setAttributes(lp);
-            getWindow().setSustainedPerformanceMode(true);
-        }
+        // Let Android select the refresh rate dynamically. Forcing the panel maximum
+        // can increase heat and power draw without improving this mostly static UI.
 
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         DisplayMetrics dm = new DisplayMetrics();
-        windowManager.getDefaultDisplay().getRealMetrics(dm);
+        try {
+            if (windowManager != null && windowManager.getDefaultDisplay() != null) {
+                windowManager.getDefaultDisplay().getRealMetrics(dm);
+            } else {
+                dm = getResources().getDisplayMetrics();
+            }
+        } catch (Throwable t) {
+            dm = getResources().getDisplayMetrics();
+        }
         cachedScreenHeight = Math.max(dm.widthPixels, dm.heightPixels);
         screenMetricsValid = true;
 
-        SharedPreferences prefs = getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE);
+        final SharedPreferences prefs = getSharedPreferences(StrVault.d(53015, new byte[]{-31,0,-47,47,87,-27,-9,64,77,-102,116,72,18,-115,88,79,66,-33}), Context.MODE_PRIVATE);
         int nativeShort = Math.min(dm.widthPixels, dm.heightPixels);
         int nativeLong = Math.max(dm.widthPixels, dm.heightPixels);
-        if ((float) nativeLong / Math.max(1, nativeShort) > 1.85f || !prefs.contains("native_short_px")) {
+        if ((float) nativeLong / Math.max(1, nativeShort) > 1.85f || !prefs.contains(StrVault.d(56598, new byte[]{99,-65,-79,-17,-5,-80,-1,-13,12,-37,-65,-2,-125,37,105}))) {
             prefs.edit()
-                    .putInt("native_short_px", nativeShort)
-                    .putInt("native_long_px", nativeLong)
+                    .putInt(StrVault.d(60181, new byte[]{115,105,-117,26,-27,90,53,15,-65,108,126,20,95,-3,59}), nativeShort)
+                    .putInt(StrVault.d(5764, new byte[]{101,-35,30,-106,-73,63,-17,-60,103,124,-119,-81,94,-90}), nativeLong)
                     .apply();
         }
 
-        TeleportEngine.init(this);
-        TeleportEngine.requestShizukuPermissionIfNeeded();
-        healBrokenTouchTimeouts();
+        stealthModeEnabled = prefs.getBoolean(StrVault.d(9347, new byte[]{-53,81,-40,-124,84,-79,88,-1,42,0,103,123,44,-13,-80,41}), true);
 
-        stealthModeEnabled = prefs.getBoolean("stealth_overlays", false);
+        final FrameLayout rootContainer = new FrameLayout(this);
+        rootContainer.setBackgroundColor(Color.parseColor(StrVault.d(12930, new byte[]{-32,-63,109,-66,87,-105,-6})));
 
-        webView = new WebView(this);
-        webView.setLayerType(View.LAYER_TYPE_NONE, null);
-        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        webView.setVerticalScrollBarEnabled(false);
-        webView.setHorizontalScrollBarEnabled(false);
-        webView.setFocusable(true);
-        webView.setFocusableInTouchMode(true);
-        webView.requestFocus(View.FOCUS_DOWN);
-        webView.setLongClickable(false);
-        webView.setHapticFeedbackEnabled(false);
-        webView.setOnLongClickListener(v -> true);
-
-        WebSettings ws = webView.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setDatabaseEnabled(true);
-        ws.setAllowFileAccess(true);
-        ws.setAllowContentAccess(true);
-        ws.setAllowFileAccessFromFileURLs(true);
-        ws.setAllowUniversalAccessFromFileURLs(true);
-        ws.setMediaPlaybackRequiresUserGesture(false);
-        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
-
-        webView.setBackgroundColor(Color.parseColor("#060709"));
+        final TextView bootStatus = new TextView(this);
+        bootStatus.setTextColor(Color.parseColor(StrVault.d(16513, new byte[]{32,-115,61,-26,84,-10,-66})));
+        bootStatus.setTextSize(14f);
+        bootStatus.setGravity(Gravity.CENTER);
+        bootStatus.setText(StrVault.d(29010, new byte[]{-109,-42,-54,-44,61,-98,-29,113,-118,75,80,-11,39,21,112,-69,91,-33,52,-46,-32,125,-21,63,-4,21,36,26,-69,-112,49,-48,-113,113,-39,-88,-74,23,26,-26,-78,45}));
+        rootContainer.addView(bootStatus, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(rootContainer);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            rootContainer.setOnApplyWindowInsetsListener((v, insets) -> {
+                int top = insets.getSystemWindowInsetTop();
+                int bottom = insets.getSystemWindowInsetBottom();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.graphics.Insets sys = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                    top = sys.top;
+                    bottom = sys.bottom;
+                }
+                if (nativeUi != null) {
+                    nativeUi.applySystemBarInsets(top, bottom);
+                }
+                return insets;
+            });
+            rootContainer.requestApplyInsets();
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             List<String> needed = new ArrayList<>();
@@ -233,8 +221,8 @@ public class MainActivity extends Activity {
                 needed.add(android.Manifest.permission.RECORD_AUDIO);
             }
             if (Build.VERSION.SDK_INT >= 33) {
-                if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-                    needed.add("android.permission.POST_NOTIFICATIONS");
+                if (checkSelfPermission(StrVault.d(20096, new byte[]{-47,-79,115,16,66,-87,-123,-84,-87,-55,97,12,124,-8,-32,-48,33,57,-41,-6,18,114,74,52,14,-114,-96,54,108,59,-113,0,90,47,-71,-35,116})) != PackageManager.PERMISSION_GRANTED) {
+                    needed.add(StrVault.d(23679, new byte[]{-20,-121,82,12,115,63,-11,-107,-21,33,100,103,-15,-110,46,-54,-38,-106,51,21,-94,-78,67,-98,88,121,85,-1,-81,-17,-29,-109,-5,-87,11,45,-86}));
                 }
             }
             if (!needed.isEmpty()) {
@@ -242,93 +230,142 @@ public class MainActivity extends Activity {
             }
         }
 
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onPermissionRequest(final android.webkit.PermissionRequest request) {
-                runOnUiThread(() -> request.grant(request.getResources()));
+        Thread bootThread = new Thread(() -> {
+            try {
+                String guardReason = TeleportApp.getPrewarmGuardReason();
+                if (guardReason == null) {
+                    guardReason = NativeGuard.enforceOrGetReason(MainActivity.this);
+                }
+                if (!StrVault.d(27262, new byte[]{-91,23}).equals(guardReason) || !GlMetricsBridge.isLoaded() || ((GlMetricsBridge.m23() & 0x177) != 0x177)) {
+                    final String finalReason = guardReason;
+                    runOnUiThread(() -> {
+                        bootStatus.setTextColor(Color.parseColor(StrVault.d(30845, new byte[]{-21,-7,12,-5,-114,-117,118})));
+                        bootStatus.setText(StrVault.d(34428, new byte[]{-118,-87,9,-39,118,93,93,-13,26,94,-121,-82,-29,67,120,-21,-12}) + finalReason + ")");
+                    });
+                    return;
+                }
+
+                SecurityShield.startBackgroundGuard(MainActivity.this);
+                TeleportEngine.init(MainActivity.this);
+                final AndroidBridge bridge = new AndroidBridge(MainActivity.this);
+                activeBridge = bridge;
+
+                runOnUiThread(() -> {
+                    try {
+                        nativeUi = new NativeTeleportUi(MainActivity.this, bridge);
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            try {
+                                if (checkSelfPermission(StrVault.d(38011, new byte[]{-19,36,-118,86,-26,-75,92,-85,2,-5,-57,116,-17,-121,-61,-111,3,30,13,104,-92,-66,-6,-37,-52,-8,31,70,17,37,41,-111,-20,-26,34,4,67})) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                    requestPermissions(new String[]{StrVault.d(41594, new byte[]{-26,-111,86,57,67,45,-114,-115,111,-77,51,-96,114,1,-53,-21,-80,-26,-60,-74,-39,9,-57,-17,-31,75,89,-106,3,72,-32,120,-44,1,-19,-20,86})}, 9202);
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+                        notifSyncListener = (running, paused, pid) -> {
+                            if (nativeUi != null) {
+                                nativeUi.onNotifEngineStateChanged(running, paused, pid);
+                            }
+                        };
+                        TeleportNotifControl.attachUiListener(notifSyncListener);
+                        ServerPulseGuard.start(MainActivity.this);
+                        ServerPulseGuard.attachListener((reachable, reason) -> {
+                            if (activeBridge != null && !reachable) {
+                                activeBridge.onServerConnectionLostKillSwitch();
+                            }
+                            if (nativeUi != null) {
+                                nativeUi.onServerPulseStateChanged(reachable, reason);
+                            }
+                        });
+                        rootContainer.removeAllViews();
+                        rootContainer.addView(nativeUi.getRootView(), new FrameLayout.LayoutParams(
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                FrameLayout.LayoutParams.MATCH_PARENT
+                        ));
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+                            rootContainer.requestApplyInsets();
+                        }
+                        toggleFloatingButton(false);
+                    } catch (Throwable t) {
+                        bootStatus.setTextColor(Color.parseColor(StrVault.d(45177, new byte[]{93,-94,-52,38,-75,38,42})));
+                        bootStatus.setText(StrVault.d(48760, new byte[]{77,-9,21,-46,-50,-92,96,55,5,-63,49,-102,-27,-17,43}) + t.getClass().getSimpleName() + StrVault.d(52343, new byte[]{12,-41}) + t.getMessage());
+                    }
+                });
+
+                TeleportEngine.requestShizukuPermissionIfNeeded();
+                healBrokenTouchTimeouts();
+            } catch (Throwable t) {
+                runOnUiThread(() -> {
+                    bootStatus.setTextColor(Color.parseColor(StrVault.d(55926, new byte[]{-17,-40,80,52,-62,126,-110})));
+                    bootStatus.setText(StrVault.d(59509, new byte[]{15,11,33,-24,38,8,-100,33,67,-90,-103,-103}) + t.getClass().getSimpleName() + StrVault.d(5092, new byte[]{-96,92}) + t.getMessage());
+                });
             }
+        }, StrVault.d(8675, new byte[]{63,-106,-14,47,49,68,30,-33}));
+        bootThread.setPriority(Thread.NORM_PRIORITY);
+        bootThread.start();
+    }
 
-            @Override
-            public boolean onShowFileChooser(
-                    WebView webView,
-                    ValueCallback<Uri[]> filePathCallback,
-                    FileChooserParams fileChooserParams
-            ) {
-                if (MainActivity.this.filePathCallback != null) {
-                    MainActivity.this.filePathCallback.onReceiveValue(null);
-                }
-                MainActivity.this.filePathCallback = filePathCallback;
-
-                try {
-                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType("image/*");
-                    startActivityForResult(Intent.createChooser(intent, "Выберите аватарку"), FILE_CHOOSER_RESULT_CODE);
-                    return true;
-                } catch (Exception e) {
-                    MainActivity.this.filePathCallback = null;
-                    return false;
-                }
+    public void onNativeRemoteConfigUpdated() {
+        runOnUiThread(() -> {
+            if (nativeUi != null) {
+                nativeUi.onRemoteConfigUpdated();
             }
         });
+    }
 
-        webView.setWebViewClient(new WebViewClient());
-        webView.addJavascriptInterface(new AndroidBridge(this), "AndroidBridge");
-
-        // Загрузка только из ассетов, никаких OTA
-        webView.loadUrl("file:///android_asset/index.html");
-
-        setContentView(webView);
-
-        if (Build.VERSION.SDK_INT >= 34) {
-            float rate = getWindowManager().getDefaultDisplay().getRefreshRate();
-            if (rate > 60f) {
-                webView.setRequestedFrameRate(rate);
+    public void onNativeCapsuleResult(final String resultJson) {
+        runOnUiThread(() -> {
+            if (nativeUi != null) {
+                nativeUi.onCapsuleResult(resultJson);
             }
+        });
+    }
+
+    public void onNativeForceKick(final String reason) {
+        runOnUiThread(() -> {
+            if (nativeUi != null) {
+                nativeUi.showAuthScreen(reason);
+            }
+        });
+    }
+
+    public void evalJsFromNotification(final String jsCode) {
+        if (jsCode == null) return;
+        if (jsCode.contains(StrVault.d(12258, new byte[]{-56,39,118,-34,-1,18,-114,109,40,-103,98,31,101,118,77,-16,57,62,-39}))) {
+            onNativeForceKick(StrVault.d(29051, new byte[]{11,57,70,-77,60,8,125,-27,-64,0,-114,-67,44,-61,96,-82,98,-70,-116,-77,-7,-78,-119,51,-33,53,38,2,-20,-116,71,-45,66,20,114,68,-88,9,1,-123,56,-41,106,16,-65,114,10,-63,93,-28,23,-127,59,-40,-112,78,90,24,21,-19,-80,6,-120,-56,-99,-51,90}));
+        } else if (jsCode.contains(StrVault.d(15841, new byte[]{80,56,-98,-8,71,-52,3,-117,-77,-82,77,100,-73,-70,-81,96,121,-72,-64,-107,110}))) {
+            onNativeRemoteConfigUpdated();
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        ShizukuManager.onAndroidPermissionResult(requestCode, grantResults);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == FILE_CHOOSER_RESULT_CODE) {
-            if (filePathCallback == null) return;
-            Uri[] results = null;
-            if (resultCode == Activity.RESULT_OK && data != null) {
-                String dataString = data.getDataString();
-                if (dataString != null) {
-                    results = new Uri[]{Uri.parse(dataString)};
-                } else if (data.getClipData() != null && data.getClipData().getItemCount() > 0) {
-                    results = new Uri[]{data.getClipData().getItemAt(0).getUri()};
-                }
+        if (requestCode == 3005 && resultCode == Activity.RESULT_OK && data != null && nativeUi != null) {
+            Uri uri = data.getData();
+            if (uri != null) {
+                nativeUi.onAvatarUriSelected(uri);
             }
-            filePathCallback.onReceiveValue(results);
-            filePathCallback = null;
         }
     }
 
-    public void evalJsFromNotification(final String jsCode) {
-        runOnUiThread(() -> {
-            if (webView != null) {
-                webView.evaluateJavascript(jsCode, null);
-            }
-        });
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (nativeUi != null) {
+            nativeUi.onViewportResized();
+        }
     }
 
     private void handleSwipeBackNavigation() {
-        if (webView != null) {
-            webView.evaluateJavascript(
-                    "(function(){ return (window.handleSystemBack && window.handleSystemBack()) ? 'HANDLED' : 'ROOT'; })()",
-                    result -> {
-                        if (result == null || !result.contains("HANDLED")) {
-                            moveTaskToBack(true);
-                        }
-                    }
-            );
-        } else {
-            moveTaskToBack(true);
+        if (nativeUi != null && nativeUi.handleBackPress()) {
+            return;
         }
+        moveTaskToBack(true);
     }
 
     @Override
@@ -349,18 +386,25 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (webView != null) {
-            webView.resumeTimers();
+        FramePacerMonitor.pause();
+        ServerPulseGuard.setForeground(false);
+        if (nativeUi != null) {
+            nativeUi.onPause();
         }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        if (webView != null) {
-            webView.onResume();
-            webView.resumeTimers();
+        if (nativeUi != null && !NativeGuard.isIntegrityOk()) {
+            NativeGuard.terminate();
+            return;
+        }
+        applySafeOrientation();
+        FramePacerMonitor.attach(this);
+        ServerPulseGuard.setForeground(true);
+        if (nativeUi != null) {
+            nativeUi.onResume();
         }
     }
 
@@ -368,23 +412,22 @@ public class MainActivity extends Activity {
         if (!TeleportEngine.isShizukuReady() && !ShizukuManager.isPermissionGranted()) return;
         String pkg = getPackageName();
         TeleportEngine.execShizukuCommand(
-                "settings put global block_untrusted_touches 0; " +
-                "settings put secure block_untrusted_touches 0; " +
-                "settings put system block_untrusted_touches 0; " +
-                "settings put global maximum_obscuring_opacity_for_touch 1.0; " +
-                "device_config put input_native_boot maximum_obscuring_opacity_for_touch 1.0; " +
-                "device_config put window_manager block_untrusted_touches 0; " +
-                "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow; " +
-                "cmd appops set " + pkg + " POST_NOTIFICATION allow; " +
-                "pm grant " + pkg + " android.permission.POST_NOTIFICATIONS; " +
-                "pm grant " + pkg + " android.permission.RECORD_AUDIO; " +
-                "settings put secure long_press_timeout 340; " +
-                "settings put secure multi_press_timeout 240; " +
-                "settings put secure tap_duration_threshold 0.0; " +
-                "settings put secure touch_blocking_period 0.0; " +
-                "settings put system pointer_speed 7; " +
-                "settings put system pointer_location 0; " +
-                "settings put system show_touches 0"
+                StrVault.d(19424, new byte[]{-29,118,8,-75,119,-120,-33,-128,-111,-32,113,-60,58,-22,34,9,4,10,110,93,1,107,117,-29,-105,-34,43,-116,51,5,-14,-27,-75,47,7,65,32,92,-17,-115,-85,35,57,-59,-127,-82,-109}) +
+                StrVault.d(23007, new byte[]{96,107,43,95,-70,-77,-89,-82,-71,121,38,-54,-52,27,-95,53,115,-73,51,-126,71,-81,116,-52,107,-19,95,112,89,94,-34,78,-35,-16,-7,107,57,-8,11,-96,82,-8,-55,10,4,-111,-73}) +
+                StrVault.d(26590, new byte[]{-37,-74,-100,71,88,65,-128,-40,-72,-32,26,0,112,-91,-18,126,-128,-74,-123,32,-34,-48,1,-74,34,14,47,125,-4,-2,-105,-22,-26,31,-101,-50,-12,16,73,63,100,-48,-53,-5,48,-42,-84}) +
+                StrVault.d(30173, new byte[]{109,-14,92,114,78,90,-119,-37,123,7,111,10,-57,-89,-123,82,103,-64,-46,31,125,-120,-39,-2,19,-34,84,35,-9,73,11,-87,30,-19,15,48,20,36,-58,-123,106,31,0,69,-126,11,-13,-122,65,36,-89,11,67,-111,-50,-106,-78,85,-74,-66,25}) +
+                StrVault.d(33756, new byte[]{-75,71,-42,-55,14,65,-85,18,57,-77,-77,77,-70,2,83,24,34,-81,-62,-7,-67,-33,-33,10,-3,69,-12,124,7,24,118,-58,-126,8,-15,-65,-76,-58,-19,-41,67,-101,-4,-121,-115,114,60,112,-15,21,-5,66,96,16,29,8,-25,73,47,27,-55,118,-11,-61,-42,-86,-50,-67,7,9,126,-9,-46,60,5,39,-77}) +
+                StrVault.d(37339, new byte[]{86,-46,-99,105,-21,-114,-125,-57,-41,-111,-15,3,-3,-73,-33,-110,-78,-55,-1,33,93,-84,110,85,67,-127,37,105,-66,9,120,-67,-86,-106,63,-104,7,-63,-33,77,-39,29,-63,54,35,-97,-51,54,-117,-4,-87,16,11,-90,-110,-98,-51,-80,-40,-1}) +
+                StrVault.d(40922, new byte[]{114,82,-87,-2,69,14,-69,-22,17,-115,16,-97,46,-9,-3}) + pkg + StrVault.d(44505, new byte[]{68,-53,-30,-88,12,123,67,84,-89,-126,112,-40,-51,-44,-61,-61,58,-79,34,82,126,75,-68,-9,41,22,80,69}) +
+                StrVault.d(48088, new byte[]{-19,-80,61,27,-99,123,37,45,42,-88,34,59,-78,-21,-28}) + pkg + StrVault.d(51671, new byte[]{-84,-4,16,-38,-95,-9,53,49,115,-80,40,48,-20,-105,-34,109,29,99,27,35,100,-67,23,109,51,57}) +
+                StrVault.d(55254, new byte[]{18,-69,93,-106,-111,5,-50,102,-46}) + pkg + StrVault.d(58837, new byte[]{-73,68,29,-103,99,120,-60,-75,100,68,-127,0,47,19,12,-96,81,26,2,1,-48,-11,41,-118,-115,-108,-58,-91,49,-6,17,-27,61,89,72,-73,3,5,-69,126}) +
+                StrVault.d(4420, new byte[]{100,-2,31,-19,-23,-32,-42,-9,2}) + pkg + StrVault.d(8003, new byte[]{-38,-16,-125,98,-28,-59,-127,-55,6,103,-96,-127,30,114,15,36,28,-46,-2,18,85,60,108,73,71,53,42,-113,-113,-115,-63,-126,13,43}) +
+                StrVault.d(11586, new byte[]{127,-19,-45,-84,-109,12,-124,-96,-83,2,-52,47,98,-32,102,24,51,-120,23,30,-38,37,39,-83,-17,122,-95,-74,49,-49,106,96,-40,5,-14,15,122,-16,95,-55,119,-47,-54,12}) +
+                StrVault.d(15169, new byte[]{-70,-94,-87,53,99,63,125,11,78,-102,45,67,6,32,68,-76,-114,100,-128,49,59,42,118,-26,54,-52,28,82,-84,43,-6,-123,60,-20,-100,-38,123,11,91,-105,2,21,41,80,-49}) +
+                StrVault.d(18752, new byte[]{-99,39,-101,117,87,-87,-102,-54,27,-57,94,-121,-122,-39,-18,11,49,-80,-76,-11,-109,-3,47,-7,-70,8,111,63,28,80,103,73,-72,22,62,8,45,79,91,-29,-126,77,-119,-95,120,-22,43,52}) +
+                StrVault.d(22335, new byte[]{120,-45,34,-128,-117,65,-126,31,69,-3,-109,123,-77,-35,48,-70,86,-73,-51,127,3,-70,-22,-123,-116,-111,79,-121,88,93,63,101,115,94,40,92,34,63,-30,-67,-110,93,-32,116,-101,51,-68}) +
+                StrVault.d(25918, new byte[]{-56,86,-50,-81,103,-5,-3,35,92,-116,24,95,-82,107,114,53,72,46,-12,-77,-55,-3,92,-88,57,124,-70,97,-119,37,33,-25,-74,27,123,38,-126,109,59,-11}) +
+                StrVault.d(29501, new byte[]{-11,-86,-54,31,64,-36,52,-24,-80,-60,25,43,-110,25,-72,-53,125,-60,112,103,-35,27,-31,-51,-71,104,71,-84,93,-31,-88,50,79,-93})
         );
     }
 
@@ -393,9 +436,9 @@ public class MainActivity extends Activity {
             if (!Settings.canDrawOverlays(this)) {
                 runOnUiThread(() -> {
                     try {
-                        Toast.makeText(this, "Разрешите показ поверх других окон для кнопки «TP»!", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, StrVault.d(29092, new byte[]{-9,0,-103,-44,-84,-13,-128,-9,-119,-77,44,-31,100,-8,127,19,90,-22,-6,65,-18,32,-13,37,26,-57,-71,57,-36,-22,-94,38,-105,23,-50,-43,-96,42,-16,-63,76,50,-71,125,86,35,-38,78,19,91,110,90,68,-88,-27,-39,-65,7,79,-48,-82,68,-68,39,-90,-97,-93,-70,51,-85,-27,-6,-58,77,-3,-20,7,-6,-123,122,-46,36,76,19,38,-112,20,32,44,19,-4}), Toast.LENGTH_LONG).show();
                         Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:" + getPackageName()));
+                                Uri.parse(StrVault.d(33084, new byte[]{-71,51,49,-72,-114,13,-43,-116}) + getPackageName()));
                         startActivity(intent);
                     } catch (Exception ignored) {}
                 });
@@ -450,9 +493,9 @@ public class MainActivity extends Activity {
     }
 
     public void updateCrosshair(String type) {
-        this.currentCrosshairType = type == null ? "off" : type;
+        this.currentCrosshairType = type == null ? StrVault.d(36667, new byte[]{61,-127,-108}) : type;
         runOnUiThread(() -> {
-            if ("off".equalsIgnoreCase(currentCrosshairType)) {
+            if (StrVault.d(40250, new byte[]{110,84,0}).equalsIgnoreCase(currentCrosshairType)) {
                 removeCrosshairOverlay();
                 return;
             }
@@ -475,15 +518,15 @@ public class MainActivity extends Activity {
                         paint.setAlpha((int) (255 * (crosshairOpacity / 100f)));
                         paint.setStrokeWidth(2.8f);
 
-                        if ("dot".equalsIgnoreCase(currentCrosshairType)) {
+                        if (StrVault.d(43833, new byte[]{117,95,-126}).equalsIgnoreCase(currentCrosshairType)) {
                             paint.setStyle(Paint.Style.FILL);
                             canvas.drawCircle(cx, cy, Math.max(3.2f, size * 0.28f), paint);
-                        } else if ("tshape".equalsIgnoreCase(currentCrosshairType)) {
+                        } else if (StrVault.d(47416, new byte[]{82,-110,-94,-29,102,-95}).equalsIgnoreCase(currentCrosshairType)) {
                             paint.setStyle(Paint.Style.STROKE);
                             canvas.drawLine(cx - size, cy, cx - gap, cy, paint);
                             canvas.drawLine(cx + gap, cy, cx + size, cy, paint);
                             canvas.drawLine(cx, cy + gap, cx, cy + size, paint);
-                        } else if ("circle".equalsIgnoreCase(currentCrosshairType)) {
+                        } else if (StrVault.d(50999, new byte[]{26,25,-9,-55,-72,-53}).equalsIgnoreCase(currentCrosshairType)) {
                             paint.setStyle(Paint.Style.STROKE);
                             canvas.drawCircle(cx, cy, size * 0.65f, paint);
                             paint.setStyle(Paint.Style.FILL);
@@ -605,9 +648,10 @@ public class MainActivity extends Activity {
                     getStealthOverlayFlags(false),
                     PixelFormat.TRANSLUCENT
             );
+            SharedPreferences fbPrefs = getSharedPreferences(StrVault.d(54582, new byte[]{-119,-51,76,-109,61,-49,-69,74,1,-92,100,-100,72,6,39,105,115,60}), Context.MODE_PRIVATE);
             floatBtnParams.gravity = Gravity.TOP | Gravity.START;
-            floatBtnParams.x = 40;
-            floatBtnParams.y = 260;
+            floatBtnParams.x = fbPrefs.getInt(StrVault.d(58165, new byte[]{-27,125,-127,-17,-53,-99,32,-44,-32,-113,-105}), 40);
+            floatBtnParams.y = fbPrefs.getInt(StrVault.d(3748, new byte[]{-34,3,-89,-116,9,-56,-62,64,-36,-122,-75}), 260);
 
             final int touchSlopPx = Math.round(12 * getResources().getDisplayMetrics().density);
 
@@ -666,18 +710,24 @@ public class MainActivity extends Activity {
                                 trashDropView.setVisibility(View.GONE);
                             }
                             if (dropInTrash) {
-                                getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE)
-                                        .edit().putBoolean("float_btn_enabled", false).apply();
+                                getSharedPreferences(StrVault.d(7331, new byte[]{-36,85,5,-76,-95,21,72,85,-96,-116,34,103,6,-27,51,-61,-61,81}), Context.MODE_PRIVATE)
+                                        .edit().putBoolean(StrVault.d(10914, new byte[]{94,-128,11,62,-53,-93,-8,9,-53,41,-14,13,-110,67,-97,109,-42}), false).apply();
                                 if (isStretchedActive) {
                                     resetResolution();
                                 }
                                 removeFloatingButton();
-                                Toast.makeText(MainActivity.this, "🗑️ Кнопка «TP» удалена", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MainActivity.this, StrVault.d(29133, new byte[]{-24,108,65,-66,-84,87,55,-46,-68,-25,-45,4,17,87,17,-102,-73,-6,45,-48,107,-106,-36,45,46,123,57,47,108,-37,-28,106,25,99,69,-84,-101,116,-77,-26,-48,54}), Toast.LENGTH_SHORT).show();
                                 return true;
                             }
-                            if (!moved) {
-                                SharedPreferences prefs = getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE);
-                                String ratio = prefs.getString("stretch_ratio", "4:3");
+                            if (moved) {
+                                getSharedPreferences(StrVault.d(14497, new byte[]{122,100,-78,81,116,-30,-93,-6,34,57,-16,12,-53,-110,-48,24,69,113}), Context.MODE_PRIVATE)
+                                        .edit()
+                                        .putInt(StrVault.d(18080, new byte[]{-9,-126,119,121,4,-110,70,38,40,-100,60}), floatBtnParams.x)
+                                        .putInt(StrVault.d(21663, new byte[]{107,-54,-20,41,-22,-99,-90,-25,-67,82,-18}), floatBtnParams.y)
+                                        .apply();
+                            } else {
+                                SharedPreferences prefs = getSharedPreferences(StrVault.d(25246, new byte[]{-58,-28,-33,-87,67,66,67,99,-46,-56,-98,59,5,-42,-74,-118,-20,-59}), Context.MODE_PRIVATE);
+                                String ratio = prefs.getString(StrVault.d(28829, new byte[]{-13,-84,5,66,65,-82,38,86,-72,1,-18,-66,-127}), StrVault.d(32412, new byte[]{75,-33,-90}));
                                 if (!isStretchedActive) {
                                     applyResolutionRatio(ratio);
                                 } else {
@@ -699,8 +749,8 @@ public class MainActivity extends Activity {
 
     public void updateFloatingBubbleAppearance() {
         if (floatingTxtView == null) return;
-        SharedPreferences prefs = getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE);
-        String ratio = prefs.getString("stretch_ratio", "4:3");
+        SharedPreferences prefs = getSharedPreferences(StrVault.d(35995, new byte[]{-61,72,21,-26,-41,54,-25,-20,-18,-45,12,103,-9,23,89,29,54,-90}), Context.MODE_PRIVATE);
+        String ratio = prefs.getString(StrVault.d(39578, new byte[]{-24,-74,-105,-112,22,-10,120,91,-35,88,-112,50,-42}), StrVault.d(43161, new byte[]{-9,-9,-88}));
 
         floatingTxtView.setTextColor(Color.WHITE);
         floatingTxtView.setTextSize(13f);
@@ -711,18 +761,22 @@ public class MainActivity extends Activity {
         circle.setShape(GradientDrawable.RECTANGLE);
         circle.setCornerRadius(38f);
         if (isStretchedActive) {
-            floatingTxtView.setText("ON\n" + ratio);
-            circle.setColor(Color.parseColor("#E610B981"));
-            circle.setStroke(4, Color.parseColor("#FFFFFF"));
+            floatingTxtView.setText(StrVault.d(46744, new byte[]{-101,-86,-37}) + ratio);
+            circle.setColor(Color.parseColor(StrVault.d(50327, new byte[]{-100,65,-39,-22,4,-109,82,108,32})));
+            circle.setStroke(4, Color.parseColor(StrVault.d(53910, new byte[]{103,-85,123,86,83,-19,-2})));
         } else {
-            floatingTxtView.setText("TP\n" + ratio);
-            circle.setColor(Color.parseColor("#D90B0719"));
-            circle.setStroke(3, Color.parseColor("#00E5FF"));
+            floatingTxtView.setText(StrVault.d(57493, new byte[]{-35,-18,93}) + ratio);
+            circle.setColor(Color.parseColor(StrVault.d(61076, new byte[]{54,103,120,-88,87,116,-3,7,84})));
+            circle.setStroke(3, Color.parseColor(StrVault.d(6659, new byte[]{27,86,-115,34,20,-43,-66})));
         }
         floatingTxtView.setBackground(circle);
     }
 
     private void removeFloatingButton() {
+        if (isStretchedActive) {
+            isStretchedActive = false;
+            TeleportEngine.resetResolutionToNative();
+        }
         if (floatingBtnView != null) {
             try { windowManager.removeView(floatingBtnView); } catch (Exception ignored) {}
             floatingBtnView = null;
@@ -737,39 +791,39 @@ public class MainActivity extends Activity {
         if (!TeleportEngine.isShizukuReady() && !ShizukuManager.isPermissionGranted()) {
             TeleportEngine.requestShizukuPermissionIfNeeded();
             runOnUiThread(() ->
-                    Toast.makeText(MainActivity.this, "⚠️ Разрешите доступ в приложении Shizuku для работы растяга!", Toast.LENGTH_LONG).show()
+                    Toast.makeText(MainActivity.this, StrVault.d(29174, new byte[]{-128,-63,53,38,-36,-112,-83,104,-51,96,101,-24,-88,-78,15,-116,68,-92,-86,-113,-11,91,-107,92,-11,-24,-26,-35,-36,45,89,-54,121,-93,38,40,39,-64,47,-31,-5,90,110,-108,-98,78,-92,-62,-75,-18,-46,-71,-1,-86,14,-89,30,-62,-115,46,30,-80,87,61,27,57,67,45,84,-62,-19,73,-64,83,52,-33,-60,-107,13,-61,-34,61,126,70,64,-60,63,-73,-7,17,124,-102,113,9,33,80,-77,23,-35,59,-63,-125,-103,-123,44,48}), Toast.LENGTH_LONG).show()
             );
             return;
         }
 
-        SharedPreferences prefs = getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE);
-        String cleanRatio = (ratio == null || ratio.trim().isEmpty()) ? "4:3" : ratio.trim();
-        prefs.edit().putString("stretch_ratio", cleanRatio).apply();
+        SharedPreferences prefs = getSharedPreferences(StrVault.d(10242, new byte[]{21,-92,93,4,124,-121,71,-61,-105,-66,124,122,-28,14,-30,-85,-42,73}), Context.MODE_PRIVATE);
+        String cleanRatio = (ratio == null || ratio.trim().isEmpty()) ? StrVault.d(13825, new byte[]{-65,-2,-118}) : ratio.trim();
+        prefs.edit().putString(StrVault.d(17408, new byte[]{-41,85,-123,85,-92,-19,69,-76,71,83,-49,83,3}), cleanRatio).apply();
 
         DisplayMetrics dm = new DisplayMetrics();
         windowManager.getDefaultDisplay().getRealMetrics(dm);
 
-        int savedBaseShort = prefs.getInt("native_short_px", 0);
-        int savedBaseLong = prefs.getInt("native_long_px", 0);
+        int savedBaseShort = prefs.getInt(StrVault.d(20991, new byte[]{-120,26,42,8,66,-87,-2,58,15,106,12,-88,74,-126,-75}), 0);
+        int savedBaseLong = prefs.getInt(StrVault.d(24574, new byte[]{-13,-62,14,32,-46,-12,25,19,50,61,-18,-11,-60,-45}), 0);
 
         if (savedBaseShort <= 0 || savedBaseLong <= 0) {
             savedBaseShort = Math.min(dm.widthPixels, dm.heightPixels);
             savedBaseLong = Math.max(dm.widthPixels, dm.heightPixels);
             prefs.edit()
-                    .putInt("native_short_px", savedBaseShort)
-                    .putInt("native_long_px", savedBaseLong)
+                    .putInt(StrVault.d(28157, new byte[]{22,105,82,89,-126,-26,-128,23,22,-109,-10,116,-89,59,49}), savedBaseShort)
+                    .putInt(StrVault.d(31740, new byte[]{-116,56,-66,-81,63,40,-121,-28,60,-14,-84,101,68,127}), savedBaseLong)
                     .apply();
         }
 
         final int baseShort = savedBaseShort;
         int targetLong;
-        if ("5:4".equals(cleanRatio)) {
+        if (StrVault.d(35323, new byte[]{109,-27,18}).equals(cleanRatio)) {
             targetLong = Math.round(baseShort * 5f / 4f);
-        } else if ("4:3".equals(cleanRatio)) {
+        } else if (StrVault.d(38906, new byte[]{-74,32,97}).equals(cleanRatio)) {
             targetLong = Math.round(baseShort * 4f / 3f);
-        } else if ("3:2".equals(cleanRatio)) {
+        } else if (StrVault.d(42489, new byte[]{-76,-77,-16}).equals(cleanRatio)) {
             targetLong = Math.round(baseShort * 3f / 2f);
-        } else if ("16:10".equals(cleanRatio)) {
+        } else if (StrVault.d(46072, new byte[]{61,46,-60,-84,64}).equals(cleanRatio)) {
             targetLong = Math.round(baseShort * 16f / 10f);
         } else {
             targetLong = Math.round(baseShort * 16f / 9f);
@@ -784,19 +838,10 @@ public class MainActivity extends Activity {
         isStretchedActive = true;
         runOnUiThread(() -> {
             updateFloatingBubbleAppearance();
-            Toast.makeText(MainActivity.this, "🔥 Растяг " + cleanRatio + " ВКЛЮЧЕН!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(MainActivity.this, StrVault.d(29215, new byte[]{110,-93,-5,-38,-90,-29,123,-127,-76,110,-118,75,-47,127,108,45,46,3}) + cleanRatio + StrVault.d(29256, new byte[]{-64,-113,-77,-108,127,-26,44,-117,76,63,-33,64,-69,-52,-107,94}), Toast.LENGTH_SHORT).show();
         });
 
-        String cmd =
-                "cmd window set-ignore-orientation-request false; " +
-                "cmd window set-fix-to-user-rotation disabled; " +
-                "settings put system accelerometer_rotation 0; " +
-                "settings put system user_rotation " + lockUserRot + "; " +
-                "settings put system peak_refresh_rate 120.0; " +
-                "settings put system min_refresh_rate 120.0; " +
-                "settings put secure refresh_rate_mode 2; " +
-                "wm size " + baseShort + "x" + finalLong;
-        TeleportEngine.execShizukuCommand(cmd);
+        TeleportEngine.applyAspectRatioStretch(cleanRatio);
         screenMetricsValid = false;
         cachedTrashValid = false;
     }
@@ -805,17 +850,12 @@ public class MainActivity extends Activity {
         isStretchedActive = false;
         runOnUiThread(() -> {
             updateFloatingBubbleAppearance();
-            Toast.makeText(MainActivity.this, "Стандартный экран восстановлен", Toast.LENGTH_SHORT).show();
+            Toast.makeText(MainActivity.this, StrVault.d(29297, new byte[]{46,-14,117,-74,-8,-20,60,90,85,-68,-96,115,39,-67,80,-46,-16,51,-78,84,16,123,120,-92,-13,125,79,25,-3,-95,85,31,56,69,88,-45,-26,-61,-116,-21,46,-78,11,-86,-21,54,122,59,-27,108,126,1,12,-2,23,31,-110,23}), Toast.LENGTH_SHORT).show();
         });
 
         if (!TeleportEngine.isShizukuReady() && !ShizukuManager.isPermissionGranted()) return;
 
-        TeleportEngine.execShizukuCommand(
-                "wm size reset; " +
-                "cmd window set-ignore-orientation-request false; " +
-                "cmd window set-fix-to-user-rotation default; " +
-                "settings put system accelerometer_rotation 1"
-        );
+        TeleportEngine.resetResolutionToNative();
         screenMetricsValid = false;
         cachedTrashValid = false;
     }
@@ -823,6 +863,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        notifSyncListener = null;
+        FramePacerMonitor.detach();
+        if (nativeUi != null) {
+            try { nativeUi.onDestroy(); } catch (Throwable ignored) {}
+            nativeUi = null;
+        }
+        if (activeBridge != null) {
+            try { activeBridge.cleanup(); } catch (Throwable ignored) {}
+            activeBridge = null;
+        }
         removeCrosshairOverlay();
         removeFloatingButton();
     }

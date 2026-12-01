@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="so2_bg_dark">#060709</color>
+    <color name="so2_surface">#0F1117</color>
+    <color name="so2_accent">#38BDF8</color>
+    <color name="so2_accent_purple">#D946EF</color>
+</resources>

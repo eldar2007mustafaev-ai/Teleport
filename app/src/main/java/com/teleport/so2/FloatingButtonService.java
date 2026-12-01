@@ -34,9 +34,22 @@ public class FloatingButtonService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!Settings.canDrawOverlays(this)) {
+        if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) {
             stopSelf();
             return START_NOT_STICKY;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+        } catch (Throwable ignored) { stopSelf(); return START_NOT_STICKY; }
+        if (intent != null && intent.hasExtra(StrVault.d(37116, new byte[]{97,101,109,-78,9}))) {
+            String r = intent.getStringExtra(StrVault.d(40699, new byte[]{5,-75,59,-112,-5}));
+            if (r != null && !r.trim().isEmpty()) {
+                getSharedPreferences(StrVault.d(44282, new byte[]{-96,-114,67,122,24,19,-46,-45,31,23,-9,51,88,-61,-119,81,101,-106}), Context.MODE_PRIVATE)
+                        .edit().putString(StrVault.d(47865, new byte[]{-123,-46,-63,-104,-96,-51,103,5,-82,-43,124,78,-90}), r.trim()).apply();
+            }
         }
         if (floatingBtn == null) {
             createFloatingButton();
@@ -48,27 +61,30 @@ public class FloatingButtonService extends Service {
 
     private void createFloatingButton() {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        if (windowManager == null) {
+            stopSelf();
+            return;
+        }
         float density = getResources().getDisplayMetrics().density;
         int size = (int) (48 * density);
 
+        isStretchedNow = DisplayStretchGuard.isStretchMarkedActive(this);
         floatingBtn = new TextView(this);
-        floatingBtn.setText("📐");
-        floatingBtn.setTextSize(18);
+        floatingBtn.setText(isStretchedNow ? "⚡" : "T");
+        floatingBtn.setTextSize(17);
         floatingBtn.setGravity(Gravity.CENTER);
         floatingBtn.setTextColor(Color.WHITE);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(Color.parseColor("#E60B192C"));
-        bg.setStroke((int) (2 * density), Color.parseColor("#38BDF8"));
+        bg.setColor(Color.parseColor(StrVault.d(51448, new byte[]{-94,-94,27,114,119,-54,-3,-51,-38})));
+        bg.setStroke((int) (2 * density), Color.parseColor(StrVault.d(55031, new byte[]{-23,26,-30,64,77,38,-64})));
         floatingBtn.setBackground(bg);
 
         int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
 
-        // Строго без FLAG_WATCH_OUTSIDE_TOUCH и с FLAG_NOT_TOUCH_MODAL,
-        // чтобы оверлей вообще не трогал чужие нажатия и системные жесты
         params = new WindowManager.LayoutParams(
                 size,
                 size,
@@ -78,9 +94,11 @@ public class FloatingButtonService extends Service {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
         );
+        SharedPreferences fbsPrefs = getSharedPreferences(StrVault.d(58614, new byte[]{26,-1,8,23,23,-35,-98,-126,-32,94,48,51,101,100,58,38,-110,-127}), Context.MODE_PRIVATE);
         params.gravity = Gravity.TOP | Gravity.START;
-        params.x = 50;
-        params.y = 260;
+        params.setTitle("");
+        params.x = fbsPrefs.getInt(StrVault.d(4197, new byte[]{18,-52,106,40,-31,64,14,113,-22,-110,-100}), 50);
+        params.y = fbsPrefs.getInt(StrVault.d(7780, new byte[]{-123,117,-128,80,84,118,-11,120,-114,76,18}), 260);
 
         floatingBtn.setOnTouchListener(new View.OnTouchListener() {
             private int initialX, initialY;
@@ -88,7 +106,7 @@ public class FloatingButtonService extends Service {
 
             @Override
             public boolean onTouch(View v, MotionEvent event) {
-                switch (event.getAction()) {
+                switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         initialX = params.x;
                         initialY = params.y;
@@ -104,22 +122,22 @@ public class FloatingButtonService extends Service {
                         params.y = newY;
                         try {
                             windowManager.updateViewLayout(floatingBtn, params);
-                        } catch (Exception ignored) {}
+                        } catch (Throwable ignored) {}
 
                         DisplayMetrics dm = getResources().getDisplayMetrics();
-                        if (newY > dm.heightPixels - 300) {
-                            if (trashView != null) trashView.setBackgroundColor(Color.parseColor("#88FF3366"));
-                        } else {
-                            if (trashView != null) trashView.setBackground(getTrashDrawable());
+                        if (trashView != null) {
+                            boolean overTrash = newY > dm.heightPixels - 300;
+                            trashView.setBackground(getTrashDrawable(overTrash));
                         }
                         return true;
 
                     case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
                         showTrash(false);
                         DisplayMetrics dmUp = getResources().getDisplayMetrics();
                         if (params.y > dmUp.heightPixels - 300) {
-                            getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE)
-                                    .edit().putBoolean("float_btn_enabled", false).apply();
+                            getSharedPreferences(StrVault.d(11363, new byte[]{-125,-16,74,96,-78,-25,-19,-99,65,-38,35,-44,-67,71,-56,3,8,-20}), Context.MODE_PRIVATE)
+                                    .edit().putBoolean(StrVault.d(14946, new byte[]{-127,-42,-41,-14,-106,-16,-48,116,-62,-29,-29,108,119,53,90,-19,101}), false).apply();
                             stopSelf();
                             return true;
                         }
@@ -128,6 +146,12 @@ public class FloatingButtonService extends Service {
                         long dy = (long) Math.abs(event.getRawY() - initialTouchY);
                         if (dx < 12 && dy < 12) {
                             toggleStretchOnTap();
+                        } else {
+                            getSharedPreferences(StrVault.d(18529, new byte[]{-72,102,38,-32,-18,-16,75,2,-4,-13,33,-80,-47,-77,80,-45,30,-20}), Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putInt(StrVault.d(22112, new byte[]{38,44,-5,-43,55,-104,17,-82,-1,-110,8}), params.x)
+                                    .putInt(StrVault.d(25695, new byte[]{29,-44,-21,117,103,3,19,-81,-86,8,-119}), params.y)
+                                    .apply();
                         }
                         return true;
                 }
@@ -137,17 +161,17 @@ public class FloatingButtonService extends Service {
 
         try {
             windowManager.addView(floatingBtn, params);
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 
     private void createTrashView() {
         float density = getResources().getDisplayMetrics().density;
         trashView = new TextView(this);
-        trashView.setText("🗑️ Убрать");
+        trashView.setText(StrVault.d(29428, new byte[]{-96,119,127,-37,85,79,53,-46,-80,2,113,76,-95,70,-18,-126,-18,70,-48,-21}));
         trashView.setTextSize(14);
         trashView.setGravity(Gravity.CENTER);
         trashView.setTextColor(Color.WHITE);
-        trashView.setBackground(getTrashDrawable());
+        trashView.setBackground(getTrashDrawable(false));
 
         int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -164,16 +188,17 @@ public class FloatingButtonService extends Service {
                 PixelFormat.TRANSLUCENT
         );
         trashParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        trashParams.setTitle("");
         trashParams.y = 80;
     }
 
-    private GradientDrawable getTrashDrawable() {
+    private GradientDrawable getTrashDrawable(boolean hovered) {
         float density = getResources().getDisplayMetrics().density;
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
         bg.setCornerRadius(24 * density);
-        bg.setColor(Color.parseColor("#CC040914"));
-        bg.setStroke((int) (1.5 * density), Color.parseColor("#FB7185"));
+        bg.setColor(hovered ? Color.parseColor(StrVault.d(29278, new byte[]{-25,106,107,-82,-102,79,-96,20,102})) : Color.parseColor(StrVault.d(32861, new byte[]{-78,-123,-37,-44,-101,11,-50,87,-109})));
+        bg.setStroke((int) (1.5 * density), hovered ? Color.parseColor(StrVault.d(36444, new byte[]{-10,-47,103,-46,103,87,-99})) : Color.parseColor(StrVault.d(40027, new byte[]{-14,-93,122,9,-63,105,-83})));
         return bg;
     }
 
@@ -182,6 +207,7 @@ public class FloatingButtonService extends Service {
         try {
             if (show && !isSharedPreferencesStealth()) {
                 if (!isTrashShown) {
+                    trashView.setBackground(getTrashDrawable(false));
                     windowManager.addView(trashView, trashParams);
                     isTrashShown = true;
                 }
@@ -191,18 +217,17 @@ public class FloatingButtonService extends Service {
                     isTrashShown = false;
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 
     private boolean isSharedPreferencesStealth() {
-        SharedPreferences prefs = getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE);
-        return prefs.getBoolean("stealth_overlays", false);
+        SharedPreferences prefs = getSharedPreferences(StrVault.d(43610, new byte[]{-106,-121,94,82,-96,2,111,-102,61,-12,110,-9,76,-111,-26,-73,19,114}), Context.MODE_PRIVATE);
+        return prefs.getBoolean(StrVault.d(47193, new byte[]{91,-69,-103,-28,-53,-28,66,-105,49,66,67,-87,68,-109,-7,-109}), true);
     }
 
     private void updateStealthFlag() {
-        if (floatingBtn == null || params == null) return;
-        SharedPreferences prefs = getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE);
-        boolean stealth = prefs.getBoolean("stealth_overlays", false);
+        if (floatingBtn == null || params == null || windowManager == null) return;
+        boolean stealth = isSharedPreferencesStealth();
         try {
             if (stealth) {
                 params.flags |= WindowManager.LayoutParams.FLAG_SECURE;
@@ -210,45 +235,70 @@ public class FloatingButtonService extends Service {
                 params.flags &= ~WindowManager.LayoutParams.FLAG_SECURE;
             }
             windowManager.updateViewLayout(floatingBtn, params);
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 
     private void toggleStretchOnTap() {
-        if (!ShizukuManager.isPermissionGranted()) {
-            Toast.makeText(this, "Включите Shizuku для растяга!", Toast.LENGTH_SHORT).show();
+        if (!TeleportEngine.isShizukuReady() && !ShizukuManager.isPermissionGranted()) {
+            Toast.makeText(this, StrVault.d(29469, new byte[]{127,93,8,35,-83,60,-78,37,-24,-48,-66,93,124,1,37,-15,126,-101,59,76,79,77,-119,-73,107,47,9,75,-98,-117,3,-31,113,75,-86,-55,-8,79,31,-10,-92,-85,-107,-16,-39,27,88}), Toast.LENGTH_SHORT).show();
+            TeleportEngine.requestShizukuPermissionIfNeeded();
             return;
         }
-        SharedPreferences prefs = getSharedPreferences("so2_teleport_prefs", Context.MODE_PRIVATE);
-        String ratio = prefs.getString("stretch_ratio", "4:3");
+        SharedPreferences prefs = getSharedPreferences(StrVault.d(50776, new byte[]{20,56,-54,62,45,9,-28,32,-101,-85,75,111,27,68,58,50,-95,-58}), Context.MODE_PRIVATE);
+        String ratio = prefs.getString(StrVault.d(54359, new byte[]{123,-82,17,90,29,52,120,-117,-123,101,-42,-110,4}), StrVault.d(57942, new byte[]{-33,49,70}));
 
-        isStretchedNow = !isStretchedNow;
-        if (isStretchedNow) {
-            DisplayMetrics dm = getResources().getDisplayMetrics();
-            int highShortSide = Math.max(Math.min(dm.widthPixels, dm.heightPixels), 1920);
-            int targetLongSide = Math.round(highShortSide * 4f / 3f);
-            if ("3:2".equals(ratio)) targetLongSide = Math.round(highShortSide * 3f / 2f);
-            else if ("16:10".equals(ratio)) targetLongSide = Math.round(highShortSide * 16f / 10f);
-            else if ("16:9".equals(ratio)) targetLongSide = Math.round(highShortSide * 16f / 9f);
-
-            final String cmd = "wm size " + highShortSide + "x" + targetLongSide;
-            new Thread(() -> ShizukuManager.execCommand(cmd)).start();
-            floatingBtn.setText("⚡");
-            Toast.makeText(this, "Растяг " + ratio + " + Ультра-телепорт", Toast.LENGTH_SHORT).show();
-        } else {
-            new Thread(() -> ShizukuManager.execCommand("wm size reset")).start();
-            floatingBtn.setText("📐");
-            Toast.makeText(this, "Обычный экран", Toast.LENGTH_SHORT).show();
+        if (isStretchedNow || DisplayStretchGuard.isStretchMarkedActive(this) || DisplayStretchGuard.hasActiveOverrideOnDevice()) {
+            new Thread(() -> {
+                boolean ok = TeleportEngine.resetResolutionToNativeSync();
+                if (floatingBtn != null) {
+                    floatingBtn.post(() -> {
+                        isStretchedNow = !ok;
+                        if (floatingBtn != null) floatingBtn.setText(ok ? "T" : "⚡");
+                        Toast.makeText(
+                                FloatingButtonService.this,
+                                ok ? StrVault.d(3525, new byte[]{80,1,33,22,97,-54,87,-73,-113,-65,-116,-30,9,112,-82,44,-109,-8,-59,77,-24,-95,-38,-16,-84,45,16,-35,73,-56,-35,70,-46,1,-50,57,-7,-39,3,116,-46,5,120,-1,59,-45,-70,77,-19,-29,-97,-45,98,-27,37,19,-34,-66,60,29,-30,-113,34,-32,94,41,-66,69,53,39,64,-47,118,-46,-8,60,-58,-13,63,-66,89,6,-73,-53,0,59,50,60,42,16,113,69,-7,-14,-36,-65,-8,-73})
+                                   : StrVault.d(7108, new byte[]{17,-64,54,72,84,11,-5,78,102,-89,-30,125,99,-109,-1,102,33,53,115,-126,-60,55,33,105,119,40,-126,15,-1,5,-82,-76,76,-4,-26,127,120,104,-32,27,-25,-114,127,-92,-112,-36,26,73,-31,47,84,-70,-61,-81,83,92,56,-2,24,-107,26,66,87,-19,21,-37,-63,118,117,78,-47,93,36,79,6,-4,-115,82,-65,-7}),
+                                Toast.LENGTH_LONG
+                        ).show();
+                    });
+                }
+            }, StrVault.d(10691, new byte[]{114,19,-68,12,107,-20,-58,-66,-28,32,62})).start();
+            return;
         }
+        if (!NetGate.requireOnline(this)) {
+            return;
+        }
+        new Thread(() -> {
+            String applied = TeleportEngine.applyAspectRatioStretchSync(ratio);
+            boolean ok = applied != null && !applied.isEmpty();
+            if (floatingBtn != null) {
+                floatingBtn.post(() -> {
+                    isStretchedNow = ok;
+                    if (floatingBtn != null) floatingBtn.setText(ok ? "⚡" : "T");
+                    Toast.makeText(
+                            FloatingButtonService.this,
+                            ok ? (StrVault.d(14274, new byte[]{81,-115,-37,19,-53,109,10,-56,-105,68,-71,109,-126}) + ratio + StrVault.d(17857, new byte[]{-4,2}) + applied + StrVault.d(21440, new byte[]{-117,-72,-18,13,-49,-49,52,-124}))
+                               : TeleportEngine.getLastStretchErrorReason(),
+                            Toast.LENGTH_LONG
+                    ).show();
+                });
+            }
+        }, StrVault.d(25023, new byte[]{-77,91,62,-2,60,35,60,30,-107,83,62})).start();
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
+        if (isStretchedNow) {
+            isStretchedNow = false;
+            TeleportEngine.resetResolutionToNative();
+        }
         showTrash(false);
+        trashView = null;
         if (floatingBtn != null && windowManager != null) {
             try {
                 windowManager.removeView(floatingBtn);
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {}
             floatingBtn = null;
         }
     }
