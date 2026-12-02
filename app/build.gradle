@@ -381,10 +381,22 @@ android {
 
     signingConfigs {
         debug {
-            storeFile resolvedDebugKeystore
-            storePassword "android"
-            keyAlias "androiddebugkey"
-            keyPassword "android"
+            def ownerKeystore = file("keystore.jks")
+            def ownerStorePassword = System.getenv("KEYSTORE_PASSWORD")
+            def ownerAlias = System.getenv("KEY_ALIAS")
+            def ownerKeyPassword = System.getenv("KEY_PASSWORD") ?: ownerStorePassword
+            if (ownerKeystore.exists() && ownerStorePassword && ownerAlias) {
+                // The debug APK signer must be exactly the same certificate pinned by generateShieldSealHeader.
+                storeFile ownerKeystore
+                storePassword ownerStorePassword
+                keyAlias ownerAlias
+                keyPassword ownerKeyPassword
+            } else {
+                storeFile resolvedDebugKeystore
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
             enableV1Signing true
             enableV2Signing true
             enableV3Signing true
