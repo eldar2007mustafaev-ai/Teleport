@@ -31,18 +31,33 @@ jobs:
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > /usr/local/lib/android/sdk/licenses/android-sdk-preview-license
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
-      - name: Prepare Persistent Keystore (Install-On-Top + Fixed HWID)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      # Keep one stable debug signing key across workflow runs. The cache is
+      # keyed separately so it does not depend on possibly incompatible old secrets.
+      - name: Restore debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: teleport-v106-debug-signing-key-v1
+
+      - name: Prepare Debug Keystore for APK and ShieldSeal
         run: |
-          mkdir -p ~/.android
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
-            echo "Loaded persistent keystore from GitHub Secrets (install-on-top enabled!)"
-          elif [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            echo "WARNING: KEYSTORE_BASE64 secret not set — using ephemeral debug.keystore"
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ -f "$HOME/.android/debug.keystore" ] && keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            echo "Reusing cached debug signing key"
+          else
+            rm -f "$HOME/.android/debug.keystore"
+            keytool -genkeypair -noprompt -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Teleport Debug,O=Teleport,C=US"
+            echo "Generated a new debug signing key"
           fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+          test -s "$HOME/.android/debug.keystore"
 
       - name: Build Rust Touch Relay Engine (All Android ABIs)
         run: |
