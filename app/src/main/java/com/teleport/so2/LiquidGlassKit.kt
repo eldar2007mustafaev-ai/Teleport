@@ -505,8 +505,7 @@ class LiquidGlassDrawable(
         if (kind == GlassKind.SURFACE || kind == GlassKind.ACTIVE || kind == GlassKind.CARD || kind == GlassKind.BTN_DARK) {
             val rimInset = r.coerceAtLeast(strokePx * 2f)
             if (rect.width() > rimInset * 2.2f) {
-                // Slightly brighter upper specular rim for a cleaner iOS-style glass edge.
-                rimPaint.color = Color.argb(when (kind) { GlassKind.ACTIVE -> 104; GlassKind.SURFACE -> 66; else -> 50 }, 255, 255, 255)
+                rimPaint.color = Color.argb(when (kind) { GlassKind.ACTIVE -> 92; GlassKind.SURFACE -> 54; else -> 42 }, 255, 255, 255)
                 canvas.drawLine(rect.left + rimInset, rect.top + strokePx, rect.right - rimInset, rect.top + strokePx, rimPaint)
             }
         }
@@ -682,35 +681,9 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
         }
     }
 
-    private val decodeRequestId = java.util.concurrent.atomic.AtomicInteger(0)
-    @Volatile private var released = false
-
-    companion object {
-        private val assetDecodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
-            Thread(task).apply {
-                priority = Thread.NORM_PRIORITY - 1
-                isDaemon = true
-            }
-        }
-    }
-
     fun pause() { flowAnim?.pause() }
     fun resume() { if (visibility == VISIBLE && bitmap != null) flowAnim?.resume() }
-
-    fun release() {
-        released = true
-        decodeRequestId.incrementAndGet()
-        flowAnim?.cancel()
-        flowAnim = null
-        val old = bitmap
-        bitmap = null
-        tileShader = null
-        bmpPaint.shader = null
-        visibility = GONE
-        if (old != null && !old.isRecycled) {
-            try { old.recycle() } catch (_: Throwable) {}
-        }
-    }
+    fun release() { flowAnim?.cancel(); flowAnim = null }
 
     fun setTheme(newTheme: LiquidTheme) {
         theme = newTheme
@@ -719,88 +692,57 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
     }
 
     fun setBgAsset(assetFile: String) {
-        val requestId = decodeRequestId.incrementAndGet()
+        val prevBmp = bitmap
         if (assetFile.isEmpty()) {
-            val old = bitmap
             bitmap = null
             tileShader = null
             bmpPaint.shader = null
             flowAnim?.cancel()
             flowAnim = null
             visibility = GONE
-            if (old != null && !old.isRecycled) {
-                try { old.recycle() } catch (_: Throwable) {}
+            if (prevBmp != null && !prevBmp.isRecycled) {
+                try { prevBmp.recycle() } catch (_: Throwable) {}
             }
             invalidate()
             return
         }
-
-        // BitmapFactory.decodeStream can take tens of milliseconds on large assets.
-        // Decode on a single low-priority worker and publish the Bitmap on the UI thread.
-        val appContext = context.applicationContext
-        val metrics = resources.displayMetrics
-        val maxW = metrics.widthPixels.coerceIn(540, 1080)
-        val maxH = metrics.heightPixels.coerceIn(960, 1920)
         try {
-            assetDecodeExecutor.execute {
-                if (released || requestId != decodeRequestId.get()) return@execute
-                var decoded: Bitmap? = null
-                try {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    appContext.assets.open(assetFile).use {
-                        BitmapFactory.decodeStream(it, null, bounds)
-                    }
-                    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
-                        var sample = 1
-                        while ((bounds.outWidth / sample) > maxW * 2 || (bounds.outHeight / sample) > maxH * 2) {
-                            sample *= 2
-                        }
-                        val opts = BitmapFactory.Options().apply {
-                            inPreferredConfig = Bitmap.Config.RGB_565
-                            inSampleSize = sample
-                            inDither = false
-                        }
-                        decoded = appContext.assets.open(assetFile).use { stream ->
-                            BitmapFactory.decodeStream(stream, null, opts)
-                        }
-                    }
-                } catch (_: Throwable) {
-                    decoded = null
-                }
-
-                val result = decoded
-                val posted = post {
-                    if (released || requestId != decodeRequestId.get()) {
-                        if (result != null && !result.isRecycled) {
-                            try { result.recycle() } catch (_: Throwable) {}
-                        }
-                        return@post
-                    }
-
-                    val previous = bitmap
-                    bitmap = result
-                    tileShader = result?.let {
-                        BitmapShader(it, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
-                    }
-                    bmpPaint.shader = tileShader
-                    if (previous != null && previous !== result && !previous.isRecycled) {
-                        try { previous.recycle() } catch (_: Throwable) {}
-                    }
-                    if (result != null) {
-                        visibility = VISIBLE
-                        startInfiniteFlow()
-                    } else {
-                        visibility = GONE
-                        flowAnim?.cancel()
-                        flowAnim = null
-                    }
-                    invalidate()
-                }
-                if (!posted && result != null && !result.isRecycled) {
-                    try { result.recycle() } catch (_: Throwable) {}
-                }
+            val dm = context.resources.displayMetrics
+            val maxW = dm.widthPixels.coerceIn(540, 1080)
+            val maxH = dm.heightPixels.coerceIn(960, 1920)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.assets.open(assetFile).use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while ((bounds.outWidth / sample) > maxW * 2 || (bounds.outHeight / sample) > maxH * 2) {
+                sample *= 2
             }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            val decoded = context.assets.open(assetFile).use { stream ->
+                val opts = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                    inSampleSize = sample
+                    inDither = false
+                }
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+            bitmap = decoded
+            tileShader = if (decoded != null) {
+                BitmapShader(decoded, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
+            } else {
+                null
+            }
+            bmpPaint.shader = tileShader
+            if (prevBmp != null && prevBmp !== decoded && !prevBmp.isRecycled) {
+                try { prevBmp.recycle() } catch (_: Throwable) {}
+            }
+            visibility = if (decoded != null) VISIBLE else GONE
+            if (decoded != null) startInfiniteFlow() else { flowAnim?.cancel(); flowAnim = null }
+            invalidate()
+        } catch (_: Throwable) {
+            bitmap = null
+            tileShader = null
+            bmpPaint.shader = null
+            flowAnim?.cancel()
+            flowAnim = null
             visibility = GONE
         }
     }

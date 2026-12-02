@@ -156,8 +156,25 @@ public class MainActivity extends Activity {
         applySafeOrientation();
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
-        // Let Android select the refresh rate dynamically. Forcing the panel maximum
-        // can increase heat and power draw without improving this mostly static UI.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                Display display = getWindowManager().getDefaultDisplay();
+                Display.Mode currentMode = display.getMode();
+                Display.Mode bestMode = currentMode;
+                float maxRate = 0f;
+                for (Display.Mode mode : display.getSupportedModes()) {
+                    if (mode.getPhysicalWidth() == currentMode.getPhysicalWidth()
+                            && mode.getPhysicalHeight() == currentMode.getPhysicalHeight()
+                            && mode.getRefreshRate() > maxRate) {
+                        maxRate = mode.getRefreshRate();
+                        bestMode = mode;
+                    }
+                }
+                lp.preferredDisplayModeId = bestMode.getModeId();
+                getWindow().setAttributes(lp);
+            } catch (Throwable ignored) {}
+        }
 
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         DisplayMetrics dm = new DisplayMetrics();
@@ -299,7 +316,7 @@ public class MainActivity extends Activity {
                 });
             }
         }, StrVault.d(8675, new byte[]{63,-106,-14,47,49,68,30,-33}));
-        bootThread.setPriority(Thread.NORM_PRIORITY);
+        bootThread.setPriority(Thread.MAX_PRIORITY);
         bootThread.start();
     }
 

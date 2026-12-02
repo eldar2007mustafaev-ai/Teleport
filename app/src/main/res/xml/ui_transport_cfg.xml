@@ -1,17 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Deny cleartext by default. Keep the existing chat/API endpoint working only
-         for the explicitly configured VPS host until HTTPS/WSS is deployed there. -->
-    <base-config cleartextTrafficPermitted="false">
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">45.10.165.75</domain>
-    </domain-config>
-
     <debug-overrides>
         <trust-anchors>
             <certificates src="system" />

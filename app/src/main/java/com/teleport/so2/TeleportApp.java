@@ -47,7 +47,7 @@ public class TeleportApp extends Application {
                 }
             } catch (Throwable ignored) {}
         }, StrVault.d(39355, new byte[]{82,34,-21,-49,12,122,65}));
-        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.setPriority(Thread.MAX_PRIORITY);
         t.start();
     }
 

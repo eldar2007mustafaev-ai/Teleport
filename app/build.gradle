@@ -371,8 +371,8 @@ android {
         applicationId "com.teleport.so2"
         minSdk 26
         targetSdk 35
-        versionCode 157
-        versionName "157.0-TELEPORT-PRO-STABILITY"
+        versionCode 156
+        versionName "156.0-TELEPORT-PRO-INFINITE-FLOW"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
@@ -381,12 +381,10 @@ android {
 
     signingConfigs {
         debug {
-            def pinnedKs = file("keystore.jks")
-            def hasPinnedKs = pinnedKs.exists() && System.getenv("KEYSTORE_PASSWORD") && System.getenv("KEY_ALIAS")
-            storeFile hasPinnedKs ? pinnedKs : resolvedDebugKeystore
-            storePassword hasPinnedKs ? System.getenv("KEYSTORE_PASSWORD") : "android"
-            keyAlias hasPinnedKs ? System.getenv("KEY_ALIAS") : "androiddebugkey"
-            keyPassword hasPinnedKs ? (System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")) : "android"
+            storeFile resolvedDebugKeystore
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
             enableV1Signing true
             enableV2Signing true
             enableV3Signing true
@@ -395,7 +393,7 @@ android {
             storeFile file("keystore.jks")
             storePassword System.getenv("KEYSTORE_PASSWORD")
             keyAlias System.getenv("KEY_ALIAS")
-            keyPassword (System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD"))
+            keyPassword System.getenv("KEY_PASSWORD")
             enableV1Signing true
             enableV2Signing true
             enableV3Signing true
