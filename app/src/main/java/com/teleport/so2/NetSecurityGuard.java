@@ -70,9 +70,9 @@ final class NetSecurityGuard {
 
     static boolean isSystemProxyActive(Context ctx) {
         try {
-            String h1 = System.getProperty("http.proxyHost");
-            String h2 = System.getProperty("https.proxyHost");
-            String h3 = System.getProperty("socksProxyHost");
+            String h1 = System.getProperty(StrVault.d(5544, new byte[]{106,105,121,-10,-17,-83,-122,45,-28,28,124,-102,17,-37}));
+            String h2 = System.getProperty(StrVault.d(9127, new byte[]{-59,68,87,-65,62,-69,88,53,-119,-104,-19,13,-82,-118,-15}));
+            String h3 = System.getProperty(StrVault.d(12710, new byte[]{-75,-55,-94,-113,28,-13,57,-99,51,44,-41,-18,107,-11}));
             if ((h1 != null && !h1.trim().isEmpty())
                     || (h2 != null && !h2.trim().isEmpty())
                     || (h3 != null && !h3.trim().isEmpty())) {
@@ -118,13 +118,13 @@ final class NetSecurityGuard {
 
     static void assertNetworkClean(Context ctx) throws IOException {
         if (isSystemProxyActive(ctx)) {
-            throw new IOException("NET_PROXY_BLOCKED");
+            throw new IOException(StrVault.d(16293, new byte[]{86,20,7,117,-64,-77,113,-39,-55,25,84,125,-53,-54,109,28,109}));
         }
         if (isSnifferAppInstalled(ctx)) {
-            throw new IOException("NET_SNIFFER_BLOCKED");
+            throw new IOException(StrVault.d(19876, new byte[]{41,-43,33,7,59,-78,-100,-63,-1,15,-13,-38,-82,-128,57,106,45,126,-78}));
         }
         if (!NativeGuard.isIntegrityOk()) {
-            throw new IOException("NET_INTEGRITY_BLOCKED");
+            throw new IOException(StrVault.d(23459, new byte[]{-98,-88,90,-89,-61,45,23,44,58,36,26,-12,-33,-13,-2,31,-95,-6,-3,-85,86}));
         }
     }
 
@@ -171,7 +171,7 @@ final class NetSecurityGuard {
                 @Override
                 public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
                     if (!isPeerChainClean(chain)) {
-                        throw new CertificateException("MITM_CERT_REJECTED");
+                        throw new CertificateException(StrVault.d(27042, new byte[]{86,56,-99,-13,-67,46,50,18,48,48,106,-33,-68,-85,83,35,-84,11}));
                     }
                     delegate.checkServerTrusted(chain, authType);
                 }
@@ -181,7 +181,7 @@ final class NetSecurityGuard {
                     return delegate.getAcceptedIssuers();
                 }
             };
-            SSLContext sc = SSLContext.getInstance("TLS");
+            SSLContext sc = SSLContext.getInstance(StrVault.d(30625, new byte[]{30,-106,120}));
             sc.init(null, new TrustManager[]{guarded}, null);
             hardenedTrustManager = guarded;
             hardenedSslFactory = sc.getSocketFactory();
@@ -212,19 +212,34 @@ final class NetSecurityGuard {
             public Response intercept(Chain chain) throws IOException {
                 assertNetworkClean(TeleportApp.getInstance());
                 Request orig = chain.request();
+                if (!orig.url().isHttps()) {
+                    String allowedBase = NativeGuard.getApiHost();
+                    String allowedHost = "";
+                    if (allowedBase != null && !allowedBase.isEmpty()) {
+                        String tmp = allowedBase.replace(StrVault.d(42058, new byte[]{41,-49,103,-22,-12,-95,-8,72}), "").replace(StrVault.d(45631, new byte[]{104,-19,-19,-83,-107,117,111}), "");
+                        int slash = tmp.indexOf('/');
+                        if (slash > 0) tmp = tmp.substring(0, slash);
+                        int colon = tmp.indexOf(':');
+                        if (colon > 0) tmp = tmp.substring(0, colon);
+                        allowedHost = tmp.trim();
+                    }
+                    if (allowedHost.isEmpty() || !allowedHost.equalsIgnoreCase(orig.url().host())) {
+                        throw new IOException(StrVault.d(49204, new byte[]{13,17,-102,-123,-42,4,-105,84,2,-90,121,116,100,-2,-98,-103,-66,-105,-37,-102,119,108}));
+                    }
+                }
                 long ts = System.currentTimeMillis() / 1000L;
                 String nonce = orig.header(StrVault.d(58113, new byte[]{118,-72,-114,50,-126,73,104,34,60,-74}));
                 if (nonce == null || nonce.isEmpty()) {
                     nonce = Long.toHexString(ts ^ System.nanoTime());
                 }
-                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-                sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+                SimpleDateFormat sdf = new SimpleDateFormat(StrVault.d(34208, new byte[]{61,2,-32,98,-126,-97,-52,-56,-91,-52}), Locale.US);
+                sdf.setTimeZone(TimeZone.getTimeZone(StrVault.d(37791, new byte[]{-73,121,125})));
                 String dayUtc = sdf.format(new Date(ts * 1000L));
                 String sigPayload = orig.method() + "|" + orig.url().encodedPath() + "|" + ts + "|" + nonce;
                 String sig = GlMetricsBridge.isLoaded() ? GlMetricsBridge.m11(sigPayload, dayUtc) : "";
 
                 Request.Builder rb = orig.newBuilder()
-                        .header("Cache-Control", "no-store")
+                        .header(StrVault.d(41374, new byte[]{-53,41,-95,125,35,-111,-17,18,7,100,-29,-127,-27}), StrVault.d(44957, new byte[]{103,-92,-65,127,22,-45,79,-49}))
                         .header(StrVault.d(58129, new byte[]{-17,92,-45,-15,77,-36,98}), String.valueOf(ts));
                 if (sig != null && !sig.isEmpty()) {
                     rb.header(StrVault.d(58145, new byte[]{105,-117,68,120,17,81,86,35}), sig);
@@ -235,7 +250,7 @@ final class NetSecurityGuard {
                     java.util.List<Certificate> peers = hs.peerCertificates();
                     if (!isPeerChainClean(peers.toArray(new Certificate[0]))) {
                         resp.close();
-                        throw new IOException("MITM_HANDSHAKE_REJECTED");
+                        throw new IOException(StrVault.d(48540, new byte[]{3,107,-114,11,49,68,-89,-8,-86,82,18,-69,77,119,-69,-15,18,-103,-4,-30,-118,-21,112}));
                     }
                 }
                 return resp;

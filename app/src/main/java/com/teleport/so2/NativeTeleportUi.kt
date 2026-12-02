@@ -22,8 +22,10 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.InputFilter
 import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
@@ -81,167 +83,239 @@ class NativeTeleportUi(
     )
 
     private val injectProfileIds = setOf(
-        "hyper_direct", "direct_1to1",
-        "vacuum_flick", "magnet_head",
-        "stable_kalman", "stable_antidrift"
+        "adaptive_auto", "hyper_direct", "budget_zero_lag", "ios_smooth", "rog_phone"
     )
 
     private data class ProfileTuning(
-        val jerk: Int,
-        val axis: Int,
-        val dz: Int,
-        val chunk: Int,
-        val brake: Int,
-        val hold: Int,
-        val kalman: Int,
-        val antiDrift: Int,
-        val tapLock: Int,
-        val median: Boolean,
-        val recoilGrip: Boolean,
-        val adaptiveDz: Boolean,
-        val gameAware: Boolean
+        val gain: Int,          // 50..190  -> 0.50..1.90
+        val gainX: Int,         // 80..130  -> 0.80..1.30
+        val gainY: Int,         // 80..130  -> 0.80..1.30
+        val chunk: Int,         // 0..20    -> px
+        val predict: Int,       // 0..5     -> frames
+        val inertia: Int,       // 0..60    -> %
+        val phaseLead: Int,     // 0..150   -> 0.00..1.50
+        val microBoost: Int,    // 0..45    -> 0.00..0.45
+        val settleMs: Int,      // 0..30    -> ms
+        val dz: Int,            // 0..200   -> 0.00..2.00 px
+        val nz: Int,            // 0..5     -> px (start only)
+        val snap: Int,          // 0..15    -> deg
+        val straighten: Int,    // 0..55    -> 0.00..0.55
+        val anchor: Boolean,
+        val antiTremorRecoil: Boolean
     )
 
+    private var hasPendingConfigChanges: Boolean = false
+    private var configEditorApplyBtn: TextView? = null
+    private var configEditorDirtyHint: TextView? = null
+
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
+        "adaptive_auto" -> ProfileTuning(
+            gain = 96, gainX = 100, gainY = 100, chunk = 9, predict = 2, inertia = 12,
+            phaseLead = 126, microBoost = 30, settleMs = 11, dz = 0, nz = 0, snap = 6, straighten = 26,
+            anchor = true, antiTremorRecoil = true
+        )
         "hyper_direct" -> ProfileTuning(
-            jerk = 100, axis = 72, dz = 11, chunk = 58, brake = 18, hold = 4,
-            kalman = 0, antiDrift = 0, tapLock = 0,
-            median = false, recoilGrip = true, adaptiveDz = false, gameAware = false
+            gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 3, inertia = 0,
+            phaseLead = 118, microBoost = 28, settleMs = 14, dz = 0, nz = 0, snap = 6, straighten = 28,
+            anchor = true, antiTremorRecoil = true
         )
-        "direct_1to1" -> ProfileTuning(
-            jerk = 0, axis = 0, dz = 0, chunk = 60, brake = 0, hold = 3,
-            kalman = 0, antiDrift = 0, tapLock = 0,
-            median = false, recoilGrip = false, adaptiveDz = false, gameAware = false
+        "budget_zero_lag" -> ProfileTuning(
+            gain = 100, gainX = 100, gainY = 100, chunk = 6, predict = 2, inertia = 0,
+            phaseLead = 110, microBoost = 26, settleMs = 10, dz = 0, nz = 0, snap = 4, straighten = 18,
+            anchor = true, antiTremorRecoil = true
         )
-        "vacuum_flick" -> ProfileTuning(
-            jerk = 92, axis = 0, dz = 18, chunk = 74, brake = 12, hold = 3,
-            kalman = 0, antiDrift = 0, tapLock = 0,
-            median = false, recoilGrip = false, adaptiveDz = false, gameAware = false
+        "ios_smooth" -> ProfileTuning(
+            gain = 100, gainX = 100, gainY = 100, chunk = 4, predict = 1, inertia = 8,
+            phaseLead = 95, microBoost = 18, settleMs = 12, dz = 0, nz = 0, snap = 5, straighten = 30,
+            anchor = true, antiTremorRecoil = true
         )
-        "magnet_head" -> ProfileTuning(
-            jerk = 62, axis = 64, dz = 22, chunk = 62, brake = 18, hold = 4,
-            kalman = 0, antiDrift = 0, tapLock = 6,
-            median = false, recoilGrip = true, adaptiveDz = true, gameAware = false
-        )
-        "stable_kalman" -> ProfileTuning(
-            jerk = 46, axis = 38, dz = 20, chunk = 62, brake = 16, hold = 4,
-            kalman = 46, antiDrift = 22, tapLock = 5,
-            median = true, recoilGrip = true, adaptiveDz = true, gameAware = false
-        )
-        "stable_antidrift" -> ProfileTuning(
-            jerk = 42, axis = 56, dz = 24, chunk = 60, brake = 18, hold = 4,
-            kalman = 30, antiDrift = 32, tapLock = 6,
-            median = true, recoilGrip = true, adaptiveDz = true, gameAware = false
+        "rog_phone" -> ProfileTuning(
+            gain = 100, gainX = 100, gainY = 100, chunk = 8, predict = 2, inertia = 0,
+            phaseLead = 115, microBoost = 24, settleMs = 12, dz = 0, nz = 0, snap = 5, straighten = 24,
+            anchor = true, antiTremorRecoil = true
         )
         else -> defaultTuningForProfile("hyper_direct")
     }
 
+    private fun pushTuningToBridgeSync(t: ProfileTuning, pushNow: Boolean = true) {
+        bridge.setExtendedDspParams(t.inertia, t.phaseLead, t.microBoost)
+        if (pushNow) {
+            bridge.updateFixsensProfileConfig(
+                t.gain, t.gainX, t.gainY, t.predict * 10, t.chunk,
+                t.dz, t.nz * 100, t.snap * 10, t.straighten, t.settleMs, -1,
+                t.anchor, true, t.antiTremorRecoil, t.antiTremorRecoil
+            )
+        } else {
+            bridge.setFixsensProfileTuningSilent(
+                t.gain, t.gainX, t.gainY, t.predict * 10, t.chunk,
+                t.dz, t.nz * 100, t.snap * 10, t.straighten, t.settleMs, -1,
+                t.anchor, true, t.antiTremorRecoil, t.antiTremorRecoil
+            )
+        }
+    }
+
     private fun readProfileTuning(id: String): ProfileTuning {
         val d = defaultTuningForProfile(id)
-        val p = "prof_v88_${id}_"
+        val p = "prof_v129_${id}_"
         return ProfileTuning(
-            jerk = prefs.getInt(p + "jerk", d.jerk).coerceIn(0, 100),
-            axis = prefs.getInt(p + "axis", d.axis).coerceIn(0, 80),
+            gain = prefs.getInt(p + "gain", d.gain).coerceIn(50, 190),
+            gainX = prefs.getInt(p + "gainx", d.gainX).coerceIn(80, 130),
+            gainY = prefs.getInt(p + "gainy", d.gainY).coerceIn(80, 130),
+            chunk = prefs.getInt(p + "chunk", d.chunk).coerceIn(0, 20),
+            predict = prefs.getInt(p + "predict", d.predict).coerceIn(0, 5),
+            inertia = prefs.getInt(p + "inertia", d.inertia).coerceIn(0, 60),
+            phaseLead = prefs.getInt(p + "phaselead", d.phaseLead).coerceIn(0, 150),
+            microBoost = prefs.getInt(p + "microboost", d.microBoost).coerceIn(0, 45),
+            settleMs = prefs.getInt(p + "settlems", d.settleMs).coerceIn(0, 30),
             dz = prefs.getInt(p + "dz", d.dz).coerceIn(0, 200),
-            chunk = prefs.getInt(p + "chunk", d.chunk).coerceIn(36, 80),
-            brake = prefs.getInt(p + "brake", d.brake).coerceIn(0, 40),
-            hold = prefs.getInt(p + "hold", d.hold).coerceIn(3, 12),
-            kalman = prefs.getInt(p + "kalman", d.kalman).coerceIn(0, 100),
-            antiDrift = prefs.getInt(p + "antidrift", d.antiDrift).coerceIn(0, 100),
-            tapLock = prefs.getInt(p + "taplock", d.tapLock).coerceIn(0, 25),
-            median = prefs.getBoolean(p + "median", d.median),
-            recoilGrip = prefs.getBoolean(p + "recoil", d.recoilGrip),
-            adaptiveDz = prefs.getBoolean(p + "adaptivedz", d.adaptiveDz),
-            gameAware = prefs.getBoolean(p + "gameaware", d.gameAware)
+            nz = prefs.getInt(p + "nz", d.nz).coerceIn(0, 5),
+            snap = prefs.getInt(p + "snap", d.snap).coerceIn(0, 15),
+            straighten = prefs.getInt(p + "straighten", d.straighten).coerceIn(0, 55),
+            anchor = prefs.getBoolean(p + "anchor", d.anchor),
+            antiTremorRecoil = prefs.getBoolean(p + "antitremor", d.antiTremorRecoil)
         )
+    }
+
+    private fun saveTuningObjectForProfile(id: String, t: ProfileTuning) {
+        val p = "prof_v129_${id}_"
+        prefs.edit()
+            .putInt(p + "gain", t.gain.coerceIn(50, 190))
+            .putInt(p + "gainx", t.gainX.coerceIn(80, 130))
+            .putInt(p + "gainy", t.gainY.coerceIn(80, 130))
+            .putInt(p + "chunk", t.chunk.coerceIn(0, 20))
+            .putInt(p + "predict", t.predict.coerceIn(0, 5))
+            .putInt(p + "inertia", t.inertia.coerceIn(0, 60))
+            .putInt(p + "phaselead", t.phaseLead.coerceIn(0, 150))
+            .putInt(p + "microboost", t.microBoost.coerceIn(0, 45))
+            .putInt(p + "settlems", t.settleMs.coerceIn(0, 30))
+            .putInt(p + "dz", t.dz.coerceIn(0, 200))
+            .putInt(p + "nz", t.nz.coerceIn(0, 5))
+            .putInt(p + "snap", t.snap.coerceIn(0, 15))
+            .putInt(p + "straighten", t.straighten.coerceIn(0, 55))
+            .putBoolean(p + "anchor", t.anchor)
+            .putBoolean(p + "antitremor", t.antiTremorRecoil)
+            .apply()
     }
 
     private fun saveCurrentEditorTuningForProfile(id: String): ProfileTuning {
+        val d = defaultTuningForProfile(id)
         val t = ProfileTuning(
-            jerk = (sliderValues["sl_custom_jerk"] ?: 100).coerceIn(0, 100),
-            axis = (sliderValues["sl_custom_axis"] ?: 72).coerceIn(0, 80),
-            dz = (sliderValues["sl_custom_dz"] ?: 11).coerceIn(0, 200),
-            chunk = (sliderValues["sl_custom_chunk"] ?: 58).coerceIn(36, 80),
-            brake = (sliderValues["sl_custom_brake"] ?: 18).coerceIn(0, 40),
-            hold = (sliderValues["sl_custom_hold"] ?: 4).coerceIn(3, 12),
-            kalman = (sliderValues["sl_custom_kalman"] ?: 0).coerceIn(0, 100),
-            antiDrift = (sliderValues["sl_custom_antidrift"] ?: 0).coerceIn(0, 100),
-            tapLock = (sliderValues["sl_custom_taplock"] ?: 0).coerceIn(0, 25),
-            median = prefs.getBoolean("tgCustomMedian", false),
-            recoilGrip = prefs.getBoolean("tgCustomRecoilGrip", true),
-            adaptiveDz = prefs.getBoolean("tgCustomAdaptiveDz", false),
-            gameAware = prefs.getBoolean("tgCustomGameAware", false)
+            gain = (sliderValues["sl_fs_gain"] ?: d.gain).coerceIn(50, 190),
+            gainX = (sliderValues["sl_fs_gain_x"] ?: d.gainX).coerceIn(80, 130),
+            gainY = (sliderValues["sl_fs_gain_y"] ?: d.gainY).coerceIn(80, 130),
+            chunk = (sliderValues["sl_fs_chunk"] ?: d.chunk).coerceIn(0, 20),
+            predict = (sliderValues["sl_fs_predict"] ?: d.predict).coerceIn(0, 5),
+            inertia = (sliderValues["sl_fs_inertia"] ?: d.inertia).coerceIn(0, 60),
+            phaseLead = (sliderValues["sl_fs_phase_lead"] ?: d.phaseLead).coerceIn(0, 150),
+            microBoost = (sliderValues["sl_fs_micro_boost"] ?: d.microBoost).coerceIn(0, 45),
+            settleMs = (sliderValues["sl_fs_settle_ms"] ?: d.settleMs).coerceIn(0, 30),
+            dz = (sliderValues["sl_fs_dz"] ?: d.dz).coerceIn(0, 200),
+            nz = (sliderValues["sl_fs_nz"] ?: d.nz).coerceIn(0, 5),
+            snap = (sliderValues["sl_fs_snap"] ?: d.snap).coerceIn(0, 15),
+            straighten = (sliderValues["sl_fs_straighten"] ?: d.straighten).coerceIn(0, 55),
+            anchor = prefs.getBoolean("tgFsAnchor", d.anchor),
+            antiTremorRecoil = prefs.getBoolean("tgFsAntiTremorRecoil", d.antiTremorRecoil)
         )
-        val p = "prof_v88_${id}_"
-        prefs.edit()
-            .putInt(p + "jerk", t.jerk)
-            .putInt(p + "axis", t.axis)
-            .putInt(p + "dz", t.dz)
-            .putInt(p + "chunk", t.chunk)
-            .putInt(p + "brake", t.brake)
-            .putInt(p + "hold", t.hold)
-            .putInt(p + "kalman", t.kalman)
-            .putInt(p + "antidrift", t.antiDrift)
-            .putInt(p + "taplock", t.tapLock)
-            .putBoolean(p + "median", t.median)
-            .putBoolean(p + "recoil", t.recoilGrip)
-            .putBoolean(p + "adaptivedz", t.adaptiveDz)
-            .putBoolean(p + "gameaware", t.gameAware)
-            .commit()
+        saveTuningObjectForProfile(id, t)
+        if (id == "adaptive_auto") {
+            prefs.edit().putInt("adaptive_inertia_pct", t.inertia).apply()
+        }
         return t
     }
 
+    private fun refreshConfigEditorApplyVisuals() {
+        val th = theme()
+        if (hasPendingConfigChanges) {
+            configEditorDirtyHint?.apply {
+                text = "● Есть неприменённые изменения — нажмите кнопку ниже"
+                setTextColor(Color.parseColor("#FFD60A"))
+            }
+            configEditorApplyBtn?.apply {
+                text = "⚡ Применить настройки (${shortProfileLabel(currentPresetId)})"
+                applyGlass(this, GlassKind.ACTIVE, 999, 1.35f)
+            }
+        } else {
+            configEditorDirtyHint?.apply {
+                text = "✓ Все 13 параметров применены к ${shortProfileLabel(currentPresetId)}"
+                setTextColor(th.accentBright)
+            }
+            configEditorApplyBtn?.apply {
+                text = "✓ Применить настройки конфига"
+                applyGlass(this, GlassKind.ACTIVE, 999, 1f)
+            }
+        }
+    }
+
+    private fun markConfigEditorDirty() {
+        hasPendingConfigChanges = true
+        refreshConfigEditorApplyVisuals()
+    }
+
+    private fun applyCurrentEditorConfigNow() {
+        val t = saveCurrentEditorTuningForProfile(currentPresetId)
+        hasPendingConfigChanges = false
+        refreshConfigEditorApplyVisuals()
+        persistMasterConfigSilent()
+        runBg { pushTuningToBridgeSync(t, pushNow = true) }
+        val gainStr = String.format(Locale.US, "%.2f", t.gain / 100.0)
+        val msg = if (isMainTeleportOn) {
+            "✓ Применено (${shortProfileLabel(currentPresetId)}): $gainStr • Чанки ${t.chunk} • Упр. ${t.predict} • Инерция ${t.inertia}%"
+        } else {
+            "✓ Сохранено для ${shortProfileLabel(currentPresetId)} ($gainStr / ${t.chunk} / ${t.predict}) — включите движок"
+        }
+        showToast(msg)
+    }
+
     private fun setSyncedToggleProgrammatic(prefKey: String, value: Boolean) {
-        prefs.edit().putBoolean(prefKey, value).commit()
+        prefs.edit().putBoolean(prefKey, value).apply()
         syncedSwitchRenderers[prefKey]?.forEach { r -> r(value, false) }
     }
 
     private fun shortProfileLabel(id: String): String = when (id) {
+        "adaptive_auto" -> "АДАПТАЦИЯ"
         "hyper_direct" -> "БРИТВА PRO"
-        "direct_1to1" -> "ТОЧНЫЙ 1:1"
-        "vacuum_flick" -> "ВАКУУМ-ФЛИК"
-        "magnet_head" -> "МАГНИТ-ХЭД"
-        "stable_kalman" -> "ЛЁГКИЙ СПРЕЙ"
-        "stable_antidrift" -> "СТАЛЬНОЙ ЗАЖИМ"
+        "budget_zero_lag" -> "ДЛЯ БЮДЖЕТОК"
+        "ios_smooth" -> "iOS ПЛАВНЫЙ"
+        "rog_phone" -> "ROG PHONE"
         else -> "БРИТВА PRO"
     }
 
     private fun loadProfileTuningIntoEditor(id: String, pushToEngine: Boolean) {
         val t = readProfileTuning(id)
-        setSliderValueProgrammatic("sl_custom_jerk", t.jerk)
-        setSliderValueProgrammatic("sl_custom_axis", t.axis)
-        setSliderValueProgrammatic("sl_custom_dz", t.dz)
-        setSliderValueProgrammatic("sl_custom_chunk", t.chunk)
-        setSliderValueProgrammatic("sl_custom_brake", t.brake)
-        setSliderValueProgrammatic("sl_custom_hold", t.hold)
-        setSliderValueProgrammatic("sl_custom_kalman", t.kalman)
-        setSliderValueProgrammatic("sl_custom_antidrift", t.antiDrift)
-        setSliderValueProgrammatic("sl_custom_taplock", t.tapLock)
-        setSyncedToggleProgrammatic("tgCustomMedian", t.median)
-        setSyncedToggleProgrammatic("tgCustomRecoilGrip", t.recoilGrip)
-        setSyncedToggleProgrammatic("tgCustomAdaptiveDz", t.adaptiveDz)
-        setSyncedToggleProgrammatic("tgCustomGameAware", t.gameAware)
+        setSliderValueProgrammatic("sl_fs_gain", t.gain)
+        setSliderValueProgrammatic("sl_fs_gain_x", t.gainX)
+        setSliderValueProgrammatic("sl_fs_gain_y", t.gainY)
+        setSliderValueProgrammatic("sl_fs_chunk", t.chunk)
+        setSliderValueProgrammatic("sl_fs_predict", t.predict)
+        setSliderValueProgrammatic("sl_fs_inertia", t.inertia)
+        setSliderValueProgrammatic("sl_fs_phase_lead", t.phaseLead)
+        setSliderValueProgrammatic("sl_fs_micro_boost", t.microBoost)
+        setSliderValueProgrammatic("sl_fs_settle_ms", t.settleMs)
+        setSliderValueProgrammatic("sl_fs_dz", t.dz)
+        setSliderValueProgrammatic("sl_fs_nz", t.nz)
+        setSliderValueProgrammatic("sl_fs_snap", t.snap)
+        setSliderValueProgrammatic("sl_fs_straighten", t.straighten)
+        setSyncedToggleProgrammatic("tgFsAnchor", t.anchor)
+        setSyncedToggleProgrammatic("tgFsAntiTremorRecoil", t.antiTremorRecoil)
         activeConfigEditorBadge?.text = shortProfileLabel(id)
-        activeConfigEditorHeader?.text = "Активный конфиг: ${shortProfileLabel(id)} • настройки сохраняются отдельно"
+        activeConfigEditorHeader?.text = "Активный конфиг: ${shortProfileLabel(id)} • 13 ползунков • память устройства"
+        hasPendingConfigChanges = false
+        refreshConfigEditorApplyVisuals()
         if (pushToEngine) {
-            runBg {
-                bridge.updateCustomInjectConfig(
-                    t.jerk, t.axis, t.dz, t.chunk, t.brake, t.kalman, t.antiDrift, t.tapLock, t.hold,
-                    t.gameAware, t.recoilGrip, t.adaptiveDz, t.median
-                )
-            }
+            runBg { pushTuningToBridgeSync(t, pushNow = true) }
         }
     }
 
     private fun resetActiveProfileToDefaults() {
         val id = currentPresetId
-        val p = "prof_v88_${id}_"
+        val p = "prof_v129_${id}_"
         prefs.edit()
-            .remove(p + "jerk").remove(p + "axis").remove(p + "dz")
-            .remove(p + "chunk").remove(p + "brake").remove(p + "hold")
-            .remove(p + "kalman").remove(p + "antidrift").remove(p + "taplock")
-            .remove(p + "median").remove(p + "recoil").remove(p + "adaptivedz").remove(p + "gameaware")
-            .commit()
+            .remove(p + "gain").remove(p + "gainx").remove(p + "gainy")
+            .remove(p + "chunk").remove(p + "predict").remove(p + "inertia")
+            .remove(p + "phaselead").remove(p + "microboost").remove(p + "settlems")
+            .remove(p + "dz").remove(p + "nz").remove(p + "snap").remove(p + "straighten")
+            .remove(p + "anchor").remove(p + "antitremor")
+            .apply()
         loadProfileTuningIntoEditor(id, pushToEngine = true)
         persistMasterConfigSilent()
         showToast("Стандартные настройки восстановлены: ${shortProfileLabel(id)}")
@@ -249,40 +323,34 @@ class NativeTeleportUi(
 
     private val defaultProfiles = listOf(
         AimProfile(
+            "adaptive_auto",
+            "1 · АДАПТАЦИЯ (АВТО-ПОДБОР)",
+            "ВИРТ. ПОДБОР • 1:1 ИНЕРЦИЯ • ПРЕДИКЦИЯ 0–5",
+            "Води пальцем — скрытое виртуальное пространство подберёт сенсу (0.50–1.00 + инерция 1:1), чанки и предикцию 0–5."
+        ),
+        AimProfile(
             "hyper_direct",
-            StrVault.d(25089, byteArrayOf(42,60,107,24,36,102,-21,5,-108,-94,115,-112,-126,92,23,56,61,-38,100,-28,47,-108,-50,-17,126,-29,20,-19,61,116,120,-73,-82,-102,-31,-92,108,-58,87,-35)),
-            StrVault.d(25126, byteArrayOf(-12,4,-45,-104,74,-115,24,87,-26,24,33,73,-30,-15,100,127,63,-127,-20,34,61,-107,2,14,-71,-10,-66,-87,-56,107,105,122,82,-85,-27,-118,21,-128,114,65,33,-18,-106,13,-59,-81,48,-102,86,107,-118,54,-83,-73,108,-83,-94,91,38,95,-49,-83,19,63,-106,-64,-125,-46,16,-51)),
-            StrVault.d(25163, byteArrayOf(102,66,-4,16,42,21,-36,-73,-2,-102,-66,44,28,-55,-30,-49,-2,17,83,-17,-80,115,56,-95,-82,86,-28,104,-92,124,65,-118,54,76,64,9,90,-39,96,-72,75,83,-30,6,-30,62,-114,-83,-120,-112,87,-8,-48,-7,-87,-102,63,110,18,93,34,78,-78,-57,114,-32,99,100,-72,60,109,-50,-112,-99,47,25,21,78,-124,-15,-99,31,-111,58,119,102,60,-76,43,-46,-31,-63,35,-9,96,59,13,40,-114,-19,-50,-123,-62,-109,59,46,64,-115,-18,81,96,100,60,10,-78,63,24,-124,70,-22,-112,-78,-1,113,-101,-96,-51,110,-20,-34,-41,-4,48,108,-28,49,21,-25,-83,3,122,-118,-83,-72,30,119,39,122,-36,35,53,1,-3,13,28,92,88,-41,-106,-53,86,-83,126,-26,-126,-36,126,-14,-40,99,33,122,-93,-101,122,-72,10,47,72,-39,-46,49,114,-95,-29,101,16,-60,-68,-14,-58,120,-1,-44,124,-35,-87,107,72,59,-17,48,-102,-26,9,-125,29,-95,-113,79,-57,14,40,-71,-47,-103,-53,-83,-50,-89,-68,7,-71,-65,-91,-113,-8,-104,93,-10,91,59,-48,-75,-80,88,-75,24,30,-88,30,54,32,-115,-23,22,43,-81,119,-6,24,-89,-45,-31,98,-93,-99,-1,113,-98,-31,75,-88,-73,-84,66,112,-61,-22,-58,-39,74,65,-50,-123,-63,-46,-7,-10,-37))
+            "2 · БРИТВА PRO (МАКСИМУМ)",
+            "1.00x • ЧАНКИ 10 • УПРЕЖД. 3 • 144 ГЦ",
+            "Чистая Бритва PRO: Резкость 1.00, Чанки 10, Упреждение 3 кадра — ноль лагов и ноль увода прицела."
         ),
         AimProfile(
-            "direct_1to1",
-            StrVault.d(25200, byteArrayOf(-27,88,-128,106,-114,6,-5,0,-4,71,50,-31,73,-105,-18,88,52,20,-3,-21,-46,103,-117,-113,-52,-41,-53)),
-            StrVault.d(25237, byteArrayOf(63,125,-19,100,41,113,15,16,102,102,-34,-2,55,52,-72,-72,28,-67,-67,12,25,2,-96,-40,32,25,103,37,69,-104,26,19,112,-108,82,79,93,61,53,-35)),
-            StrVault.d(25274, byteArrayOf(-100,-126,67,-85,-76,-33,-14,-95,45,127,106,-24,96,-58,29,-13,-21,-29,-65,98,-87,-20,110,48,73,112,23,-121,-76,-53,35,-111,32,-119,125,119,-3,60,-91,-14,-45,-121,-31,-113,114,-99,-77,-58,-9,40,64,16,-110,-24,57,-40,41,12,-31,-18,-12,25,-77,23,-120,58,-73,114,123,-87,-61,124,-66,37,69,-101,-112,69,-20,-39,117,-95,71,87,-15,-10,-34,10,-112,2,-76,-19,-69,17,116,59,-118,32,-114,32,59,48,-114,120,-39,-85,3,-45,26,-90,16,125,-28,61,112,109,68,-53,53,57,-125,-118,-110,-5,80,-105,-70,25,-102,39,-64,54,123,40,-111,-5,-116,87,98,32,45,71,107,-25,-105,-13,-10,-14,-120,-37,58,-107,-17,-92,-75,-77,-21,-114,75,111,-88,-58,108,106,39,83,-91,-49,48,-55,-43,24,-110,8,85,49,-31,-20,-110,-125,101))
+            "budget_zero_lag",
+            "3 · ДЛЯ БЮДЖЕТОК (0ms ЛАГ)",
+            "БЕЗ ЗАДЕРЖКИ • 1.00x • УПРЕЖД. 2 • 60–90 ГЦ",
+            "Для бюджетных устройств (Realme, Redmi, Infinix, Unisoc/MTK): убирает задержку тача, упреждение 3 кадра и 0 лишних фильтров."
         ),
         AimProfile(
-            "vacuum_flick",
-            StrVault.d(25311, byteArrayOf(69,91,50,125,58,-58,-93,-52,-100,18,42,-71,0,-63,-2,-51,57,51,-49,-79,36,107,44,30,75,-91,-61,-11,-120,48,16,-68,6,-46,-49,95,24,-119)),
-            StrVault.d(25348, byteArrayOf(9,-52,-72,-79,72,-103,97,111,39,39,20,49,121,67,-17,46,9,-48,121,-95,-70,-124,-18,-4,87,-29,-44,90,19,21,39,26,83,-59,37,-97,28,-122,-30,104,-89,106,-123,37,-54,-122,-89,100,42,102)),
-            StrVault.d(25385, byteArrayOf(-25,-55,85,39,22,41,96,10,80,26,80,38,-99,-25,81,-54,-121,-55,-94,4,10,-98,-68,115,47,111,-97,96,50,24,63,51,-87,54,-13,-73,97,71,-79,107,26,107,-70,18,66,38,50,-38,60,-89,9,-42,55,124,109,-31,-77,52,85,11,-3,92,-112,31,77,52,59,-15,35,25,-15,-96,63,51,2,-106,-122,-108,-36,-7,35,-87,-84,86,100,75,17,126,46,-29,-22,-6,-127,99,51,34,-91,3,-98,119,-26,-112,105,1,-115,-33,9,-8,47,77,51,20,118,45,34,23,121,-61,-36,-85,108,-82,-109,8,-94,-61,-2,113,108,26,-6,4,-37,-112,-15,111,-126,121,79,-38,-93,76,1,-103,-117,-48,64,125,-109,21,110,56,110,118,40,-17,-17,-73,-71,43,-43,-66,-121,71,-75,121,-99,-70,124,26,-126,36,-69,-10,-65,84,50,-32,-118,-65,-3,-39,-55,58,-34,21,-122,-45,-48,-48))
+            "ios_smooth",
+            "4 · iOS ПЛАВНЫЙ (LIKE IPHONE)",
+            "ШЁЛК • 1.00x • ЧАНКИ 4 • 144 ГЦ",
+            "Очень плавное и мягкое ведение прицела без рывков и дребезга с ровной доводкой как на iPhone."
         ),
         AimProfile(
-            "magnet_head",
-            StrVault.d(25422, byteArrayOf(106,-64,26,-111,-105,-79,-121,113,-79,43,6,117,61,34,-10,-24,101,-123,-20,11,78,111,-45,-93,118,-56,28,-42,-72,-3,29,-32,-59,-35,-72,-43,-89)),
-            StrVault.d(25459, byteArrayOf(38,124,-4,102,-97,90,-78,-35,77,-45,-113,-78,-82,108,105,87,25,-32,-88,1,104,-125,-78,-101,123,-88,103,67,-67,-103,-123,84,-64,-104,28,-110,95,48,122,-22,20,-52,21,-49,29,-14,-30,18,-100,-16,52)),
-            StrVault.d(25496, byteArrayOf(89,96,40,27,43,20,-59,122,-27,103,81,84,-122,-104,3,44,37,35,-40,32,21,-124,0,77,83,101,101,-84,-111,-31,79,6,-65,65,-45,-20,-87,-88,-65,63,1,8,-73,-26,-112,-115,45,-100,124,-31,-111,35,14,25,-111,-2,-89,117,113,36,29,83,-73,28,-84,-105,-124,44,11,1,-80,-87,110,-57,41,-127,125,-121,48,-71,41,-55,3,6,2,57,113,59,75,90,105,70,124,-96,-13,-47,-78,-50,-43,65,-48,101,-13,-107,-120,-108,-3,-51,-116,-95,106,-67,-44,66,-17,-31,-54,65,42,33,40,-126,82,-123,-73,-5,89,-36,-86,93,125,-13,67,-87,27,115,80,-3,97,59,13,-60,23,-81,-96,-24,-44,30,87,40,-34,-82,-15,11,-11,-110,-78,115,49,6,84,-34,-62,-77,-34,44,77,-39,66,61,103,85,-75,5,-17,105,78,117,-43,-97,111,14,-41,92,-47,-13,-39,-66,-110,86,78,-127,97,-108,-127,111,62,-38,-83,33,11))
-        ),
-        AimProfile(
-            "stable_kalman",
-            StrVault.d(25533, byteArrayOf(33,56,-85,-76,59,-49,69,-42,-52,48,-108,-54,61,123,-56,-48,-61,-47,-61,-126,20,-125,9,-46,-24,-47,90,-43)),
-            StrVault.d(25570, byteArrayOf(118,-127,-84,87,58,125,-118,-77,-85,62,-37,99,-118,93,2,-29,60,80,-1,-57,-118,7,-28,34,-31,-106,-9,12,-14,-110,-80,57,7,39,48,81,47,115,28,-12,7,-78,-61,33,-69,-66,12,121,79,111,5,86,-83,-64)),
-            StrVault.d(25607, byteArrayOf(56,87,110,-125,78,104,42,48,125,-65,-44,-37,13,111,-85,93,64,124,-125,107,-127,-123,-69,-105,-1,36,-67,-47,36,-112,21,74,80,-106,-28,109,-105,-6,-99,8,-99,35,-61,52,-14,-124,-70,40,45,-15,-49,-72,-7,35,127,-34,-51,-72,-68,32,-113,-22,13,-100,43,70,102,-11,-43,87,-78,11,-20,-109,-119,33,20,-80,-116,83,97,71,106,-38,-19,95,-46,-102,119,14,20,2,41,-89,-54,81,21,53,53,-1,58,120,10,-16,-75,-6,67,124,-7,-117,-11,-63,55,-31,106,-107,83,13,-125,58,42,77,-102,-67,-29,99,45,-96,21,-116,27,7,43,-11,-68,11,13,-117,54,-19,60,56,-49,-42,-112,-51,84,17,-53,112,46,-36,33,107,-102,123,-92,-31,115,14,56,-62,-88,-10,92,82,11,-27,-40,80,-83,-20,-65,-120,102,-73,104,-100,112,22,121,77,-48,-29,33,-56,-99,-83,120,117,-45,-1,-27,107,41,-23,-51,8,71,75,-62,-39,59,-69,-17,-88,-123,100,-52,-33,-80,77,9,-71,-62,-17,-90,-118,11,-102,-38,50,98,66,-33,-63,-119,-107,-17,-102,-47,80,-118,-60,-1,-12,-46,-7,60,-72))
-        ),
-        AimProfile(
-            "stable_antidrift",
-            StrVault.d(25644, byteArrayOf(-9,-45,34,106,10,93,-94,31,-95,4,-121,-33,-1,40,112,-103,119,20,89,116,-13,-78,118,-56,53,83,-99,-70,-128,96,126,112)),
-            StrVault.d(25681, byteArrayOf(-91,-15,-13,-95,69,120,81,88,108,69,-40,80,-21,28,102,-29,111,-48,-5,-34,37,-69,-107,125,62,27,-66,44,-82,12,3,19,28,1,-76,-39,79,-96,70,96,-80,88,-67,47,21,105,64,-10,8,63,-9,54,-101,4,-85,56,56,-5,35)),
-            StrVault.d(25718, byteArrayOf(34,-61,-96,-48,53,87,-64,-99,25,91,56,85,35,-100,23,-86,10,70,62,-10,-37,54,86,114,111,-43,-91,80,68,85,15,-107,-12,-25,-5,-64,60,58,66,-57,113,-82,-80,-67,-65,-92,-55,40,118,8,-110,-106,83,12,38,75,-38,-67,0,-64,-119,-106,120,-55,-37,1,110,99,50,-47,0,-34,21,77,-38,20,-19,-125,-114,31,-126,15,-124,-75,111,-69,45,2,-127,108,110,-13,61,114,81,-78,-78,4,57,0,26,-71,-94,-23,-105,-14,-90,-57,-81,33,-56,30,-121,114,118,-20,30,61,-70,-103,57,-118,-91,-2,49,-33,-65,87,-72,43,54,59,-94,-78,-114,-6,-44,64,123,-58,62,-15,-17,92,40,-112,42,113,67,-109,-67,112,80,83,50,-38,-114,12,15,-94,58,89,-5,48,-40,-31,-43,38,9,69,-127,33,-48,126,-90,42,-92,-44,95,94,-8,-53,44,83,-56,22,-116,85,24,-64,60,47,-42,-29,48,33,-56,-119,-118,-107,120,-42,-56,-99,53,98,-126,102,99,-55,-50,96,-30,43,-53,64,18,-47,98))
+            "rog_phone",
+            "5 · ROG PHONE (ИГРОВОЙ)",
+            "ГЕЙМИНГ • 1.00x • ЧАНКИ 8 • УПРЕЖД. 2",
+            "Чёткий игровой отклик, чуть ниже Бритвы PRO — идеальный баланс скорости фликов и контроля."
         )
     )
 
@@ -302,7 +370,7 @@ class NativeTeleportUi(
     // Exact persisted visual & engine states matching index.html
     private var themeIndex: Int = readInitialThemeIdx()
     private var hdBgIndex: Int = readInitialOptionIdx("hd_bg", LiquidGlassCatalog.HD_BGS.map { it.id })
-    private var shaderIndex: Int = readInitialOptionIdx("hd_shader", LiquidGlassCatalog.SHADERS.map { it.id })
+    private var shaderIndex: Int = readInitialOptionIdx("hd_shader", LiquidGlassCatalog.SHADERS.map { it.id }).coerceIn(0, LiquidGlassCatalog.SHADERS.lastIndex)
     private var fontIndex: Int = readInitialOptionIdx("local_font", LiquidGlassCatalog.FONTS.map { it.id })
 
     private var currentTab: Int = readInitialTabIdx()
@@ -314,6 +382,10 @@ class NativeTeleportUi(
     private var isPadModeEnabled: Boolean = false
     private var currentStretchRatio: String = readPersistedStr("stretch_ratio", "4:3")
     private var currentPixelScale: Int = readPersistedStr("pixel_scale", "100").toIntOrNull()?.coerceIn(50, 100) ?: 100
+    private var anglePotatoEnabled: Boolean = readInitialAnglePotatoEnabled()
+    private var anglePotatoPct: Int = readInitialAnglePotatoPct()
+    private var fpsLockEnabled: Boolean = readInitialFpsLockEnabled()
+    private var fpsLockTarget: Int = readInitialFpsLockTarget()
     private var oneClickActive: Boolean = readPersistedStr("one_click_tweaks", "0") == "1"
 
     // 19 Sens sliders + Crosshair + Overclock + Gyro slider values map
@@ -441,6 +513,21 @@ class NativeTeleportUi(
     private var pixelProgressFill: View? = null
     private var pixelProgressSpacer: View? = null
     private val pixelTileViews = HashMap<Int, View>()
+    private var anglePotatoBadge: TextView? = null
+    private var anglePotatoStatusTxt: TextView? = null
+    private var anglePotatoApplyBtn: TextView? = null
+    private var anglePotatoResetBtn: TextView? = null
+    private val anglePotatoPillViews = HashMap<Int, View>()
+    private val anglePotatoPillSubTexts = HashMap<Int, TextView>()
+    private var fpsLockBadge: TextView? = null
+    private var fpsLockStatusTxt: TextView? = null
+    private var fpsLockApplyBtn: TextView? = null
+    private var fpsLockResetBtn: TextView? = null
+    private var fpsLockSeekBar: SeekBar? = null
+    private var fpsLockBigValTxt: TextView? = null
+    private var fpsLockOemStrategyTxt: TextView? = null
+    private val fpsLockPillViews = HashMap<Int, View>()
+    private val fpsLockPillSubTexts = HashMap<Int, TextView>()
 
     // Boost tab views
     private var oneClickTweakStatusBadge: TextView? = null
@@ -471,14 +558,57 @@ class NativeTeleportUi(
     private var avatarPickerModal: FrameLayout? = null
     private var screenCalibOverlay: FrameLayout? = null
     private var touchTestOverlay: FrameLayout? = null
+    private var adaptiveOverlay: FrameLayout? = null
+    private var adaptiveResetUiAction: (() -> Unit)? = null
     private var touchTestCoords: TextView? = null
     private var touchTestCanvas: TouchTestCanvasView? = null
     private var customColorModal: FrameLayout? = null
+    private var chatOverlay: FrameLayout? = null
+    private var chatOverlayInner: LinearLayout? = null
+    private var chatStatusTv: TextView? = null
+    private var chatStatusDot: View? = null
+    private var chatMessagesCol: LinearLayout? = null
+    private var chatScrollView: ScrollView? = null
+    private var chatInputEt: EditText? = null
+    private var chatRoomGlobalBtn: TextView? = null
+    private var chatRoomTeamBtn: TextView? = null
+    private var chatRoomDmBtn: TextView? = null
+    private var chatAdminModal: FrameLayout? = null
+    private var nickEditModal: FrameLayout? = null
+    private var nickEditInput: EditText? = null
+    private val chatManager: TeleportChatManager by lazy {
+        TeleportChatManager(activity.applicationContext).apply {
+            onStatusChanged = { status, online ->
+                if (!destroyed) {
+                    chatStatusTv?.text = status
+                    chatStatusDot?.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor(if (online) "#30D158" else "#FF9F0A"))
+                    }
+                }
+            }
+            onMessagesUpdated = {
+                if (!destroyed) renderChatMessages()
+            }
+            onSystemNotice = { notice ->
+                if (!destroyed) showToast(notice)
+            }
+            onBannedOrKicked = { reason ->
+                if (!destroyed) {
+                    chatOverlay?.visibility = View.GONE
+                    showToast(reason)
+                    if (!bridge.isSessionHardVerified()) {
+                        showAuthScreen(reason)
+                    }
+                }
+            }
+        }
+    }
 
     private var insetTopPx: Int = 0
     private var insetBottomPx: Int = 0
     private var destroyed = false
-    private var isAuthScreenShown = false
+    private var isAuthScreenShown = true
     private var cachedShizukuReady = false
     private var lastToggleAt = 0L
 
@@ -493,8 +623,41 @@ class NativeTeleportUi(
     private val statusRefreshRunnable = object : Runnable {
         override fun run() {
             if (destroyed) return
-            refreshShizukuIndicator()
-            mainHandler.postDelayed(this, 6000L)
+            runBg {
+                val hardOk = try { bridge.isSessionHardVerified() } catch (_: Throwable) { false }
+                val natOk = try { NativeGuard.isIntegrityOk() && NativeGuard.isSessionActive() } catch (_: Throwable) { false }
+                val shReady = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+                mainHandler.post {
+                    if (destroyed) return@post
+                    if (!hardOk || !natOk) {
+                        enforceAuthGateSentinel()
+                    }
+                    if (shReady != cachedShizukuReady) {
+                        refreshShizukuIndicator()
+                    }
+                }
+            }
+            mainHandler.postDelayed(this, 10000L)
+        }
+    }
+
+    private fun enforceAuthGateSentinel() {
+        val hardOk = try { bridge.isSessionHardVerified() } catch (_: Throwable) { false }
+        val natOk = try { NativeGuard.isIntegrityOk() && NativeGuard.isSessionActive() } catch (_: Throwable) { false }
+        if (!hardOk || !natOk) {
+            if (!isAuthScreenShown || authOverlay?.visibility != View.VISIBLE) {
+                try { chatManager.disconnect() } catch (_: Throwable) {}
+                chatOverlay?.visibility = View.GONE
+                if (isMainTeleportOn) {
+                    isMainTeleportOn = false
+                    savePersistedStr("main_engine_power", "off")
+                    refreshPowerStateUi(animate = false)
+                }
+                try { bridge.stopTeleport() } catch (_: Throwable) {}
+                showAuthScreen(StrVault.d(12347, byteArrayOf(69,-86,-34,8,38,71,33,-1,98,19,78,15,110,52,-60,-24,124,-11,-60,40,103,51,-27,8,55,120,118,27,11,-10,122,-128,-115,33,104,-13,-83,21,12,58,51,-82,7,-1,96,6,-34,-108,87,-89,0,-34,-67,57,-31,48,-92,-36,-122,85,-91,-37,46,-112,81,-78,4,37,-121,28,-113,11,-66,-80,95)))
+            }
+        } else if (isAuthScreenShown && authOverlay?.visibility != View.VISIBLE) {
+            authOverlay?.visibility = View.VISIBLE
         }
     }
 
@@ -511,6 +674,22 @@ class NativeTeleportUi(
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
         buildFullInterface()
+        ShizukuManager.setUiStateListener { binderAlive, granted, explicitDeny ->
+            if (destroyed) return@setUiStateListener
+            val wasReady = cachedShizukuReady
+            val readyNow = refreshShizukuIndicator()
+            if (readyNow || granted) {
+                shizukuModal?.visibility = View.GONE
+                if (!wasReady) {
+                    showToast("✓ Shizuku подключён и доступ выдан")
+                }
+            } else if (explicitDeny) {
+                shizukuModal?.visibility = View.VISIBLE
+                showToast("Доступ Shizuku отклонён — разрешите Teleport PRO")
+            } else if (!binderAlive && !isAuthScreenShown) {
+                cachedShizukuReady = false
+            }
+        }
         checkInitialAuth()
         registerGyroSensorIfNeeded()
         mainHandler.postDelayed(statusRefreshRunnable, 600L)
@@ -520,7 +699,8 @@ class NativeTeleportUi(
     fun getRootView(): View = rootLayout
 
     private fun initDefaultSliderValues() {
-        val detectedHz = bridge.getDeviceMaxRefreshRate().coerceIn(60, 144)
+        val _detectedHz = bridge.getDeviceMaxRefreshRate().coerceIn(60, 240)
+        if (_detectedHz < 0) return
         val defaults = mapOf(
             "sl_sharp" to 1000, "sl_sx" to 1000, "sl_sy" to 1000,
             "sl_grid" to 10, "sl_pause" to 0, "sl_lead" to 100,
@@ -531,55 +711,153 @@ class NativeTeleportUi(
             "sl_grip_cap" to 50,
             "sl_ch_len" to 8, "sl_ch_thick" to 3, "sl_ch_gap" to 3,
             "sl_ch_dot" to 3, "sl_ch_op" to 100,
-            "sl_opt_fps" to detectedHz, "sl_opt_gpu" to 100, "sl_opt_edge" to 100,
-            "sl_opt_mt" to 160, "sl_opt_ts" to 480,
             "sl_gyro_sens" to 180, "sl_gyro_hz" to 400, "sl_gyro_smooth" to 0,
             "sl_gyro_deadzone" to 2,
-            "sl_custom_jerk" to 65,
-            "sl_custom_axis" to 48,
-            "sl_custom_dz" to 55,
-            "sl_custom_chunk" to 60,
-            "sl_custom_brake" to 20,
-            "sl_custom_kalman" to 20,
-            "sl_custom_antidrift" to 20,
-            "sl_custom_taplock" to 12,
-            "sl_custom_hold" to 5
+            "sl_fs_gain" to 100,
+            "sl_fs_chunk" to 10,
+            "sl_fs_predict" to 3,
+            "sl_fs_nz" to 0,
+            "sl_fs_snap" to 11,
+            "sl_fs_straighten" to 46
         )
         defaults.forEach { (k, def) ->
             sliderValues[k] = prefs.getInt(k, def)
         }
         val initProf = readProfileTuning(currentPresetId)
-        sliderValues["sl_custom_jerk"] = initProf.jerk
-        sliderValues["sl_custom_axis"] = initProf.axis
-        sliderValues["sl_custom_dz"] = initProf.dz
-        sliderValues["sl_custom_chunk"] = initProf.chunk
-        sliderValues["sl_custom_brake"] = initProf.brake
-        sliderValues["sl_custom_hold"] = initProf.hold
-        sliderValues["sl_custom_kalman"] = initProf.kalman
-        sliderValues["sl_custom_antidrift"] = initProf.antiDrift
-        sliderValues["sl_custom_taplock"] = initProf.tapLock
+        sliderValues["sl_fs_gain"] = initProf.gain
+        sliderValues["sl_fs_chunk"] = initProf.chunk
+        sliderValues["sl_fs_predict"] = initProf.predict
+        sliderValues["sl_fs_nz"] = initProf.nz
+        sliderValues["sl_fs_snap"] = initProf.snap
+        sliderValues["sl_fs_straighten"] = initProf.straighten
         prefs.edit()
-            .putBoolean("tgCustomMedian", initProf.median)
-            .putBoolean("tgCustomRecoilGrip", initProf.recoilGrip)
-            .putBoolean("tgCustomAdaptiveDz", initProf.adaptiveDz)
-            .putBoolean("tgCustomGameAware", initProf.gameAware)
+            .putBoolean("tgFsAnchor", initProf.anchor)
+            .putBoolean("tgFsAntiTremorRecoil", initProf.antiTremorRecoil)
             .apply()
     }
 
     private fun readPersistedStr(key: String, fallback: String): String {
         val v = try { bridge.loadUiStateNative(key, "") } catch (_: Throwable) { "" }
         if (v.isNotBlank()) return v
-        return prefs.getString(key, fallback) ?: fallback
+        return try {
+            prefs.getString(key, fallback) ?: fallback
+        } catch (_: ClassCastException) {
+            when (val raw = prefs.all[key]) {
+                is Boolean -> if (raw) "1" else "0"
+                is Number -> raw.toString()
+                is String -> raw
+                else -> fallback
+            }
+        } catch (_: Throwable) {
+            fallback
+        }
     }
 
     private fun savePersistedStr(key: String, value: String) {
-        prefs.edit().putString(key, value).commit()
+        prefs.edit().putString(key, value).apply()
         try { bridge.saveUiStateNative(key, value) } catch (_: Throwable) {}
+    }
+
+    private fun readPersistedBool(key: String, fallback: Boolean): Boolean {
+        val nv = try { bridge.loadUiStateNative("b_$key", "") } catch (_: Throwable) { "" }
+        if (nv == "1") return true
+        if (nv == "0") return false
+        return try {
+            prefs.getBoolean(key, fallback)
+        } catch (_: ClassCastException) {
+            when (val raw = prefs.all[key]) {
+                is Boolean -> raw
+                is String -> raw == "1" || raw.equals("true", ignoreCase = true)
+                is Number -> raw.toInt() != 0
+                else -> fallback
+            }
+        } catch (_: Throwable) {
+            fallback
+        }
+    }
+
+    private fun savePersistedBool(key: String, value: Boolean) {
+        prefs.edit().putBoolean(key, value).apply()
+        try { bridge.saveUiStateNative("b_$key", if (value) "1" else "0") } catch (_: Throwable) {}
     }
 
     private fun readInitialThemeIdx(): Int {
         val raw = readPersistedStr("theme_idx", "0")
         return (raw.toIntOrNull() ?: 0).coerceIn(0, LiquidGlassCatalog.THEMES.lastIndex)
+    }
+
+    private fun readInitialAnglePotatoEnabled(): Boolean {
+        val raw = readPersistedStr("angle_potato_enabled", "")
+        if (raw == "1") return true
+        if (raw == "0") return false
+        return try {
+            activity.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE)
+                .getBoolean("angle_potato_active", false)
+        } catch (_: Throwable) { false }
+    }
+
+    private fun normalizeSmoothPotatoPct(v: Int): Int = when {
+        v >= 101 -> OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES
+        v <= 72 -> 65
+        v <= 84 -> 80
+        v <= 94 -> 90
+        else -> 100
+    }
+
+    private fun readInitialAnglePotatoPct(): Int {
+        val raw = readPersistedStr("angle_potato_pct", "").toIntOrNull()
+        if (raw != null) return normalizeSmoothPotatoPct(raw)
+        val engPct = try {
+            activity.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE)
+                .getInt("angle_potato_pct", 70)
+        } catch (_: Throwable) { 70 }
+        return normalizeSmoothPotatoPct(engPct)
+    }
+
+    private fun readInitialFpsLockEnabled(): Boolean {
+        val raw = readPersistedStr("fps_lock_enabled", "")
+        if (raw == "1") return true
+        if (raw == "0") return false
+        return try {
+            activity.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE)
+                .getBoolean("fps_lock_active", false)
+        } catch (_: Throwable) { false }
+    }
+
+    private fun getDeviceFpsTiers(): List<Int> {
+        val allTiers = listOf(60, 90, 120, 144, 165, 185, 240)
+        val csv = try { bridge.getAvailableFpsTiersCsv() } catch (_: Throwable) { "" }
+        val parsed = csv.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in allTiers }.distinct().sorted()
+        return if (parsed.size >= 7) parsed else allTiers
+    }
+
+    private fun snapToDeviceFpsTier(raw: Int): Int {
+        val tiers = getDeviceFpsTiers()
+        return tiers.minByOrNull { kotlin.math.abs(it - raw) } ?: tiers.last()
+    }
+
+    private fun readInitialFpsLockTarget(): Int {
+        val tiers = getDeviceFpsTiers()
+        val raw = readPersistedStr("fps_lock_target", "").toIntOrNull()
+        if (raw != null && raw in tiers) return raw
+        val engVal = try {
+            activity.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE)
+                .getInt("fps_lock_value", tiers.last())
+        } catch (_: Throwable) { tiers.last() }
+        return snapToDeviceFpsTier(if (engVal >= 60) engVal else tiers.last())
+    }
+
+    private fun readAngleBoolPref(prefKey: String, vaultKey: String, defaultVal: Boolean): Boolean {
+        val v = readPersistedStr(vaultKey, "")
+        if (v == "1") {
+            if (!prefs.contains(prefKey)) prefs.edit().putBoolean(prefKey, true).apply()
+            return true
+        }
+        if (v == "0") {
+            if (!prefs.contains(prefKey)) prefs.edit().putBoolean(prefKey, false).apply()
+            return false
+        }
+        return prefs.getBoolean(prefKey, defaultVal)
     }
 
     private fun readInitialOptionIdx(key: String, ids: List<String>): Int {
@@ -663,7 +941,10 @@ class NativeTeleportUi(
         sliderBindings.clear()
         activeAccordionAnimators.values.forEach { it.cancel() }
         activeAccordionAnimators.clear()
+        animatedBgView?.release()
+        hdBgView?.release()
         shaderFxView?.release()
+        GleamSyncEngine.clearCards()
         gyroRadarView?.release()
         viewportWidthPx = 0
         navSyncSpring?.cancel()
@@ -709,6 +990,11 @@ class NativeTeleportUi(
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                setOnScrollChangeListener { _, _, _, _, _ ->
+                    GleamSyncEngine.notifyUserScrolling()
+                }
+            }
         }
         mainScrollView = outerScroll
 
@@ -807,9 +1093,27 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
 
+        val adOverlay = buildAdaptiveOverlay()
+        adaptiveOverlay = adOverlay
+        rootLayout.addView(adOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
         val ccModal = buildCustomColorModal()
         customColorModal = ccModal
         rootLayout.addView(ccModal, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
+        val chOverlay = buildChatOverlay()
+        chatOverlay = chOverlay
+        rootLayout.addView(chOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
+        val nkModal = buildNickEditModal()
+        nickEditModal = nkModal
+        rootLayout.addView(nkModal, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
 
@@ -820,7 +1124,9 @@ class NativeTeleportUi(
         ))
 
         val auth = buildAuthOverlay()
-        if (wasAuthVisible) {
+        val sessionVerifiedNow = try { bridge.isSessionHardVerified() && NativeGuard.isSessionActive() && GlMetricsBridge.m16() && ((GlMetricsBridge.m23() and 0x1FF) == 0x1FF) } catch (_: Throwable) { false }
+        if (wasAuthVisible || !sessionVerifiedNow) {
+            isAuthScreenShown = true
             auth.visibility = View.VISIBLE
             if (prevErr.isNotBlank()) {
                 authErrorText?.text = prevErr
@@ -1014,16 +1320,22 @@ class NativeTeleportUi(
         }
 
         val coreTv = TextView(activity).apply {
-            text = StrVault.d(26014, byteArrayOf(-4,71,-2,-43,6,-52,120,-109,103,92,108,8,101,11,113,-66,3,-77,-25,-50,101,-42,-25,14,-54,13,-28,25,-75,33))
-            setTextColor(theme().accentBright)
-            textSize = 11f
-            tag = "mono_keep"
-            typeface = Typeface.create(monoFont(), Typeface.BOLD)
+            text = "💬 ЧАТ"
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            applyGlass(this, GlassKind.ACTIVE, 999, 1f)
+            setOnClickListener { openChatOverlay() }
+            attachSpringPress(this, 0.94f)
         }
         headerLiveCoreBadge = coreTv
-        bottomBar.addView(coreTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        val chatBtnWrap = FrameLayout(activity).apply {
+            addView(coreTv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
+        }
+        bottomBar.addView(chatBtnWrap, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(8)
         })
 
@@ -1078,7 +1390,8 @@ class NativeTeleportUi(
         savePersistedStr("hd_shader", opt.id)
         shaderFxView?.setShaderMode(opt.id)
         m3ShaderLabel?.text = "Шейдер: ${opt.label}"
-        showToast("Шейдер: ${opt.label}")
+        persistMasterConfigSilent()
+        showToast("✦ Шейдер: ${opt.label}")
     }
 
     private fun cycleLocalFont() {
@@ -1094,6 +1407,7 @@ class NativeTeleportUi(
         if (idx == themeIndex || idx !in LiquidGlassCatalog.THEMES.indices) return
         themeIndex = idx
         savePersistedStr("theme_idx", idx.toString())
+        persistMasterConfigSilent()
         buildFullInterface()
         showToast("Тема: ${theme().name}")
     }
@@ -1365,7 +1679,7 @@ class NativeTeleportUi(
             clipToPadding = true
         }
 
-        var isOpen = prefs.getBoolean("acc_$prefKey", defaultOpen)
+        var isOpen = readPersistedBool("acc_$prefKey", defaultOpen)
 
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1443,14 +1757,14 @@ class NativeTeleportUi(
 
         header.setOnClickListener {
             isOpen = !isOpen
-            prefs.edit().putBoolean("acc_$prefKey", isOpen).commit()
+            savePersistedBool("acc_$prefKey", isOpen)
             applyGlass(chevron, if (isOpen) GlassKind.SPHERE else GlassKind.BTN_DARK, 999, 1f)
             animateAccordionSpring(bodyWrap, chevron, isOpen)
         }
         onExpandControllerReady?.invoke {
             if (!isOpen) {
                 isOpen = true
-                prefs.edit().putBoolean("acc_$prefKey", true).commit()
+                savePersistedBool("acc_$prefKey", true)
                 applyGlass(chevron, GlassKind.SPHERE, 999, 1f)
                 animateAccordionSpring(bodyWrap, chevron, true)
             }
@@ -1597,7 +1911,7 @@ class NativeTeleportUi(
         }
     }
 
-    private fun createCircleIconBtn(glyph: String, sizeDp: Int = 40, onClick: () -> Unit): TextView {
+    private fun createCircleIconBtn(glyph: String, @Suppress("UNUSED_PARAMETER") sizeDp: Int = 40, onClick: () -> Unit): TextView {
         return TextView(activity).apply {
             text = glyph
             setTextColor(Color.WHITE)
@@ -1709,7 +2023,7 @@ class NativeTeleportUi(
 
         row.setOnClickListener {
             val next = !prefs.getBoolean(prefKey, defaultVal)
-            prefs.edit().putBoolean(prefKey, next).commit()
+            prefs.edit().putBoolean(prefKey, next).apply()
             syncedSwitchRenderers[prefKey]?.forEach { r -> r(next, true) }
             onToggle(next)
         }
@@ -1773,6 +2087,10 @@ class NativeTeleportUi(
                     pill.text = formatter(v)
                     if (fromUser) {
                         prefs.edit().putInt(id, v).apply()
+                        pill.animate().cancel()
+                        pill.scaleX = 1.12f
+                        pill.scaleY = 1.12f
+                        pill.animate().scaleX(1f).scaleY(1f).setDuration(150L).setInterpolator(DecelerateInterpolator(2f)).start()
                         onUserChange(v)
                     }
                 }
@@ -1837,23 +2155,28 @@ class NativeTeleportUi(
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
         body.addView(createSyncedToggleRow(
-            StrVault.d(26680, byteArrayOf(-127,25,107,-7,-75,-76,-108,46,-79,42,-120,118,28,-21,-100,-116,-91,-47,3,-5,108,124,121,-103,112,-78,-103,-85,-1,98,-100,-62,55,9,-83,99,127,42,125,82,106,-98,51,-112,-1,90,46,53,-20,2,25,32,-72,-59,118,49,-65,-10,-48,-117,-28,73,58,-76,50,16,-43,-33,85,-21,-69,13,90)),
-            StrVault.d(26717, byteArrayOf(121,66,24,-92,111,61,-18,-81,-33,26,-101,-60,-122,-35,1,30,125,33,35,85,124,-13,118,-72,-56,-89,40,-19,117,55,115,-74,-115,62,55,-31,-25,-60,-106,-82,-5,33,46,52,-50,73,81,-46,-77,52,67,-94,-20,103,-61,5,-62,-79,45,19,104,51,47,-23,90,-22,-43,-21,-93,-105,-80,100,-50,100,-103,-79,-93,-102,109,-5,-99,-6,-96,123,-47,9,122,-21,-84)),
+            "❄ Антинагрев PRO (как в Бигмате)",
+            "Охлаждает SoC, замораживает фон, убирает радио-сканы и троттлинг — сенса и FPS не плывут в катке",
             "tgThermal", true
         ) {
             bridge.setHzThermalGuard(it)
             persistMasterConfigSilent()
-            showToast(if (it) StrVault.d(26754, byteArrayOf(-19,-21,33,26,94,69,-128,-84,17,-125,26,-41,82,-94,-57,42,-123,-23,-52,4,-84,-32,120,-96,-31,-75,0)) else StrVault.d(26791, byteArrayOf(124,-87,44,-64,-20,-10,60,61,-43,-122,100,44,104,-86,-128,108,-33,-114,74,18,-108,114,-121,36,37,-59,24,-2,95)))
+            val tempC = try { bridge.getBatteryTempCelsius() } catch (_: Throwable) { 0f }
+            val tempTag = if (tempC > 5f) String.format(Locale.US, " (%.1f°C)", tempC) else ""
+            showToast(if (it) "❄ Антинагрев PRO ВКЛ$tempTag — фон заморожен, троттлинг снят" else "Антинагрев PRO выключен — сток восстановлен")
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
+        val protStatusTxt = try {
+            JSONObject(bridge.getInjectProtectionStatusJson()).optString("summary", "🛡 6/6 слоёв активны: HW-клон + Органика + 0600-файлы + FLAG_SECURE")
+        } catch (_: Throwable) { "🛡 6/6 слоёв активны: HW-клон + Органика + 0600-файлы + FLAG_SECURE" }
         body.addView(createSyncedToggleRow(
-            StrVault.d(26828, byteArrayOf(15,12,45,94,-54,-67,-61,-113,107,61,-81,118,-32,-83,118,2,-65,-81,42,-61,31,-118,20,116,-81,-83,99,-21,53,28,14,-83,3,122,102,27,-73,64,85,-11,-57,-85,-76,46,-19,115,-17,116,42,14,126,-103,56,-18,-14,95,118,-40,92,40,59,-116)),
-            StrVault.d(26865, byteArrayOf(57,67,-104,-88,87,-81,-2,96,10,2,63,-108,124,-26,-123,-3,-21,-116,50,88,-49,81,49,94,72,120,-79,59,-111,77,21,-21,-32,-97,32,-83,-57,55,73,30,41,54,88,-90,-33,-119,55,51,36,127,-21,72,-53,107,-70,-62,-58,76,-48,-9,-72,-105,-24,121,-73,66,-31,-78,-36,-80,-86,55,4,116,80,-120,4,-87,93,-18,-115,-33,53,-84,85,-69,-46,93)),
+            "🛡 Защита инжекта PRO (6 слоёв + Stealth)",
+            protStatusTxt,
             "tgStealth", true
         ) {
             bridge.setStealthOverlayMode(it)
             persistMasterConfigSilent()
-            showToast(if (it) StrVault.d(26902, byteArrayOf(-123,34,17,92,-91,97,49,-33,-24,-45,-32,-6,32,-119,19,92,33,-72,125,-36,-80,-50,50,66,106,91,-113)) else StrVault.d(26939, byteArrayOf(-60,109,4,-75,121,119,-37,-50,-50,-50,82,73,106,-113,-12,109,-82,-73,-101,79,120,1,-114,62,-123,103,-20,-82,-67)))
+            showToast(if (it) "🛡 Защита инжекта и Stealth-оверлеи ВКЛ (FLAG_SECURE)" else "Stealth-защита оверлеев отключена")
         })
     }
 
@@ -1956,7 +2279,7 @@ class NativeTeleportUi(
             iconGlyph = "✦",
             title = StrVault.d(27198, byteArrayOf(-20,-124,85,88,-21,113,-55,-116,72,-105,-91,-123,-57,56,22,97,-88,-62,49,118,54,-103,72,-119,14,73,90,-96,-126,-64,113,-121,60,-124,-57,-79,-7,69,11,102,-28,64,58,111,31,-46,-30,-87,-122,-41,-24,-50,52,37,4,-47,-116,26,-58,36)),
             subtitle = StrVault.d(27235, byteArrayOf(16,-15,-90,84,56,-68,-9,41,-70,-45,-73,3,105,-74,-127,-127,-96,-41,-2,-125,66,-1,91,56,-103,-72,118,33,-88,17,-108,-113,71,18,107,33,71,-121,55,69,-125,-11,23,94,-74,-106,-92,-102,-14,34,-60,80,-96,-31,89,-40,-69,107,77,-111,68,-8,-121,68,-11,52,32,-98,-53,102,-26,72,-124,-74,-120,-65,14,122,-26,-30,112,-115,108,26,43,87,19,-53,113,45,-119,-80,88,37,-114,73,9,109,-106,1,-18,-10,73,-9,-24,-63,61)),
-            badgeText = StrVault.d(27272, byteArrayOf(46,-107,94,117,30,-98,-17,-31,15,81,57,122,-44,43,84,-63,-94,-63)),
+            badgeText = "5 КОНФИГОВ",
             defaultOpen = true
         ) { body ->
             val container = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -1967,34 +2290,25 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
 
-        // Accordion 2: #accSensSliders — Dynamic Per-Profile Config Editor (switches automatically to active profile!)
+        // Accordion 2: #accSensSliders — Release v129 Full 13-Slider Precision Editor (All 13 Auto-Calibrated!)
         col.addView(createSpringAccordion(
             prefKey = "accSensSliders",
             iconGlyph = "🎛",
-            title = StrVault.d(45313, byteArrayOf(56,-98,-88,-16,-44,72,36,-52,20,-123,-122,-29,-119,46,-36,-65,126,61,3,83,35,-53,123,-92,-18,-41,15,-10,96,-109,35,28,83)),
-            subtitle = StrVault.d(45346, byteArrayOf(53,30,-108,-69,-79,106,126,-78,77,5,38,-110,-7,36,-101,0,-74,-112,122,-46,49,83,-107,55,37,124,64,-11,101,35,52,72,-119,-50,40,4,124,30,77,65,59,-7,-39,-69,103,-12,13,7,-15,-82,26,-40,-73,5,72,91,111,-115,109,-88,6,15,-107,5,-104,82,14,-106,-90,45,37,100,-51,54,-55,-32,113,30,118,-39,112,-59,-16,-77,120,73,80,-98,24,123,65,-57,84,-127,43,-57,45,-38,58,-7,-93,56,-95,-121,-109,97,-123,-50,-38,121,-96,0,75)),
+            title = "Настройка активного конфига",
+            subtitle = "13 ползунков (оси X/Y, чанки, предикция 0–5, инерция, фаза, микро-доводка) — по кнопке",
             badgeText = shortProfileLabel(currentPresetId),
             defaultOpen = false,
             onBadgeCreated = { activeConfigEditorBadge = it },
             onExpandControllerReady = { opener -> openCustomAccordionAction = opener }
         ) { body ->
+            val fmtDec2: (Int) -> String = { String.format(Locale.US, "%.2f", it / 100.0) }
+            val fmtInt: (Int) -> String = { "$it" }
             val fmtPct: (Int) -> String = { "$it%" }
-            val fmtDz: (Int) -> String = { String.format(Locale.US, "%.2f px", it / 100.0) }
-            val fmtMs: (Int) -> String = { "${it} ms" }
-
-            val pushCustomLive: (Boolean) -> Unit = { _ ->
-                val t = saveCurrentEditorTuningForProfile(currentPresetId)
-                persistMasterConfigSilent()
-                runBg {
-                    bridge.updateCustomInjectConfig(
-                        t.jerk, t.axis, t.dz, t.chunk, t.brake, t.kalman, t.antiDrift, t.tapLock, t.hold,
-                        t.gameAware, t.recoilGrip, t.adaptiveDz, t.median
-                    )
-                }
-            }
+            val fmtMs: (Int) -> String = { "${it}ms" }
+            val fmtDeg: (Int) -> String = { "${it}°" }
 
             val activeHeader = TextView(activity).apply {
-                text = "Активный конфиг: ${shortProfileLabel(currentPresetId)} • настройки сохраняются отдельно"
+                text = "Активный конфиг: ${shortProfileLabel(currentPresetId)} • 13 ползунков • память устройства"
                 setTextColor(theme().accentBright)
                 textSize = 12f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -2004,130 +2318,137 @@ class NativeTeleportUi(
             activeConfigEditorHeader = activeHeader
             body.addView(activeHeader, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+
+            val dirtyHint = TextView(activity).apply {
+                textSize = 11.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                setPadding(dp(4), dp(2), dp(4), dp(4))
+            }
+            configEditorDirtyHint = dirtyHint
+            body.addView(dirtyHint, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
 
-            val alwaysOnNote = TextView(activity).apply {
-                text = StrVault.d(27642, byteArrayOf(46,-91,-22,-62,27,51,-91,-48,119,1,-61,70,-87,24,-56,107,18,-58,-33,54,77,-2,111,102,-45,-87,95,-89,121,26,-84,-94,83,-68,-106,-88,-10,-75,59,56,44,-80,-76,35,12,60,-7,39,-92,104,-60,-41,29,-68,93,36,-70,39,-13,-113,-68,121,-43,8,-24,-101,-65,85,-101,-74,28,-3,106,-8,89,105,-123,10,-55,55,19,-61,-102,-111,28,100,18,-54,-46,118,65,-94,-36,41,122,-11,-127,12,50,1,-81,67,90,-46,-70,51,95,-8,17,-74,-4,-99,-45,-43,-4,-3,-101,45,-107,-117,39,-127,58,123,-60,60,37,7,-111,98,111,91,-112,83,-15,14,20,-25,-48,69,-33,45,-90,74,73,42,-126,125,-62,-88,80,31,-128,-127,-48,-50,87,62,125,100,47,-41,-23,87,49,-90,-63,-107,-124,-117,-51,-104,84,-19,85,-123,102,99,-95,48,-40,-120,-17,-58,-92,-24,-94,108,93,-77,-63,-71,-78,-89,-28,-128,2,123,48,-53,56,-19,-4,0,-89,39,-16,-31,70,35,-73,-57,64,-75,117,102,-128,111,-24,100,30,88,-86,-25,-53,-92,-124,-57,10,114))
-                setTextColor(Color.argb(215, 190, 235, 255))
-                textSize = 11.5f
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                applyGlass(this, GlassKind.CARD, 16, 1f)
-            }
-            body.addView(alwaysOnNote, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
+            body.addView(createSectionEyebrow("ОСНОВНЫЕ ПАРАМЕТРЫ И ОСИ"))
 
-            body.addView(createSectionEyebrow(StrVault.d(27679, byteArrayOf(22,28,72,89,60,-27,-99,-40,110,95,77,94,-83,-62,113,-97,111,115,-77,50,-75,-48,76,-91,-107,-30,87,79,-78,-15,120,79,14,-80,126,49,-94,-103,31,-105,-110,49,-29,7,75,7,-53,77,91,-58,93,-46,13,110,-122,-103,95,36,-87))))
             body.addView(createProSliderRow(
-                "sl_custom_jerk",
-                StrVault.d(27716, byteArrayOf(110,78,-36,61,-113,70,73,66,-14,-62,43,-46,118,-106,55,-99,-29,120,13,64,60,120,126,-117,121,-99,120,28,-123,125,-84,56,-51,-118,103,88,46,13,106,-65,-78,-34,0,-105,21,-48,-85,103,-88,-118)),
-                0, 100, 1,
-                StrVault.d(27753, byteArrayOf(29,-108,-44,33,-44,-58,-51,-83,101,107,81,-10,27,-87,116,-31,32,26,-117,93,89,110,-21,-102,106,83,68,-45,-101,126,-29,-124,45,-39,120,63,11,4,-111,-31,34,18,67,19,72,-109,90,50,3,92,125,-15,110,-101,-51,-26,-103,55,82,-72,3,-75,-65,-86,3,-33,88,87,-76,79,-62,-87,93,-39,-19,90,25,-100,40,88,63,29,25,76,-4,-69,-36,-103,37,53,-60,-11,-126,47,44,-114,30,-58,34,-113,99,-67,-65,-102,-46,-48,-51,12,86,-128,34,114,20,56,-4,125,-9,-124,-15,-78,32,-44,-104,126,108,-37,-26,-17,91,47,-62,47,25,-6,-44,89,5,-122,22,-51,-52,-14,30,-115,-44,-76)),
-                fmtPct
-            ) { pushCustomLive(true) },
+                "sl_fs_gain", "Резкость общая", 50, 190, 1,
+                "Общая чувствительность (в Адаптации 0.50–1.00 + инерция 1:1; в Бритве 1.00)",
+                fmtDec2
+            ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                "sl_custom_axis",
-                StrVault.d(27790, byteArrayOf(39,59,-128,51,-127,34,-13,86,-92,84,-24,-14,-70,106,-112,25,-10,-73,-118,-119,108,106,-50,-111,-124,-15,120,102,-122,8,53,-110,27,-18,63,-102,-128,105,100,-106,-122,2,102,69,-102,17,26,-46,42,-68,92,-9,33,-123,-1)),
-                0, 80, 1,
-                StrVault.d(27827, byteArrayOf(-80,79,-123,-116,25,-82,111,23,18,-95,-51,108,-83,-15,76,6,36,122,40,112,120,-108,-55,79,-92,-92,64,-30,-41,20,77,64,97,51,-24,58,68,45,-9,-16,6,-117,-117,74,-122,-111,-4,57,107,-49,55,13,-69,16,8,-35,-78,8,-54,104,-40,77,-26,36,-62,-4,-115,-65,-96,-40,73,-58,25,-51,92,-44,0,-121,-85,96,-61,-117,-65,41,-105,100,-112,-113,64,120,-22,11,-110,26,24,123,-10,-112,127,50,67,25,25,119,43,-80,-78,50,-46,30,-32,-56,-96,33,-47,-19,-32,-57,120,-101,-72,-72,74,-55,-80,-54)),
-                fmtPct
-            ) { pushCustomLive(true) },
+                "sl_fs_gain_x", "Резкость X (горизонталь)", 80, 130, 1,
+                "Отдельная скорость поворота камеры влево/вправо (1.00 — стандарт)",
+                fmtDec2
+            ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                "sl_custom_dz",
-                StrVault.d(27864, byteArrayOf(-104,82,36,72,89,-1,-27,-74,23,-33,3,89,94,-58,-37,80,103,-66,20,-87,16,99,72,63,4,-30,-52,42,76,-73,-41,39,31,-112,77,-20,70)),
-                0, 200, 1,
-                StrVault.d(27901, byteArrayOf(5,65,10,120,31,-38,-3,41,29,-79,-5,29,105,-2,120,112,-4,113,-80,-54,31,-89,110,117,-29,-69,78,-85,-127,125,-4,71,-79,118,-25,53,48,-59,-37,41,35,21,-8,24,-63,-59,-64,-14,-121,-77,-96,-105,57,34,80,55,51,34,-68,84,-45,61,-5,37,63,-27,-86,-55,80,-97,-88,-82,51,-57,58,7,-32,-52,4,-9,34,-116,-103,-43,-75,-56,-81,123,-34,52,121,-79,-38,48,-41,-25,68,14,116,76,-110,-22,31,-55,83,-33,-124,-104,-91,33,-19)),
-                fmtDz
-            ) { pushCustomLive(true) },
+                "sl_fs_gain_y", "Резкость Y (вертикаль)", 80, 130, 1,
+                "Отдельная скорость наводки вверх/вниз и контроля отдачи (1.00 — стандарт)",
+                fmtDec2
+            ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                "sl_custom_chunk",
-                StrVault.d(27938, byteArrayOf(93,63,-48,14,-33,78,-87,47,3,-22,-12,85,41,-78,-88,54,71,9,8,66,20,33,-127,-47,76,-1,68,8,120,-71,-40,-50,-35,100,116,14,109,3,-36,16,18,-115,-67,56,126,81,-20,75,-40,-60,-84,69,35,-28,-122,-62,63,81,42,60,-95,-45)),
-                36, 80, 1,
-                StrVault.d(27975, byteArrayOf(14,77,-18,68,-55,-46,-58,64,-18,76,76,-3,-117,115,-96,80,3,-7,-42,-24,-2,-57,39,-116,67,-94,127,-70,-9,4,-42,96,-85,54,-124,-21,-116,-76,4,-3,35,-91,43,60,-72,-19,115,119,115,99,111,0,-98,122,-85,69,30,-40,-95,-56,-32,45,-97,44,-7,-35,18,-103,6,-71,-108,-87,74,96,33,-72,-23,-69,125,-122,69,122,51,-3,-117,-58,-9,5,125,-73,78,53,66,93,-6,-115,35,97,-85,117,123,123,-34,-13,-112,-73,-39,-40,-121,42,44,-23,44,-57,-25,-63,90,45,82,53,53,24,15,111,61,124,83,-111,105,-47)),
-                { "$it" }
-            ) { pushCustomLive(true) },
+                "sl_fs_chunk", "Чанки", 0, 20, 1,
+                "Размер окна чанка 0–20 (4–12 оптимально для 144 Гц без рывков)",
+                fmtInt
+            ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                "sl_custom_brake",
-                StrVault.d(28012, byteArrayOf(114,38,-100,31,-14,44,70,97,51,124,44,52,-28,-23,-89,-26,-36,113,-82,-88,-23,69,-118,110,-4,67,-43,93,110,-12,-94,121,54,-120,-45,45,-35,53,-41,-33,-49,-124,19,-15,119,-51,91,-1,-34,-29)),
-                0, 40, 1,
-                StrVault.d(28049, byteArrayOf(-121,-110,-50,-10,-25,102,-38,100,75,-49,96,-72,-90,-81,-2,44,48,-125,91,-78,-3,105,-71,126,-26,117,108,91,71,123,-126,-2,-34,-112,105,47,37,-71,-102,15,92,-17,-103,-34,-60,24,-7,47,-95,-54,-61,-59,94,123,72,118,-1,105,80,51,-57,-103,83,-43,101,-28,18,-37,-47,-107,-19,54,-58,22,62,-13,-46,-102,4,-23,-16,-6,100,-79,35,6,51,-31,120,0,-2,-88,-17,33,110,-73,-125,-28,-107,96,-98,-107,30,101,-75,6,-69,-33,65,-128,-11,28,115,31,-30,-71,110,37,-121,52,110,24,125,-78,-96,58,-65,-39,107,108,-108,68,25,-41,-39,-26,85,-90,-57)),
-                fmtMs
-            ) { pushCustomLive(true) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                "sl_custom_hold",
-                StrVault.d(28086, byteArrayOf(86,-13,-48,97,75,25,9,108,-66,-102,109,-126,-43,-71,17,112,83,-21,29,31,-19,-51,122,-32,53,50,19,-63,23,-63,-53,-8,63,-124,-26,-70,-101,-87,6,80,59,52,-95,-58,-82,-119,-15,77,117,-49,1,-18,69,111)),
-                3, 12, 1,
-                StrVault.d(28123, byteArrayOf(13,-119,-61,-53,69,-13,-31,-37,-116,-111,111,38,-82,75,-89,31,-46,-123,-35,72,107,52,9,-98,80,-28,-25,-78,-53,26,-44,111,78,105,72,27,32,25,-4,24,-9,-7,-37,114,-47,-97,24,-76,16,114,-14,-19,-108,-54,-122,-55,-119,-108,-70,13,96,63,-96,-25,-112,41,-2,93,63,-31,-114,22,53,39,35,-9,126,-37,-64,121,-110,70,36,9,35,-109,-63,-5,-50,61,-31,-116,-20,-5,3,-68,-43,75,25,-28,-7,-127,84,-4,-60,-75,26,51,-96,28,-46,-51,-57,78,-59,93,-114,3,-25,77,-62,-24,-23,-75,-100,-70)),
-                fmtMs
-            ) { pushCustomLive(true) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createSectionEyebrow(StrVault.d(28160, byteArrayOf(46,-64,22,-109,-2,16,-34,-39,-3,-84,45,-56,-57,36,-67,120,115,-8,-77,66,84,45,37,-125,-73,110,15,-90,120,50,14,75,34,-17,5,127,2,-15,-63,-23,-24,-15,-85,27,-16,-128,-83,-116,50,1,72,-15,109,-68,-59,64,107))))
-            body.addView(createProSliderRow(
-                "sl_custom_kalman",
-                StrVault.d(28197, byteArrayOf(76,-122,71,4,-76,-57,-73,-65,87,52,-105,-85,-103,-67,-22,-45,60,53,100,30,79,-115,-124,92,28,-105,60,-13,14,25,32,-126,12,12,38,55,100,40,27,-20,115,64,-117,16,-42,86,-64,11,-45,29,-128,-4,113,-57,-106,-29,-42,-90,-94,-89,-61,-90,84,-12,-91,5,7,-58)),
-                0, 100, 1,
-                StrVault.d(28234, byteArrayOf(103,94,1,-64,4,96,57,-111,48,100,-1,1,-48,-47,-56,19,80,80,-17,91,57,-37,-102,-74,-11,71,-66,-22,28,-101,28,1,-93,-39,-13,92,-62,-9,50,-44,11,109,51,121,49,41,-79,-95,12,-36,-4,-43,-54,-24,79,-104,-71,-21,56,117,84,16,109,98,107,-63,-90,54,123,-83,16,10,-83,-31,-50,-64,43,3,19,84,-116,47,-15,-122,116,74,-71,27,-36,48,53,-9,-91,127,-43,-36,-56,115,-58,51,114,18,86,-4,60,-100,-5,95,26,-58,119,96,-45,-31,101,-76,-10,-85,127,90,-1,108,26,86,53,-14,11,91,-66,-104,74,95,101,48,-70,121,-125,99,46,84,94,9,-17,-110,-31,49,34,-98)),
-                fmtPct
-            ) { pushCustomLive(true) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                "sl_custom_antidrift",
-                StrVault.d(28271, byteArrayOf(66,85,127,89,-107,-125,-44,-90,-48,-104,57,-73,4,107,-66,29,117,-85,-55,41,-61,109,-25,-39,84,21,117,51,56,57,-121,-56,-62,91,-35,-118,19,-7,95,84,104,124,-47,-117,112,-60,3,-128,-3,-122)),
-                0, 100, 1,
-                StrVault.d(28308, byteArrayOf(-107,-24,-3,45,41,28,-89,-110,-39,-12,127,14,-71,-7,-63,11,90,3,45,-31,-12,97,-4,-95,-29,-88,-69,-93,75,-112,86,118,124,-39,-86,-128,-32,-5,-54,-36,95,82,-17,-14,109,126,-127,60,-62,-106,-89,-9,-117,17,113,127,-53,-31,-60,-58,-19,44,-1,27,17,22,35,-49,85,70,-29,70,-61,-115,123,26,-62,49,-8,-2,-20,7,5,27,-39,-25,-128,-69,-82,-51,50,54,-36,100,21,-120,41,-44,16,117,118,48,62,34,-127,4,-22,-70,-37,77,-96,113,91,65,54,-20,-60,15,-22,-6,49,-68,107,58,55,72,-54)),
-                fmtPct
-            ) { pushCustomLive(true) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                "sl_custom_taplock",
-                StrVault.d(28345, byteArrayOf(14,-110,79,97,109,-21,-47,-53,123,105,61,42,63,104,99,-78,122,35,109,-120,-98,55,25,107,-103,40,39,106,-98,-3,-112,23,78,125,-76,54,-57,-92,45,116,95,28,-93,-65,84,-23,89)),
-                0, 25, 1,
-                StrVault.d(28382, byteArrayOf(127,120,-111,-50,28,-6,21,11,7,37,109,-121,-122,-96,-52,89,46,98,53,-37,108,28,-81,72,24,59,21,2,18,125,-84,36,-103,-27,-68,4,-89,104,-21,99,63,-18,-40,-66,82,-77,59,-47,-47,-14,17,47,-52,-73,-106,94,-122,34,-106,107,-74,122,84,3,68,79,-54,39,42,90,75,-120,62,70,7,-48,-8,81,112,-54,-6,53,-120,119,34,-34,-98,-126,-35,21,-13,107,-85,29,-60,-52,-5,-40,12,20,-111,-116,93,-44,-70,-56,124,35,38,-127,13,75,-116,-70,22,47)),
-                fmtMs
-            ) { pushCustomLive(true) },
+                "sl_fs_predict", "Упреждение (Предикция)", 0, 5, 1,
+                "Симметричная EMA-предикция вперёд в кадрах (0–5, ноль увода вверх)",
+                fmtInt
+            ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
-            body.addView(createSectionEyebrow(StrVault.d(28419, byteArrayOf(-29,11,18,-88,88,-125,65,-121,-75,26,10,-30,48,-15,-71,17,58,54,117,-113,-44,-21,-48,95,-105,-112,38,87,-44,-125,-61,-11,-112,104,71,1,127,-41,-68,-114,-124,54,127,42,26,-101,18,-66,-36,-119,82,15,45,-119,-72,-72,70,71,-63,118,116,-71,-56,-45,116,-27,-68))))
+            body.addView(createSectionEyebrow("ДИНАМИКА, ИНЕРЦИЯ И РЫВОК"))
+
+            body.addView(createProSliderRow(
+                "sl_fs_inertia", "Инерция 1:1", 0, 60, 1,
+                "Компенсирует пониженную резкость (0.50–0.95) до ощущения 1 к 1 без дрожи",
+                fmtPct
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createProSliderRow(
+                "sl_fs_phase_lead", "Стартовый рывок (Фаза)", 0, 150, 1,
+                "Импульс срыва прицела в начале флика (0.00 — выключен, 1.15 — чёткий старт)",
+                fmtDec2
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createProSliderRow(
+                "sl_fs_micro_boost", "Микро-доводка в голову", 0, 45, 1,
+                "Лёгкое усиление точных коротких движений при доводке на цель",
+                fmtDec2
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createProSliderRow(
+                "sl_fs_settle_ms", "Мягкий стоп после флика", 0, 30, 1,
+                "Время гашения микро-отскока пальца при резкой остановке (10–14ms)",
+                fmtMs
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
+            body.addView(createSectionEyebrow("ТОЧНОСТЬ И СТАБИЛИЗАЦИЯ"))
+
+            body.addView(createProSliderRow(
+                "sl_fs_dz", "Мёртвая зона (DZ)", 0, 200, 5,
+                "Отсекает микро-шум экрана ниже порога в пикселях (0.00 — чистый отклик)",
+                fmtDec2
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createProSliderRow(
+                "sl_fs_nz", "Отсечка шума старта (NZ)", 0, 5, 1,
+                "Фильтр касания только на старте (0 — максимум 144–240 Гц плавности)",
+                fmtInt
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createProSliderRow(
+                "sl_fs_snap", "Прилипание к осям", 0, 15, 1,
+                "Мягкое удержание горизонтали на уровне головы (0° — выключено)",
+                fmtDeg
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createProSliderRow(
+                "sl_fs_straighten", "Выпрямление траектории", 0, 55, 1,
+                "Сглаживает виляние руки вдоль линии флика без потери дистанции",
+                fmtDec2
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
             body.addView(createSyncedToggleRow(
-                StrVault.d(28456, byteArrayOf(-19,99,-107,102,76,116,85,59,87,-101,60,3,-39,19,-77,124,70,63,-95,20,111,-61,100,-70,-5,18,72,70,54,51,117,33,-64,-42,-123,-98,-102,87,10,-112,-42,-93,-22,122,113,-34,118,-51,-19,118,15,90,59,-102,-76,66,-58,-110,43,-70,-33)),
-                StrVault.d(28493, byteArrayOf(101,11,-126,-117,123,120,-23,76,-76,-42,58,-86,19,56,32,-80,-70,54,-99,-106,-128,1,106,-84,-95,-94,34,-51,7,-60,-117,8,19,104,-116,-7,-8,-85,-89,-28,-75,-32,-70,60,72,-105,101,84,-35,84,-71,-123,-95,-106,126,19,65,-86,-18,-88,15,23,-40,121,-113,-116,127,-11,-23,-107,-73,-37,127,101,-83,-62,120,29,-100,-64,125,15,-64,-15,-48,120,17,-84,38,125,-16,83,5,-108,-117,125,110,-43,65,-86,4,-48,17,106,-52,74,-107,57)),
-                "tgCustomMedian", false
-            ) { pushCustomLive(true) },
+                "Фиксация стартовой точки",
+                "Закрепляет точку первого касания на старте свайпа без микро-сдвига",
+                "tgFsAnchor", prefs.getBoolean("tgFsAnchor", true)
+            ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createSyncedToggleRow(
-                StrVault.d(28530, byteArrayOf(122,93,-97,-65,-69,56,-6,98,105,-88,-114,89,-71,-34,-91,70,76,-85,-39,-51,-49,42,-104,-54,-112,-79,-37,106,13,7,85,110,-117,37,26,97,-116,-26,6,-88,15,-27,105,-13,-97,-80,-113,100,17,-121,-7,55,3,4,122,73,-99,-93,17,-104)),
-                StrVault.d(28567, byteArrayOf(-80,-88,7,-91,85,-32,86,122,-50,8,93,-11,34,-21,56,-99,9,-91,70,52,-100,84,38,56,-100,-123,76,126,1,-95,-84,-49,-107,112,39,-19,-105,106,81,13,-5,45,23,-35,-77,112,100,-12,-12,81,-67,110,-45,94,-94,77,-46,-37,-20,5,114,29,-37,62,-45,-110,61,9,95,79,-50,-103,18,-43,-97,-89,114,58,45,-87,-99,-50,-41,58,85,79,-13,60,36,-112,-34,18,-17,-83,108,96,-64,95,34,30,-121,-31,117,-85,-39,-7,27)),
-                "tgCustomRecoilGrip", true
-            ) { pushCustomLive(true) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createSyncedToggleRow(
-                StrVault.d(28604, byteArrayOf(85,107,-3,102,-89,44,11,27,-45,5,-18,42,107,-61,26,-92,103,-74,-96,-44,-41,118,24,-8,-81,57,114,70,82,33,72,23,65,20,78,5,-124,-73,-60,-126,3,43,-114,-7,83,71,-76,79,-107,36,14,5,-109,38,-100,-104,58,72,-54,-29,-94,87,-90,-62,-116,26,27,-7,40,56,-91)),
-                StrVault.d(28641, byteArrayOf(109,105,103,-56,-40,67,5,-88,70,18,116,62,-12,115,-96,107,-66,122,-66,35,114,-86,-85,127,39,69,-29,-115,59,60,64,100,-52,-5,-41,70,14,9,75,127,116,-34,58,-43,-83,-28,-90,15,9,-113,108,63,56,80,28,-122,3,13,-100,100,-51,83,-62,78,25,-47,95,-58,11,-54,98,-106,102,-50,-101,-12,31,-34,79,-5,-57,-117,-115,42,-102,-49,-71,108,-1,-14,-124)),
-                "tgCustomAdaptiveDz", true
-            ) { pushCustomLive(true) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createSyncedToggleRow(
-                StrVault.d(28678, byteArrayOf(109,124,11,-98,-43,-123,7,-57,119,-58,-43,78,56,29,37,23,-96,74,53,47,-66,89,52,-102,1,115,122,35,-6,17,8,116,104,-73,-110,42,-100,-76,-127,-64,-1,-124,-13,110,-80,-78,94,-64,113,-31,-91,98,-110)),
-                StrVault.d(28715, byteArrayOf(108,69,94,119,-23,35,102,46,-3,101,-113,0,-43,39,-80,103,-100,-123,41,61,29,-105,56,-90,-24,-74,112,26,36,-69,-115,-75,2,-35,6,40,24,54,-33,70,-109,-29,-34,-74,-13,25,-30,-94,42,-28,-78,-83,-19,119,-46,71,-36,-98,-117,-4,64,-99,126,-124,-21,-28,45,-94,-48,22,-102,-91,-60,74,89,-104,-95,-121,78,67,20,119,126,-81,5,89,-104,14,16,34,-110,-40,38,59,1,100,51,78,73,-128,22,-3,94,107,-35,-75,-92,23,-30,41)),
-                "tgCustomGameAware", false
-            ) { pushCustomLive(true) },
+                "Анти-тремор и анти-отдача",
+                "Гасит дрожь пальца, усиливает микро-доводку и удержание спрея",
+                "tgFsAntiTremorRecoil", prefs.getBoolean("tgFsAntiTremorRecoil", true)
+            ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+
+            val applyCfgBtn = createPrimaryButton("✓ Применить настройки конфига") {
+                applyCurrentEditorConfigNow()
+            }
+            configEditorApplyBtn = applyCfgBtn
+            body.addView(applyCfgBtn, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+            refreshConfigEditorApplyVisuals()
 
             body.addView(createSecondaryButton(StrVault.d(45397, byteArrayOf(-84,-5,74,33,11,34,-1,51,85,52,-110,-56,124,-109,96,-48,-101,14,-76,80,-18,58,25,79,73,-77,-122,-81,-111,-58,114,26,-72,5,34,-127,122,86,54,7,-16,-41,37,-117,-120,24,113,76,-99,-78,-74,-74,-32,118,-87,-114,-65,41,-104,23,-87,-48,-51,-78,51,53,-103,76,20,-128,9,80,57,78,120,113))) {
                 resetActiveProfileToDefaults()
@@ -2224,10 +2545,10 @@ class NativeTeleportUi(
             // 2x2 .shelf-cards-grid
             shelfCardViews.clear()
             val shelfItems = listOf(
-                Triple("hyper_direct", StrVault.d(29122, byteArrayOf(15,98,33,-63,56,38,-23,-90,-8,35,87,36,92,-42,-125,23)), StrVault.d(29159, byteArrayOf(2,-107,44,48,-54,-91,-104,112,-5,65,12,-123,-107,32,-74,18,-49,-113,-108,40,15,-26,-30,76,99,-19,-110,87,-124,124,-33,113,124,-5,-96,-63,-79,119,13,-61,50,28,-78,-26,3,89,66,93,-38,-26,-123,-39,65,-104,6,78,46,14))),
-                Triple("vacuum_flick", StrVault.d(29196, byteArrayOf(58,8,44,117,73,-109,-27,-114,104,68,107,-49,59,105,-22,11,-100,-85,-37,-68,62)), StrVault.d(29233, byteArrayOf(-73,70,-28,85,-51,-62,-60,85,-110,95,-92,111,82,6,37,36,121,75,89,95,117,5,-67,-54,100,78,-83,-18,26,81,82,64,63,43,17,-44,118,-110,81,27,-72,83,2,-26,96,40,38,89))),
-                Triple("stable_kalman", StrVault.d(29270, byteArrayOf(3,-100,-59,-2,-117,21,-105,51,-10,33,116,-122,-58,-71,-96,-91,85,-63,122,-50,-12,-60,88)), StrVault.d(29307, byteArrayOf(-106,-67,5,-76,51,102,22,18,32,-44,91,100,121,-26,-114,-93,-89,61,33,-57,109,-43,36,-12,-4,-44,-9,-91,77,94,120,12,62,11,87,96,42,-18,-112,-28,-27,-54,-91,100,-39,-13,58,-122,29,100,31,-80,-10,117))),
-                Triple("magnet_head", StrVault.d(45448, byteArrayOf(76,118,115,-108,-15,99,80,11,66,-55,-18,105,-58,78,-32,-94,-32,-4,27)), StrVault.d(45482, byteArrayOf(120,-40,-84,-36,-128,33,38,7,-50,58,54,79,85,26,-106,-24,-125,-1,93,28,63,23,115,121,93,-10,18,103,109,-109,-3,-44,-92,-61,1,-66,57,67,-66,-58,-84,51,-59,78,-81,1,-41,1,-107,46,40,2,84,38,98,119,-11,87,-3,86,34,22,51,-20,-42,-5,-43)))
+                Triple("hyper_direct", "БРИТВА PRO", "Чистый 1.00 • Чанки 10 • Упрежд. 3"),
+                Triple("budget_zero_lag", "ДЛЯ БЮДЖЕТОК", "Ноль задержки • 60-90 Гц • Упрежд. 3"),
+                Triple("ios_smooth", "iOS ПЛАВНЫЙ", "Шёлковое ведение без рывков как на iPhone"),
+                Triple("rog_phone", "ROG PHONE", "Чёткий игровой отклик чуть ниже Бритвы")
             )
             for (r in 0 until 2) {
                 val gRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
@@ -2267,20 +2588,6 @@ class NativeTeleportUi(
                     if (r == 0) bottomMargin = dp(9)
                 })
             }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
-
-        // Accordion 4: #accBoostModules
-        col.addView(createSpringAccordion(
-            prefKey = "accBoostModules",
-            iconGlyph = "⚡",
-            title = StrVault.d(29418, byteArrayOf(-61,-26,-67,-98,-10,84,-77,-60,-72,-115,-70,50,43,-104,-20,17,-18,121,-59,38,93,103,52,-122,65,111,85,116,57,-36,117,38,48,92,-32,28,17,-40,-89)),
-            subtitle = StrVault.d(29455, byteArrayOf(49,56,17,79,32,17,34,39,3,-103,-52,91,3,70,1,115,91,56,-31,-32,0,-89,86,-8,-70,2,-12,64,28,96,86,-94,37,68,-82,79,54,44,-35,12,96,13,78,-37,64,-99,-26,-20)),
-            badgeText = null,
-            defaultOpen = false
-        ) { body ->
-            addShizukuModulesBody(body)
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
@@ -2661,17 +2968,17 @@ class NativeTeleportUi(
                     return@createSecondaryButton
                 }
                 bridge.applyDirectStretchRatio(currentStretchRatio)
-                showToast("Шаг 1 ($currentStretchRatio) выполнен. Зайдите в игру и нажмите Шаг 2.")
+                showToast("Применение растяга $currentStretchRatio…")
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) })
             stepRow.addView(createSecondaryButton(StrVault.d(30935, byteArrayOf(-91,-1,54,-38,26,76,86,-115,86,96,17,118,84,-103,112,-48,-122,-46,-81,100,-31,-11,70,-100,-84,-22,43,-55,19,-87,3,94,-95,111,59,43,-84,121,5))) {
-                bridge.startTeleport("STRETCH_FULL_RELEASE")
-                showToast(StrVault.d(30972, byteArrayOf(-33,104,-79,-73,-58,111,-21,99,8,47,-12,98,-18,26,37,118,115,-111,-81,26,0,82,111,-34,59,-128,68,-63,124,121,78,88,-53,-86,98,-98,-1,55,-99,-21,121,24,-61,122,15,-118,40,39,-90,-28,-122,120,118,93)))
+                if (!refreshShizukuIndicator()) { requestAndRecheckShizuku(); return@createSecondaryButton }
+                bridge.releaseStretchKeepButton()
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
             body.addView(stepRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createSecondaryButton(StrVault.d(31009, byteArrayOf(-13,126,70,52,-37,25,56,-69,-71,-28,21,-85,114,-97,-68,43,-31,104,-62,-79,-80,-12,-40,124,-31,-82,-59,32,3,-26,105,-15,19,-122,33,-93,-91,-20,31,-11,-102,-79,-98,107,-34,-36,-98,-74,-28,-22,-16,0,-106,69,-68,-126,97,13,-103,26,-127,54,-78,-116,20,-128,63,-47,-89,53,99))) {
+                if (!refreshShizukuIndicator()) { requestAndRecheckShizuku(); return@createSecondaryButton }
                 bridge.resetResolution()
-                showToast(StrVault.d(31046, byteArrayOf(127,17,11,-76,7,-76,-5,-105,-40,66,-115,-66,-5,-97,94,64,90,122,-45,101,112,103,57,-77,112,87,75,-52,-24,30,103,-118,35,-57,-36,122,102,-114,53,114,72,-6,46,91,95,-35,-5,-43,49,75,46,121,-116,25,110,37,-69,31,65,57,26,-5,-8,-10,-6,6,-120,121,68,116,31,23,6)))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createSyncedToggleRow(
@@ -2769,8 +3076,192 @@ class NativeTeleportUi(
             progTrack.addView(progSpacer, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (100 - currentPixelScale).toFloat()))
             body.addView(progTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
             selectPixelTile(currentPixelScale, silent = true)
-        })
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
 
+        // === SMOOTH POTATO GRAPHICS + ANGLE VULKAN CARD (Zero Stair-Stepping, Rootless via Shizuku) ===
+        val initAngleDrv = readPersistedBool("tgAngleDriver", true)
+        val initAngleSmooth = readPersistedBool("tgAngleSmoothEdges", true)
+        val initAngleGm = readPersistedBool("tgAngleGameMode", true)
+        prefs.edit()
+            .putBoolean("tgAngleDriver", initAngleDrv)
+            .putBoolean("tgAngleSmoothEdges", initAngleSmooth)
+            .putBoolean("tgAngleGameMode", initAngleGm)
+            .apply()
+
+        fun buildAngleBadgeText(): String {
+            if (!anglePotatoEnabled) return "ВЫКЛ"
+            if (anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES) return "✓ ПЛАСТИЛИН 100%"
+            val drvOn = prefs.getBoolean("tgAngleDriver", true)
+            return if (drvOn) "✓ ANGLE $anglePotatoPct%" else "✓ POTATO $anglePotatoPct%"
+        }
+
+        col.addView(createSpringAccordion(
+            prefKey = "accAnglePotato",
+            iconGlyph = "🥔",
+            title = "Картофельная графика PRO (ANGLE)",
+            subtitle = "Упрощённые текстуры без ступенек и квадратиков + ANGLE Vulkan",
+            badgeText = buildAngleBadgeText(),
+            defaultOpen = false,
+            onBadgeCreated = { anglePotatoBadge = it }
+        ) { body ->
+            val statusTv = TextView(activity).apply {
+                textSize = 11.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            }
+            anglePotatoStatusTxt = statusTv
+            body.addView(statusTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            })
+
+            body.addView(TextView(activity).apply {
+                text = "Режим «Пластилин 100%» мылит текстуры через максимальный Mipmap LOD (+12..+15) и Vulkan-слой VK_LAYER_TP_LOD БЕЗ снижения разрешения экрана — края, оружие и прицел остаются идеально чёткими."
+                setTextColor(Color.argb(195, 232, 242, 255))
+                textSize = 11.5f
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            })
+
+            anglePotatoPillViews.clear()
+            anglePotatoPillSubTexts.clear()
+            val presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            val potatoPresets = listOf(
+                Triple(OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES, "100%", "Пластилин"),
+                Triple(65, "65%", "Ультра"),
+                Triple(80, "80%", "Мягкая"),
+                Triple(90, "90%", "Чёткая"),
+                Triple(100, "100%", "ANGLE")
+            )
+            potatoPresets.forEachIndexed { idx, (pctVal, mainLbl, subLbl) ->
+                val pill = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    minimumHeight = dp(52)
+                    setPadding(dp(2), dp(10), dp(2), dp(10))
+                    setOnClickListener {
+                        selectAnglePotatoPreset(pctVal, silent = false)
+                    }
+                }
+                pill.addView(TextView(activity).apply {
+                    text = mainLbl
+                    setTextColor(Color.WHITE)
+                    textSize = 13f
+                    tag = "mono_keep"
+                    typeface = Typeface.create(monoFont(), Typeface.BOLD)
+                })
+                val subTv = TextView(activity).apply {
+                    text = subLbl
+                    setTextColor(Color.argb(195, 232, 242, 255))
+                    textSize = 10f
+                    maxLines = 1
+                }
+                pill.addView(subTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(2)
+                })
+                attachSpringPress(pill, 0.94f)
+                anglePotatoPillViews[pctVal] = pill
+                anglePotatoPillSubTexts[pctVal] = subTv
+                presetRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < potatoPresets.lastIndex) marginEnd = dp(5)
+                })
+            }
+            body.addView(presetRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            })
+
+            body.addView(createSyncedToggleRow(
+                "Сглаживание краёв (Без ступенек)",
+                "Убирает рваные лесенки и квадратики на стенах и скинах при упрощённых текстурах",
+                "tgAngleSmoothEdges", initAngleSmooth
+            ) { on ->
+                savePersistedBool("tgAngleSmoothEdges", on)
+                refreshAnglePotatoVisuals()
+                persistMasterConfigSilent()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
+
+            body.addView(createSyncedToggleRow(
+                "Драйвер ANGLE (OpenGL → Vulkan)",
+                "Переводит рендер Standoff 2 и приватных клиентов на системный ANGLE Vulkan",
+                "tgAngleDriver", initAngleDrv
+            ) { on ->
+                savePersistedBool("tgAngleDriver", on)
+                refreshAnglePotatoVisuals()
+                persistMasterConfigSilent()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
+
+            body.addView(createSyncedToggleRow(
+                "GameMode + Loading Boost",
+                "Режим Performance и ускоренная загрузка карт в связке с вашим FPS",
+                "tgAngleGameMode", initAngleGm
+            ) { on ->
+                savePersistedBool("tgAngleGameMode", on)
+                refreshAnglePotatoVisuals()
+                persistMasterConfigSilent()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            })
+
+            val applyPotatoBtn = createPrimaryButton("🥔 Применить Картошку PRO ($anglePotatoPct%)") {
+                if (!refreshShizukuIndicator()) {
+                    requestAndRecheckShizuku()
+                    return@createPrimaryButton
+                }
+                val drvOn = prefs.getBoolean("tgAngleDriver", true)
+                val smoothOn = prefs.getBoolean("tgAngleSmoothEdges", true)
+                val gmOn = prefs.getBoolean("tgAngleGameMode", true)
+                if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
+                    showToast("Обновите сессию и попробуйте снова")
+                    return@createPrimaryButton
+                }
+                val ok = bridge.applyAnglePotatoGraphicsSmooth(anglePotatoPct, drvOn, gmOn, smoothOn)
+                if (ok) {
+                    anglePotatoEnabled = true
+                    savePersistedStr("angle_potato_enabled", "1")
+                    savePersistedStr("angle_potato_pct", anglePotatoPct.toString())
+                    savePersistedBool("tgAngleDriver", drvOn)
+                    savePersistedBool("tgAngleSmoothEdges", smoothOn)
+                    savePersistedBool("tgAngleGameMode", gmOn)
+                    refreshAnglePotatoVisuals()
+                    persistMasterConfigSilent()
+                    val smoothTag = if (smoothOn) " (без ступенек)" else ""
+                    val modeTag = when {
+                        anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "Пластилин 100% (LOD +12, без снижения разрешения)$smoothTag"
+                        anglePotatoPct >= 100 && drvOn -> "Чистый ANGLE 100%$smoothTag"
+                        drvOn -> "ANGLE + Картошка $anglePotatoPct%$smoothTag"
+                        else -> "Картошка $anglePotatoPct%$smoothTag"
+                    }
+                    showToast("$modeTag применены — перезапустите Standoff 2")
+                } else {
+                    showToast("Проверьте доступ Shizuku и интернет")
+                }
+            }
+            anglePotatoApplyBtn = applyPotatoBtn
+            body.addView(applyPotatoBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
+
+            val resetPotatoBtn = createSecondaryButton("↺ Сбросить ANGLE и графику Standoff 2") {
+                bridge.resetAnglePotatoGraphics()
+                anglePotatoEnabled = false
+                savePersistedStr("angle_potato_enabled", "0")
+                refreshAnglePotatoVisuals()
+                persistMasterConfigSilent()
+                showToast("Графика и драйвер Standoff 2 сброшены — перезапустите игру")
+            }
+            anglePotatoResetBtn = resetPotatoBtn
+            body.addView(resetPotatoBtn)
+
+            refreshAnglePotatoVisuals()
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
         return col
     }
 
@@ -2780,122 +3271,298 @@ class NativeTeleportUi(
     private fun buildBoostTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-        col.addView(createSpringAccordion(
-            prefKey = "accBoostOneClick",
-            iconGlyph = "🔥",
-            title = StrVault.d(31342, byteArrayOf(123,-91,-113,-97,-67,118,16,88,-20,71,118,57,-64,-120,-73,71,70,-124,-54,-9,60,-32,-121,-91,-86,4,125,125,23,-2,-44,-97,33)),
-            subtitle = StrVault.d(31379, byteArrayOf(-89,-16,117,-25,-125,-113,-95,-4,7,-57,-25,81,29,-127,79,-19,-6,127,44,73,11,-12,-37,12,-11,109,0,89,5,85,-77,78,-97,12,18,-124,96,88,-58,16,66,-63,-17,15,127,8,120,-100,57,-53,-62,-11,82,-55,-78,22,-100,-18,-127,-101,-95,100,98,50,-58,11,-105,-117,-7,-70,64,-47,-31,-119,-104,81,-72,-62,44,23,-51,4,-31,20,-104,6,-62,44,46,33,-83,39,-36,-50,116,1,113,-94,9,66,-4,62,-127)),
-            badgeText = if (oneClickActive) StrVault.d(31416, byteArrayOf(113,51,-97,105,61,-51,-43,49,81,-1,116,108,41,-6,8,-23,-106,-68,119,-104,6,58,-51,102,110,106)) else "SKIAGL 72MB",
-            defaultOpen = true,
-            onBadgeCreated = { oneClickTweakStatusBadge = it }
-        ) { body ->
-            body.addView(TextView(activity).apply {
-                text = StrVault.d(31453, byteArrayOf(-23,-93,-100,65,106,109,23,-125,-14,-95,7,-88,-61,-118,50,-87,-83,-8,-89,-78,-52,66,-22,-10,107,24,-37,-110,-79,-44,76,84,-66,28,46,-120,-113,6,26,105,-98,85,42,109,-85,-14,47,29,78,124,-31,79,1,18,98,24,-104,93,-121,120,-110,-94,-86,-81,-112,86,-23,-35,-117,98,-2,81,-39,-65,-106,-101,13,-60,126,116,-13,94,-11,32,-24,27,77,9,-8,-27,-100,-95,112,63,33,84,57,88,-51,-100,-115,-128,-87,-110,4,-119,-106,-100,-88,112,-67,-10,-47,-7,-106,35,102,15,-109,-108,-18,-46,50,20,-25,-43,-21,123,-64,32,-102,46,-17,36,-101,-42,-70,62,-55,-46,-119,-59,122,-65,78,-87,-67,65,53,-57,22,-54,24,-36,68,-18,41,90,-56,10,-43,57,8,93,-76,-10,62,41,-17,-13,-126,46,-87,-97,38,-28,0,105,-94,-46,111,-63,-14,2,30,12,-72,18,12,70,-82,-88,-102,111,-38,-75,93,-57,-3,-115,101,99,15,-100,30,105,-111,65,-100,-95,61,-93,113,53,-52,42,40,87,-93,51,-98,48,-76,-54,-58,7,18,120,-64,17,77,-8,-103,85,75,-16,116,78,56,-90,-83,-4,-108,-8,120,63,96,16,-3,29,113,16,-20,-119,94,-22,-93,32,-123,-6,20,75,-81,95,113,-85,-98,34,-113,-123,-77,-63,47,58,-61,105,43,103,-37,114,22,-117,-58,-88,-63,69,-55,72,96,-26,106,120,41,-28,-78,10,-67,114,-106,-22,-96,-107,-16,8,-123,-44,-58,119,-125,-74,58,11,92,-91,-3,-47,-14,-12))
-                setTextColor(Color.argb(199, 232, 242, 255))
-                textSize = 12f
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        // === RELEASE v154 MASTER ONE-CLICK FULL DEVICE OPTIMIZER (GPU + CPU + ZERO-KILL RAM + COOLING) ===
+        run {
+            var isMasterOptOn = readPersistedBool("tgMasterDeviceOpt", false)
+            prefs.edit().putBoolean("tgMasterDeviceOpt", isMasterOptOn).apply()
+            val optTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()) } catch (_: Throwable) { JSONObject() }
+            val telSummary = optTel.optString("summary", "Оптимизация GPU • CPU • ОЗУ • Охлаждение • 144 Гц")
 
-            val tags = listOf(
-                "SkiaGL + Multithread", "HWUI Cache 72MB",
-                "Apps Freezer (Max 16)", "TCP Fast Window 60",
-                "GPU Debug OFF", "Trim Caches 256M"
-            )
-            for (r in 0 until 3) {
-                val tRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-                for (c in 0 until 2) {
-                    val tagTv = TextView(activity).apply {
-                        text = tags[r * 2 + c]
-                        setTextColor(Color.WHITE)
-                        textSize = 11f
-                        gravity = Gravity.CENTER
-                        setPadding(dp(10), dp(5), dp(10), dp(5))
-                        applyGlass(this, GlassKind.CHIP, 999, 1f)
-                    }
-                    tRow.addView(tagTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (c == 0) marginEnd = dp(6)
-                    })
+            val mCard = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                applyGlass(this, if (isMasterOptOn) GlassKind.ACTIVE else GlassKind.SURFACE, 26, if (isMasterOptOn) 1.35f else 1f)
+            }
+            val topRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val ic = TextView(activity).apply {
+                text = "⚡"
+                gravity = Gravity.CENTER
+                textSize = 19f
+                setTextColor(Color.WHITE)
+                applyGlass(this, if (isMasterOptOn) GlassKind.SPHERE else GlassKind.BTN_DARK, 999, 1f)
+            }
+            topRow.addView(ic, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
+            val tCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            tCol.addView(TextView(activity).apply {
+                text = "Полная оптимизация устройства"
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            })
+            val telTv = TextView(activity).apply {
+                text = telSummary
+                setTextColor(theme().accentBright)
+                textSize = 11f
+                tag = "mono_keep"
+                typeface = Typeface.create(monoFont(), Typeface.BOLD)
+            }
+            tCol.addView(telTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+            topRow.addView(tCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val (swTrack, swRender) = createGlassSwitchPill(isMasterOptOn, 52, 30)
+            topRow.addView(swTrack, LinearLayout.LayoutParams(dp(52), dp(30)).apply { marginStart = dp(10) })
+            mCard.addView(topRow)
+
+            val subDesc = TextView(activity).apply {
+                text = "Единый пакет: ускорение GPU (SkiaGL/Vulkan), стабильные частоты CPU, сжатие Zero-Kill ОЗУ (Telegram/музыка/Shizuku живут), охлаждение SoC и пинг."
+                setTextColor(Color.argb(195, 232, 242, 255))
+                textSize = 11.5f
+            }
+            mCard.addView(subDesc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
+            val embeddedRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val embeddedChips = ArrayList<TextView>()
+            listOf("🎮 GPU", "⚡ CPU", "🧠 ОЗУ", "❄ Охлажд.").forEachIndexed { idxChip, chipLbl ->
+                val chip = TextView(activity).apply {
+                    text = chipLbl
+                    setTextColor(if (isMasterOptOn) Color.WHITE else Color.argb(200, 224, 238, 255))
+                    textSize = 10.5f
+                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(6), dp(5), dp(6), dp(5))
+                    applyGlass(this, if (isMasterOptOn) GlassKind.ACTIVE else GlassKind.CHIP, 999, 1f)
                 }
-                body.addView(tRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = if (r < 2) dp(6) else dp(12)
+                embeddedChips.add(chip)
+                embeddedRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idxChip < 3) marginEnd = dp(6)
                 })
             }
+            mCard.addView(embeddedRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+            attachSpringPress(mCard, 0.97f)
 
-            body.addView(createPrimaryButton(StrVault.d(31490, byteArrayOf(115,-106,-115,-66,91,28,-63,-55,30,-10,-93,53,10,-38,-27,104,35,-17,46,-15,14,-90,-85,29,-111,102,-3,-120,74,105,-40,2,-113,56,56,-122,-115,-60,83,40,-43,13,23,100,-75,-26,-121,-100,-42,-117,17,41,2,-118,104,-92,-47,-76,6,-128,3,1,-58,-70,19,19,44,73))) {
-                bridge.startTeleport("ULTIMATE_TWEAKS_1CLICK")
-                oneClickActive = true
-                savePersistedStr("one_click_tweaks", "1")
-                oneClickTweakStatusBadge?.text = StrVault.d(31527, byteArrayOf(31,-49,-40,-79,35,-45,69,107,-16,-47,-11,12,-9,-92,-125,64,89,-74,-48,-19,33,13,-38,-7,-115,-36))
-                persistMasterConfigSilent()
-                showToast(StrVault.d(31564, byteArrayOf(-88,86,44,7,34,-45,-124,-44,78,73,-109,4,85,-77,-57,94,125,117,-61,-5,77,56,6,66,-28,119,119,38,-47,45,-17,72,-74,-43,-14,-55,-49,-15,30,-13,122,-127,-89,-16,82,18,-24,-102,55,-22,-102,113,53,113,-119,-17,3,-47,-85,44,-12,13,16,28,50,94,-117,96,-102,21,-59)))
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            val row2 = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            row2.addView(createSecondaryButton(StrVault.d(31601, byteArrayOf(-87,114,100,76,-49,49,-88,27,-23,35,-7,118,52,124,-53,-73,107,-81,126,18,88,19,42,-20,29,70,54,119,-54,3,-81,39,120))) {
-                val info = bridge.performRamBoost()
-                val parts = info.split("|")
-                val msg = if (parts.size >= 3) "ОЗУ очищена: свободно ${parts[1]} МБ из ${parts[2]} МБ" else StrVault.d(31638, byteArrayOf(53,62,-64,-2,-66,-95,91,-122,-128,1,-100,34,-83,-25,-12,54,-92,51,-62,55,94,-83,113,-126,104,113,-48,48,34,22,92,-28,-90,-46,118,57,68,93,-67,50,61,-74,-31,-106,68,-48,-36,-1))
-                showToast(msg)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) })
-
-            val scanBtn = createSecondaryButton("Проверить устройство ($lastScanTier)") {
-                val res = bridge.runSmartDeviceScan()
-                val tier = res.split("|").getOrNull(1) ?: "ULTRA"
-                lastScanTier = tier
-                scanTierBadgeBtn?.text = "Проверить устройство ($tier)"
-                showToast("Проверка завершена: профиль $tier")
+            mCard.setOnClickListener {
+                val next = !isMasterOptOn
+                if (next && !refreshShizukuIndicator()) {
+                    requestAndRecheckShizuku()
+                    return@setOnClickListener
+                }
+                if (next && !bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
+                    showToast("Обновите сессию и попробуйте снова")
+                    return@setOnClickListener
+                }
+                val ok = bridge.setFullDeviceOptimization(next)
+                if (!next || ok) {
+                    isMasterOptOn = next
+                    savePersistedBool("tgMasterDeviceOpt", isMasterOptOn)
+                    savePersistedBool("tgBoostOptGpu", isMasterOptOn)
+                    savePersistedBool("tgBoostOptCpu", isMasterOptOn)
+                    savePersistedBool("tgBoostOptRam", isMasterOptOn)
+                    embeddedChips.forEach { ch ->
+                        ch.setTextColor(if (isMasterOptOn) Color.WHITE else Color.argb(200, 224, 238, 255))
+                        applyGlass(ch, if (isMasterOptOn) GlassKind.ACTIVE else GlassKind.CHIP, 999, 1f)
+                    }
+                    applyGlass(mCard, if (isMasterOptOn) GlassKind.ACTIVE else GlassKind.SURFACE, 26, if (isMasterOptOn) 1.35f else 1f)
+                    applyGlass(ic, if (isMasterOptOn) GlassKind.SPHERE else GlassKind.BTN_DARK, 999, 1f)
+                    swRender(isMasterOptOn, true)
+                    val freshTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()).optString("summary", telSummary) } catch (_: Throwable) { telSummary }
+                    telTv.text = freshTel
+                    persistMasterConfigSilent()
+                    showToast(if (isMasterOptOn) "⚡ Полная оптимизация (GPU + CPU + ОЗУ) включена!" else "Полная оптимизация (GPU + CPU + ОЗУ) сброшена на сток")
+                } else {
+                    showToast("Проверьте доступ Shizuku и интернет")
+                }
             }
-            scanTierBadgeBtn = scanBtn
-            row2.addView(scanBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            body.addView(row2)
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
+            col.addView(mCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) })
+        }
+
+        // === ADVANCED MULTI-OEM FPS UNLOCKER (Realme/OPPO min=1 -> Peak; All Others 100% Hard Lock; Clean Tiers 60/90/120/144) ===
+        val fpsTiers = getDeviceFpsTiers()
+        fpsLockTarget = snapToDeviceFpsTier(fpsLockTarget)
+        val nativePanelHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 120 }
+        val deviceMaxTier = fpsTiers.last()
 
         col.addView(createSpringAccordion(
-            prefKey = "accBoostModulesBooster",
-            iconGlyph = "⚡",
-            title = StrVault.d(31675, byteArrayOf(-76,118,-120,64,-31,-20,122,-92,46,-75,-96,-78,-95,60,103,-66,-128,-64,-63,40,-70,-89,-30,-123,-82,-55,-122,11,32,-47,36,-43,-84,-96,89,-83,-111,-30,66)),
-            subtitle = StrVault.d(31712, byteArrayOf(86,-38,-53,25,-25,-8,-64,114,-67,-20,120,-37,57,96,-53,97,-122,31,22,84,97,-15,-27,20,52,92,-95,-90,99,-37,98,-93,-23,22,-103,-58,76,-101,23,22,-117,-102,-125,-107,-47,6,-66,-32)),
-            badgeText = null,
-            defaultOpen = false
+            prefKey = "accBoostFpsUnlock",
+            iconGlyph = "🚀",
+            title = "Разблокировка и фиксация FPS",
+            subtitle = "Умная фиксация под телефоны и планшеты (60 / 90 / 120 / 144 / 165 / 185 / 240 FPS)",
+            badgeText = if (fpsLockEnabled) "✓ $fpsLockTarget FPS" else "ЭКРАН $nativePanelHz Гц",
+            defaultOpen = true,
+            onBadgeCreated = { fpsLockBadge = it }
         ) { body ->
-            addShizukuModulesBody(body)
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
-
-        col.addView(createSpringAccordion(
-            prefKey = "accBoostOverclock",
-            iconGlyph = "⚙️",
-            title = StrVault.d(31749, byteArrayOf(-118,-25,-113,-59,-55,99,48,-93,-125,-26,26,-33,9,-70,-108,-43,-25,12,-101,94,91,-71,55,70,-110,28,127,125,102,-38,53,107,119,-11,125,67,23,74,47,-15,-90,39,-53,31,-40,127,-3,83,-110,-2,-19,0,58,106)),
-            subtitle = StrVault.d(31786, byteArrayOf(-23,-101,-76,-61,52,79,83,-99,59,-113,-61,-43,-126,9,121,41,-96,81,-65,78,-17,32,-122,0,-14,-13,74,13,104,-44,-126,-46,-18,88,20,111,-92,105,121,-43,-16,21,-29,-112,-75,15,-46,-49,-68,-109,106,126,-95,91,13,16,103,-103,-21,-48,-22,-45,-122,-63,90,93,-30,122,86,34,-120,42,-50,-60,57,-114,82,-69,94,-114,118,-74,97,-82,-18,38,-45)),
-            badgeText = null,
-            defaultOpen = false
-        ) { body ->
-            val onOptChange: (Int) -> Unit = { persistMasterConfigSilent() }
-            val maxHzAllowed = bridge.getDeviceMaxRefreshRate().coerceAtLeast(144)
-            body.addView(createProSliderRow("sl_opt_fps", StrVault.d(31823, byteArrayOf(-71,-40,-121,-87,103,48,-25,-64,-47,17,-96,-64,-7,-109,108,84,-47,26,-26,-116,-48,121,-116,-125,-6,126,121,-30,60,-6,3,-90,-30,122,48,-44,-27,92,-92,-125,-118,48,-5,62)), 60, maxHzAllowed, 1, formatter = { "$it Hz" }, onUserChange = onOptChange),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            body.addView(createProSliderRow("sl_opt_gpu", StrVault.d(31860, byteArrayOf(-36,72,-83,40,121,-22,-65,98,54,-109,-50,75,77,122,-26,-30,26,-52,93,102,39,-117,120,9,-105,97)), 20, 100, 1, formatter = { "$it%" }, onUserChange = onOptChange),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            body.addView(createProSliderRow("sl_opt_edge", StrVault.d(31897, byteArrayOf(23,95,-30,-57,86,109,-2,-105,21,-85,65,25,-65,4,-51,-98,-45,-43,-51,91,-103,66,-46,-84,113,-69,99,-88,93,-6,42,89,-111,54,-29,122)), 10, 100, 1, formatter = { "$it%" }, onUserChange = onOptChange),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            body.addView(createProSliderRow("sl_opt_mt", StrVault.d(31934, byteArrayOf(121,109,60,104,-116,108,72,-32,-51,82,126,62,98,-89,-32,73,50,32,-12,83,72,-34,87,-89,-118,-37,-64,22,-65,94,38,-15,67,-105,65,-92,-117,98,78,-93,71,118,67,-57,87,-108,89,-70,-50,0,39,91,40,9,121,-112,-11,-83,55,103)), 50, 160, 1, onUserChange = onOptChange),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            body.addView(createProSliderRow("sl_opt_ts", StrVault.d(31971, byteArrayOf(-7,-97,-81,-17,-83,103,9,98,15,51,38,-39,-52,99,40,82,90,88,37,-47,76,-26,101,53,116,104,-81,-81,-118,-56,64,33,-19,112,23,20,23,-124,-23,-80,9,-117)), 240, 480, 60, formatter = { "$it Hz" }, onUserChange = onOptChange),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
-
-            body.addView(createPrimaryButton(StrVault.d(32008, byteArrayOf(92,-108,79,111,-117,106,110,-79,-64,-54,13,-6,-12,50,24,-24,122,-124,-77,95,-56,44,23,77,2,110,56,82,-77,-121,-65,115,-12,-86,-92,-11,-89,-25,61,-112,8,32,78,96,-97,127,-126,49,-42,-67,-49,-102,-94,-22,107,-90))) {
-                val fps = sliderValues["sl_opt_fps"] ?: 120
-                val gpu = sliderValues["sl_opt_gpu"] ?: 100
-                val edge = sliderValues["sl_opt_edge"] ?: 100
-                val mt = sliderValues["sl_opt_mt"] ?: 160
-                val ts = sliderValues["sl_opt_ts"] ?: 480
-                bridge.setTouchSamplingBoost(true, ts)
-                bridge.applyShooterOptimizer(fps, gpu, 1, edge, mt, 60, 1)
-                showToast("Разгон $fps Гц и сенсор $ts Гц применены")
+            val oemTv = TextView(activity).apply {
+                textSize = 11.5f
+                typeface = Typeface.create(monoFont(), Typeface.BOLD)
+                tag = "mono_keep"
+            }
+            fpsLockOemStrategyTxt = oemTv
+            body.addView(oemTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(4)
             })
-        })
+
+            val stTv = TextView(activity).apply {
+                textSize = 11.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            }
+            fpsLockStatusTxt = stTv
+            body.addView(stTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            })
+
+            // Big readout + discrete snapping SeekBar (ONLY clean system tiers: 60 / 90 / 120 / 144 up to deviceMaxTier!)
+            val headReadout = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val bigVal = TextView(activity).apply {
+                text = "$fpsLockTarget FPS"
+                setTextColor(Color.WHITE)
+                textSize = 22f
+                tag = "mono_keep"
+                typeface = Typeface.create(monoFont(), Typeface.BOLD)
+            }
+            fpsLockBigValTxt = bigVal
+            headReadout.addView(bigVal, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            headReadout.addView(TextView(activity).apply {
+                text = "Экран: $nativePanelHz Гц • Макс: $deviceMaxTier FPS"
+                setTextColor(Color.argb(195, 232, 242, 255))
+                textSize = 11.5f
+            })
+            body.addView(headReadout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            })
+
+            if (fpsTiers.size > 1) {
+                val sb = SeekBar(activity).apply {
+                    max = fpsTiers.lastIndex
+                    progress = fpsTiers.indexOf(fpsLockTarget).coerceAtLeast(0)
+                    progressTintList = android.content.res.ColorStateList.valueOf(theme().accent)
+                    thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
+                            if (fromUser) {
+                                val chosen = fpsTiers[p.coerceIn(0, fpsTiers.lastIndex)]
+                                selectFpsLockPreset(chosen, silent = false)
+                            }
+                        }
+                        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                    })
+                }
+                fpsLockSeekBar = sb
+                body.addView(sb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(10)
+                })
+            } else {
+                fpsLockSeekBar = null
+            }
+
+            fpsLockPillViews.clear()
+            fpsLockPillSubTexts.clear()
+            fun addFpsPillRow(rowTiers: List<Int>, mbDp: Int) {
+                val fpsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                rowTiers.forEachIndexed { idx, fpsVal ->
+                    val subLbl = when (fpsVal) {
+                        60 -> "Стандарт"
+                        90 -> "Плавный"
+                        120 -> "Турбо"
+                        144 -> "Ультра"
+                        165 -> "Кибер"
+                        185 -> "Про+"
+                        240 -> "Макс"
+                        else -> "Систем."
+                    }
+                    val pill = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(4), dp(10), dp(4), dp(10))
+                        setOnClickListener {
+                            selectFpsLockPreset(fpsVal, silent = false)
+                        }
+                    }
+                    pill.addView(TextView(activity).apply {
+                        text = "$fpsVal"
+                        setTextColor(Color.WHITE)
+                        textSize = 13.5f
+                        tag = "mono_keep"
+                        typeface = Typeface.create(monoFont(), Typeface.BOLD)
+                    })
+                    val subTv = TextView(activity).apply {
+                        text = subLbl
+                        setTextColor(Color.argb(195, 232, 242, 255))
+                        textSize = 10f
+                        maxLines = 1
+                    }
+                    pill.addView(subTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = dp(2)
+                    })
+                    attachSpringPress(pill, 0.94f)
+                    fpsLockPillViews[fpsVal] = pill
+                    fpsLockPillSubTexts[fpsVal] = subTv
+                    fpsRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (idx < rowTiers.lastIndex) marginEnd = dp(8)
+                    })
+                }
+                body.addView(fpsRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(mbDp)
+                })
+            }
+            val row1 = fpsTiers.filter { it <= 144 }
+            val row2 = fpsTiers.filter { it > 144 }
+            if (row1.isNotEmpty()) addFpsPillRow(row1, if (row2.isNotEmpty()) 8 else 12)
+            if (row2.isNotEmpty()) addFpsPillRow(row2, 12)
+
+            val applyFpsBtn = createPrimaryButton("⚡ Зафиксировать $fpsLockTarget FPS") {
+                if (!refreshShizukuIndicator()) {
+                    requestAndRecheckShizuku()
+                    return@createPrimaryButton
+                }
+                if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
+                    showToast("Обновите сессию и попробуйте снова")
+                    return@createPrimaryButton
+                }
+                val cleanTarget = snapToDeviceFpsTier(fpsLockTarget)
+                val ok = bridge.applyGameFpsLock(cleanTarget)
+                if (ok) {
+                    fpsLockTarget = cleanTarget
+                    fpsLockEnabled = true
+                    savePersistedStr("fps_lock_enabled", "1")
+                    savePersistedStr("fps_lock_target", cleanTarget.toString())
+                    refreshFpsLockVisuals()
+                    persistMasterConfigSilent()
+                    val strat = try { bridge.getDetectedOemRefreshStrategy(cleanTarget) } catch (_: Throwable) { "$cleanTarget Гц" }
+                    showToast("Разблокировка $strat применена!")
+                } else {
+                    showToast("Проверьте доступ Shizuku и интернет")
+                }
+            }
+            fpsLockApplyBtn = applyFpsBtn
+            body.addView(applyFpsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
+
+            val resetFpsBtn = createSecondaryButton("↺ Сбросить фиксацию FPS") {
+                bridge.resetGameFpsLock()
+                fpsLockEnabled = false
+                savePersistedStr("fps_lock_enabled", "0")
+                refreshFpsLockVisuals()
+                persistMasterConfigSilent()
+                showToast("Фиксация FPS сброшена на системный режим")
+            }
+            fpsLockResetBtn = resetFpsBtn
+            body.addView(resetFpsBtn)
+
+            refreshFpsLockVisuals()
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
 
         return col
     }
@@ -2989,7 +3656,7 @@ class NativeTeleportUi(
         calibCard.addView(createSecondaryButton(StrVault.d(32267, byteArrayOf(-13,87,59,-58,-13,63,63,76,85,43,-43,-76,-66,97,-91,74,32,106,67,-104,-7,81,-24,104,5,95,116,-37,-110,4,32,118,-61,118,29,63,87,-97,113,44,-117,-100,15,40,12,-20,-17,-55,-103,22,52,-17,-102,68,-20,-93))) {
             gyroOffsetPitch = rawPitchDeg
             gyroOffsetRoll = rawRollDeg
-            prefs.edit().putFloat("gyro_off_p", gyroOffsetPitch).putFloat("gyro_off_r", gyroOffsetRoll).commit()
+            prefs.edit().putFloat("gyro_off_p", gyroOffsetPitch).putFloat("gyro_off_r", gyroOffsetRoll).apply()
             gyroCalibBadge?.text = StrVault.d(32304, byteArrayOf(-98,112,-2,40,77,-65,-76,103,-107,64,104,-55,7,119,116,98,-92,44,-120,-40,-108,87,32))
             gyroPitchVal?.text = "0.0°"
             gyroRollVal?.text = "0.0°"
@@ -3043,7 +3710,7 @@ class NativeTeleportUi(
             val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             btnRow.addView(createPrimaryButton(StrVault.d(32785, byteArrayOf(64,-48,-15,-4,-85,-110,31,41,82,31,-19,7,-100,107,87,-121,8,-27,-103,77,123,-93,86,111,72,-8,105,-79,-100,-82,77,127,68,28,-46,9,19,66,-56))) {
                 gyroEnabled = true
-                prefs.edit().putBoolean("tgGyroFix", true).commit()
+                prefs.edit().putBoolean("tgGyroFix", true).apply()
                 syncedSwitchRenderers["tgGyroFix"]?.forEach { it(true, true) }
                 updateGyroChipStyle(true)
                 applyGyroToBridge(true, showMsg = true)
@@ -3051,7 +3718,7 @@ class NativeTeleportUi(
 
             btnRow.addView(createSecondaryButton(StrVault.d(32822, byteArrayOf(93,6,-89,62,41,-81,-116,-96,-103,-79))) {
                 gyroEnabled = false
-                prefs.edit().putBoolean("tgGyroFix", false).commit()
+                prefs.edit().putBoolean("tgGyroFix", false).apply()
                 syncedSwitchRenderers["tgGyroFix"]?.forEach { it(false, true) }
                 setSliderValueProgrammatic("sl_gyro_sens", 100)
                 setSliderValueProgrammatic("sl_gyro_hz", 200)
@@ -3113,32 +3780,49 @@ class NativeTeleportUi(
         headRight.addView(pNick)
         headRight.addView(pSub, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
 
-        val miniRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        fun makeMiniBtn(lbl: String, onClick: () -> Unit): TextView {
+        fun makeProfileActionPill(lbl: String, onClick: () -> Unit): TextView {
             return TextView(activity).apply {
                 text = lbl
                 setTextColor(Color.WHITE)
-                textSize = 10.5f
+                textSize = 11f
                 gravity = Gravity.CENTER
-                minimumHeight = dp(34)
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                minimumHeight = dp(36)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                applyGlass(this, GlassKind.BTN_DARK, 14, 1f)
                 setOnClickListener { onClick() }
-                attachSpringPress(this, 0.94f)
+                attachSpringPress(this, 0.95f)
             }
         }
-        miniRow.addView(makeMiniBtn(StrVault.d(32933, byteArrayOf(-101,-94,-108,23,11,94,102,118,43,-97,42,-8,-121,-52,27,68))) { openAvatarPickerModal() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
-        miniRow.addView(makeMiniBtn(StrVault.d(32970, byteArrayOf(47,-86,-123,36,105,-77))) { cycleHdBackground() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
-        miniRow.addView(makeMiniBtn(StrVault.d(33007, byteArrayOf(13,-20,-112,10,-72,121,41,-126,-28,63,2,25,31,-122,101,-105,4,-124,74))) {
+
+        val miniGridCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val miniRow1 = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        miniRow1.addView(makeProfileActionPill(StrVault.d(32933, byteArrayOf(-101,-94,-108,23,11,94,102,118,43,-97,42,-8,-121,-52,27,68))) { openAvatarPickerModal() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        miniRow1.addView(makeProfileActionPill(StrVault.d(54428, byteArrayOf(125,22,35,61,-35,-128,123,-44,-79,74,78,3,-24,79,101,-78,27,-112,6,-60,-21))) { openNickEditModal() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        miniGridCol.addView(miniRow1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val miniRow2 = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        miniRow2.addView(makeProfileActionPill(StrVault.d(32970, byteArrayOf(47,-86,-123,36,105,-77))) { cycleHdBackground() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        miniRow2.addView(makeProfileActionPill(StrVault.d(33007, byteArrayOf(13,-20,-112,10,-72,121,41,-126,-28,63,2,25,31,-122,101,-105,4,-124,74))) {
             hdBgIndex = 0
             savePersistedStr("hd_bg", "off")
             hdBgView?.setBgAsset("")
             m3BgLabel?.text = StrVault.d(33044, byteArrayOf(-82,41,-127,93,86,43,-125,125,-79,-117,43,57,12,94,-83,111))
             showToast(StrVault.d(33081, byteArrayOf(43,14,49,-13,8,-59,52,-23,-51,-101,-17,-111,77,120,15,-4,15,-22,87,22,51,43,-17,116,-20,-58,57,106,-88,114,113,93,15,40,-100,-108,-73,-74,-67,-14,49,-5,74,-24,-52,-87,-75,-47,71,14,-111,86,-61,72,-123,-106,-84,-3,-88,97,102,9,113,97,52,-127,-19,-63,-99,115,-105,18,-64,78,100,64,-32,-21,-49,-84,-84,98,-94,-6,-1,-37,-35,-34,113,-75,19,89,12,44,85,-12)))
-        })
-        headRight.addView(miniRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        miniGridCol.addView(miniRow2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        headRight.addView(miniGridCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         head.addView(headRight, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(head)
 
@@ -3252,8 +3936,9 @@ class NativeTeleportUi(
                     applyGlass(this, GlassKind.BTN_DARK, 18, 1f)
                     setOnClickListener {
                         if (avatarFile.exists()) avatarFile.delete()
-                        prefs.edit().putString("avatar_emoji", em).commit()
+                        prefs.edit().putString("avatar_emoji", em).apply()
                         refreshAvatarDisplays()
+                        chatManager.updateProfile(bridge.getSavedNickname().ifEmpty { "Player" }, avatarFile)
                         backdrop.visibility = View.GONE
                         showToast(StrVault.d(33525, byteArrayOf(-111,39,98,-112,52,-109,-106,86,-101,-58,-119,-21,-2,-40,-128,-10,-98,-34,64,121,-1,-114,-50,44,-52,-80,45,46,47,46,-19,93,89,9,-59,99,5,-125,42,43,3,-91,-113,-50,61,7,68,-73,48,5)))
                     }
@@ -3649,13 +4334,17 @@ class NativeTeleportUi(
                     if (destroyed) return@post
                     authSubmitBtn?.text = StrVault.d(34857, byteArrayOf(120,39,-1,-84,-35,88,-119,20,-42,59,-7,45,108,-107,21,68,-61,85,-5,-24,-89,37,75,70,3,30,37,79,-111,-3,-106,-114,14,102,-28,127,-48,-28,98,6,-64,108,61,-75,-21,88,126,43,121,13,-122))
                     authSubmitBtn?.isEnabled = true
-                    if (res.startsWith("OK|")) {
+                    if (res.startsWith("OK|") && bridge.isSessionHardVerified() && NativeGuard.isSessionActive()) {
                         val subLabel = res.substringAfter("OK|", StrVault.d(34894, byteArrayOf(127,83,-73,-11,-116,-14,-54,-110,-6,-88,-68,-53,117,-111)))
                         nickInput.setText("")
                         keyInput.setText("")
                         hideAuthScreen(immediate = true)
                         buildFullInterface()
-                        authOverlay?.visibility = View.GONE
+                        if (bridge.isSessionHardVerified() && NativeGuard.isSessionActive()) {
+                            authOverlay?.visibility = View.GONE
+                        } else {
+                            showAuthScreen(StrVault.d(15384, byteArrayOf(52,25,-76,-109,-18,32,98,27,-40,-29,-89,-40,121,-84,98,117,-128,9,67,41,-118,23,91,19,124,-48,120,-59,28,-15,12,-49,57,78,-127,-86,-84,-59,44,-20,6,34,69,104,116,21,66,120,-111,94,-61,77,33,-49,-37,95,-75,-99,98)))
+                        }
                         profSubVal?.text = subLabel
                         topSubMini?.text = subLabel
                         showToast(StrVault.d(34931, byteArrayOf(-115,-57,-27,66,51,-51,-37,-81,44,78,-16,-74,89,-126,3,53,-56,104,49,48,117,10,13,91,66,82,-122,-128,84,-59,-6,60,115,77,-21,97,-114,-37,-78,103,-125)))
@@ -3696,15 +4385,93 @@ class NativeTeleportUi(
     // =========================================================================
     // ENGINE, PROFILES, CROSSHAIR, SCREEN, GYRO, CONFIG & CLOUD LOGIC
     // =========================================================================
+    private fun isUiAlive(): Boolean =
+        !destroyed && !activity.isFinishing && !activity.isDestroyed
+
     private fun runBg(task: () -> Unit) {
-        if (destroyed) return
+        if (!isUiAlive()) return
         try {
             ioExecutor.execute {
-                if (!destroyed) {
+                if (isUiAlive()) {
                     try { task() } catch (_: Throwable) {}
                 }
             }
         } catch (_: Throwable) {}
+    }
+
+    private fun animateModalShow(overlay: FrameLayout?) {
+        val ov = overlay ?: return
+        if (!isUiAlive()) return
+        ov.animate().cancel()
+        ov.visibility = View.VISIBLE
+        ov.alpha = 0f
+        ov.animate().alpha(1f).setDuration(240L).setInterpolator(DecelerateInterpolator(2.0f)).start()
+        val child = if (ov.childCount > 0) ov.getChildAt(0) else null
+        child?.let { c ->
+            c.animate().cancel()
+            c.alpha = 0f
+            c.scaleX = 0.92f
+            c.scaleY = 0.92f
+            c.translationY = dpf(24f)
+            c.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setDuration(300L)
+                .setInterpolator(OvershootInterpolator(0.85f))
+                .start()
+        }
+    }
+
+    private fun animateModalHide(overlay: FrameLayout?, onDone: (() -> Unit)? = null) {
+        val ov = overlay ?: return
+        if (ov.visibility != View.VISIBLE) {
+            onDone?.invoke()
+            return
+        }
+        ov.animate().cancel()
+        val child = if (ov.childCount > 0) ov.getChildAt(0) else null
+        child?.let { c ->
+            c.animate().cancel()
+            c.animate()
+                .alpha(0f)
+                .scaleX(0.94f)
+                .scaleY(0.94f)
+                .translationY(dpf(18f))
+                .setDuration(190L)
+                .setInterpolator(DecelerateInterpolator(1.8f))
+                .start()
+        }
+        ov.animate()
+            .alpha(0f)
+            .setDuration(200L)
+            .setInterpolator(DecelerateInterpolator(1.8f))
+            .withEndAction {
+                ov.visibility = View.GONE
+                ov.alpha = 1f
+                child?.apply { alpha = 1f; scaleX = 1f; scaleY = 1f; translationY = 0f }
+                onDone?.invoke()
+            }
+            .start()
+    }
+
+    private fun animateStaggeredEntrance(container: ViewGroup) {
+        if (!isUiAlive()) return
+        val n = container.childCount.coerceAtMost(8)
+        for (i in 0 until n) {
+            val v = container.getChildAt(i)
+            v.animate().cancel()
+            v.alpha = 0f
+            v.translationY = dpf(14f)
+            v.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay((i * 28L).coerceAtMost(180L))
+                .setDuration(260L)
+                .setInterpolator(DecelerateInterpolator(2.2f))
+                .start()
+        }
     }
 
     private fun isRelayPreset(id: String): Boolean =
@@ -3756,29 +4523,37 @@ class NativeTeleportUi(
         container.removeAllViews()
         profileCardViews.clear()
 
-        var lastTier = ""
-        profiles.forEachIndexed { idx, prof ->
-            val tierHeader = when (prof.id) {
-                "hyper_direct", "direct_1to1" -> StrVault.d(35116, byteArrayOf(-90,21,115,-85,-57,76,7,-48,-128,47,-79,60,69,63,122,10,48,79,83,-51,-69,-119,81,56,62,18,-50,17,-24,127,69,-115,46,36,64,29,-28,2,95,-31,-24,16,70,44,-95,-39,-6,37,117,41,-3,-121,61,-93,-125,57,117,-100,10,-23,12,107,126,111,30,-23,72,-126,-56,-127,19,123))
-                "vacuum_flick", "magnet_head" -> StrVault.d(35153, byteArrayOf(-50,-117,-15,102,-56,-30,38,93,75,42,-59,-20,-74,104,-21,-27,122,45,-12,-78,-88,125,-102,-34,21,22,89,56,81,-40,-16,116,35,-5,-71,-110,107,21,-77,115,-70,-103,-76,-90,81,114,55,-85,42,20,50,32,116,75,-127,-61,-35,-109,-11,97,-91,59,-125,-52,43,12,-107,-74,-99,-65))
-                "stable_kalman", "stable_antidrift" -> StrVault.d(35190, byteArrayOf(-81,-84,-60,-63,94,-4,53,64,48,105,71,72,-119,-68,-62,84,-75,29,21,95,110,50,26,43,63,-60,96,41,54,4,-80,18,20,22,-84,-34,106,28,31,-12,-50,-13,-128,20,-128,-17,-14,-48,67,52,1,91,20,124,41,-39,111,7,111,-124,16,33,-67,81,65,94,8,60,113,-102,-77,44,-38,-111))
-                else -> StrVault.d(35227, byteArrayOf(67,-73,-118,83,-98,-116,33,84,-81,77,85,-14,26,100,-16,29,-73,68,-79,33,80,-10,-86,-89,-67,118,-23,-105,9,-29,106,51,43,90,-1,-118,-7,4,-40,51,-76,-101,41,20,-75,69,-92,90,-5,-115,47,-83,79,127,33,5,-32,-83,68,91,-1,104,-47,-67,29,-90,119,-90,57))
-            }
-            if (tierHeader != lastTier) {
-                lastTier = tierHeader
-                container.addView(createSectionEyebrow(tierHeader), LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = if (idx == 0) 0 else dp(8); bottomMargin = dp(4) })
-            }
-
+        profiles.forEach { prof ->
+            val isAdaptive = prof.id == "adaptive_auto"
+            val isCalibrated = prefs.getBoolean("adaptive_calibrated", false)
             val displayTitle = prof.label
-            val displayDesc = prof.desc
+            val displayDesc = if (isAdaptive && isCalibrated) {
+                val at = readProfileTuning("adaptive_auto")
+                val inPct = prefs.getInt("adaptive_inertia_pct", 22)
+                String.format(
+                    Locale.US,
+                    "✓ Откалибровано: Резкость %.2f • Инерция %d%% (1:1) • Чанки %d • Предикция %d",
+                    at.gain / 100.0, inPct, at.chunk, at.predict
+                )
+            } else {
+                prof.desc
+            }
 
-            val card = LinearLayout(activity).apply {
+            val card = GleamConfigCardLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), dp(13), dp(14), dp(13))
-                setOnClickListener { selectTeleportPreset(prof.id, silent = false) }
+                setOnClickListener {
+                    if (isAdaptive) {
+                        if (!prefs.getBoolean("adaptive_calibrated", false)) {
+                            openAdaptiveOverlay()
+                        } else {
+                            selectTeleportPreset("adaptive_auto", silent = false)
+                        }
+                    } else {
+                        selectTeleportPreset(prof.id, silent = false)
+                    }
+                }
             }
             val leftCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             val titleTv = TextView(activity).apply {
@@ -3815,8 +4590,20 @@ class NativeTeleportUi(
             }
             card.addView(leftCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
 
+            if (isAdaptive && isCalibrated) {
+                val recalibBtn = TextView(activity).apply {
+                    text = "↻"
+                    setTextColor(theme().accentBright)
+                    textSize = 15f
+                    gravity = Gravity.CENTER
+                    applyGlass(this, GlassKind.SPHERE, 999, 1f)
+                    setOnClickListener { openAdaptiveOverlay() }
+                }
+                attachSpringPress(recalibBtn, 0.92f)
+                card.addView(recalibBtn, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(6) })
+            }
             val arrow = TextView(activity).apply {
-                text = "→"
+                text = if (isAdaptive && !isCalibrated) "✦" else "→"
                 setTextColor(Color.WHITE)
                 textSize = 14f
                 gravity = Gravity.CENTER
@@ -3831,6 +4618,7 @@ class NativeTeleportUi(
             ).apply { bottomMargin = dp(8) })
         }
         refreshPresetBadgesAndHighlights()
+        animateStaggeredEntrance(container)
     }
 
     private fun refreshPresetBadgesAndHighlights() {
@@ -3843,16 +4631,49 @@ class NativeTeleportUi(
         }
 
         val (chipTxt, coreTxt, subTxt, profTxt) = when (currentPresetId) {
-            "hyper_direct" -> listOf(StrVault.d(35264, byteArrayOf(-60,-105,-52,-15,-23,7,-58,-9,-79,-104,73,68,45,-122,70,-113)), StrVault.d(35301, byteArrayOf(0,-33,-108,16,101,-66,52,43,-123,6,-41,84,97,-37,119,-19,5,7,-83,-23,96,77,-127,100,-95,37,-99,-24,107,73,96,-102,-68,-115,-33,-29,4,-25,-2,-92,-98,40,61,73,-82,-127,-19,-117,-48,-98,9,-122,-18,122,-67,-20)), StrVault.d(35338, byteArrayOf(-1,-121,-97,111,-73,-89,-67,-123,-13,-68,122,-68,-102,110,81,-102,-115,60,-15,-115,-86,48,-82,98,-18,-22,38,63,-89,100,99,114,18,-7,57,-8,57,-31,85,50,37,14,76,79,115,-50,74,88,-7,-101,109,97,116,20,-123,-17,18,59,-14,-114,-1,16,4,-86,-43,112,35,15,18,35,39,69,59,122,-8,-17,73,-50,73,-119,-57,-59,-39,-6,-95,23,96,-61,-81,-96,45,-70,69,35,62,8,39,124,6,-81,58,50)), StrVault.d(35375, byteArrayOf(-33,13,12,-54,127,121,114,65,51,31,-82,83,101,101,126,-23)))
-            "direct_1to1" -> listOf(StrVault.d(35412, byteArrayOf(40,-12,48,122,80,-43,-19,-113,92,41,-78,18,27,72,-125,63)), StrVault.d(35449, byteArrayOf(12,55,56,57,-114,102,121,102,-21,2,-2,80,-13,-49,-17,-128,96,124,78,-88,9,-98,103,103,-104,-94,8,-54,-52,-93,97,37,-109,116,8,-124,24,58,-63,85)), StrVault.d(35486, byteArrayOf(-45,59,39,105,-49,3,33,106,-64,-121,23,-17,19,94,51,59,-13,-10,-27,-51,95,-21,-104,124,-67,16,-1,85,66,-49,6,-22,49,-45,30,47,-110,-78,-3,114,30,80,-15,-117,-67,32,0,53,69,-69,57,-26,-79,-88,73,-98,-48,36,8,35,51,-36,55,-57,118,-56,41,-93,29,-66,-62,108,89,-81,-66,36,-74,43,-110,-101,-16,2,-70,-9,44,-53,31,-28,96)), StrVault.d(35523, byteArrayOf(77,115,-62,-104,97,21,13,-57,-38,121,-41,-106,-15,18,24,61)))
-            "vacuum_flick" -> listOf(StrVault.d(35560, byteArrayOf(8,24,96,-89,83,-96,12,92,-46,34,100,-74,-79,-32,13,3,83,0,-76,81,28)), StrVault.d(35597, byteArrayOf(94,-63,79,127,100,26,40,-53,-62,1,-9,24,111,-67,81,-108,-107,-53,-127,-22,81,34,15,51,116,33,-58,100,-33,-59,36,-127,-99,-54,121,114,65,3,91,-16,-106,57,19,62,-70,101,9,45,-36,126)), StrVault.d(35634, byteArrayOf(-106,111,-97,-18,-78,42,72,59,-108,15,-93,-110,19,61,-121,-91,115,124,11,98,-26,-63,60,110,94,-107,35,-52,-116,-76,-114,121,52,-9,107,-79,127,-123,-104,-15,-100,14,-122,-125,-21,-86,89,120,-26,56,64,117,-6,26,7,82,-5,-84,20,86,64,-19,38,-79,-29,-88,-3,-61,-53,-6,-31,-43,68)), StrVault.d(35671, byteArrayOf(-43,63,114,-96,-126,96,31,102,-64,76,-59,-48,101,-81,-122,2,117,-10,99,-7,-49)))
-            "magnet_head" -> listOf(StrVault.d(35708, byteArrayOf(-72,62,64,-87,-2,-87,-121,-103,88,105,-23,-89,-13,-5,60,-12,40,-21,76)), StrVault.d(35745, byteArrayOf(-122,-91,87,-86,-127,6,-42,-6,-5,12,-55,77,53,24,-59,26,116,-126,-82,103,77,-35,-26,13,81,-105,122,59,108,-5,-79,111,51,-52,39,69,-124,-11,75,117,121,88,117,-119,-58,-82,31,37,123,-109,-88)), StrVault.d(35782, byteArrayOf(16,82,-12,99,-33,-78,62,48,69,-122,-73,114,-43,43,-118,15,-116,25,0,31,24,45,-57,-20,56,-45,45,-119,17,-33,-9,-55,122,125,-85,-114,7,89,-76,124,-21,83,-103,75,96,-30,18,17,-1,4,104,18,18,94,-100,18,-112,-104,-125,15,65,-112,39,-11,114,-97,81,100,6,-78,85,-22,-76,1,94,-71,8,88,6,-126,96,108,-4,-102,-39,17,125,-40,41,52,81,104,14)), StrVault.d(35819, byteArrayOf(-99,113,82,29,23,33,-28,69,105,47,-80,103,-49,-96,60,73,-100,47,64)))
-            "stable_kalman" -> listOf(StrVault.d(35856, byteArrayOf(-38,-2,-26,-112,12,-78,23,-85,85,124,-52,32,2,126,-90,-98,-14,-87,-104,-75,97,26,80)), StrVault.d(35893, byteArrayOf(-102,-93,-21,-33,-86,-109,-85,126,25,41,0,-22,-44,-59,88,-56,59,1,51,50,-115,31,-124,-82,37,-66,-53,-95,74,-101,-62,-14,-73,12,-95,28,43,-59,-40,64,79,-46,-94,56,8,65,33,9,126,13,104,-57,-25,46)), StrVault.d(35930, byteArrayOf(98,58,64,4,-122,121,38,-19,-106,77,-19,-127,67,-25,-78,112,58,-61,-1,103,-112,-68,-111,-74,-116,38,-114,-98,40,48,42,105,-88,35,-82,-1,-78,19,110,-112,-124,-104,-98,54,-118,72,0,-14,-122,-97,-79,-20,0,-89,0,-21,-117,61,47,-41,-38,21,-17,81,-102,-13,-110,98,-59,92,-84,-97,51,-117,-44,-78,-70,-100,47,-125,-1,77,39,34,-95,-86,82,-94,-85,63,-57,5,-79,35,-51,-118,38)), StrVault.d(35967, byteArrayOf(-87,62,-26,71,36,-119,25,97,27,8,106,-109,36,-47,-64,87,-102,-60,-7,-123,76,81,-6)))
-            "stable_antidrift" -> listOf(StrVault.d(36004, byteArrayOf(-70,68,62,-79,-105,61,-74,-3,116,-49,-66,25,-33,43,63,89,17,120,56,120,-52,97,-48,124,115,124,26)), StrVault.d(36041, byteArrayOf(-108,62,-3,127,125,-21,7,-124,-64,-114,49,29,-64,35,-33,46,12,-92,39,90,58,61,-119,-96,96,32,29,97,125,-15,101,63,35,-13,34,-113,16,-124,88,-107,72,-127,46,-98,-79,12,96,-25,-51,15,-1,-106,-115,38,99,27,21,114,-103)), StrVault.d(36078, byteArrayOf(-47,118,-128,38,-35,125,-39,2,-4,-43,43,36,-24,114,-94,17,33,66,-20,-78,84,-87,79,7,-121,-86,-102,9,-30,24,53,30,-94,38,104,-127,-43,105,-70,7,74,126,10,102,125,-15,-98,3,-85,26,43,114,-81,-76,-66,-70,-35,120,32,-108,-83,59,-20,97,-19,-102,-66,33,-36,120,127,22,4,115,-126,-13,111,-56,-82,-95,-95,83,-70,-49,-109,-68,-112,-43,-32,36,-73,25,17,-65,-31)), StrVault.d(36115, byteArrayOf(-97,71,-79,57,94,39,-43,-118,-62,-35,-69,103,-64,36,27,-28,37,-122,23,101,-26,-78,2,-10,88,44,111)))
-            else -> listOf(StrVault.d(36189, byteArrayOf(92,-14,-43,-29,-38,52,-112,19,-70,61,59,-109,-34,87,80,73)), StrVault.d(36226, byteArrayOf(-70,-101,-28,73,-21,-53,-48,-40,102,-90,-70,-57,-41,-24,52,13,-72,46,-14,-111,-9,101,-57,62,109,92,60,46,-24,19,-86,-39,63,-123,-8,-108,9,-114,-73,-126,-33,27,-61,8,-13,81,-35,-13,-82,-58,-40,90,-94,54,-116,28)), StrVault.d(36263, byteArrayOf(-86,30,47,-30,3,-5,-121,53,-120,-82,-34,-29,113,107,-55,-56,-108,-97,-103,51,-27,-92,80,8,67,65,-38,36,-27,-69,8,90,33,75,86,86,-32,5,-27,-38,77,-93,-35,53,-5,-33,94,124,-127,113,-18,-76,68,99,49,29,-66,-113,86,1,68,126,81,60,81,56,34,34,-114,55,122,-82,-23,27,-117,32,-85,66,-19,47,-120,-68,48,74,96,-68,66,20,-70,-100,-114,89,112,27,-96,7,-101,-13,34,-57,-58,27)), StrVault.d(36300, byteArrayOf(-112,-43,96,-119,68,-28,-83,-69,3,-4,-54,-89,5,-53,19,28)))
+            "adaptive_auto" -> {
+                val at = readProfileTuning("adaptive_auto")
+                val gStr = String.format(Locale.US, "%.2f", at.gain / 100.0)
+                listOf(
+                    "АДАПТАЦИЯ",
+                    "АДАПТАЦИЯ • $gStr • 1:1 • ПР.${at.predict}",
+                    "1 · АДАПТАЦИЯ • $gStr + Инерция • Чанки ${at.chunk} • Предикция ${at.predict}",
+                    "АДАПТАЦИЯ"
+                )
+            }
+            "hyper_direct" -> listOf(
+                "БРИТВА PRO",
+                "БРИТВА PRO • 1.00 • ЧАНКИ 10",
+                "2 · БРИТВА PRO • 1.00 • Чанки 10 • Упреждение 3",
+                "БРИТВА PRO"
+            )
+            "budget_zero_lag" -> listOf(
+                "БЮДЖЕТ 0ms",
+                "ДЛЯ БЮДЖЕТОК • 0ms • УПРЕЖД. 3",
+                "2 · ДЛЯ БЮДЖЕТОК • Ноль задержки • 60–90 Гц",
+                "ДЛЯ БЮДЖЕТОК"
+            )
+            "ios_smooth" -> listOf(
+                "iOS ШЁЛК",
+                "iOS ПЛАВНЫЙ • 1.00 • ШЁЛК",
+                "3 · iOS ПЛАВНЫЙ • Мягкое ведение как на iPhone",
+                "iOS ПЛАВНЫЙ"
+            )
+            "rog_phone" -> listOf(
+                "ROG PHONE",
+                "ROG PHONE • 1.00 • ЧАНКИ 8",
+                "4 · ROG PHONE • Игровой отклик • Упреждение 2",
+                "ROG PHONE"
+            )
+            else -> listOf(
+                "БРИТВА PRO",
+                "БРИТВА PRO • 1.00 • ЧАНКИ 10",
+                "2 · БРИТВА PRO • 1.00 • Чанки 10 • Упреждение 3",
+                "БРИТВА PRO"
+            )
         }
         liveScaleChip?.text = chipTxt
-        headerLiveCoreBadge?.text = "ЯДРО: $coreTxt"
+        // headerLiveCoreBadge now acts as the global CHAT button
         heroPresetTitle?.text = subTxt
         profDeviceModeText?.text = profTxt
     }
@@ -3873,7 +4694,7 @@ class NativeTeleportUi(
                 pushStartAndParamsToBridge()
                 TeleportNotifControl.showActive(activity, resolved)
             }
-            showToast("Активен 1.00x инжект: ${profDeviceModeText?.text}")
+            showToast("Активен конфиг: ${profDeviceModeText?.text} • Авто-оптимизация ВКЛ")
         }
     }
 
@@ -3948,10 +4769,7 @@ class NativeTeleportUi(
         val preset = currentPresetId
         val t = readProfileTuning(preset)
         runBg {
-            bridge.updateCustomInjectConfig(
-                t.jerk, t.axis, t.dz, t.chunk, t.brake, t.kalman, t.antiDrift, t.tapLock, t.hold,
-                t.gameAware, t.recoilGrip, t.adaptiveDz, t.median
-            )
+            pushTuningToBridgeSync(t, pushNow = false)
             bridge.startTeleport(preset)
         }
     }
@@ -3992,14 +4810,14 @@ class NativeTeleportUi(
 
     private fun setCrosshairColor(hex: String) {
         chColorHex = hex.uppercase(Locale.US)
-        prefs.edit().putString("ch_color", chColorHex).commit()
+        prefs.edit().putString("ch_color", chColorHex).apply()
         refreshCrosshairUiState()
         syncCrosshairConfig(silent = false)
     }
 
     private fun setCrosshairMode(mode: String) {
         chType = mode
-        prefs.edit().putString("ch_type", chType).commit()
+        prefs.edit().putString("ch_type", chType).apply()
         refreshCrosshairUiState()
         syncCrosshairConfig(silent = false)
     }
@@ -4100,6 +4918,122 @@ class NativeTeleportUi(
         }
     }
 
+    private fun refreshAnglePotatoVisuals() {
+        val curTheme = theme()
+        anglePotatoPct = normalizeSmoothPotatoPct(anglePotatoPct)
+        val drvOn = prefs.getBoolean("tgAngleDriver", true)
+        val smoothOn = prefs.getBoolean("tgAngleSmoothEdges", true)
+        anglePotatoPillViews.forEach { (k, v) ->
+            val selected = (k == anglePotatoPct)
+            applyGlass(v, if (selected) GlassKind.ACTIVE else GlassKind.CARD, 18, if (selected) 1.25f else 1f)
+            anglePotatoPillSubTexts[k]?.setTextColor(
+                if (selected) curTheme.accentBright else Color.argb(190, 232, 242, 255)
+            )
+        }
+        anglePotatoBadge?.apply {
+            text = if (!anglePotatoEnabled) "ВЫКЛ" else if (anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES) "✓ ПЛАСТИЛИН 100%" else if (drvOn) "✓ ANGLE $anglePotatoPct%" else "✓ POTATO $anglePotatoPct%"
+            setTextColor(if (anglePotatoEnabled) curTheme.accentBright else Color.argb(215, 232, 242, 255))
+            applyGlass(this, if (anglePotatoEnabled) GlassKind.ACTIVE else GlassKind.CHIP, 999, if (anglePotatoEnabled) 1.15f else 1f)
+        }
+        anglePotatoStatusTxt?.apply {
+            text = if (anglePotatoEnabled) {
+                val drvLbl = if (drvOn) "ANGLE Vulkan" else "Стандарт GL"
+                val smLbl = if (smoothOn) "сглаж. ВКЛ" else "макс FPS"
+                if (anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES) "● Активно: Пластилин 100% (Full-Res LOD +12) • $drvLbl" else "● Активно: $drvLbl • $anglePotatoPct% • $smLbl"
+            } else {
+                "○ Выключено • выберите пресет без ступенек и нажмите применить"
+            }
+            setTextColor(if (anglePotatoEnabled) curTheme.accentBright else Color.argb(175, 232, 242, 255))
+        }
+        anglePotatoApplyBtn?.apply {
+            text = if (anglePotatoEnabled) {
+                when {
+                    anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "✓ Пластилин 100% (Full-Res LOD +12) активен"
+                    anglePotatoPct >= 100 && drvOn -> "✓ Чистый ANGLE (100%) активен"
+                    drvOn -> "✓ Картошка PRO ($anglePotatoPct%) + ANGLE активны"
+                    else -> "✓ Картошка PRO ($anglePotatoPct%) активна"
+                }
+            } else {
+                when {
+                    anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "🥔 Применить Пластилин 100% (без потери разрешения)"
+                    anglePotatoPct >= 100 && drvOn -> "🥔 Применить чистый ANGLE (100%)"
+                    drvOn -> "🥔 Применить Картошку PRO ($anglePotatoPct%)"
+                    else -> "🥔 Применить Картошку ($anglePotatoPct%)"
+                }
+            }
+            applyGlass(this, GlassKind.ACTIVE, 999, if (anglePotatoEnabled) 1.35f else 1f)
+        }
+        anglePotatoResetBtn?.apply {
+            applyGlass(this, if (anglePotatoEnabled) GlassKind.DANGER else GlassKind.BTN_DARK, 999, 1f)
+        }
+    }
+
+    private fun selectAnglePotatoPreset(pct: Int, silent: Boolean) {
+        anglePotatoPct = normalizeSmoothPotatoPct(pct)
+        refreshAnglePotatoVisuals()
+        if (!silent) {
+            savePersistedStr("angle_potato_pct", anglePotatoPct.toString())
+            persistMasterConfigSilent()
+            showToast(when (anglePotatoPct) { OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "Выбран Пластилин 100% (мыльные текстуры, родное разрешение)"; 65 -> "Выбрана Ультра-картошка 65% (макс. FPS без Root)"; 100 -> "Выбран чистый ANGLE (100%, без ступенек)"; else -> "Выбрана мягкая картошка $anglePotatoPct%" })
+        }
+    }
+
+    private fun refreshFpsLockVisuals() {
+        val curTheme = theme()
+        val tiers = getDeviceFpsTiers()
+        fpsLockTarget = snapToDeviceFpsTier(fpsLockTarget)
+        val maxPanelHz = tiers.last()
+        val strat = try { bridge.getDetectedOemRefreshStrategy(fpsLockTarget) } catch (_: Throwable) { "100% ФИКС $fpsLockTarget Гц" }
+
+        fpsLockSeekBar?.let { sb ->
+            val idx = tiers.indexOf(fpsLockTarget).coerceAtLeast(0)
+            if (sb.progress != idx) sb.progress = idx
+            sb.progressTintList = android.content.res.ColorStateList.valueOf(curTheme.accent)
+        }
+        fpsLockBigValTxt?.text = "$fpsLockTarget FPS"
+        fpsLockOemStrategyTxt?.apply {
+            text = "РЕЖИМ ПРОШИВКИ: $strat"
+            setTextColor(curTheme.accentBright)
+        }
+        fpsLockPillViews.forEach { (k, v) ->
+            val selected = (k == fpsLockTarget)
+            applyGlass(v, if (selected) GlassKind.ACTIVE else GlassKind.CARD, 18, if (selected) 1.25f else 1f)
+            fpsLockPillSubTexts[k]?.setTextColor(
+                if (selected) curTheme.accentBright else Color.argb(190, 232, 242, 255)
+            )
+        }
+        fpsLockBadge?.apply {
+            text = if (fpsLockEnabled) "✓ $fpsLockTarget FPS" else "MAX $maxPanelHz Гц"
+            setTextColor(if (fpsLockEnabled) curTheme.accentBright else Color.argb(215, 232, 242, 255))
+            applyGlass(this, if (fpsLockEnabled) GlassKind.ACTIVE else GlassKind.CHIP, 999, if (fpsLockEnabled) 1.15f else 1f)
+        }
+        fpsLockStatusTxt?.apply {
+            text = if (fpsLockEnabled) {
+                "● Активно: $fpsLockTarget FPS • 240 Гц опрос сенсора"
+            } else {
+                "○ Выберите системный FPS (до $maxPanelHz Гц) и нажмите кнопку ниже"
+            }
+            setTextColor(if (fpsLockEnabled) curTheme.accentBright else Color.argb(175, 232, 242, 255))
+        }
+        fpsLockApplyBtn?.apply {
+            text = if (fpsLockEnabled) "✓ Фиксация $fpsLockTarget FPS активна" else "⚡ Зафиксировать $fpsLockTarget FPS"
+            applyGlass(this, GlassKind.ACTIVE, 999, if (fpsLockEnabled) 1.35f else 1f)
+        }
+        fpsLockResetBtn?.apply {
+            applyGlass(this, if (fpsLockEnabled) GlassKind.DANGER else GlassKind.BTN_DARK, 999, 1f)
+        }
+    }
+
+    private fun selectFpsLockPreset(fps: Int, silent: Boolean) {
+        fpsLockTarget = snapToDeviceFpsTier(fps)
+        refreshFpsLockVisuals()
+        if (!silent) {
+            savePersistedStr("fps_lock_target", fpsLockTarget.toString())
+            persistMasterConfigSilent()
+            showToast("Выбрано: $fpsLockTarget FPS")
+        }
+    }
+
     private fun updateGyroChipStyle(on: Boolean) {
         gyroStateChip?.apply {
             text = if (on) StrVault.d(36892, byteArrayOf(14,98,-107,102,34,-91)) else StrVault.d(36929, byteArrayOf(-40,50,-22,111,-99,108,-21,-4))
@@ -4130,13 +5064,53 @@ class NativeTeleportUi(
             put("tgStealth", prefs.getBoolean("tgStealth", true))
             put("tgWideHitbox", prefs.getBoolean("tgWideHitbox", false))
             put("tgGyroFix", gyroEnabled)
+            put("tgAngleDriver", prefs.getBoolean("tgAngleDriver", true))
+            put("tgAngleSmoothEdges", prefs.getBoolean("tgAngleSmoothEdges", true))
+            put("tgAngleGameMode", prefs.getBoolean("tgAngleGameMode", true))
+            put("tgBoostOptGpu", readPersistedBool("tgBoostOptGpu", false))
+            put("tgBoostOptCpu", readPersistedBool("tgBoostOptCpu", false))
+            put("tgBoostOptRam", readPersistedBool("tgBoostOptRam", false))
+            put("tgMasterDeviceOpt", readPersistedBool("tgMasterDeviceOpt", false))
+            put("tgFsAnchor", prefs.getBoolean("tgFsAnchor", true))
+            put("tgFsAntiTremorRecoil", prefs.getBoolean("tgFsAntiTremorRecoil", true))
+        }
+        val profilesJson = JSONObject()
+        injectProfileIds.forEach { pid ->
+            val pt = readProfileTuning(pid)
+            profilesJson.put(pid, JSONObject().apply {
+                put("gain", pt.gain)
+                put("gainX", pt.gainX)
+                put("gainY", pt.gainY)
+                put("chunk", pt.chunk)
+                put("predict", pt.predict)
+                put("inertia", pt.inertia)
+                put("phaseLead", pt.phaseLead)
+                put("microBoost", pt.microBoost)
+                put("settleMs", pt.settleMs)
+                put("dz", pt.dz)
+                put("nz", pt.nz)
+                put("snap", pt.snap)
+                put("straighten", pt.straighten)
+                put("anchor", pt.anchor)
+                put("antiTremorRecoil", pt.antiTremorRecoil)
+            })
         }
         return JSONObject().apply {
-            put("schemaVer", 19)
+            put("schemaVer", 29)
+            put("adaptiveCalibrated", prefs.getBoolean("adaptive_calibrated", false))
+            put("adaptiveInertiaPct", prefs.getInt("adaptive_inertia_pct", 22))
             put("preset", currentPresetId)
             put("mainOn", isMainTeleportOn)
             put("ratio", currentStretchRatio)
             put("pixelScale", currentPixelScale)
+            put("anglePotatoEnabled", anglePotatoEnabled)
+            put("anglePotatoPct", anglePotatoPct)
+            put("fpsLockEnabled", fpsLockEnabled)
+            put("fpsLockTarget", fpsLockTarget)
+            put("themeIndex", themeIndex)
+            put("hdBgIndex", hdBgIndex)
+            put("shaderIndex", shaderIndex)
+            put("fontIndex", fontIndex)
             put("chEnabled", chEnabled)
             put("chType", chType)
             put("chColor", chColorHex)
@@ -4144,6 +5118,7 @@ class NativeTeleportUi(
             put("oneClickActive", oneClickActive)
             put("toggles", togglesJson)
             put("sliders", slidersJson)
+            put("profiles", profilesJson)
         }.toString()
     }
 
@@ -4151,7 +5126,9 @@ class NativeTeleportUi(
         try {
             val js = buildMasterConfigJson()
             prefs.edit().putString("master_cfg_v19", js).apply()
-            bridge.saveFullConfigJson(js)
+            runBg {
+                try { bridge.saveFullConfigJson(js) } catch (_: Throwable) {}
+            }
         } catch (_: Throwable) {}
     }
 
@@ -4172,9 +5149,82 @@ class NativeTeleportUi(
         try {
             val cfg = JSONObject(raw)
             cfg.optString("preset", "").takeIf { it in injectProfileIds }?.let { currentPresetId = it }
+            if (cfg.has("adaptiveCalibrated")) prefs.edit().putBoolean("adaptive_calibrated", cfg.optBoolean("adaptiveCalibrated", false)).apply()
+            if (cfg.has("adaptiveInertiaPct")) prefs.edit().putInt("adaptive_inertia_pct", cfg.optInt("adaptiveInertiaPct", 22).coerceIn(0, 60)).apply()
+            cfg.optJSONObject("profiles")?.let { profsObj ->
+                val ed = prefs.edit()
+                injectProfileIds.forEach { pid ->
+                    profsObj.optJSONObject(pid)?.let { po ->
+                        val d = defaultTuningForProfile(pid)
+                        val pp = "prof_v129_${pid}_"
+                        ed.putInt(pp + "gain", po.optInt("gain", d.gain).coerceIn(50, 190))
+                        ed.putInt(pp + "gainx", po.optInt("gainX", d.gainX).coerceIn(80, 130))
+                        ed.putInt(pp + "gainy", po.optInt("gainY", d.gainY).coerceIn(80, 130))
+                        ed.putInt(pp + "chunk", po.optInt("chunk", d.chunk).coerceIn(0, 20))
+                        ed.putInt(pp + "predict", po.optInt("predict", d.predict).coerceIn(0, 5))
+                        ed.putInt(pp + "inertia", po.optInt("inertia", d.inertia).coerceIn(0, 60))
+                        ed.putInt(pp + "phaselead", po.optInt("phaseLead", d.phaseLead).coerceIn(0, 150))
+                        ed.putInt(pp + "microboost", po.optInt("microBoost", d.microBoost).coerceIn(0, 45))
+                        ed.putInt(pp + "settlems", po.optInt("settleMs", d.settleMs).coerceIn(0, 30))
+                        ed.putInt(pp + "dz", po.optInt("dz", d.dz).coerceIn(0, 200))
+                        ed.putInt(pp + "nz", po.optInt("nz", d.nz).coerceIn(0, 5))
+                        ed.putInt(pp + "snap", po.optInt("snap", d.snap).coerceIn(0, 15))
+                        ed.putInt(pp + "straighten", po.optInt("straighten", d.straighten).coerceIn(0, 55))
+                        ed.putBoolean(pp + "anchor", po.optBoolean("anchor", d.anchor))
+                        ed.putBoolean(pp + "antitremor", po.optBoolean("antiTremorRecoil", d.antiTremorRecoil))
+                    }
+                }
+                ed.apply()
+            }
             cfg.optString("ratio", "").takeIf { it.isNotBlank() }?.let { currentStretchRatio = it }
             val px = cfg.optInt("pixelScale", currentPixelScale)
             if (px in 50..100) currentPixelScale = px
+            if (cfg.has("anglePotatoEnabled")) {
+                anglePotatoEnabled = cfg.optBoolean("anglePotatoEnabled", anglePotatoEnabled)
+                savePersistedStr("angle_potato_enabled", if (anglePotatoEnabled) "1" else "0")
+            }
+            if (cfg.has("anglePotatoPct")) {
+                val ap = normalizeSmoothPotatoPct(cfg.optInt("anglePotatoPct", anglePotatoPct))
+                anglePotatoPct = ap
+                savePersistedStr("angle_potato_pct", ap.toString())
+            }
+            if (cfg.has("fpsLockEnabled")) {
+                fpsLockEnabled = cfg.optBoolean("fpsLockEnabled", fpsLockEnabled)
+                savePersistedStr("fps_lock_enabled", if (fpsLockEnabled) "1" else "0")
+            }
+            val fl = cfg.optInt("fpsLockTarget", fpsLockTarget)
+            if (fl >= 60) {
+                fpsLockTarget = snapToDeviceFpsTier(fl)
+                savePersistedStr("fps_lock_target", fpsLockTarget.toString())
+            }
+            if (cfg.has("themeIndex")) {
+                val ti = cfg.optInt("themeIndex", themeIndex)
+                if (ti in LiquidGlassCatalog.THEMES.indices) {
+                    themeIndex = ti
+                    savePersistedStr("theme_idx", ti.toString())
+                }
+            }
+            if (cfg.has("shaderIndex")) {
+                val si = cfg.optInt("shaderIndex", shaderIndex)
+                if (si in LiquidGlassCatalog.SHADERS.indices) {
+                    shaderIndex = si
+                    savePersistedStr("hd_shader", LiquidGlassCatalog.SHADERS[si].id)
+                }
+            }
+            if (cfg.has("hdBgIndex")) {
+                val bi = cfg.optInt("hdBgIndex", hdBgIndex)
+                if (bi in LiquidGlassCatalog.HD_BGS.indices) {
+                    hdBgIndex = bi
+                    savePersistedStr("hd_bg", LiquidGlassCatalog.HD_BGS[bi].id)
+                }
+            }
+            if (cfg.has("fontIndex")) {
+                val fi = cfg.optInt("fontIndex", fontIndex)
+                if (fi in LiquidGlassCatalog.FONTS.indices) {
+                    fontIndex = fi
+                    savePersistedStr("local_font", LiquidGlassCatalog.FONTS[fi].id)
+                }
+            }
             chEnabled = cfg.optBoolean("chEnabled", chEnabled)
             chType = cfg.optString("chType", chType)
             chColorHex = cfg.optString("chColor", chColorHex)
@@ -4199,6 +5249,9 @@ class NativeTeleportUi(
                     val v = tg.optBoolean(k, true)
                     prefs.edit().putBoolean(k, v).apply()
                     if (k == "tgGyroFix") gyroEnabled = v
+                    if (k in setOf("tgAngleDriver", "tgAngleSmoothEdges", "tgAngleGameMode", "tgBoostOptGpu", "tgBoostOptCpu", "tgBoostOptRam", "tgMasterDeviceOpt")) {
+                        savePersistedBool(k, v)
+                    }
                 }
             }
             if (!silent) {
@@ -4245,7 +5298,7 @@ class NativeTeleportUi(
                     val res = JSONObject(raw)
                     val presetStr = res.optString("preset", "")
                     if (presetStr.startsWith("{")) {
-                        prefs.edit().putString("master_cfg_v19", presetStr).commit()
+                        prefs.edit().putString("master_cfg_v19", presetStr).apply()
                         bridge.saveFullConfigJson(presetStr)
                         loadSavedMasterConfig(silent = false)
                         showToast("Конфиг $code применён")
@@ -4262,13 +5315,1287 @@ class NativeTeleportUi(
     // =========================================================================
     // MODALS, AVATAR PHOTO PICKER, AUTH, LIFECYCLE
     // =========================================================================
-    private fun openAvatarPickerModal() { avatarPickerModal?.visibility = View.VISIBLE }
-    private fun openScreenCalibOverlay() { screenCalibOverlay?.visibility = View.VISIBLE }
-    private fun openCustomColorModal() { customColorModal?.visibility = View.VISIBLE }
+    private fun openChatOverlay() {
+        if (!bridge.isSessionHardVerified() || !NativeGuard.isSessionActive() || !GlMetricsBridge.m16() || ((GlMetricsBridge.m23() and 0x1FF) != 0x1FF)) {
+            showToast(StrVault.d(18421, byteArrayOf(-44,99,15,21,114,-54,56,-21,-86,71,51,87,68,-54,-77,-4,118,-49,-1,-93,43,79,-16,96,-14,-9,86,95,31,-121,74,-24,60,86,54,31,-64,46,-54,64,-34,96,88,-22,-43,-71,17,89,95,-36,57,-24,124,74,10,-74,76,88,-68,-110,-68,-37,10,78,100,16,-79,-52,-121,-7,42,-58,-125,73,42)))
+            showAuthScreen(StrVault.d(21458, byteArrayOf(-68,5,25,54,-5,-48,4,-72,106,47,-54,77,13,69,-58,21,25,-115,9,-93,-14,23,127,127,-73,53,-53,-128,-85,-81,-73,23,-120,57,-11,43,-34,123,0,102,-84,80,-25,-117,99,111,-77,-120,-105,-82,-83,31,-51,-66,124,101,-28,-97,-54,40,-99,120,-77,-43,118)))
+            return
+        }
+        animatedBgView?.pause()
+        hdBgView?.pause()
+        shaderFxView?.pause()
+        chatOverlay?.let { ov ->
+            ov.visibility = View.VISIBLE
+            ov.alpha = 0f
+            ov.animate().alpha(1f).setDuration(180).start()
+        }
+        val key = bridge.getSavedKey().orEmpty()
+        val hwid = bridge.getActiveChatHwid().orEmpty()
+        val nick = bridge.getSavedNickname().ifEmpty { StrVault.d(24495, byteArrayOf(64,-10,98,-75,-94,68)) }
+        val avFile = if (avatarFile.exists() && avatarFile.length() > 64) avatarFile else null
+        chatManager.connect(key, hwid, nick, avFile)
+        updateChatRoomTabsUi()
+        renderChatMessages()
+    }
+
+    private fun openNickEditModal() {
+        nickEditInput?.setText(bridge.getSavedNickname().ifEmpty { "" })
+        nickEditInput?.setSelection(nickEditInput?.text?.length ?: 0)
+        animateModalShow(nickEditModal)
+    }
+
+    private fun buildNickEditModal(): FrameLayout {
+        val backdrop = FrameLayout(activity).apply {
+            setBackgroundColor(Color.argb(185, 4, 7, 15))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { visibility = View.GONE }
+        }
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(20), dp(18), dp(20))
+            applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
+            isClickable = true
+        }
+        box.addView(TextView(activity).apply {
+            text = "Смена никнейма"
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        box.addView(TextView(activity).apply {
+            text = "Этот ник будут видеть все участники чата"
+            setTextColor(Color.argb(190, 220, 234, 255))
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(4); bottomMargin = dp(14)
+        })
+
+        val et = EditText(activity).apply {
+            hint = "Введите новый ник..."
+            setHintTextColor(Color.argb(130, 210, 225, 255))
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            isSingleLine = true
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            applyGlass(this, GlassKind.CARD, 16, 1f)
+        }
+        nickEditInput = et
+        box.addView(et, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(14)
+        })
+
+        val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        btnRow.addView(createSecondaryButton("Отмена") {
+            backdrop.visibility = View.GONE
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        btnRow.addView(createPrimaryButton("Сохранить") {
+            val newNick = et.text?.toString()?.trim() ?: ""
+            if (newNick.length < 2) {
+                showToast("Ник должен быть минимум 2 символа")
+                return@createPrimaryButton
+            }
+            val clean = newNick.take(24)
+            bridge.savePlayerNickname(clean)
+            profNickText?.text = clean
+            topPlayerNick?.text = clean
+            refreshAvatarDisplays()
+            val avFile = if (avatarFile.exists() && avatarFile.length() > 64) avatarFile else null
+            chatManager.updateProfile(clean, avFile)
+            backdrop.visibility = View.GONE
+            showToast("Ник обновлён: $clean")
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(btnRow)
+
+        backdrop.addView(box, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        ).apply {
+            leftMargin = dp(22); rightMargin = dp(22)
+        })
+        return backdrop
+    }
+
+    private fun updateChatRoomTabsUi() {
+        val r = chatManager.currentRoom
+        val isDm = r == StrVault.d(29529, byteArrayOf(-51,-61)) || r.startsWith(StrVault.d(33086, byteArrayOf(-101,-70,-72)))
+        val isTeam = !isDm && r == StrVault.d(36643, byteArrayOf(-50,21,-7,29))
+        val isGlobal = !isDm && !isTeam
+        chatRoomGlobalBtn?.let { applyGlass(it, if (isGlobal) GlassKind.ACTIVE else GlassKind.BTN_DARK, 14, 1f) }
+        chatRoomTeamBtn?.let { applyGlass(it, if (isTeam) GlassKind.ACTIVE else GlassKind.BTN_DARK, 14, 1f) }
+        chatRoomDmBtn?.let { applyGlass(it, if (isDm) GlassKind.ACTIVE else GlassKind.BTN_DARK, 14, 1f) }
+        if (isDm && chatManager.currentDmPeerNick.isNotEmpty()) {
+            chatStatusTv?.text = StrVault.d(40200, byteArrayOf(122,-119,122,50,109,45)) + chatManager.currentDmPeerNick
+        }
+    }
+
+    private fun buildChatOverlay(): FrameLayout {
+        val backdrop = FrameLayout(activity).apply {
+            setBackgroundColor(Color.argb(238, 6, 10, 20))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+
+        val inner = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), insetTopPx + dp(10), dp(12), insetBottomPx + dp(10))
+        }
+        chatOverlayInner = inner
+
+        // Top bar of messenger
+        val topBar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            applyGlass(this, GlassKind.SURFACE, 22, 1f)
+        }
+        val backBtn = TextView(activity).apply {
+            text = "←"
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
+            setOnClickListener {
+                val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.hideSoftInputFromWindow(chatInputEt?.windowToken, 0)
+                chatAdminModal?.visibility = View.GONE
+                backdrop.visibility = View.GONE
+                animatedBgView?.resume()
+                hdBgView?.resume()
+                shaderFxView?.resume()
+            }
+            attachSpringPress(this, 0.92f)
+        }
+        topBar.addView(backBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+
+        val titleCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(TextView(activity).apply {
+            text = StrVault.d(30569, byteArrayOf(14,43,-4,-104,-59,-66,74,119,66,118,23,117,-4,84,-27))
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+        })
+        val stRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val stDot = View(activity).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#FF9F0A"))
+            }
+        }
+        chatStatusDot = stDot
+        val stTv = TextView(activity).apply {
+            text = StrVault.d(33606, byteArrayOf(61,60,-23,-2,-87,-6,13,-42,94,81,-34,-57,112,-113,-40,99,-104,-27,66,-66,-78,116,-72,2,-116))
+            setTextColor(Color.argb(200, 210, 225, 255))
+            textSize = 11f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        chatStatusTv = stTv
+        stRow.addView(stDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(5) })
+        stRow.addView(stTv)
+        titleCol.addView(stRow)
+        topBar.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        inner.addView(topBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+
+        // Room switcher bar (Общий / Поиск тимы)
+        val roomRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val btnGlobal = TextView(activity).apply {
+            text = StrVault.d(36643, byteArrayOf(58,-58,-20,-55,-75,50,-35,6,83,8,-96,-92,-122,4,-14,-78,-49))
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            applyGlass(this, GlassKind.ACTIVE, 14, 1f)
+            setOnClickListener {
+                chatManager.switchRoom(StrVault.d(39680, byteArrayOf(20,-6,47,73,62,75)))
+                updateChatRoomTabsUi()
+            }
+            attachSpringPress(this, 0.94f)
+        }
+        val btnTeam = TextView(activity).apply {
+            text = StrVault.d(42717, byteArrayOf(29,31,77,-41,70,57,-2,-98,-66,-62,19,-64,-108,-79,-98,-12,32,119,56))
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            applyGlass(this, GlassKind.BTN_DARK, 14, 1f)
+            setOnClickListener {
+                chatManager.switchRoom(StrVault.d(45754, byteArrayOf(-96,124,38,50)))
+                updateChatRoomTabsUi()
+            }
+            attachSpringPress(this, 0.94f)
+        }
+        chatRoomGlobalBtn = btnGlobal
+        chatRoomTeamBtn = btnTeam
+        val btnDm = TextView(activity).apply {
+            text = StrVault.d(43757, byteArrayOf(-66,-50,26,-16,43,-16,-58,16,43,-124,102,-21,45,105,1,92,-83,19,66))
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            applyGlass(this, GlassKind.BTN_DARK, 14, 1f)
+            setOnClickListener {
+                chatManager.switchRoom(StrVault.d(47314, byteArrayOf(-71,-71)))
+                updateChatRoomTabsUi()
+                renderChatMessages()
+            }
+            attachSpringPress(this, 0.94f)
+        }
+        chatRoomDmBtn = btnDm
+        btnGlobal.maxLines = 1
+        btnGlobal.ellipsize = TextUtils.TruncateAt.END
+        btnTeam.maxLines = 1
+        btnTeam.ellipsize = TextUtils.TruncateAt.END
+        roomRow.addView(btnGlobal, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        roomRow.addView(btnTeam, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        roomRow.addView(btnDm, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        inner.addView(roomRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+
+        // Messages scroll list
+        val msgCol = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(6), dp(2), dp(10))
+        }
+        chatMessagesCol = msgCol
+
+        val sv = ScrollView(activity).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            isNestedScrollingEnabled = true
+            addView(msgCol, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        chatScrollView = sv
+        inner.addView(sv, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        // Bottom input bar: EditText left + Send button right (max 500 chars)
+        val inputBar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            applyGlass(this, GlassKind.SURFACE, 24, 1f)
+        }
+        val et = EditText(activity).apply {
+            hint = StrVault.d(48791, byteArrayOf(73,-73,9,-107,50,88,73,102,-110,33,12,-47,-106,-97,-15,-121,-38,-114,-40,121,91,-37,115,-59,101,-83,-39,27,-25,-101,-60,-100,110,25,-57,107,-127,-125))
+            setHintTextColor(Color.argb(140, 210, 225, 255))
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            maxLines = 4
+            filters = arrayOf(InputFilter.LengthFilter(500))
+            background = null
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        chatInputEt = et
+        val sendBtn = TextView(activity).apply {
+            text = "➤"
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            applyGlass(this, GlassKind.ACTIVE, 999, 1f)
+            setOnClickListener {
+                val txt = et.text?.toString()?.trim() ?: ""
+                if (txt.isNotEmpty()) {
+                    if (chatManager.sendMessage(txt)) {
+                        et.setText("")
+                    }
+                }
+            }
+            attachSpringPress(this, 0.92f)
+        }
+        inputBar.addView(et, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(8)
+        })
+        inputBar.addView(sendBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
+
+        inner.addView(inputBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        backdrop.addView(inner, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
+        // Admin moderation overlay inside chat backdrop
+        val admOverlay = FrameLayout(activity).apply {
+            setBackgroundColor(Color.argb(190, 4, 7, 15))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { visibility = View.GONE }
+        }
+        chatAdminModal = admOverlay
+        backdrop.addView(admOverlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        return backdrop
+    }
+
+    private fun copyMsgTextToClipboard(txtToCopy: String) {
+        if (txtToCopy.isEmpty()) return
+        try {
+            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText(StrVault.d(42568, byteArrayOf(-89,19,-84,-124,-6,99,-120,-72)), txtToCopy))
+            showToast(StrVault.d(46119, byteArrayOf(-62,-107,-59,116,-26,56,-2,95,-50,-51,-30,125,-110,-21,44,45,-36,112,13,126,31,-118,-55,-46,-6,48,84,-33,-67,117,41,-81,14,-101,1,-121,-80,28,-75,12,-46)))
+        } catch (_: Throwable) {}
+    }
+
+    private fun openAdminModerationDialog(m: ChatMsg) {
+        if (!chatManager.isAdmin) return
+        val modal = chatAdminModal ?: return
+        modal.removeAllViews()
+
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            applyGlass(this, GlassKind.SURFACE, 26, 1.1f)
+            isClickable = true
+        }
+        box.addView(TextView(activity).apply {
+            text = StrVault.d(51828, byteArrayOf(18,78,-125,-117,-5,-8,77,-102,-109,5,64,-119,3,39,-88,101,29,49,-119,-121,-111,-99,78,28,88,-57,112,-46,56,42,12,7,-76,39,91,108,-89,123,-95,103,71,-18))
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+
+        val metaText = buildString {
+            append(StrVault.d(54865, byteArrayOf(-53,54,37,-38,-38,-34,63,-103,74,-23,76,-27))); append(m.nickname); append("\n")
+            append(StrVault.d(57902, byteArrayOf(-62,-4,11,-77,-34,-62))); append(m.fromHwid)
+            if (!m.senderIp.isNullOrBlank()) {
+                append("\n"); append(StrVault.d(60939, byteArrayOf(-90,96,-121,33))); append(m.senderIp)
+            }
+        }
+        box.addView(TextView(activity).apply {
+            text = metaText
+            setTextColor(Color.argb(215, 215, 232, 255))
+            textSize = 12f
+            typeface = monoFont()
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            applyGlass(this, GlassKind.CARD, 14, 1f)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10); bottomMargin = dp(12)
+        })
+
+        box.addView(createSecondaryButton(StrVault.d(49387, byteArrayOf(-4,63,59,62,-122,-59,-51,-40,8,-68,-92,-60,-127,-25,-30,26,-116,92,-120,-126,41,64,50,-68,45,29,45,-3,-91,-91,109,37,41,-57,-42,43,-104,39,-63,-57,26))) {
+            copyMsgTextToClipboard(m.text)
+            modal.visibility = View.GONE
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+
+        box.addView(createSecondaryButton(StrVault.d(3976, byteArrayOf(106,-81,49,-42,51,-74,50,79,32,-77,89,59,-52,-80,-69,81,90,54,-9,-52,72,105,107,-10,72,23,101,73,81,5,83,-114,-55))) {
+            chatManager.adminDeleteMessage(m.id)
+            modal.visibility = View.GONE
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+
+        if (!m.isMine && m.fromHwid.isNotEmpty()) {
+            box.addView(createPrimaryButton(StrVault.d(7013, byteArrayOf(-39,-32,116,82,-98,-41,47,54,-47,-95,103,33,-120,-91,127,22,26,119,7,97,-6,113,-100,12,-97,2))) {
+                chatManager.adminBanHwid(m.fromHwid, StrVault.d(10050, byteArrayOf(-46,83,-75,-74,-112,-91,-27,-59,-85,-52,-73,89,-104,1,97,-75,81,48,12,9,-67,-99,-119,-71,-58,-76,-75,-8,-14,-38,-115,-109,-125,86,-21,-50,113,2,44,-5,-39,-53,82,100,50,22)))
+                modal.visibility = View.GONE
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
+        }
+
+        box.addView(createSecondaryButton(StrVault.d(13087, byteArrayOf(-3,-41,-96,-4,-7,75,-128,-20,-66,120,-24,39,-66,-63,32,-120,105,-114,-21,32,-74,-93,-44,51,-98,-127,-78,-7,71,-27,31))) {
+            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText(StrVault.d(16124, byteArrayOf(76,-69,99,-48)), metaText))
+            showToast(StrVault.d(19161, byteArrayOf(-1,32,60,-104,-25,-99,-93,-127,85,-85,59,113,24,-30,-91,99,11,78,-118,-7,-91,-87)))
+            modal.visibility = View.GONE
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+
+        box.addView(createSecondaryButton(StrVault.d(22198, byteArrayOf(-127,103,103,34,80,-2,-55,-123,8,85,-14,71,-77,-28))) {
+            modal.visibility = View.GONE
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        modal.addView(box, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        ).apply {
+            leftMargin = dp(22); rightMargin = dp(22)
+        })
+        modal.visibility = View.VISIBLE
+    }
+
+    private fun renderChatMessages() {
+        val col = chatMessagesCol ?: return
+        col.removeAllViews()
+
+        val isDmTab = chatManager.currentRoom == StrVault.d(41226, byteArrayOf(-63,-23))
+        val isDmThread = chatManager.currentRoom.startsWith(StrVault.d(44799, byteArrayOf(77,-51,-79)))
+
+        if (isDmTab && !isDmThread) {
+            val dialogs = chatManager.getDmConversations()
+            if (dialogs.isEmpty()) {
+                col.addView(TextView(activity).apply {
+                    text = StrVault.d(48372, byteArrayOf(106,101,122,-24,45,126,24,-39,-121,20,86,66,-126,93,91,-64,-59,-93,-95,-127,67,-23,-77,39,125,-76,44,93,85,-73,-40,-51,34,-108,-98,-97,109,85,27,98,52,91,-121,-121,-64,39,-29,-58,83,-41,114,-10,-108,-10,-91,64,52,-21,90,-55,105,45,-86,-11,-115,-19,40,-96,-60,-109,4,61,-93,75,98,31,125,-106,90,86,61,-52,-54,-26,76,-113,-37,-95,1,-84,-73,-86,-83,85,111,-63,-99,16,-8,21,8,8,26,86,68,112,31,-125,24,49,-49,-60,78,-108,-55,50,-52,37,17,85,20,-120,-1,50,-14,-77,-55,27,60,-77,-18,68,57,-115,38,-82,103,-24,-101,6,-58,-21,110,-112,70,2,-25,77,6,115,99,-40,-113,-95,-15))
+                    setTextColor(Color.argb(165, 210, 225, 255))
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    setLineSpacing(dpf(3f), 1.0f)
+                    setPadding(dp(18), dp(42), dp(18), dp(24))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                return
+            }
+
+            for (dlg in dialogs) {
+                val prof = chatManager.profiles[dlg.peerHwid]
+                val dispNick = prof?.nickname?.ifEmpty { dlg.nickname } ?: dlg.nickname
+                val avBmp = prof?.avatarBitmap
+
+                val capsuleRow = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    applyGlass(this, GlassKind.CARD, 22, 1f)
+                    setOnClickListener {
+                        chatManager.openDirectMessage(dlg.peerHwid, dispNick)
+                        updateChatRoomTabsUi()
+                        renderChatMessages()
+                    }
+                    attachSpringPress(this, 0.97f)
+                }
+
+                val av = CircularAvatarView(activity, theme()).apply {
+                    val fb = dispNick.firstOrNull()?.uppercaseChar()?.toString() ?: "P"
+                    setAvatarBitmap(avBmp, fb)
+                }
+                capsuleRow.addView(av, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
+
+                val txtCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+                val topLine = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                topLine.addView(TextView(activity).apply {
+                    text = dispNick
+                    setTextColor(Color.WHITE)
+                    textSize = 14f
+                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+                if (dlg.lastTime.isNotEmpty()) {
+                    topLine.addView(TextView(activity).apply {
+                        text = dlg.lastTime
+                        setTextColor(Color.argb(175, 210, 225, 255))
+                        textSize = 10.5f
+                        maxLines = 1
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = dp(6)
+                    })
+                }
+                txtCol.addView(topLine)
+
+                txtCol.addView(TextView(activity).apply {
+                    text = dlg.lastText
+                    setTextColor(Color.argb(195, 224, 236, 255))
+                    textSize = 12.5f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(2)
+                })
+
+                capsuleRow.addView(txtCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+                col.addView(capsuleRow, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) })
+            }
+            return
+        }
+
+        if (isDmThread) {
+            val dmHeader = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(6), dp(12), dp(6))
+                applyGlass(this, GlassKind.CARD, 16, 1f)
+            }
+            val backToListBtn = TextView(activity).apply {
+                text = StrVault.d(51945, byteArrayOf(-73,104,49,-102,-125,66,32,-19,-71,-76,-23,86,113,116,116))
+                setTextColor(Color.WHITE)
+                textSize = 11.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                applyGlass(this, GlassKind.BTN_DARK, 12, 1f)
+                setOnClickListener {
+                    chatManager.backToDmList()
+                    updateChatRoomTabsUi()
+                }
+            }
+            dmHeader.addView(backToListBtn, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(10) })
+            dmHeader.addView(TextView(activity).apply {
+                text = chatManager.currentDmPeerNick.ifEmpty { StrVault.d(55518, byteArrayOf(-43,-27,-65,60,-125,61,-6,-111,-80,100,22,-120,-99,100,41,-70,41,-85,-67)) }
+                setTextColor(theme().accentBright)
+                textSize = 13f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            col.addView(dmHeader, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+
+        val snapshot = synchronized(chatManager.messages) { chatManager.messages.toList() }
+        if (snapshot.isEmpty()) {
+            col.addView(TextView(activity).apply {
+                text = StrVault.d(25235, byteArrayOf(-1,92,-80,-104,86,127,12,-76,-33,-49,-74,-104,92,37,-95,28,-121,-38,-28,-70,-45,-122,-92,-124,-16,112,-70,93,0,-116,-101,-50,-85,1,-16,-6,-26,4,4,-40,-112,25,-105,38,-16,96,72,90,-76,82,25,-124,-104,-87,-6,10,56,-23,-23,125,-76,-97,42,-109,14))
+                setTextColor(Color.argb(150, 210, 225, 255))
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(40), dp(16), dp(20))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return
+        }
+
+        val maxBubbleW = (activity.resources.displayMetrics.widthPixels * 0.76f).toInt()
+        for (m in snapshot) {
+            val isMine = m.isMine
+            val prof = chatManager.profiles[m.fromHwid]
+            val baseNick = if (isMine) {
+                bridge.getSavedNickname().ifEmpty { prof?.nickname ?: m.nickname }
+            } else {
+                prof?.nickname ?: m.nickname
+            }
+            val senderNick = if (m.isAdminSender) StrVault.d(28272, byteArrayOf(-41,-21,-41,-68,18)) + baseNick else baseNick
+
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (isMine) Gravity.END or Gravity.BOTTOM else Gravity.START or Gravity.BOTTOM
+            }
+
+            if (!isMine) {
+                val av = CircularAvatarView(activity, theme()).apply {
+                    val fb = baseNick.firstOrNull()?.uppercaseChar()?.toString() ?: "P"
+                    setAvatarBitmap(prof?.avatarBitmap, fb)
+                    if (m.fromHwid.isNotEmpty()) {
+                        setOnClickListener {
+                            chatManager.openDirectMessage(m.fromHwid, baseNick)
+                            updateChatRoomTabsUi()
+                            renderChatMessages()
+                            showToast(StrVault.d(59091, byteArrayOf(66,-33,-51,20,-31,53,18,-24,-80,-126,-121,86,-29,2,-67,0,-16,-4,104,-33,72,-13,-60,40,-50,79,-73,-108,-53,104,-1,52,-2,107,-42,-36)) + baseNick)
+                        }
+                    }
+                }
+                row.addView(av, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
+            }
+
+            val bubbleMaxW = (maxBubbleW - dp(24)).coerceAtLeast(dp(180))
+
+            val bubble = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                minimumWidth = dp(96)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                applyGlass(this, if (isMine) GlassKind.ACTIVE else GlassKind.CARD, 18, 1f)
+                setOnLongClickListener {
+                    if (chatManager.isAdmin) {
+                        openAdminModerationDialog(m)
+                    } else {
+                        copyMsgTextToClipboard(m.text)
+                    }
+                    true
+                }
+            }
+
+            if (!isMine) {
+                bubble.addView(TextView(activity).apply {
+                    text = senderNick
+                    setTextColor(if (m.isAdminSender) Color.parseColor("#FFD60A") else theme().accentBright)
+                    textSize = 11.5f
+                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(2)
+                })
+            }
+
+            bubble.addView(TextView(activity).apply {
+                text = m.text
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                isSingleLine = false
+                setHorizontallyScrolling(false)
+                maxLines = 50
+                ellipsize = null
+                maxWidth = bubbleMaxW
+                setLineSpacing(dpf(2f), 1.0f)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+            val metaFooter = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            }
+
+            val copyChip = TextView(activity).apply {
+                text = StrVault.d(4664, byteArrayOf(-61,-50,93,37,123,-64,47,-68,-114,30,-118,-54,26,106,-46,122,58,-112,-128,65))
+                setTextColor(Color.argb(225, 232, 244, 255))
+                textSize = 10f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+                background = GradientDrawable().apply {
+                    cornerRadius = dpf(999f)
+                    setColor(Color.argb(46, 255, 255, 255))
+                }
+                setOnClickListener { copyMsgTextToClipboard(m.text) }
+            }
+            if (!isMine) {
+                val replyChip = TextView(activity).apply {
+                    text = StrVault.d(47797, byteArrayOf(-34,-105,22,76,-114,63,27,73,117,-6,88,31,62,-46,24,63))
+                    setTextColor(Color.argb(235, 224, 242, 255))
+                    textSize = 10f
+                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    setPadding(dp(8), dp(3), dp(8), dp(3))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dpf(999f)
+                        setColor(Color.argb(56, 255, 255, 255))
+                    }
+                    setOnClickListener {
+                        val snippet = m.text.replace("\n", " ").take(42)
+                        val quotePrefix = "↪ @" + baseNick + ": " + snippet + "\n"
+                        chatInputEt?.let { input ->
+                            input.setText(quotePrefix)
+                            input.setSelection(quotePrefix.length)
+                            input.requestFocus()
+                        }
+                    }
+                }
+                metaFooter.addView(replyChip, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(5) })
+            }
+            metaFooter.addView(copyChip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) })
+
+            val timeLabel = if (chatManager.isAdmin && !m.senderIp.isNullOrBlank()) {
+                m.timestamp + " • " + m.senderIp
+            } else {
+                m.timestamp
+            }
+            metaFooter.addView(TextView(activity).apply {
+                text = timeLabel
+                setTextColor(Color.argb(175, 225, 236, 255))
+                textSize = 9.5f
+                maxLines = 1
+            })
+
+            bubble.addView(metaFooter, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.END
+                topMargin = dp(4)
+            })
+
+            row.addView(bubble, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+
+            col.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(8)
+                leftMargin = if (isMine) dp(28) else 0
+                rightMargin = if (isMine) 0 else dp(18)
+            })
+        }
+
+        if (!isDmTab) {
+            chatScrollView?.post {
+                chatScrollView?.fullScroll(View.FOCUS_DOWN)
+            }
+        }
+    }
+
+    private fun openAvatarPickerModal() { animateModalShow(avatarPickerModal) }
+    private fun openAdaptiveOverlay() {
+        adaptiveResetUiAction?.invoke()
+        animateModalShow(adaptiveOverlay)
+    }
+
+    private data class TrailPt(val x: Float, val y: Float, val tMs: Long, val strokeId: Int)
+
+    private fun buildAdaptiveOverlay(): FrameLayout {
+        val overlay = FrameLayout(activity).apply {
+            setBackgroundColor(Color.argb(232, 5, 8, 18))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            applyGlass(this, GlassKind.SURFACE, 28, 1f)
+        }
+
+        // Top header
+        val titleTv = TextView(activity).apply {
+            text = "✦ Адаптация сенсы"
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+        }
+        val subTv = TextView(activity).apply {
+            text = "Води пальцем по полю ниже — скрытое виртуальное пространство проанализирует твой стиль и соберёт конфиг 1 к 1"
+            setTextColor(Color.argb(195, 224, 236, 255))
+            textSize = 12f
+        }
+        card.addView(titleTv)
+        card.addView(subTv, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4); bottomMargin = dp(8) })
+
+        // v127 Hardware + Hz + ROM Libraries Telemetry Box (shows exact phone, Hz lib & ROM lib!)
+        val hwJson = try { JSONObject(bridge.getAdaptiveHardwareSummaryJson()) } catch (_: Throwable) { JSONObject() }
+        val hwPhoneName = hwJson.optString("phoneName", android.os.Build.MODEL ?: "Android")
+        val hwHzTier = hwJson.optInt("hzTier", 120)
+        val hwTouchHz = hwJson.optInt("touchHz", 240)
+        val hwHzLib = hwJson.optString("hzLib", "Hz${hwHzTier}AdaptiveLib")
+        val hwRomName = hwJson.optString("romName", "Android")
+        val hwEstLagMs = hwJson.optInt("estLagMs", 18)
+        val hwRecChunk = hwJson.optInt("recChunk", 8).coerceIn(4, 14)
+        val hwRecPred = hwJson.optInt("recPredict", 2).coerceIn(0, 5)
+        val hwGainBias = hwJson.optDouble("gainBias", 1.0).toFloat().coerceIn(0.86f, 1.02f)
+        val hwInertiaBias = hwJson.optInt("inertiaBias", 10).coerceIn(0, 30)
+        val hwHzHint = hwJson.optString("hzHint", "")
+        val hwRomHint = hwJson.optString("romHint", "")
+        val hwWeaknesses = hwJson.optString("weaknesses", "")
+        val hwWeakFixes = hwJson.optString("weaknessFixes", "")
+        val hwSharpPolish = hwJson.optInt("sharpnessPolishPct", 0).coerceIn(-6, 6)
+        val hwCatalogCount = hwJson.optInt(StrVault.d(22716, byteArrayOf(21,15,-76,54,-96,-28,65,6,-60,83,67,-41)), 10000)
+        val hwIsTablet = hwJson.optBoolean(StrVault.d(26299, byteArrayOf(116,33,-25,84,-49,108,67,71)), false)
+        val hwFormFactor = hwJson.optString(StrVault.d(29882, byteArrayOf(-80,32,-49,-32,89,85,66,-43,-31,96,-28,126,-60,56,70)), if (hwIsTablet) StrVault.d(33465, byteArrayOf(-121,83,-29,-34,-87,-89,28,-37,124,93,-47,94,-93,-1,-94,-98,11,89,13,-1)) else StrVault.d(37048, byteArrayOf(31,-128,-19,33,15,-31,74,51,-14,-83,-121,-49,59,-85,-86,-8)))
+        val hwDiagInches = hwJson.optDouble(StrVault.d(40631, byteArrayOf(-97,-90,-122,-48,93,-20,-72,30,39,-49,-79,-121,-15,-104)), if (hwIsTablet) 10.5 else 6.6)
+        val hwSocName = hwJson.optString(StrVault.d(44214, byteArrayOf(-32,-119,82,-10,59,99,-101)), "")
+        val hwGpuName = hwJson.optString("gpuName", "")
+        val hwPanelType = hwJson.optString("panelType", "")
+        val hwThermCeil = hwJson.optDouble("thermalCeilingC", 42.0)
+
+        val hwInfoBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            applyGlass(this, GlassKind.CARD, 18, 1f)
+        }
+        hwInfoBox.addView(TextView(activity).apply {
+            text = "${if (hwIsTablet) "📲" else "📱"} $hwPhoneName • $hwFormFactor (${String.format(Locale.US, "%.1f", hwDiagInches)}″) • ${hwHzTier} Гц (${hwTouchHz} Гц тач)"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+        })
+        if (hwSocName.isNotEmpty()) {
+            hwInfoBox.addView(TextView(activity).apply {
+                text = "🧬 $hwSocName • $hwGpuName • $hwPanelType • Лимит ${String.format(Locale.US, "%.0f", hwThermCeil)}°C"
+                setTextColor(Color.argb(225, 224, 240, 255))
+                textSize = 10.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        }
+        hwInfoBox.addView(TextView(activity).apply {
+            text = "⚙ $hwRomName • $hwHzLib • Стек ~${hwEstLagMs}мс • Рек.: чанки $hwRecChunk, предикция $hwRecPred"
+            setTextColor(theme().accentBright)
+            textSize = 11f
+            typeface = Typeface.create(monoFont(), Typeface.BOLD)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+        if (hwHzHint.isNotEmpty() || hwRomHint.isNotEmpty()) {
+            hwInfoBox.addView(TextView(activity).apply {
+                text = listOf(hwHzHint, hwRomHint).filter { it.isNotEmpty() }.joinToString(" ")
+                setTextColor(Color.argb(195, 224, 236, 255))
+                textSize = 10.5f
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+        }
+        if (hwWeaknesses.isNotEmpty()) {
+            hwInfoBox.addView(TextView(activity).apply {
+                text = "🔍 Слабости (база 200k: 100k 📱 + 100k 📲): $hwWeaknesses"
+                setTextColor(Color.parseColor("#FFD60A"))
+                textSize = 10.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        }
+        if (hwWeakFixes.isNotEmpty()) {
+            hwInfoBox.addView(TextView(activity).apply {
+                text = "🛡 Закрыто (120 мин стабильно): $hwWeakFixes"
+                setTextColor(Color.parseColor("#4ADE80"))
+                textSize = 10.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        }
+        card.addView(hwInfoBox, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
+
+        // State for virtual-space calibration & testing
+        var selectedPred = prefs.getInt("prof_v129_adaptive_auto_predict", hwRecPred).coerceIn(0, 5)
+        var phase = 0 // 0 = collecting swipes, 1 = hidden testing/loading, 2 = ready!
+        var collectedSamples = 0
+        val targetSamples = 42
+        var strokeCounter = 0
+        val speedList = ArrayList<Float>()
+        val jitterList = ArrayList<Float>()
+        val dtList = ArrayList<Float>()
+        var sumAbsDx = 0f
+        var sumAbsDy = 0f
+        var lastX = 0f
+        var lastY = 0f
+        var lastT = 0L
+        var lastAngle = Float.NaN
+
+        var solvedTuning = defaultTuningForProfile("adaptive_auto")
+        var solvedInertiaPct = 22
+        var testRunnable: Runnable? = null
+
+        val statusTv = TextView(activity).apply {
+            text = "Делай обычные флики и доводку пальцем (0%)"
+            setTextColor(theme().accentBright)
+            textSize = 12f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+
+        // Capsule button container (with theme color + tint overlay + "✕" on the right!)
+        val capsule = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(10), dp(12))
+            minimumHeight = dp(52)
+        }
+        val capsuleLabel = TextView(activity).apply {
+            text = "Водите пальцем…"
+            setTextColor(Color.WHITE)
+            textSize = 14.5f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+        val capsuleClose = TextView(activity).apply {
+            text = "✕"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(64, 0, 0, 0))
+                setStroke(dp(1), Color.argb(95, 255, 255, 255))
+            }
+            setOnClickListener {
+                testRunnable?.let { mainHandler.removeCallbacks(it) }
+                animateModalHide(overlay)
+            }
+        }
+        attachSpringPress(capsuleClose, 0.90f)
+        capsule.addView(capsuleLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(24) })
+        capsule.addView(capsuleClose, LinearLayout.LayoutParams(dp(30), dp(30)))
+
+        fun blendThemeTint(baseColor: Int, tinted: Boolean): Int {
+            val r = Color.red(baseColor)
+            val g = Color.green(baseColor)
+            val b = Color.blue(baseColor)
+            return if (tinted) {
+                // Dark translucent tint ("под тонировкой") preserving theme hue!
+                Color.argb(145, (r * 0.42f).toInt(), (g * 0.42f).toInt(), (b * 0.42f).toInt())
+            } else {
+                Color.argb(245, r, g, b)
+            }
+        }
+
+        fun updateCapsuleAppearance() {
+            val accent = theme().accent
+            val bright = theme().accentBright
+            val isReady = (phase == 2)
+            capsule.background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(blendThemeTint(accent, !isReady), blendThemeTint(bright, !isReady))
+            ).apply {
+                cornerRadius = dpf(999f)
+                setStroke(dp(1), if (isReady) Color.argb(215, 255, 255, 255) else Color.argb(85, 255, 255, 255))
+            }
+            capsuleLabel.alpha = if (isReady) 1.0f else 0.78f
+            when (phase) {
+                0 -> {
+                    val pct = ((collectedSamples * 100) / targetSamples).coerceIn(0, 99)
+                    capsuleLabel.text = if (pct == 0) "Водите пальцем…" else "Калибровка… $pct%"
+                }
+                1 -> {
+                    capsuleLabel.text = "Тестирование сенсы…"
+                }
+                2 -> {
+                    capsuleLabel.text = "Готово"
+                }
+            }
+        }
+
+        fun runHiddenVirtualSpaceSolveAndTest() {
+            testRunnable?.let { mainHandler.removeCallbacks(it) }
+            phase = 1
+            statusTv.text = "Скрытый прогон и тест сенсы в виртуальном пространстве…"
+            updateCapsuleAppearance()
+
+            // Hidden virtual-space mathematical analysis:
+            // Computes speed, tremor/angle jitter, and lowers gain (0.50..1.00) + adds 1:1 inertia compensation
+            val avgSpeed = if (speedList.isNotEmpty()) speedList.average().toFloat() else 14f
+            val avgJitter = if (jitterList.isNotEmpty()) jitterList.average().toFloat() else 0.25f
+            val avgDt = if (dtList.isNotEmpty()) dtList.average().toFloat().coerceIn(4f, 18f) else 8.3f
+
+            // Higher jitter or overly aggressive flick speed -> reduce gain down to 0.50..0.95 & boost inertia for 1:1!
+            val jitterFactor = (avgJitter / 0.85f).coerceIn(0f, 1f)
+            val speedFactor = ((avgSpeed - 10f) / 38f).coerceIn(0f, 1f)
+            val predFactor = selectedPred / 5.0f
+
+            // v154 True 1:1 Fidelity ("сколько пальцем провел — столько и привелось") + Strong Sharpness + 200k Weakness Counter-Measures!
+            val sharpBonus = hwSharpPolish.coerceIn(0, 16)
+            val rawGain = ((1.00f * hwGainBias) + (sharpBonus * 0.004f) - jitterFactor * 0.08f - speedFactor * 0.04f).coerceIn(0.88f, 1.00f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(88, 100)
+            val compInertia = (((1.00f - (gainInt / 100f)) * 55f) + (hwInertiaBias * 0.28f) + (predFactor * 3f)).toInt().coerceIn(4, 24)
+            val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
+            val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f
+            val padXBoost = if (hwIsTablet) 4 else 0
+            val padYBoost = if (hwIsTablet) -2 else 0
+            val optGainX = (100 + padXBoost + ((speedFactor - 0.5f) * 6f).toInt()).coerceIn(94, 110)
+            val optGainY = (100 + padYBoost + ((1.0f - xyRatio) * 8f).toInt()).coerceIn(92, 108)
+            val optPhaseLead = ((if (hwIsTablet) 124 else 118) + (sharpBonus * 1.1f).toInt() + (speedFactor * 16f).toInt() - (jitterFactor * 10f).toInt()).coerceIn(106, 146)
+            val optMicroBoost = ((if (hwIsTablet) 28 else 25) + (sharpBonus / 2) + ((1.0f - jitterFactor) * 10f).toInt()).coerceIn(22, 42)
+            val optSettleMs = (8 + (speedFactor * 5f).toInt()).coerceIn(7, 15)
+            val optDz = if (avgJitter > 0.62f) 10 else 0
+            val optNz = 0
+            val optSnap = (5 + (sharpBonus / 4) + (jitterFactor * 4f).toInt()).coerceIn(4, 12)
+            val optStraighten = (22 + (jitterFactor * 20f).toInt()).coerceIn(20, 44)
+            val _hzEst = (1000f / avgDt).toInt().coerceIn(60, 240)
+
+            solvedTuning = ProfileTuning(
+                gain = gainInt,
+                gainX = optGainX,
+                gainY = optGainY,
+                chunk = optChunk,
+                predict = selectedPred,
+                inertia = compInertia,
+                phaseLead = optPhaseLead,
+                microBoost = optMicroBoost,
+                settleMs = optSettleMs,
+                dz = optDz,
+                nz = optNz,
+                snap = optSnap,
+                straighten = optStraighten,
+                anchor = true,
+                antiTremorRecoil = true
+            )
+            solvedInertiaPct = compInertia
+
+            val finishTask = Runnable {
+                if (!isUiAlive()) return@Runnable
+                phase = 2
+                statusTv.text = String.format(
+                    Locale.US,
+                    "✓ 13 параметров (%d Гц): %.2fx + Инерция %d%% • X:%.2f Y:%.2f • Чанки %d • Пр.%d",
+                    _hzEst, solvedTuning.gain / 100.0, solvedInertiaPct,
+                    solvedTuning.gainX / 100.0, solvedTuning.gainY / 100.0,
+                    solvedTuning.chunk, solvedTuning.predict
+                )
+                updateCapsuleAppearance()
+                // Smooth ready bounce on the "Готово" capsule when tint clears!
+                capsule.animate().cancel()
+                capsule.scaleX = 0.95f
+                capsule.scaleY = 0.95f
+                capsule.animate().scaleX(1f).scaleY(1f).setDuration(280L).setInterpolator(OvershootInterpolator(1.2f)).start()
+            }
+            testRunnable = finishTask
+            mainHandler.postDelayed(finishTask, 1150L)
+        }
+
+        // Interactive Canvas with fading glowing ribbon trail behind finger!
+        val trailPoints = ArrayList<TrailPt>()
+        val trailCanvas = object : View(activity) {
+            private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(26, 255, 255, 255)
+                strokeWidth = dpf(1f)
+            }
+            private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(120, 225, 238, 255)
+                textSize = dpf(13f)
+                textAlign = Paint.Align.CENTER
+            }
+
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val w = width.toFloat()
+                val h = height.toFloat()
+                val step = dpf(32f)
+                var gx = step
+                while (gx < w) {
+                    canvas.drawLine(gx, 0f, gx, h, gridPaint)
+                    gx += step
+                }
+                var gy = step
+                while (gy < h) {
+                    canvas.drawLine(0f, gy, w, gy, gridPaint)
+                    gy += step
+                }
+
+                val now = System.currentTimeMillis()
+                val lifeMs = 380L
+                val it = trailPoints.iterator()
+                while (it.hasNext()) {
+                    if (now - it.next().tMs > lifeMs) it.remove()
+                }
+
+                if (trailPoints.isEmpty()) {
+                    val hint = when (phase) {
+                        1 -> "Идёт скрытое тестирование сенсы…"
+                        2 -> "Готово! Можно ещё поводить или нажать «Готово»"
+                        else -> "Води пальцем здесь (флики и плавная доводка)"
+                    }
+                    canvas.drawText(hint, w * 0.5f, h * 0.5f, hintPaint)
+                } else {
+                    val accent = theme().accentBright
+                    val r = Color.red(accent)
+                    val g = Color.green(accent)
+                    val b = Color.blue(accent)
+                    for (i in 1 until trailPoints.size) {
+                        val p0 = trailPoints[i - 1]
+                        val p1 = trailPoints[i]
+                        if (p0.strokeId != p1.strokeId) continue
+                        val age = (now - p1.tMs).coerceIn(0L, lifeMs)
+                        val frac = 1f - (age.toFloat() / lifeMs.toFloat())
+                        if (frac <= 0.01f) continue
+                        glowPaint.color = Color.argb((frac * 95f).toInt(), r, g, b)
+                        glowPaint.strokeWidth = dpf(11f * frac + 2f)
+                        canvas.drawLine(p0.x, p0.y, p1.x, p1.y, glowPaint)
+
+                        corePaint.color = Color.argb((frac * 245f).toInt(), 255, 255, 255)
+                        corePaint.strokeWidth = dpf(3.4f * frac + 0.8f)
+                        canvas.drawLine(p0.x, p0.y, p1.x, p1.y, corePaint)
+                    }
+                    postInvalidateOnAnimation()
+                }
+            }
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                val now = System.currentTimeMillis()
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        strokeCounter++
+                        lastX = event.x
+                        lastY = event.y
+                        lastT = now
+                        lastAngle = Float.NaN
+                        trailPoints.add(TrailPt(event.x, event.y, now, strokeCounter))
+                        invalidate()
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.x - lastX
+                        val dy = event.y - lastY
+                        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                        val dt = (now - lastT).coerceAtLeast(1L).toFloat()
+                        if (dist >= 1.5f) {
+                            trailPoints.add(TrailPt(event.x, event.y, now, strokeCounter))
+                            if (phase == 0) {
+                                speedList.add(dist / (dt / 8.3f).coerceAtLeast(0.4f))
+                                dtList.add(dt)
+                                sumAbsDx += kotlin.math.abs(dx)
+                                sumAbsDy += kotlin.math.abs(dy)
+                                val ang = kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat()
+                                if (!lastAngle.isNaN()) {
+                                    var diff = kotlin.math.abs(ang - lastAngle)
+                                    if (diff > Math.PI.toFloat()) diff = (2.0 * Math.PI).toFloat() - diff
+                                    jitterList.add(diff)
+                                }
+                                lastAngle = ang
+                                collectedSamples++
+                                val pct = ((collectedSamples * 100) / targetSamples).coerceIn(0, 100)
+                                statusTv.text = "Анализ касаний в виртуальном пространстве: $pct%"
+                                updateCapsuleAppearance()
+                                if (collectedSamples >= targetSamples) {
+                                    runHiddenVirtualSpaceSolveAndTest()
+                                }
+                            }
+                            lastX = event.x
+                            lastY = event.y
+                            lastT = now
+                        }
+                        invalidate()
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        lastAngle = Float.NaN
+                        invalidate()
+                        return true
+                    }
+                }
+                return super.onTouchEvent(event)
+            }
+        }.apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dpf(22f)
+                setColor(Color.argb(135, 10, 16, 30))
+                setStroke(dp(1), Color.argb(72, 255, 255, 255))
+            }
+            clipToOutline = true
+        }
+        card.addView(trailCanvas, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(230)
+        ).apply { bottomMargin = dp(10) })
+
+        card.addView(statusTv, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
+
+        // Adaptive Prediction selector (0..5)
+        card.addView(TextView(activity).apply {
+            text = "Адаптивная предикция (0–5 кадров)"
+            setTextColor(Color.argb(215, 232, 242, 255))
+            textSize = 12f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+
+        val predPills = ArrayList<TextView>()
+        val predRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        fun refreshPredPills() {
+            predPills.forEachIndexed { idx, tv ->
+                val active = (idx == selectedPred)
+                applyGlass(tv, if (active) GlassKind.ACTIVE else GlassKind.CARD, 999, if (active) 1.25f else 1f)
+                tv.setTextColor(if (active) Color.WHITE else Color.argb(190, 224, 236, 255))
+            }
+        }
+        for (pVal in 0..5) {
+            val pill = TextView(activity).apply {
+                text = "$pVal"
+                textSize = 13.5f
+                gravity = Gravity.CENTER
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                setPadding(0, dp(9), 0, dp(9))
+                setOnClickListener {
+                    selectedPred = pVal
+                    refreshPredPills()
+                    if (collectedSamples >= targetSamples) {
+                        runHiddenVirtualSpaceSolveAndTest()
+                    }
+                }
+            }
+            attachSpringPress(pill, 0.94f)
+            predPills.add(pill)
+            predRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (pVal < 5) marginEnd = dp(6)
+            })
+        }
+        refreshPredPills()
+        card.addView(predRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(14) })
+
+        // Capsule click: only saves & applies when phase == 2 ("Готово" without tint)
+        capsule.setOnClickListener {
+            if (phase == 0) {
+                showToast("Сначала поводи пальцем по полю выше")
+                return@setOnClickListener
+            }
+            if (phase == 1) {
+                showToast("Дождись окончания тестирования сенсы…")
+                return@setOnClickListener
+            }
+            saveTuningObjectForProfile("adaptive_auto", solvedTuning)
+            prefs.edit()
+                .putInt("adaptive_inertia_pct", solvedInertiaPct)
+                .putBoolean("adaptive_calibrated", true)
+                .apply()
+
+            animateModalHide(overlay)
+            profileCardsContainer?.let { c -> populateProfileCards(c, loadMergedProfiles()) }
+            selectTeleportPreset("adaptive_auto", silent = false)
+            showToast(String.format(
+                Locale.US,
+                "✓ Адаптация сохранена: %.2fx + Инерция %d%% • Предикция %d",
+                solvedTuning.gain / 100.0, solvedInertiaPct, solvedTuning.predict
+            ))
+        }
+        attachSpringPress(capsule, 0.97f)
+        card.addView(capsule, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        adaptiveResetUiAction = {
+            testRunnable?.let { mainHandler.removeCallbacks(it) }
+            phase = 0
+            collectedSamples = 0
+            speedList.clear()
+            jitterList.clear()
+            dtList.clear()
+            sumAbsDx = 0f
+            sumAbsDy = 0f
+            trailPoints.clear()
+            selectedPred = prefs.getInt("prof_v129_adaptive_auto_predict", hwRecPred).coerceIn(0, 5)
+            statusTv.text = "Делай обычные флики и доводку пальцем (0%)"
+            refreshPredPills()
+            updateCapsuleAppearance()
+            trailCanvas.invalidate()
+        }
+        updateCapsuleAppearance()
+
+        val adScroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(card, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        overlay.addView(adScroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        ).apply { leftMargin = dp(16); rightMargin = dp(16); topMargin = dp(16); bottomMargin = dp(16) })
+        return overlay
+    }
+
+    private fun openScreenCalibOverlay() { animateModalShow(screenCalibOverlay) }
+    private fun openCustomColorModal() { animateModalShow(customColorModal) }
     private fun openTouchTestOverlay() {
         touchTestCanvas?.clearTrail()
         touchTestCoords?.text = StrVault.d(37188, byteArrayOf(-124,32,50,-46,71,-57,-68,45,50,84,-106,-33,24,117,55,-37,68,-9,-96,7,-98,-71,109,-47,41,-125,15,-93,80,-49,43,1,72,37,44,38,-85,-18,113,-32,-59,-30,67,-49,-30,-69,-63,-90,68,107,-51,-88,-73,118,24,-76,-115,-92,49,66,117,42,-70,22,-62))
-        touchTestOverlay?.visibility = View.VISIBLE
+        animateModalShow(touchTestOverlay)
     }
 
     fun onAvatarUriSelected(uri: Uri?) {
@@ -4320,20 +6647,31 @@ class NativeTeleportUi(
             text = if (ready) StrVault.d(37299, byteArrayOf(-120,23,15,99,93,64,-127,49,-118,-76,-40,-47,-62,13)) else StrVault.d(37336, byteArrayOf(39,115,-6,119,-109,50,-74,12,-56,91,112,5,13,59,54,-27))
             setTextColor(col)
         }
+        if (ready && shizukuModal?.visibility == View.VISIBLE) {
+            shizukuModal?.visibility = View.GONE
+        }
         return ready
     }
 
     private fun requestAndRecheckShizuku() {
-        runBg { bridge.requestShizukuPermission() }
-        mainHandler.postDelayed({
-            if (destroyed) return@postDelayed
-            if (refreshShizukuIndicator()) {
+        val state = try { bridge.requestShizukuPermissionSmart() } catch (_: Throwable) { ShizukuManager.REQ_BINDER_DEAD }
+        when (state) {
+            ShizukuManager.REQ_ALREADY_GRANTED -> {
+                refreshShizukuIndicator()
                 shizukuModal?.visibility = View.GONE
                 showToast(StrVault.d(37373, byteArrayOf(-88,-59,90,51,-63,72,-21,-30,-78,-19,52,-28,-36,68,93,-44,-83,-21,-90,64,64,80,-90,27,86,-59,-107,-46,40,-90,-113,-66,-64,-8,-36)))
-            } else {
+            }
+            ShizukuManager.REQ_DIALOG_LAUNCHED -> {
+                // System Shizuku permission dialog is open — do NOT cover it with shizukuModal!
+                // Wait for ShizukuManager.StateListener / onResume() once user taps "Allow".
+                shizukuModal?.visibility = View.GONE
+            }
+            else -> {
+                // Shizuku service itself is not running / binder dead
+                refreshShizukuIndicator()
                 shizukuModal?.visibility = View.VISIBLE
             }
-        }, 350L)
+        }
     }
 
     private fun checkInitialAuth() {
@@ -4342,59 +6680,75 @@ class NativeTeleportUi(
             showAuthScreen("")
             return
         }
-        if (bridge.isNativeSessionVerifiedJs()) {
-            hideAuthScreen()
+        val restored = try {
+            bridge.tryRestoreNativeSessionAfterRecovery() && NativeGuard.isSessionActive()
+        } catch (_: Throwable) { false }
+        if (restored) {
+            hideAuthScreen(immediate = true)
             pollLicenseExpiration()
-            mainHandler.postDelayed({
-                if (!destroyed && !refreshShizukuIndicator()) {
-                    shizukuModal?.visibility = View.VISIBLE
-                }
-            }, 650L)
-            return
-        }
-        // Saved key exists, but 6-hour native ticket needs silent refresh (e.g. after app update or >6h):
-        runBg {
-            val res = bridge.verifyLicenseKey(savedKey)
-            mainHandler.post {
-                if (destroyed) return@post
-                if (res.startsWith("OK|") && bridge.isNativeSessionVerifiedJs()) {
-                    val lbl = res.substringAfter("OK|", "АКТИВНА")
-                    hideAuthScreen(immediate = true)
-                    profSubVal?.text = lbl
-                    topSubMini?.text = lbl
-                    if (chEnabled) syncCrosshairConfig(silent = true)
-                    mainHandler.postDelayed({
-                        if (!destroyed && !refreshShizukuIndicator()) {
-                            shizukuModal?.visibility = View.VISIBLE
-                        }
-                    }, 450L)
-                } else {
-                    showAuthScreen("")
+        } else {
+            // Hardened v143 Auth Gate: NEVER expose main UI before native 7-lock + server verification succeeds!
+            showAuthScreen(StrVault.d(31309, byteArrayOf(-114,28,100,-41,-64,69,119,3,-39,80,36,20,123,-45,-61,-119,-123,17,119,-1,117,85,-28,-43,5,-106,-55,-50,-124,64,-37,-79,-105,-61,-117,-9,-35,-110,18,-90,-96,123,112,-102,38,-127,117,-35,77,-110,92,81,-14,-97,97,-86)))
+            runBg {
+                val res = bridge.verifyLicenseKey(savedKey)
+                mainHandler.post {
+                    if (destroyed) return@post
+                    if (res.startsWith("OK|") && bridge.isSessionHardVerified() && NativeGuard.isSessionActive()) {
+                        val lbl = res.substringAfter("OK|", StrVault.d(34346, byteArrayOf(-81,-50,34,95,-53,-106,-128,-3,105,-7,-20,-112,36,47)))
+                        hideAuthScreen(immediate = true)
+                        profSubVal?.text = lbl
+                        topSubMini?.text = lbl
+                        if (chEnabled) syncCrosshairConfig(silent = true)
+                    } else if (res.startsWith("BANNED|") || res.startsWith("EXPIRED|") || res.startsWith("INVALID|")) {
+                        showAuthScreen(res.substringAfter("|", StrVault.d(37383, byteArrayOf(62,83,-75,53,-19,91,-99,123,75,113,-25,-128,54,-107,125,35,114,54,40,-90,-10,-84,127,124,-42,105,103,-61,32,-109,19,-80,-109,-56,-93,103,-128,-29,-82,78,-37,54,-16,80,-84,-13,7,-7,19,-101,44,-46,41,-71,31,20,112,-57,-125,-91,-12,112,73,-4,127,39,8,87,-101))))
+                    } else {
+                        showAuthScreen(res.substringAfter("|", StrVault.d(40420, byteArrayOf(-32,27,-122,120,-24,-9,-15,13,-1,-100,-97,92,-75,-78,116,1,80,93,66,-76,23,-24,-37,-90,67,28,38,105,114,44,18,7,-16,23,81,35,-99,-96,28,-123,123,88,-119,-57,-5,122,86,103,93,44,-78,-110,29,27,5,-59,72,46,-68,-125,-80,-91,-75,-38,-2,-119,-118,50,-40,-74,14,110,-75,-11,-78,125,96,100,50,-91,66,102,4,-36,-9,123,-7,34,-91))))
+                        mainHandler.postDelayed({ if (!destroyed && isAuthScreenShown) pollLicenseExpiration() }, 4000L)
+                    }
                 }
             }
         }
+        mainHandler.postDelayed({
+            if (!destroyed && !isAuthScreenShown && bridge.isSessionHardVerified() && !refreshShizukuIndicator()) {
+                if (!bridge.isShizukuBinderAlive()) {
+                    shizukuModal?.visibility = View.VISIBLE
+                }
+            }
+        }, 1300L)
     }
 
     private fun pollLicenseExpiration() {
-        val savedKey = bridge.getSavedKey()
-        if (savedKey.isNullOrBlank()) return
         runBg {
+            val savedKey = bridge.getSavedKey()
+            if (savedKey.isNullOrBlank()) {
+                mainHandler.post {
+                    if (!destroyed) showAuthScreen(StrVault.d(43457, byteArrayOf(-112,-34,21,17,40,22,-57,41,-39,-22,52,-128,-112,22,-64,-1,-42,-127,-124,84,33,-72,-65,-124,-111,125,-97,40,59,-93,89,-124,-85,-32,6,-93,117,-99,-87,119,-22,-16,74,70,107,124)))
+                }
+                return@runBg
+            }
             val res = bridge.verifyLicenseKey(savedKey)
             mainHandler.post {
                 if (destroyed) return@post
-                if (res.startsWith("OK|")) {
+                if (res.startsWith("OK|") && bridge.isSessionHardVerified() && NativeGuard.isSessionActive()) {
                     val lbl = res.substringAfter("OK|", StrVault.d(37410, byteArrayOf(-86,96,11,45,-31,91,-15,88,122,36,-115,-109,-55,73)))
+                    if (isAuthScreenShown) hideAuthScreen(immediate = true)
                     profSubVal?.text = lbl
                     topSubMini?.text = lbl
                     if (chEnabled) syncCrosshairConfig(silent = true)
-                } else if (res.startsWith("BANNED|") || res.startsWith("EXPIRED|")) {
+                } else if (res.startsWith("BANNED|") || res.startsWith("EXPIRED|") || res.startsWith("INVALID|") || res.startsWith("NEED_AUTH")) {
+                    try { chatManager.disconnect() } catch (_: Throwable) {}
+                    chatOverlay?.visibility = View.GONE
                     showAuthScreen(res.substringAfter("|", StrVault.d(37447, byteArrayOf(13,21,1,-30,-65,37,23,10,77,23,121,-12,-93,-21,121,-18,87,36,-54,31,24,-16,36,42,-99,47,-66,-76,-115,-119,-36,114,-33,-28,-58,-106,108,-71,-83,-85,-97,109,-14,110,-74,-95,49))))
+                } else if (!NativeGuard.isSessionActive()) {
+                    try { chatManager.disconnect() } catch (_: Throwable) {}
+                    chatOverlay?.visibility = View.GONE
+                    showAuthScreen(res.substringAfter("|", StrVault.d(46494, byteArrayOf(-84,37,78,-56,83,-103,-83,36,-39,-12,124,125,-27,-37,-95,91,-32,46,-9,14,44,-76,-111,3,-23,53,-124,109,35,-72,-8,-86,-26,-36,-67,7,69,-111,54,28,45,1,-122,104,96,-93,120,-27,-61,-57,45,81,97,18,-119,81,46,-100,33,-82,121,-76,54,-86,95,21,54,4,3,40,99,-55,-51,-121,-125,5,-87,-30,-86,84,62,76,-123,-61,95,36))))
                 }
             }
         }
     }
 
-    fun onNotifEngineStateChanged(running: Boolean, paused: Boolean, presetId: String) {
+    fun onNotifEngineStateChanged(running: Boolean, @Suppress("UNUSED_PARAMETER") paused: Boolean, presetId: String) {
         if (destroyed) return
         if (presetId in injectProfileIds && presetId != currentPresetId) {
             currentPresetId = presetId
@@ -4404,7 +6758,7 @@ class NativeTeleportUi(
         }
         isMainTeleportOn = running
         savePersistedStr("main_engine_power", if (running) "on" else "off")
-        refreshPowerStateUi(animate = false)
+        refreshPowerStateUi(animate = true)
     }
 
     fun onServerPulseStateChanged(reachable: Boolean, reason: String) {
@@ -4415,7 +6769,11 @@ class NativeTeleportUi(
                 savePersistedStr("main_engine_power", "off")
                 refreshPowerStateUi()
             }
-            showAuthScreen(reason.ifBlank { "Нет связи с сервером — все функции отключены" })
+            if (bridge.getSavedKey().isNullOrBlank()) {
+                showAuthScreen(reason.ifBlank { "Нет связи с сервером — все функции отключены" })
+            } else {
+                showToast("⚠ Нет связи с сервером — движок на паузе до восстановления сети")
+            }
         } else {
             val savedKey = bridge.getSavedKey()
             if (!savedKey.isNullOrBlank()) {
@@ -4456,6 +6814,11 @@ class NativeTeleportUi(
     }
 
     private fun hideAuthScreen(immediate: Boolean = false) {
+        val verified = try { bridge.isSessionHardVerified() && NativeGuard.isSessionActive() } catch (_: Throwable) { false }
+        if (!verified) {
+            showAuthScreen(StrVault.d(49531, byteArrayOf(-5,-5,83,-127,81,-68,80,14,-48,-48,62,-21,-87,-107,26,75,23,-35,-102,102,126,103,-8,-18,-65,-122,-120,-46,-25,89,103,6,-43,-28,10,17,-23,-87,72,-75,72,108,-104,22,66,71,-70,-34,-56,9,-121,62,43,40,0,-66,74,72,-6,-35,90,-29,-102,2,98,-81,-118,0,87,-122,-31,95,-41,41,106,-12,-55,120,87,-2,-17,54,-113,97,8,-39)))
+            return
+        }
         isAuthScreenShown = false
         try {
             val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -4521,6 +6884,7 @@ class NativeTeleportUi(
             toastLp.topMargin = insetTopPx + dp(10)
             toastView?.layoutParams = toastLp
         }
+        chatOverlayInner?.setPadding(dp(12), insetTopPx + dp(10), dp(12), insetBottomPx + dp(10))
     }
 
     fun onViewportResized() {
@@ -4535,10 +6899,15 @@ class NativeTeleportUi(
         if (isAuthScreenShown) {
             return true
         }
-        val modals = listOf(avatarPickerModal, screenCalibOverlay, touchTestOverlay, customColorModal, shizukuModal)
+        val modals = listOf(nickEditModal, chatOverlay, adaptiveOverlay, avatarPickerModal, screenCalibOverlay, touchTestOverlay, customColorModal, shizukuModal)
         for (m in modals) {
             if (m != null && m.visibility == View.VISIBLE) {
                 m.visibility = View.GONE
+                if (m === chatOverlay) {
+                    animatedBgView?.resume()
+                    hdBgView?.resume()
+                    shaderFxView?.resume()
+                }
                 return true
             }
         }
@@ -4551,29 +6920,82 @@ class NativeTeleportUi(
 
     fun onPause() {
         unregisterGyroSensor()
+        animatedBgView?.pause()
+        hdBgView?.pause()
         shaderFxView?.pause()
         gyroRadarView?.pause()
         persistMasterConfigSilent()
     }
 
     fun onResume() {
+        runBg {
+            val hardOk = try { bridge.isSessionHardVerified() } catch (_: Throwable) { false }
+            val natOk = try { NativeGuard.isIntegrityOk() && NativeGuard.isSessionActive() } catch (_: Throwable) { false }
+            if (!hardOk || !natOk) {
+                mainHandler.post { if (!destroyed) enforceAuthGateSentinel() }
+            }
+        }
         registerGyroSensorIfNeeded()
+        animatedBgView?.resume()
+        hdBgView?.resume()
         shaderFxView?.resume()
         gyroRadarView?.resume()
-        refreshShizukuIndicator()
+        if (!refreshShizukuIndicator()) {
+            ShizukuManager.tryRequestBinder(activity)
+            mainHandler.postDelayed({
+                if (!destroyed) refreshShizukuIndicator()
+            }, 400L)
+        }
         isMainTeleportOn = readPersistedStr("main_engine_power", "off") == "on"
         refreshPowerStateUi(animate = false)
+        runBg {
+            val wantOn = readPersistedStr("main_engine_power", "off") == "on"
+            val explicitStop = try { bridge.isExplicitStopRequested() } catch (_: Throwable) { false }
+            val daemonLive = try { bridge.isTouchRelayDaemonAlive() } catch (_: Throwable) { wantOn }
+            if (wantOn && !explicitStop && !daemonLive && bridge.isShizukuReady() && !isAuthScreenShown && bridge.isSessionHardVerified()) {
+                // User had engine ON and did NOT press OFF -> auto-heal relay if OS/OOM disturbed it!
+                val t = readProfileTuning(currentPresetId)
+                pushTuningToBridgeSync(t, pushNow = false)
+                bridge.startTeleport(currentPresetId)
+                mainHandler.post {
+                    if (destroyed) return@post
+                    isMainTeleportOn = true
+                    refreshPowerStateUi(animate = false)
+                    TeleportNotifControl.showActive(activity, currentPresetId)
+                }
+                return@runBg
+            }
+            mainHandler.post {
+                if (destroyed) return@post
+                val finalOn = if (explicitStop) false else (daemonLive || (wantOn && !bridge.isShizukuReady()))
+                if (finalOn != isMainTeleportOn) {
+                    isMainTeleportOn = finalOn
+                    savePersistedStr("main_engine_power", if (finalOn) "on" else "off")
+                    refreshPowerStateUi(animate = false)
+                }
+                if (finalOn) {
+                    TeleportNotifControl.showActive(activity, currentPresetId)
+                } else if (!TeleportNotifControl.isPaused()) {
+                    TeleportNotifControl.dismiss(activity)
+                }
+            }
+        }
     }
 
     fun onDestroy() {
         destroyed = true
+        ShizukuManager.setUiStateListener(null)
         unregisterGyroSensor()
+        animatedBgView?.release()
+        hdBgView?.release()
         shaderFxView?.release()
+        GleamSyncEngine.clearCards()
         gyroRadarView?.release()
         mainHandler.removeCallbacksAndMessages(null)
         navSyncSpring?.cancel()
         activeAccordionAnimators.values.forEach { it.cancel() }
         activeAccordionAnimators.clear()
+        try { chatManager.disconnect() } catch (_: Throwable) {}
         ioExecutor.shutdownNow()
     }
 

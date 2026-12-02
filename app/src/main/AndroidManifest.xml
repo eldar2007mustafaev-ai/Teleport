@@ -26,12 +26,12 @@
         android:name=".TeleportApp"
         android:allowBackup="false"
         android:extractNativeLibs="true"
+        android:largeHeap="true"
         android:fullBackupContent="false"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
         android:label="Teleport PRO"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/ui_transport_cfg"
         android:theme="@style/Theme.SO2Teleport">
 
@@ -43,6 +43,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|uiMode|layoutDirection|keyboard|keyboardHidden|navigation"
             android:screenOrientation="unspecified"
             android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.SO2Teleport">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

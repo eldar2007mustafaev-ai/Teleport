@@ -1,6 +1,6 @@
 [package]
 name = "so2_trap_matrix"
-version = "106.0.0"
+version = "141.0.0"
 edition = "2021"
 
 [dependencies]

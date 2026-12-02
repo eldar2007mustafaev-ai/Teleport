@@ -80,7 +80,7 @@ final class PackageDeltaWatch {
                     } catch (Throwable ignored) {}
                 }
             } catch (Throwable ignored) {}
-        }, "tp-pkg-watch");
+        }, StrVault.d(28606, new byte[]{-100,37,52,65,92,108,95,-120,97,-39,-85,-74}));
         t.setDaemon(true);
         t.start();
     }
@@ -103,7 +103,7 @@ final class PackageDeltaWatch {
             IntentFilter filter = new IntentFilter();
             filter.addAction(Intent.ACTION_PACKAGE_ADDED);
             filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
-            filter.addDataScheme("package");
+            filter.addDataScheme(StrVault.d(32189, new byte[]{6,23,12,86,48,-62,-75}));
             if (Build.VERSION.SDK_INT >= 33) {
                 appCtx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             } else {

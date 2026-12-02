@@ -31,33 +31,18 @@ jobs:
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > /usr/local/lib/android/sdk/licenses/android-sdk-preview-license
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
-      # Keep one stable debug signing key across workflow runs. The cache is
-      # keyed separately so it does not depend on possibly incompatible old secrets.
-      - name: Restore debug signing key
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: teleport-v106-debug-signing-key-v1
-
-      - name: Prepare Debug Keystore for APK and ShieldSeal
+      - name: Prepare Persistent Keystore (Install-On-Top + Fixed HWID)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.android"
-          if [ -f "$HOME/.android/debug.keystore" ] && keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null 2>&1; then
-            echo "Reusing cached debug signing key"
-          else
-            rm -f "$HOME/.android/debug.keystore"
-            keytool -genkeypair -noprompt -v \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Teleport Debug,O=Teleport,C=US"
-            echo "Generated a new debug signing key"
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
+            echo "Loaded persistent keystore from GitHub Secrets (install-on-top enabled!)"
+          elif [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "WARNING: KEYSTORE_BASE64 secret not set — using ephemeral debug.keystore"
           fi
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
-          test -s "$HOME/.android/debug.keystore"
 
       - name: Build Rust Touch Relay Engine (All Android ABIs)
         run: |
@@ -338,6 +323,19 @@ jobs:
               b"Lcom/teleport/so2/DisplayStretchGuard;",
               b"Lcom/teleport/so2/PackageDeltaWatch;",
               b"Lcom/teleport/so2/StrVault;",
+              b"Lcom/teleport/so2/TeleportChatManager;",
+              b"Lcom/teleport/so2/ChatMsg;",
+              b"Lcom/teleport/so2/ChatUserProfile;",
+              b"Lcom/teleport/so2/CrosshairOverlay;",
+              b"Lcom/teleport/so2/OemDisplayStretchLib;",
+              b"Lcom/teleport/so2/DeviceScanner;",
+              b"Lcom/teleport/so2/DeviceHardwareCatalogLib;",
+              b"Lcom/teleport/so2/OemDynamicDeviceLib;",
+              b"Lcom/teleport/so2/OemRamOptLib;",
+              b"Lcom/teleport/so2/OemDeviceOptimizerLib;",
+              b"Lcom/teleport/so2/ProfileManager;",
+              b"Lcom/teleport/so2/ShizukuExecutor;",
+              b"Lcom/teleport/so2/ShizukuManager;",
           ]
           for fc in forbidden_classes:
               if fc in dex_blob:
@@ -353,6 +351,25 @@ jobs:
               b":8080/api",
               b"t.me/SO2TeleportShop_bot",
               b"t.me/talent_dare",
+              b"45.10.165.75",
+              b"/ws/chat",
+              b"/chat/avatar",
+              b"/api/chat/avatar",
+              b"lastochka-m.ru",
+              b"frida-agent",
+              b"gum-js-loop",
+              b"XposedBridge",
+              b"SO2TELEPORT-LOCAL-KEY",
+              b"applyUltraProTouchMatrix",
+              b"activateLicenseKey",
+              b"isTouchRelayDaemonAlive",
+              b"saved_license_key",
+              b"owned_token_",
+              b"6RUSOK",
+              b"crackedby",
+              b"MITM_LOCAL_BLOCKED",
+              b"NET_SNIFFER_BLOCKED",
+              b"CLEARTEXT_HOST_BLOCKED",
           ]
           for fs in forbidden_strings:
               if fs in dex_blob:
@@ -363,6 +380,10 @@ jobs:
               for req_elf in ("lib/arm64-v8a/libso2_relay.so", "lib/armeabi-v7a/libso2_relay.so"):
                   if req_elf not in names:
                       sys.exit(f"BUILD FAILURE: Missing Shizuku touch relay binary in APK: {req_elf}")
+                  elf_blob = z2.read(req_elf)
+                  for bad_rs in (b"AUTH_DENIED", b"UINPUT_DENIED", b"EVIOCGRAB busy", b"RAZOR_2X_STOP", b"com.teleport.so2"):
+                      if bad_rs in elf_blob:
+                          sys.exit(f"RELAY LEAK FAILURE: Plaintext string {bad_rs.decode()} in {req_elf}")
 
           o0_count = dex_blob.count(b"Lo0/")
           print(f"SECURITY GATE PASSED! All core/network/bridge classes hidden in o0/ ({o0_count} descriptors), 0 network leaks in DEX.")

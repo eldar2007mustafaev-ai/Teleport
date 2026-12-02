@@ -34,24 +34,28 @@ public class ConfigManager {
     public static final int DEFAULT_MAX_FPS = 120;
     public static final boolean DEFAULT_VOICE_ENABLED = true;
 
-    private static final String PREFS_NAME = "so2_remote_config_vault";
-    private static final String KEY_ACTIVE_JSON = "active_config_json";
-    private static final String KEY_BACKUP_JSON = "backup_config_json";
-    private static final String KEY_PARAM_PREFIX = "param_";
+    private static final String PREFS_NAME = StrVault.d(20099, new byte[]{17,-4,-127,-64,-72,94,83,85,-29,-127,83,-120,-103,-38,5,57,-37,-36,32,100,-69,47,-62});
+    private static final String KEY_ACTIVE_JSON = StrVault.d(23682, new byte[]{-116,-128,-7,89,-120,-108,70,-120,-46,126,25,90,97,-127,91,-83,-72,-105});
+    private static final String KEY_BACKUP_JSON = StrVault.d(27265, new byte[]{55,53,124,65,115,26,3,-2,113,-55,68,-114,-11,-118,-39,4,24,-71});
+    private static final String KEY_PARAM_PREFIX = StrVault.d(30848, new byte[]{-98,-12,-57,93,-86,89});
 
     private static final String[] ALLOWED_PREFIXES = new String[] {
-            "settings put ",
-            "cmd ",
-            "am ",
-            "setprop ",
-            "device_config "
+            StrVault.d(34431, new byte[]{-88,-22,72,-4,87,-74,4,-70,-3,6,1,-64,-6}),
+            StrVault.d(38014, new byte[]{-101,103,-44,10}),
+            StrVault.d(41597, new byte[]{91,76,88}),
+            StrVault.d(45180, new byte[]{-70,88,-37,-126,-63,90,78,77}),
+            StrVault.d(48763, new byte[]{126,-35,38,35,12,-125,77,-24,-85,-102,45,94,87,-26})
     };
 
     private static final String[] FORBIDDEN_SUBSTRINGS = new String[] {
-            ";", "&&", "||", "|", "`", "$(", "pm uninstall"
+            ";", StrVault.d(52346, new byte[]{-45,-1}), StrVault.d(55929, new byte[]{-48,-58}), "|", "`", StrVault.d(59512, new byte[]{-14,-16}), "\n", "\r", ">", "<",
+            StrVault.d(31339, new byte[]{-19,-75,-93,-70,-40,-88,-54,2,29,-21,24,94}), StrVault.d(34912, new byte[]{-50,-17,94,87,59,66,17,-83,3,-73}), StrVault.d(38485, new byte[]{-99,59,53,-88,-105,127,-67,-61,103,-72})
     };
 
-    private static final Pattern FORBIDDEN_WORDS = Pattern.compile("\\b(rm|reboot|dd|su)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FORBIDDEN_WORDS = Pattern.compile(
+            StrVault.d(27766, new byte[]{-106,26,32,45,124,33,27,-22,39,-83,7,-125,-105,73,-13,-13,82,-33,14,-107,-78,87,96,47,-34,117,-71,-124,66,32,41,-22,77,-117,72,-12,31,48,97,104,-31,-85,54,-21,-47,96,99,-49,113,107,118,-58,16,-99,-121,46,22,-76,83,85,-16,81,-128,-24,22,-110,68,121,-38,-11,-53,34,-119,105,67,70,34,45,41,79,-73,83,80}),
+            Pattern.CASE_INSENSITIVE
+    );
 
     public static class Capsule {
         public final String id;
@@ -124,46 +128,35 @@ public class ConfigManager {
 
     private static JSONArray buildLowLatencyInjectCommands() {
         JSONArray cmds = new JSONArray();
-        cmds.put("settings put system pointer_speed 0");
-        cmds.put("settings put system touch_slop 0");
-        cmds.put("settings put system touch_and_hold_delay 0");
-        cmds.put("settings put secure touch_and_hold_delay 0");
-        cmds.put("settings put secure touch_exploration_enabled 0");
-        cmds.put("settings put system input_dispatcher_max_events_per_sec 240");
-        cmds.put("settings put secure touch_blocking_period 0.0");
-        cmds.put("settings put secure tap_duration_threshold 0.0");
-        cmds.put("settings put secure multi_press_timeout 60");
-        cmds.put("settings put system motion_engine_enabled 0");
-        cmds.put("settings put global always_finish_activities 0");
-        cmds.put("settings put global low_power 0");
-        cmds.put("settings put global window_animation_scale 0.0");
-        cmds.put("settings put global transition_animation_scale 0.0");
-        cmds.put("settings put global animator_duration_scale 0.0");
-        cmds.put("settings put global block_untrusted_touches 0");
-        cmds.put("setprop debug.input.resample 0");
-        cmds.put("setprop debug.input.resampling 0");
-        cmds.put("setprop debug.input.batching 0");
-        cmds.put("setprop debug.sf.disable_backpressure 1");
-        cmds.put("setprop debug.sf.latch_unsignaled 1");
-        cmds.put("setprop debug.sf.enable_gl_backpressure 0");
-        cmds.put("device_config put input_native_boot deep_press_enabled false");
-        cmds.put("device_config put input_native_constants enable_outbound_event_resampling false");
-        cmds.put("device_config put sensors high_sampling_rate_sensors_enabled true");
+        cmds.put(StrVault.d(5095, new byte[]{71,7,-74,98,-107,-22,-88,125,21,-106,-2,-56,51,68,-75,77,-123,-42,-53,51,75,79,-79,52,-7,56,30,-32,81,-114,52,58,-75,105,-17}));
+        cmds.put(StrVault.d(8678, new byte[]{-44,-118,74,-12,-48,-121,-93,-15,-4,91,45,-98,-115,-16,-22,126,67,39,74,-6,122,-56,88,97,108,37,4,106,123,27,-13,-79,-105,18,-55,109,-74,18,-88,41,121,94,-75,73,125,25,-88}));
+        cmds.put(StrVault.d(12261, new byte[]{105,-47,70,-118,30,-67,-111,58,-49,-107,124,-119,7,-93,-44,46,11,6,-126,-32,-113,76,-42,-93,-45,-76,47,-47,-86,41,-105,96,116,-28,-52,-57,88,64,125,-66,104,7,-37,38,-20,-49,78,66,-70,72,-127,-79,55,-125,84,45,55,-18,-32}));
+        cmds.put(StrVault.d(15844, new byte[]{-21,-125,50,-35,-32,115,-50,-5,-62,-100,32,-59,-126,41,18,-118,113,-69,-58,-55,-101,34,127,-115,114,-90,-88,45,-101,111,-72,-17,-46,-88,20,-29,48,-58,95,-30,43,56,9,119,-69}));
+        cmds.put(StrVault.d(19427, new byte[]{117,-74,70,-72,-40,39,-28,-106,100,-112,-25,-24,97,49,-10,-120,44,-95,-52,77,40,80,-90,125,83,-112,-38,82,-95,-65,60,38,-106,-11,28,-17,-1,24,47,-71,76,-54}));
+        cmds.put(StrVault.d(23010, new byte[]{-93,115,50,111,-59,21,-57,-105,-35,-68,-44,-90,-120,8,-99,-117,-86,-88,24,100,89,124,-34,95,100,-85,-112,127,26,-85,11,-89,-88,120,123,-15,-56,75,104,-61,-121,-24,36}));
+        cmds.put(StrVault.d(26593, new byte[]{-74,45,-90,-1,-67,-13,-94,-85,78,-93,104,60,-68,-12,88,-31,5,82,50,-74,17,78,-46,87,-127,27,-2,55,-34,-111,-123,-67,-84,-51,-1,-66,-14,124,24,106,120,107,-5,-14,-59,-116}));
+        cmds.put(StrVault.d(30176, new byte[]{1,92,-118,-33,-19,-74,105,-22,91,30,83,-50,-80,88,80,-117,-102,-56,-40,-65,-95,118,55,49,-50,-128,99,-39,35,37,9}));
+        cmds.put(StrVault.d(33759, new byte[]{38,41,-79,-115,-120,105,-123,-84,-53,-33,124,120,114,-11,-58,-97,98,50,124,120,-72,-56,-81,117,85,-97,3,77,-47,-49,-40,-70,-105,114,124,40,-12,-6,47,40,-8,126,80,16,-24,92}));
+        cmds.put(StrVault.d(37342, new byte[]{-11,24,-118,77,-30,19,-122,-34,-74,98,40,78,-6,-5,-87,-88,52,-76,110,-58,54,12,-27,-27,-20,-10,-128,-64,-43,-12,-57,46,74,-99,-68,-46,54,-48,85,92,61,-8,37,20,62,34,-90,-84,25,-106}));
+        cmds.put(StrVault.d(40925, new byte[]{55,108,-74,100,104,84,43,-11,25,73,121,-60,89,-71,-53,-28,-127,-70,-124,17,35,121,34,-48,93,-75,-104,-112,-27,33,87,38,48,9,-95,-53,-65,-18,-100,-128,-8,10,86,-53,113,0,-65}));
+        cmds.put(StrVault.d(44508, new byte[]{104,-19,98,114,-2,32,-91,116,72,-17,-46,118,35,-69,93,-128,102,-32,101,77,101,36,-58,72,-22,-31,27,1,-17,-99,-10,-35,-53,52,-29,78,7,-70,66,-37,-12,-111,-44,2,32}));
+        cmds.put(StrVault.d(48091, new byte[]{72,80,-33,47,-91,32,-79,5,-123,-69,115,-55,47,17,9,-60,-44,-49,-5,-40,13,99,127,67,116,11,42,-116,-125,-15,116,-21,-21,9,-115,69,30,-35,-93,14,-62,71,-101,-108,-59,-90,-119,37,-124,75,-94,-69,79,68,-3,-59,34,-110,-102,4}));
+        cmds.put(StrVault.d(51674, new byte[]{-53,-44,49,41,-39,77,-54,68,-48,122,108,-57,-74,1,39,-45,-81,-127,36,-55,46,110,121,-106,-120,-62,70,-31,28,-112,5,-118,57,112,43,52,-98,-20,-46,-74,-102,70,-87,-74,-68,17,36,-17,30,-33,-49,-62,60,64,-27,29,-23,95,126,-81,4,-37,-67,-57,-103}));
         return cmds;
     }
 
     private static JSONObject buildInjectCapsule(String id, String label, String badge, String desc, int order) throws Exception {
         JSONObject cap = new JSONObject();
-        cap.put("id", id);
-        cap.put("label", label);
-        cap.put("badge", badge);
-        cap.put("description", desc);
-        cap.put("enabled", true);
-        cap.put("confirm", false);
-        cap.put("requires", "shizuku");
-        cap.put("order", order);
-        cap.put("section", "aim_profiles");
-        cap.put("commands", buildLowLatencyInjectCommands());
+        cap.put(StrVault.d(55257, new byte[]{39,-122}), id);
+        cap.put(StrVault.d(58840, new byte[]{-44,-110,85,-28,-110}), label);
+        cap.put(StrVault.d(4423, new byte[]{76,34,-5,-20,-31}), badge);
+        cap.put(StrVault.d(8006, new byte[]{-51,-2,-66,115,27,-9,65,16,-105,73,13}), desc);
+        cap.put(StrVault.d(11589, new byte[]{13,-90,-102,-72,-25,-9,-19}), true);
+        cap.put(StrVault.d(15172, new byte[]{-107,-70,43,-58,104,-111,91}), false);
+        cap.put(StrVault.d(18755, new byte[]{-14,-54,50,101,125,-94,23,124}), StrVault.d(22338, new byte[]{-71,46,-96,-48,73,95,-12}));
+        cap.put(StrVault.d(25921, new byte[]{72,-45,91,-118,-50}), order);
+        cap.put(StrVault.d(29504, new byte[]{27,37,50,7,101,42,49}), StrVault.d(33087, new byte[]{-96,69,-99,77,92,-29,16,52,18,15,-15,14}));
+        cap.put(StrVault.d(36670, new byte[]{50,54,-15,-104,49,101,-8,-47}), buildLowLatencyInjectCommands());
         return cap;
     }
 
@@ -172,19 +165,48 @@ public class ConfigManager {
             JSONObject root = (jsonText != null && !jsonText.trim().isEmpty())
                     ? new JSONObject(jsonText)
                     : new JSONObject();
-            JSONObject payload = root.optJSONObject("payload");
+            JSONObject payload = root.optJSONObject(StrVault.d(40253, new byte[]{108,-8,-11,49,-88,-119,5}));
             if (payload == null) {
                 payload = new JSONObject();
-                root.put("payload", payload);
+                root.put(StrVault.d(43836, new byte[]{-53,9,9,105,-74,65,102}), payload);
             }
             JSONArray cleaned = new JSONArray();
-            cleaned.put(buildInjectCapsule("hyper_direct", StrVault.d(20736, new byte[]{-100,-32,-104,98,-91,-123,-27,4,-30,-87,70,-105,71,-111,-44,-93,107,13,-100,7,-3,-70,58,126,-128,43,32,-67,120,-1,74,-117,102,92,-111,-119,84,-2,95,-23}), StrVault.d(20743, new byte[]{-5,-87,-72,-25,61,-13,-9,-23,-120,97,-23,-38,56,-23,28,-6,64,107,-104,-59,-90,96,-4,-59,13,14,-6,-71,107,25,125,-128,-56,107,-95,-28,90,-84,-107,81,-104,44,-113,9,-110,90,-90,-126,-70,-78,-78,51,-2,80,113,69,-70,14,85,-103,76,99,22,-56,94,24,67,-58,-73,-56}), StrVault.d(20749, new byte[]{40,37,-3,117,10,-29,106,77,52,65,-107,-114,24,-89,-77,-113,-57,-50,34,-5,87,-51,12,119,-42,-110,44,-51,-69,-19,32,118,57,0,55,-74,112,127,-123,-123,98,-57,-112,108,53,-33,-101,-14,-102,-20,88,-29,72,-75,-88,-111,76,9,-22,-104,91,-61,-104,1,50,41,-66,-3,-101,-32,33,57,95,-112,-76,-23,-40,-14,-8,78,-10,-94,108,76,41,-114,22,80,121,48,67,-47,0,102,11,117,-85,-10,121,39,-79,105,-39,-49,43,-108,-32,102,-79,112,-113,-114,123,-60,57,12,-22,-66,85,15,-15,71,-124,-117,9,-83,-75,61,-74,77,91,-76,103,94,78,48,43,80,-70,96,62,-88,-37,20,-106,-20,85,62,81,-55,-83,-29,5,24,-21,30,54,38,3,107,87,53,-123,110,92,97,-1,-71,-49,28,-17,44,42,60,-93,105,28,31,75,-60,-57,54,15,-96,94,37,55,-109,40,111,-104,-95,-113,-39,-114,-50,-8,55,80,75,-105,60,-58,26,107,87,80,79,82,-122,63,92,61,105,7,41,21,-50,-115,-109,17,118,-18,-70,2,-64,-5,-15,117,23,27,51,84,27,112,93,24,75,56,-13,102,-52,18,100,71,77,-20,76,-8,116,-105,124,64,-84,-34,-70,46,-107,-3,5,64,-112,-15,-96,123,-13,-31,114,-46,24,6,-55,-70,-23,59,105,-14,-88,-110,-11}), 1));
-            cleaned.put(buildInjectCapsule("direct_1to1", StrVault.d(20767, new byte[]{117,11,-36,95,-45,-22,-88,58,3,10,-83,47,-63,-75,29,6,-81,-86,117,-112,29,57,-119,-78,5,-20,-7}), StrVault.d(20774, new byte[]{-41,-17,68,39,-71,-52,21,-98,1,99,58,-46,113,-112,-119,-66,-22,-82,105,-24,39,-35,63,-44,30,105,3,-18,63,31,42,52,34,32,-85,-78,120,67,108,118}), StrVault.d(20780, new byte[]{-114,101,39,90,-38,17,31,-106,125,-60,122,105,1,-30,-122,127,88,-38,-90,-123,-15,113,64,96,51,-52,-123,57,19,-122,-122,-111,27,124,22,-11,60,-6,17,-87,64,-40,-18,81,-50,0,82,14,125,-77,116,50,-31,-46,-109,-37,44,-55,96,-97,-57,-41,-92,81,-124,29,13,0,-48,-102,46,-70,15,114,-125,-48,-1,7,60,-121,-5,4,16,-126,-61,-50,-125,-92,-44,4,96,-64,119,-73,85,-51,-43,113,-105,29,-10,48,-16,126,-17,-100,-82,-40,28,65,117,4,16,-38,38,105,32,96,-99,98,-62,26,61,111,-123,-90,85,66,-20,60,-104,-42,9,33,-28,7,4,-32,54,7,58,-9,-119,31,46,97,91,-20,83,-123,63,57,-47,-88,43,76,-30,42,-2,-78,116,-96,75,36,108,-71,-95,18,16,-38,22,2,-126,-31,92,28,104,-45,81,-115,32}), 2));
-            cleaned.put(buildInjectCapsule("vacuum_flick", StrVault.d(20798, new byte[]{-28,-37,-96,-72,22,37,72,-76,-128,-104,59,79,-7,-28,64,-70,-44,82,49,-53,109,-35,93,-2,-31,-89,-88,106,121,15,118,46,-60,-78,-107,-104,14,-108}), StrVault.d(20805, new byte[]{-104,75,67,-69,119,-46,29,-99,-103,-8,83,29,-94,-73,-92,92,5,-125,56,72,-42,-51,-38,-38,121,-86,-20,47,121,126,69,-73,47,-100,-110,-78,115,-14,84,99,-87,106,-117,100,-122,-48,64,-87,48,-6}), StrVault.d(20811, new byte[]{43,-45,-25,-24,79,-89,-13,115,-21,54,41,-47,10,6,-124,-92,-13,89,-7,10,-65,58,-34,125,-69,-43,59,-38,55,-49,-70,-85,8,11,57,108,-17,112,95,118,13,-6,-11,-17,40,94,69,-1,97,-16,98,-70,1,117,58,43,-44,93,-34,110,56,-79,-34,104,7,-12,127,-109,101,-39,96,121,61,-63,-25,-75,12,81,118,-114,17,-30,-65,27,127,65,-11,85,52,-93,-124,46,-116,-52,-40,-101,95,36,-86,-17,82,-45,45,31,-12,-60,78,-38,71,-45,54,53,121,93,69,86,109,-46,25,-117,76,-95,80,105,2,106,103,-31,-15,-52,-15,-124,92,74,-98,-128,103,49,-98,-98,122,-11,-59,-13,19,-55,-14,64,4,100,-128,-118,38,48,-76,-15,-7,76,29,-4,-34,95,-31,-38,-56,-49,-81,94,-72,119,-55,-81,-34,-30,-12,15,-79,126,-99,75,-9,-128,42,-113,-29,40,17,-4,-26,117}), 3));
-            cleaned.put(buildInjectCapsule("magnet_head", StrVault.d(20829, new byte[]{-68,-5,111,-104,94,-96,48,-7,126,87,4,-97,-53,67,-70,-86,-99,57,-48,-30,-126,25,63,100,-12,-65,39,82,102,-38,30,-106,65,97,2,-9,43}), StrVault.d(20836, new byte[]{-66,65,-112,-7,111,-82,40,113,-57,-75,112,-115,-97,-94,33,-99,53,110,-103,97,4,-45,97,-18,-1,12,56,110,105,-86,18,52,68,-112,-19,-41,51,-93,-88,98,-8,-75,26,-47,101,5,17,107,-23,59,13}), StrVault.d(20842, new byte[]{95,54,0,97,39,46,11,-128,-31,-60,105,-3,32,27,9,53,-105,44,-107,-96,62,-88,-90,65,96,-100,78,-101,-69,81,117,-1,108,-29,56,71,-60,-69,-31,-87,126,-14,73,-86,-5,47,-57,-4,-13,30,127,-10,-32,122,-73,1,81,-3,55,85,-80,-44,-88,5,-35,107,2,-36,65,-83,96,0,84,-4,-128,-13,-128,-106,-48,-11,-116,111,0,-48,-37,107,33,-11,-123,-25,8,102,-65,-18,-53,104,109,38,52,-32,93,76,59,-62,-49,-96,93,75,123,57,83,39,39,-35,-17,126,-117,-88,11,22,44,120,-106,74,49,2,-110,-72,-96,10,17,77,31,-25,73,-2,-32,-23,110,-60,-57,107,-126,28,6,92,-59,-55,27,96,108,-14,-120,90,-46,92,-21,39,47,108,-58,69,77,84,117,43,15,59,-52,-61,-99,57,-104,99,38,22,-14,-18,-25,-119,-27,-44,10,103,-16,115,99,116,-42,13,109,-105,37,67,107,-76,120,114,66,125,-91}), 4));
-            cleaned.put(buildInjectCapsule("stable_kalman", StrVault.d(20860, new byte[]{71,68,-128,120,-32,-72,58,10,-61,-21,-28,-97,18,113,63,46,-78,69,-122,-17,32,-119,-13,6,-8,11,6,28}), StrVault.d(20867, new byte[]{59,-69,78,-50,31,18,-75,26,-48,3,-29,39,111,115,102,24,-43,85,49,-97,-37,40,-31,110,2,55,56,-100,115,65,70,25,95,-95,-106,98,18,62,-65,-53,89,-115,82,-22,-63,-64,-90,108,-41,8,27,-76,-19,-61}), StrVault.d(20873, new byte[]{40,-39,-126,30,-123,-79,-52,-53,36,21,-93,68,16,97,52,-114,-35,-110,-23,88,87,76,-58,-104,121,-53,-103,25,-3,-107,-90,24,45,-40,-17,50,-121,-28,-112,-76,-26,-124,-59,116,-19,-126,-30,38,1,-6,-93,-18,-114,-96,-31,-86,53,-36,25,-52,-3,-121,31,-106,46,-115,76,-44,-96,10,-62,-34,6,19,21,-70,-104,-55,1,-88,58,-117,-71,89,-114,-1,16,-69,95,-13,-59,-113,20,-33,31,-12,93,-80,86,71,-36,-100,57,-121,-48,87,79,-86,-65,75,-113,-99,125,-37,-65,-115,-85,77,30,-52,-61,123,-97,-20,115,38,-31,37,66,-66,-113,-121,-10,-20,30,81,-107,-3,-120,-64,38,65,60,-101,75,122,15,-76,65,34,98,60,-109,80,115,35,-21,75,-60,32,83,-99,119,-32,-124,-56,-126,-51,-108,88,71,-100,-58,-38,34,-27,120,52,-111,-84,44,-33,-25,86,122,-128,120,-119,110,-17,112,-116,-25,35,36,58,64,-30,83,-96,83,-95,71,-82,-44,-31,28,108,-19,-38,63,-116,104,73,20,-16,55,110,-47,17,-19,90,62,121,107,-112,118,-96,-107,-42,-122,102,-123,19,-85,126,-41,-76,82,-20}), 5));
-            cleaned.put(buildInjectCapsule("stable_antidrift", StrVault.d(20891, new byte[]{-23,-8,46,-9,22,100,-39,-52,-105,69,-17,42,-12,-36,52,-109,102,-42,123,64,69,-78,50,-104,-27,-107,-127,-99,-47,0,-62,-73}), StrVault.d(20898, new byte[]{111,120,121,76,66,117,43,-23,-28,-9,-52,13,90,-66,-88,-114,69,4,16,29,119,-33,-102,60,42,-38,-44,93,-49,95,-7,-2,80,27,110,-78,-17,75,-1,-54,-24,70,-1,-38,113,123,26,-23,-72,26,-56,114,12,-79,80,-117,-28,124,-72}), StrVault.d(20904, new byte[]{70,46,49,17,25,-37,-63,-8,8,124,80,67,-90,2,65,-33,29,-93,-55,115,-30,105,40,93,-81,-44,-77,21,-20,-68,76,-121,-54,-116,97,127,-121,49,-106,-75,-34,66,-5,-60,-15,31,-59,42,122,-97,6,-82,-120,30,28,-108,25,-28,-33,-128,-60,86,10,35,18,0,21,83,-64,111,-23,113,117,-83,-24,-7,-83,50,106,-125,-95,-42,-7,-119,-65,-66,57,45,99,101,-39,115,51,-36,87,-126,-29,-73,-7,-111,47,124,44,17,-98,36,-121,-122,-16,-29,-42,42,-59,6,68,-67,111,-103,25,89,-128,67,91,1,-61,46,75,62,89,94,35,-19,73,79,-33,-95,99,-98,-121,20,-67,-2,-51,-121,-11,-35,-55,-89,56,-72,-57,86,19,106,-69,120,86,76,-78,-23,24,-74,96,-42,-111,67,-47,-88,76,-103,-114,-34,66,6,21,55,-91,-70,71,-82,32,-35,15,5,69,47,52,-15,51,-41,-30,66,-96,9,74,-83,-66,102,-125,62,-52,-21,-74,9,-36,-121,-26,61,6,-32,103,-123,-77,98,124,49,-92,0,-42}), 6));
-            payload.put("capsules", cleaned);
+            cleaned.put(buildInjectCapsule(
+                    StrVault.d(47419, new byte[]{-39,-75,-63,47,85,38,20,28,-55,80,118,97,-83}),
+                    StrVault.d(51002, new byte[]{18,64,-34,0,-13,2,109,12,-14,71,-84,49,-83,-117,104,71,-10,17,67,99,126,-53,-106,-119,-17,-106,-44,-117,-57,-38,112,66,13,40,-112,100,125,-50,-16,34,-16,34,107,116,-55,28,89}),
+                    StrVault.d(54585, new byte[]{127,52,48,66,100,94,80,73,115,-76,-66,-122,49,65,30,-65,-109,-6,-10,-82,90,10,30,-55,56,-79,104,-114,20,75,-11,-47,-30,-52,101,0,10,31,9,115,81,-121,63,-39,44,-35,106,101,65,-17,-48,68,2,-64,65,-44,92,-120,15,-26,10,-85,-59,-57,-24,98,-79,-43,89,95,48,78,55,-29}),
+                    StrVault.d(58168, new byte[]{32,-89,-100,-103,-63,92,110,-120,32,62,-111,-90,-13,54,21,121,113,83,-119,101,-25,49,102,-65,60,-100,53,95,38,-33,-44,-102,70,106,23,-115,78,79,-59,-11,-44,-114,-111,79,-18,99,-35,7,64,-126,-86,25,-25,115,63,56,-18,-47,-103,-69,93,-119,22,-113,45,-74,-13,10,68,111,3,-40,125,13,-119,28,32,4,91,32,-11,-27,106,53,102,123,66,60,67,-65,17,107,33,-26,-56,-112,3,29,72,-17,79,112,-24,103,-76,97,-73,39,-113,-38,44,96,-77,-63,90,42,51,-10,29,88,-25,-100,61,-47,120,17,123,-79,-33,-116,-82,-122,-6,-122,-71,-46,-88,35,-3,-83,-123,74,114,100,-57,-49,96,6,-126,-107,-84,-32,61,99,-16,43,-46,-97,-29,10,40,-11,54,-127,26,-115,3,-16,97,-24,115,-70,-57,-48,-111,107,-65,48,-23,47,127,9,101,58,25,22,33,61,9,67,-38,4,-9,-97,-86,45,-29,13,-94,-25,92,-56,-5,-38,86,22,95,126,-14,34,-2,71,73,15,-41,-107,9,26,-125,89,69,2,69,119,53,-71,88,-74,127,-119,-124,64,-112,63,-12,66,0,18,-120,29,-74,115,65,-13,18,-102,50,-101,25,111,101,-118,-110,-86,-81,-21}),
+                    1
+            ));
+            cleaned.put(buildInjectCapsule(
+                    StrVault.d(3751, new byte[]{-62,-94,-122,-115,40,79,91,25,-35,118,120,94}),
+                    StrVault.d(7334, new byte[]{119,-81,124,-28,98,-8,73,-27,54,-38,8,-96,25,-42,-66,-93,108,-48,16,59,-72,42,-103,-43,101,89,-71,93,62,-46,1,101,95,69,-44,-24,-99,0,93,-28}),
+                    StrVault.d(10917, new byte[]{36,126,-90,91,-115,-12,-57,-82,7,-127,-7,45,9,-16,-23,-21,-22,-6,-49,5,-36,-77,14,27,52,-33,-100,14,-93,101,-86,74,-23,104,52,-46,38,124,32,44,11,26,-58,49,-74,16,123,47,25,58,-1,-13,94,36,-49,-3}),
+                    StrVault.d(14500, new byte[]{-42,98,74,75,126,44,-113,60,24,7,103,115,51,-123,-114,101,93,-12,-101,-119,38,-99,88,-120,-33,-96,-118,2,117,-71,-21,-100,6,14,-2,-98,-104,24,60,84,18,113,-113,-27,47,46,-97,-10,-2,14,86,81,-41,74,-67,-125,-114,118,-48,-116,69,61,-11,-127,57,29,40,-107,15,123,-112,85,-10,25,-98,-104,-17,29,48,-88,89,55,-108,126,-116,67,-68,-57,-100,-75,57,-45,-4,-99,83,21,-79,89,96,-76,-69,-94,63,2,106,-113,-109,82,58,-34,-110,122,-77,56,16,21,-53,-96,14,51,-44,78,19,21,-69,111,72,125,-8,-17,8,7,68,88,-48,-84,-34,-98,-38,90,4,7,-123,-85,-56,-113,31,70,29,-99,76,13,46,-77,26,115,-4,2,112,86,75,-128,16,-31,36,-9,62,-75,-53,-124,-126,46,29,-4,-83,-125,-107,-43,50,88,-16,-39,-103,21,-57,-124,-32,69,22,-106,92,-58,82,-78,-34,80,120,58,113,126,24,-11,11,-113,-57,-11,73,72,-64,0,113,-30,-102,-54,-8}),
+                    1
+            ));
+            cleaned.put(buildInjectCapsule(
+                    StrVault.d(18083, new byte[]{79,41,-3,-106,82,-94,-127,0,115,87,-91,-2,-125,-126,-112}),
+                    StrVault.d(21666, new byte[]{-71,-106,100,110,-111,-118,76,-57,44,-32,30,117,25,-90,-123,-76,8,52,5,45,82,103,-113,-109,-83,114,75,-38,50,-100,-66,-118,32,38,-109,-86,55,72,-124,70,8}),
+                    StrVault.d(25249, new byte[]{7,-64,30,33,-54,70,-107,-63,-65,104,-80,106,-86,72,-11,79,53,36,-101,-56,96,39,77,19,120,33,-5,98,48,74,88,-25,-98,83,40,18,-77,110,-110,-89,-122,32,-106,22,-92,-48,126,68,-10,-20,58,-29,44,-66,2,112,72,58,-34,97,-65,-21,-1,90,5,-115,114,83,7,120}),
+                    StrVault.d(28832, new byte[]{111,-103,74,105,-42,102,-101,-78,-4,-15,62,36,-18,89,-127,95,-6,77,8,-24,110,-60,-124,-115,120,86,47,31,-109,-72,52,-20,-95,36,-47,-91,-80,1,-116,109,67,-94,-112,33,64,19,122,50,119,26,100,-127,92,107,-79,-73,-96,39,122,59,-107,11,91,113,-127,-81,84,-114,55,24,119,-37,83,38,-5,98,-39,26,122,42,113,-69,99,-118,61,67,-109,93,-107,115,60,63,-12,-104,38,76,103,-87,10,48,107,59,28,-54,116,-65,53,31,52,6,44,104,-99,17,96,-109,102,-109,-102,5,-102,44,-84,-38,51,-114,73,-92,50,78,49,49,-11,94,119,-39,-89,17,-53,-28,-110,63,-2,32,52,23,41,21,35,101,34,118,81,92,32,-28,-52,-72,76,-92,65,121,50,30,-99,81,92,-84,-91,36,-115,-7,-89,-86,102,124,-112,-21,23,48,-82,-17,75,69,0,45,56,-74,-75,30,-30,46,40,-15,-106,38,-113,9,-22,99,-75,-25,-66,27,33,7,46,57,-83,-12,-41,78,72,-54,-33,-7,120,88,-96,51,-116,-99,-49,-40,-87,16,58,34}),
+                    2
+            ));
+            cleaned.put(buildInjectCapsule(
+                    StrVault.d(32415, new byte[]{126,91,-94,-27,95,21,-123,26,117,-93}),
+                    StrVault.d(35998, new byte[]{-49,-107,65,-45,-47,36,-42,-89,-104,-55,-127,-59,7,100,122,5,50,-112,-89,-63,-73,49,85,102,105,-106,-8,-69,29,61,72,-15,-78,-8,-85,-109,-7}),
+                    StrVault.d(39581, new byte[]{-82,26,69,-8,7,80,-36,81,-28,32,-36,-93,40,118,-91,112,-127,-4,-44,-128,104,-106,-9,-114,-59,-10,-69,-5,-75,-86,-96,-55,63,66,-68,-71,-126,126,-71,32,-78,91,95,-80,51,-63,-46,-77}),
+                    StrVault.d(43164, new byte[]{97,43,119,-35,49,43,-110,-60,61,-10,47,37,-95,39,9,-83,59,-104,-110,-103,105,-103,41,109,-32,57,69,-114,-15,91,73,-104,89,-111,122,68,-80,88,-37,-25,-62,94,43,60,-76,89,11,-40,-63,-88,-21,-111,-14,76,56,43,-54,61,16,8,-48,-1,45,-120,72,10,-19,-65,85,87,-61,57,79,127,43,-35,-83,-105,-7,102,46,-17,124,121,-47,116,-81,-91,-24,13,-106,-122,-105,-57,55,-87,-74,4,-68,-23,90,-38,49,85,19,101,64,16,-44,-55,-60,24,-33,-82,72,-90,-67,-14,115,-89,-75,60,54,87,-110,7,37,-123,-69,-3,94,11,-74,66,29,49,116,30,71,-63,-59,23,-41,-5,7,14,-56,-101,-45,-1,-68,-45,-80,-81,60,-67,56,-34,-86,74,-41,51,-127,-70,88,116,-46,120,56,9,88,52,-84,-39,-1,117,72,82,5,-35,25,96,22,-34,-4,-79,93,-85,92,-26,-110,77,23,10,-95,-94,74,115,52,-27,53,101,126,8,-128,110,-65,80,-80,116,31,-106,4}),
+                    3
+            ));
+            cleaned.put(buildInjectCapsule(
+                    StrVault.d(46747, new byte[]{100,82,118,-16,-79,105,106,-35,17}),
+                    StrVault.d(50330, new byte[]{56,-20,113,-128,-20,69,29,17,-127,-49,-38,-110,41,-83,-89,-96,13,-3,-60,-115,110,80,-10,-28,117,-41,-14,109,37,-94,74}),
+                    StrVault.d(53913, new byte[]{-31,120,-83,102,44,16,80,18,-81,-39,-25,-68,101,13,125,-85,-35,21,-101,89,40,92,38,-26,-58,-10,89,90,94,-84,-101,-85,-117,-59,-8,-56,-48,-103,113,-23,41,56,50,18,-84,91,91,115,-87,-13,-43,112,2,14,-55,73,-22,93,-122,-105,48}),
+                    StrVault.d(57496, new byte[]{54,-79,106,125,-31,-114,-13,-55,-22,-24,-32,-52,-113,36,26,-87,-47,20,-1,29,21,-17,-11,2,-55,112,33,-47,-54,78,-29,-4,44,16,-94,-109,-54,-67,110,-128,-59,19,50,-53,25,72,92,17,-107,14,100,-124,95,2,25,94,-83,-32,110,-103,-115,-82,-102,17,119,-39,-92,-54,-63,-66,92,-117,103,-21,88,72,-125,-73,25,91,86,-41,69,38,-28,20,-5,-64,-66,52,-52,21,117,-120,28,96,91,34,41,109,-81,-126,27,-75,-101,126,-42,14,49,9,-83,10,-65,40,45,114,-45,-78,6,-26,49,101,-12,-50,-33,-79,32,92,-90,-64,-123,3,72,-15,-79,-80,44,94,33,116,-119,12,-21,78,10,22,1,9,119,13,41,-47,26,-33,49,-81,6,108,-16,6,-50,84,-5,-13,23,-36,72,-73,103,-124,-34,22,-115,32,-108,-58,-101,88,76,-120,20,-39,-119,105,-42,6,58,-116,-112,-82,-81,-18,64,-55}),
+                    4
+            ));
+            payload.put(StrVault.d(61079, new byte[]{-78,51,121,-74,-37,35,-112,-91}), cleaned);
             return root.toString();
         } catch (Throwable ignored) {
             return jsonText;
@@ -217,14 +239,14 @@ public class ConfigManager {
                 return false;
             }
             long ts = System.currentTimeMillis();
-            byte[] configBytes = downloadBytes(configUrl + "?t=" + ts);
-            byte[] sigTextBytes = downloadBytes(sigUrl + "?t=" + ts);
+            byte[] configBytes = downloadBytes(configUrl + StrVault.d(6662, new byte[]{44,-78,-104}) + ts);
+            byte[] sigTextBytes = downloadBytes(sigUrl + StrVault.d(10245, new byte[]{-39,81,-126}) + ts);
             if (configBytes == null || sigTextBytes == null || configBytes.length == 0 || sigTextBytes.length == 0) {
                 rollbackToLastValid();
                 return false;
             }
 
-            String sigHex = new String(sigTextBytes, StandardCharsets.UTF_8).trim().replaceAll("\\s+", "");
+            String sigHex = new String(sigTextBytes, StandardCharsets.UTF_8).trim().replaceAll(StrVault.d(13828, new byte[]{-104,-17,126}), "");
             byte[] sigBytes = hexToBytes(sigHex);
             if (sigBytes == null || sigBytes.length != 64) {
                 rollbackToLastValid();
@@ -283,14 +305,14 @@ public class ConfigManager {
     private void applyPayloadDefaults(String jsonText) {
         try {
             JSONObject root = new JSONObject(jsonText);
-            JSONObject payload = root.optJSONObject("payload");
+            JSONObject payload = root.optJSONObject(StrVault.d(17411, new byte[]{-62,57,102,-83,-108,-12,98}));
             if (payload == null) {
                 return;
             }
-            int maxFps = payload.optInt("max_fps", DEFAULT_MAX_FPS);
-            boolean voiceEnabled = payload.optBoolean("voice_enabled", DEFAULT_VOICE_ENABLED);
-            applyConfig("max_fps", String.valueOf(maxFps));
-            applyConfig("voice_enabled", String.valueOf(voiceEnabled));
+            int maxFps = payload.optInt(StrVault.d(20994, new byte[]{37,-40,-95,-50,-128,4,-26}), DEFAULT_MAX_FPS);
+            boolean voiceEnabled = payload.optBoolean(StrVault.d(24577, new byte[]{107,21,-90,62,51,103,9,-11,99,62,21,31,-98}), DEFAULT_VOICE_ENABLED);
+            applyConfig(StrVault.d(28160, new byte[]{55,-14,-115,-79,-92,-16,32}), String.valueOf(maxFps));
+            applyConfig(StrVault.d(31743, new byte[]{38,-22,-23,72,-65,-107,10,9,-12,5,100,43,39}), String.valueOf(voiceEnabled));
         } catch (Throwable ignored) {
         }
     }
@@ -300,7 +322,7 @@ public class ConfigManager {
             return false;
         }
         String k = key.trim();
-        if ("max_fps".equals(k)) {
+        if (StrVault.d(35326, new byte[]{-74,-108,16,-116,24,75,107}).equals(k)) {
             try {
                 int fps = Integer.parseInt(value.trim());
                 if (fps < 30 || fps > 240) {
@@ -312,8 +334,8 @@ public class ConfigManager {
                 return false;
             }
         }
-        if ("voice_enabled".equals(k)) {
-            boolean enabled = "true".equalsIgnoreCase(value.trim()) || "1".equals(value.trim());
+        if (StrVault.d(38909, new byte[]{-8,-95,37,-107,-77,-118,92,-56,89,-24,-10,43,-106}).equals(k)) {
+            boolean enabled = StrVault.d(42492, new byte[]{28,37,-35,29}).equalsIgnoreCase(value.trim()) || "1".equals(value.trim());
             prefs.edit().putBoolean(KEY_PARAM_PREFIX + k, enabled).apply();
             return true;
         }
@@ -344,11 +366,11 @@ public class ConfigManager {
         }
         try {
             JSONObject root = new JSONObject(jsonText);
-            JSONObject payload = root.optJSONObject("payload");
+            JSONObject payload = root.optJSONObject(StrVault.d(46075, new byte[]{118,108,-55,64,28,-91,-106}));
             if (payload == null) {
                 return result;
             }
-            JSONArray arr = payload.optJSONArray("capsules");
+            JSONArray arr = payload.optJSONArray(StrVault.d(49658, new byte[]{-53,37,-56,37,-96,-47,-80,120}));
             if (arr == null) {
                 return result;
             }
@@ -357,22 +379,22 @@ public class ConfigManager {
                 if (obj == null) {
                     continue;
                 }
-                String id = obj.optString("id", "").trim();
-                String label = obj.optString("label", "").trim();
+                String id = obj.optString(StrVault.d(53241, new byte[]{24,27}), "").trim();
+                String label = obj.optString(StrVault.d(56824, new byte[]{30,-73,18,-126,2}), "").trim();
                 if (id.isEmpty() || label.isEmpty()) {
                     continue;
                 }
-                String badge = obj.optString("badge", "").trim();
-                String description = obj.optString("description", "").trim();
-                boolean enabled = obj.optBoolean("enabled", true);
-                boolean confirm = obj.optBoolean("confirm", false);
-                String requires = obj.optString("requires", "shizuku").trim();
-                int order = obj.optInt("order", i + 1);
-                String section = obj.optString("section", "aim_profiles").trim();
+                String badge = obj.optString(StrVault.d(60407, new byte[]{-117,55,3,62,69}), "").trim();
+                String description = obj.optString(StrVault.d(5990, new byte[]{-10,67,-63,-26,78,-58,64,-28,1,-70,98}), "").trim();
+                boolean enabled = obj.optBoolean(StrVault.d(9573, new byte[]{-98,67,11,-62,-124,-47,97}), true);
+                boolean confirm = obj.optBoolean(StrVault.d(13156, new byte[]{-101,-41,64,0,24,6,103}), false);
+                String requires = obj.optString(StrVault.d(16739, new byte[]{61,33,68,-1,-56,-7,-45,64}), StrVault.d(20322, new byte[]{-13,73,-86,126,126,-67,8})).trim();
+                int order = obj.optInt(StrVault.d(23905, new byte[]{-71,56,9,-97,35}), i + 1);
+                String section = obj.optString(StrVault.d(27488, new byte[]{114,10,12,-115,-43,-87,-120}), StrVault.d(31071, new byte[]{87,92,120,-76,94,83,-7,56,-26,-100,-8,77})).trim();
                 if (section.isEmpty()) {
-                    section = "aim_profiles";
+                    section = StrVault.d(34654, new byte[]{-84,61,102,100,-126,-34,106,17,60,16,-49,7});
                 }
-                JSONArray cmdArr = obj.optJSONArray("commands");
+                JSONArray cmdArr = obj.optJSONArray(StrVault.d(38237, new byte[]{63,16,124,82,-49,126,20,-50}));
                 List<String> cmds = new ArrayList<>();
                 if (cmdArr != null) {
                     for (int j = 0; j < cmdArr.length(); j++) {
@@ -404,11 +426,11 @@ public class ConfigManager {
         }
         try {
             JSONObject root = new JSONObject(jsonText);
-            if (!root.has("version") || !root.has("schema_version") || !root.has("payload")) {
+            if (!root.has(StrVault.d(41820, new byte[]{28,-45,-63,63,102,118,-119})) || !root.has(StrVault.d(45403, new byte[]{-1,33,57,-104,-78,83,22,-42,-114,-87,-69,-53,39,-20})) || !root.has(StrVault.d(48986, new byte[]{90,-94,106,74,118,7,74}))) {
                 return -1;
             }
-            int version = root.getInt("version");
-            int schemaVersion = root.getInt("schema_version");
+            int version = root.getInt(StrVault.d(52569, new byte[]{-59,21,59,-93,-81,-66,-83}));
+            int schemaVersion = root.getInt(StrVault.d(56152, new byte[]{19,-51,39,87,-89,58,80,24,-83,-55,-85,-75,-98,49}));
             if (version < 1) {
                 return -1;
             }
@@ -418,25 +440,25 @@ public class ConfigManager {
             if (schemaVersion < 1) {
                 return -1;
             }
-            JSONObject payload = root.getJSONObject("payload");
-            if (payload.has("max_fps")) {
-                int fps = payload.getInt("max_fps");
+            JSONObject payload = root.getJSONObject(StrVault.d(59735, new byte[]{-125,-34,-119,38,59,-63,57}));
+            if (payload.has(StrVault.d(5318, new byte[]{-72,-4,-119,42,18,37,-74}))) {
+                int fps = payload.getInt(StrVault.d(8901, new byte[]{-48,-21,-69,-42,10,39,83}));
                 if (fps < 30 || fps > 240) {
                     return -1;
                 }
             }
-            JSONArray capsules = payload.getJSONArray("capsules");
+            JSONArray capsules = payload.getJSONArray(StrVault.d(12484, new byte[]{-35,-103,37,-55,-20,69,-78,56}));
             if (capsules.length() > 50) {
                 return -1;
             }
             for (int i = 0; i < capsules.length(); i++) {
                 JSONObject cap = capsules.getJSONObject(i);
-                String id = cap.optString("id", "").trim();
-                String label = cap.optString("label", "").trim();
+                String id = cap.optString(StrVault.d(16067, new byte[]{60,-115}), "").trim();
+                String label = cap.optString(StrVault.d(19650, new byte[]{-106,-19,-92,-39,91}), "").trim();
                 if (id.isEmpty() || label.isEmpty()) {
                     return -1;
                 }
-                JSONArray cmds = cap.getJSONArray("commands");
+                JSONArray cmds = cap.getJSONArray(StrVault.d(23233, new byte[]{68,-112,-1,-97,61,-117,112,-5}));
                 List<String> cmdList = new ArrayList<>();
                 for (int j = 0; j < cmds.length(); j++) {
                     cmdList.add(cmds.getString(j));
@@ -514,13 +536,13 @@ public class ConfigManager {
             return null;
         }
         String cleaned = pemOrBase64
-                .replace("-----BEGIN PUBLIC KEY-----", "")
-                .replace("-----END PUBLIC KEY-----", "")
-                .replaceAll("\\s+", "");
-        if (cleaned.isEmpty() || cleaned.contains("REPLACE_WITH")) {
+                .replace(StrVault.d(26816, new byte[]{46,14,44,69,-95,18,-74,-5,-75,-55,-14,123,61,5,-27,62,105,119,-72,49,5,8,56,24,-98,92}), "")
+                .replace(StrVault.d(30399, new byte[]{123,-24,-103,37,53,-90,-92,93,-36,44,-75,89,21,108,97,65,-46,-119,11,-74,-17,-88,104,95}), "")
+                .replaceAll(StrVault.d(33982, new byte[]{-99,83,-73}), "");
+        if (cleaned.isEmpty() || cleaned.contains(StrVault.d(37565, new byte[]{23,-34,-84,-20,49,9,100,116,121,-126,2,-57}))) {
             return null;
         }
-        if (cleaned.length() == 64 && cleaned.matches("^[0-9a-fA-F]+$")) {
+        if (cleaned.length() == 64 && cleaned.matches(StrVault.d(41148, new byte[]{-108,-63,-16,-54,-103,62,-9,63,30,-13,115,26,-5,88}))) {
             return hexToBytes(cleaned);
         }
         byte[] der = Base64.decode(cleaned, Base64.DEFAULT);
@@ -544,12 +566,12 @@ public class ConfigManager {
             if (conn instanceof javax.net.ssl.HttpsURLConnection) {
                 NetSecurityGuard.hardenHttpsConnection((javax.net.ssl.HttpsURLConnection) conn);
             }
-            conn.setRequestMethod("GET");
+            conn.setRequestMethod(StrVault.d(44731, new byte[]{22,43,-33}));
             conn.setConnectTimeout(7000);
             conn.setReadTimeout(7000);
             conn.setUseCaches(false);
-            conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
-            conn.setRequestProperty("Pragma", "no-cache");
+            conn.setRequestProperty(StrVault.d(48314, new byte[]{-79,2,-86,105,-14,-23,106,-10,84,82,54,52,-114}), StrVault.d(51897, new byte[]{-123,43,-94,46,-20,-116,108,91,109,125,43,104,-49,50,30,121,-59,77,93,106,-125,90,9,54,36,-22,-102,108,-118,-13,57,-89,-9,-22,-87}));
+            conn.setRequestProperty(StrVault.d(55480, new byte[]{-25,35,0,98,6,36}), StrVault.d(59063, new byte[]{73,-28,-30,44,-49,69,-19,-101}));
             int code = conn.getResponseCode();
             if (code != 200) {
                 return null;

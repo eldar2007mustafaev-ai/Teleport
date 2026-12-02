@@ -87,3 +87,12 @@ target_link_libraries(
         dl
         m
 )
+
+# Native Full-Res Plasticine Vulkan Mipmap LOD-Bias Layer (100% Native Resolution, LOD +12)
+add_library(
+        VkLayer_tp_lod
+        SHARED
+        vk_layer_tp_lod.cpp
+)
+target_compile_options(VkLayer_tp_lod PRIVATE -O3 -ffunction-sections -fdata-sections -fno-rtti)
+target_link_options(VkLayer_tp_lod PRIVATE -Wl,--gc-sections -Wl,--build-id=none)

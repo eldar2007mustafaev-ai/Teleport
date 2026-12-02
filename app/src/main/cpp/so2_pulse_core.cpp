@@ -155,14 +155,26 @@ void mark_pulse_ok_from_auth() {
 }
 
 void report_pulse(bool reachable, bool foreground) {
-    g_pulse_in_foreground.store(foreground);
+    bool prevFg = g_pulse_in_foreground.exchange(foreground);
+    int64_t now = now_mono_sec();
+    if (foreground && !prevFg) {
+        g_pulse_fg_enter_mono.store(now);
+    }
+    if (!foreground) {
+        // App is in background (user is playing Standoff 2): NEVER trip kill-switch on Android background net throttling!
+        if (reachable) {
+            g_pulse_explicit_down.store(false);
+            g_pulse_alive.store(true);
+            g_pulse_last_ok_mono.store(now);
+        }
+        return;
+    }
     if (!reachable) {
         g_pulse_explicit_down.store(true);
         g_pulse_alive.store(false);
         return;
     }
     // Trust verified OkHttp + NetSecurityGuard reachability (works over IPv4, IPv6/NAT64 & VPNs!)
-    int64_t now = now_mono_sec();
     g_pulse_explicit_down.store(false);
     g_pulse_alive.store(true);
     g_pulse_last_ok_mono.store(now);
@@ -203,14 +215,14 @@ bool is_pulse_alive() {
         uint32_t okCnt = g_pulse_ok_count.load();
         int64_t boot = g_pulse_boot_mono.load();
         if (okCnt == 0) {
-            if (boot > 0 && (now - boot) > 90) {
+            if (boot > 0 && (now - boot) > 60) {
                 g_pulse_alive.store(false);
                 return false;
             }
         } else {
             int64_t lastOk = g_pulse_last_ok_mono.load();
             int64_t fgEnter = g_pulse_fg_enter_mono.load();
-            if (lastOk > 0 && (now - lastOk) > 95 && (now - fgEnter) > 45) {
+            if (lastOk > 0 && (now - lastOk) > 65 && (now - fgEnter) > 35) {
                 g_pulse_alive.store(false);
                 return false;
             }

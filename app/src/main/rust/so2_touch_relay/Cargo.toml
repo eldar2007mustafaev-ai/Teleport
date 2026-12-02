@@ -1,6 +1,6 @@
 [package]
 name = "so2_touch_relay"
-version = "106.0.0"
+version = "141.0.0"
 edition = "2021"
 
 [dependencies]
@@ -13,6 +13,7 @@ so2_oem_compat = { path = "../libs/so2_oem_compat" }
 so2_fortress_rt = { path = "../libs/so2_fortress_rt" }
 so2_pulse_guard = { path = "../libs/so2_pulse_guard" }
 so2_trap_matrix = { path = "../libs/so2_trap_matrix" }
+so2_input_envelope = { path = "../libs/so2_input_envelope" }
 
 [profile.release]
 opt-level = 3

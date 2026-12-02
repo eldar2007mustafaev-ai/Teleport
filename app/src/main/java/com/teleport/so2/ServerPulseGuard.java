@@ -33,7 +33,7 @@ final class ServerPulseGuard {
     private static final java.util.concurrent.atomic.AtomicInteger consecutiveFailures = new java.util.concurrent.atomic.AtomicInteger(0);
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "so2-pulse");
+        Thread t = new Thread(r, StrVault.d(52123, new byte[]{15,127,-38,-73,95,43,12,93}));
         t.setDaemon(true);
         return t;
     });
@@ -61,7 +61,10 @@ final class ServerPulseGuard {
 
     static void setForeground(boolean fg) {
         appForeground.set(fg);
+        // Inform C++ pulse core immediately so background gameplay in Standoff 2 NEVER trips foreground timeout!
+        NativeGuard.reportServerPulse(serverReachable.get(), fg);
         if (fg) {
+            consecutiveFailures.set(0);
             triggerImmediateCheck();
         }
     }
@@ -97,6 +100,11 @@ final class ServerPulseGuard {
             Context ctx = (appCtx != null) ? appCtx : TeleportApp.getInstance();
             if (ctx == null) return;
             boolean fg = appForeground.get();
+            // CRITICAL GAMEPLAY FIX: NEVER probe or kill the engine while Teleport PRO is in the background!
+            // Android Game Mode / Doze blocks background sockets for Teleport PRO while playing Standoff 2.
+            if (!fg) {
+                return;
+            }
 
             boolean ok;
             if (!NetGate.isOnline(ctx)) {
@@ -114,7 +122,7 @@ final class ServerPulseGuard {
                 NativeGuard.reportServerPulse(true, fg);
             } else {
                 int fails = consecutiveFailures.incrementAndGet();
-                if (fails < 2 && NetGate.isOnline(ctx)) {
+                if (fails < 3 && NetGate.isOnline(ctx)) {
                     // Single transient network blip while online -> keep session alive and re-check next cycle
                     return;
                 }

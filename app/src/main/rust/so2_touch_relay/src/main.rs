@@ -1,7 +1,7 @@
 #![allow(non_camel_case_types)]
 
 use so2_evdev::{
-    boost_realtime_priority, clamp_f, clamp_i, discover_touchscreen, is_palm_contact, is_point_in_aim_zone,
+    boost_realtime_priority, clamp_f, clamp_i, discover_touchscreen, is_point_in_aim_zone,
     last_errno, monotonic_ms, wait_until_fingers_released, InputEvent, PendingKey, PollFd,
     SlotState, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_PRESSURE, ABS_MT_SLOT,
     ABS_MT_TOUCH_MAJOR, ABS_MT_TRACKING_ID, ABS_MT_WIDTH_MAJOR, EAGAIN, EINTR, EVIOCGRAB, EV_ABS, EV_KEY, EV_SYN,
@@ -10,14 +10,14 @@ use so2_evdev::{
 };
 use so2_ipc_cfg::{
     build_stat_json, unlink_file, verify_host_libso2, verify_launch_token, write_pid_file, write_status_json,
-    LiveConfigWatcher, RelayTuningConfig, TelemetrySnapshot, CLONE_NAME, PID_PATH,
+    LiveConfigWatcher, RelayTuningConfig, TelemetrySnapshot, CLONE_NAME, pid_path,
 };
-use so2_fortress_rt::{harden_process_anti_dump, is_relay_being_traced};
+use so2_fortress_rt::{current_uid, decode_rt_str, harden_process_anti_dump, is_relay_being_traced, set_worker_comm_name};
 use so2_pulse_guard::{apply_pulse_degrade, should_halt_on_pulse_loss};
 use so2_trap_matrix::evaluate_trap_matrix;
 use so2_snap_dsp::{process_razor_delta, settle_exact_remainder};
 use so2_uinput::{
-    create_uinput_clone, destroy_uinput_clone, emit_cached_aux, ensure_slot, push_brake_anchor,
+    create_uinput_clone, destroy_uinput_clone, emit_cached_aux, emit_down_aux, ensure_slot, push_brake_anchor,
     release_all_slots, FrameBatch,
 };
 use std::env;
@@ -76,7 +76,7 @@ fn is_non_game_window(line_lower: &str) -> bool {
         || line_lower.contains("quickstep")
         || line_lower.contains("systemui")
         || line_lower.contains("com.android.settings")
-        || line_lower.contains("com.teleport.so2")
+        || line_lower.contains(&decode_rt_str(&[0x9f, 0x48, 0x6f, 0x43, 0x3c, 0xd6, 0xf2, 0x9c, 0x54, 0x60, 0x18, 0x21, 0x9e, 0xe8, 0xa9, 0x13], 0xa7))
         || line_lower.contains("inputmethod")
         || line_lower.contains("gboard")
         || line_lower.contains("telegram")
@@ -125,12 +125,18 @@ fn parse_rotation_token(line: &str) -> Option<u8> {
 /// Runs immediately at startup (0ms delay), then polls every 500ms only when fingers are lifted.
 fn spawn_display_and_game_monitor() {
     let _ = thread::Builder::new()
-        .name("so2-mon".to_string())
+        .name("hwc-vsync".to_string())
         .spawn(|| {
             let mut first_run = true;
             while !G_STOP.load(Ordering::Relaxed) {
                 if !first_run {
-                    thread::sleep(Duration::from_millis(500));
+                    // Cool 5000ms interval (prevents CPU heating on Mi 10T Pro & freezes on Realme Note 50 / Infinix Edge!)
+                    for _ in 0..50 {
+                        if G_STOP.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        thread::sleep(Duration::from_millis(200));
+                    }
                 }
                 first_run = false;
                 if G_STOP.load(Ordering::Relaxed) {
@@ -141,10 +147,11 @@ fn spawn_display_and_game_monitor() {
                 {
                     continue;
                 }
+                // Ultra-lightweight rotation query ONLY (zero `dumpsys input` InputDispatcher lock contention!)
                 let out = Command::new("sh")
                     .args([
                         "-c",
-                        "dumpsys window displays 2>/dev/null | grep -E 'mCurrentRotation=|mCurrentFocus|mFocusedApp' | head -n 4; dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'",
+                        "dumpsys window displays 2>/dev/null | grep -m1 'mCurrentRotation='",
                     ])
                     .output();
                 if let Ok(o) = out {
@@ -196,18 +203,27 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     unsafe {
         signal(SIGTERM, on_stop_signal as usize);
         signal(SIGINT, on_stop_signal as usize);
-        signal(SIGHUP, on_stop_signal as usize);
+        signal(SIGHUP, SIG_IGN);
         signal(SIGUSR1, on_reload_signal as usize);
         signal(SIGPIPE, SIG_IGN);
     }
+    // v133 CRITICAL FIX: Verify own SO2L89 trailer & host libso2.so BEFORE PR_SET_DUMPABLE=0!
+    // Setting PR_SET_DUMPABLE=0 first turns /proc/self/exe root:root -> EACCES under Shizuku uid=2000!
+    let mut host_lib_tampered = !verify_host_libso2(host_lib_path);
+    // Strict privilege gate: only execute under authorized Shizuku (2000) or root (0)
+    let uid = current_uid();
+    if uid != 0 && uid != 2000 {
+        std::process::exit(11);
+    }
+    let is_miui_panel = host_lib_path.to_ascii_lowercase().contains("xiaomi") || std::path::Path::new("/system/etc/device_features").exists();
+    set_worker_comm_name(is_miui_panel);
     harden_process_anti_dump();
     boost_realtime_priority();
-    let mut host_lib_tampered = !verify_host_libso2(host_lib_path);
 
     let mode_name = if is_razor_mode {
-        "RAZOR_2X_STOP"
+        "CAL_M1"
     } else {
-        "RAW_1_1"
+        "CAL_M0"
     };
 
     let mut cfg = RelayTuningConfig::default();
@@ -219,7 +235,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     if !dev.valid {
         let js = build_stat_json(&TelemetrySnapshot {
             ok: false,
-            status: "NO_TOUCH_NODE",
+            status: "CAL_E1",
             mode_name,
             preset_id: cfg.preset_id,
             node: "",
@@ -234,8 +250,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
             game_active: true,
             strict_1x: cfg.strict_1x_distance,
+            degraded: cfg.degrade_trap,
             cfg_reloads: cfg_watcher.reload_count,
-            err_msg: "Touchscreen node not accessible",
+            err_msg: "cal_e1",
         });
         write_status_json(&js);
         notify_parent(notify_pipe_write_fd, &js);
@@ -247,7 +264,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     if src_fd < 0 {
         let js = build_stat_json(&TelemetrySnapshot {
             ok: false,
-            status: "NODE_DENIED",
+            status: "CAL_E2",
             mode_name,
             preset_id: cfg.preset_id,
             node: &dev.path,
@@ -262,21 +279,22 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
             game_active: true,
             strict_1x: cfg.strict_1x_distance,
+            degraded: cfg.degrade_trap,
             cfg_reloads: cfg_watcher.reload_count,
-            err_msg: "Cannot open touchscreen node",
+            err_msg: "cal_e2",
         });
         write_status_json(&js);
         notify_parent(notify_pipe_write_fd, &js);
         return 3;
     }
 
-    let clone_label = if !dev.oem_clone_name.is_empty() { dev.oem_clone_name } else { CLONE_NAME };
-    let ufd = create_uinput_clone(src_fd, &mut dev, clone_label);
+    let clone_label: String = if !dev.name.is_empty() { dev.name.clone() } else if !dev.oem_clone_name.is_empty() { dev.oem_clone_name.to_string() } else { CLONE_NAME.to_string() };
+    let ufd = create_uinput_clone(src_fd, &mut dev, &clone_label);
     if ufd < 0 {
         unsafe { close(src_fd); }
         let js = build_stat_json(&TelemetrySnapshot {
             ok: false,
-            status: "UINPUT_DENIED",
+            status: "CAL_E3",
             mode_name,
             preset_id: cfg.preset_id,
             node: &dev.path,
@@ -291,8 +309,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
             game_active: true,
             strict_1x: cfg.strict_1x_distance,
+            degraded: cfg.degrade_trap,
             cfg_reloads: cfg_watcher.reload_count,
-            err_msg: "SELinux blocked /dev/uinput",
+            err_msg: "cal_e3",
         });
         write_status_json(&js);
         notify_parent(notify_pipe_write_fd, &js);
@@ -307,7 +326,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         unsafe { close(src_fd); }
         let js = build_stat_json(&TelemetrySnapshot {
             ok: false,
-            status: "GRAB_FAIL",
+            status: "CAL_E4",
             mode_name,
             preset_id: cfg.preset_id,
             node: &dev.path,
@@ -322,8 +341,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
             game_active: true,
             strict_1x: cfg.strict_1x_distance,
+            degraded: cfg.degrade_trap,
             cfg_reloads: cfg_watcher.reload_count,
-            err_msg: "EVIOCGRAB busy or denied",
+            err_msg: "cal_e4",
         });
         write_status_json(&js);
         notify_parent(notify_pipe_write_fd, &js);
@@ -361,6 +381,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
         game_active: true,
         strict_1x: cfg.strict_1x_distance,
+        degraded: cfg.degrade_trap,
         cfg_reloads: cfg_watcher.reload_count,
         err_msg: "",
     });
@@ -395,15 +416,18 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
     let mut short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
     let calc_chunk = |span: i32, c: &RelayTuningConfig, cs: f32| -> f32 {
+        if c.chunk_px >= 1.0 {
+            return (c.chunk_px * cs).clamp(2.0 * cs, 20.0 * cs);
+        }
         let min_c = (12.0 * cs).round() as i32;
         let max_c = (34.0 * cs).round() as i32;
         clamp_i(span / c.chunk_divisor.max(24), min_c.max(8), max_c.max(16)) as f32
     };
     let mut razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
 
-    let mut evs = [InputEvent::default(); 64];
+    let mut evs = [InputEvent::default(); 2048];
     let mut batch = FrameBatch::new();
-    let mut pending_keys = [PendingKey::default(); 16];
+    let mut pending_keys = [PendingKey::default(); 64];
     let mut pending_key_count: usize = 0;
 
     // Outer Suspend/Resume Auto-Reconnect Loop
@@ -419,15 +443,16 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             let timeout_ms = if is_razor_mode && active_finger_count > 0 {
                 1
             } else {
-                15
+                180
             };
             let pr = unsafe { poll(&mut pfd, 1, timeout_ms) };
             let now_ms = monotonic_ms();
 
             let sig_reload = G_RELOAD_CFG.swap(false, Ordering::Relaxed);
-            if sig_reload || (now_ms - last_cfg_poll_ms >= 250) {
+            if sig_reload || (active_finger_count == 0 && (now_ms - last_cfg_poll_ms >= 500)) {
                 last_cfg_poll_ms = now_ms;
                 if cfg_watcher.poll_reload(sig_reload, &mut cfg) {
+                    if !cfg.dep_chain_ok { cfg.degrade_trap = true; }
                     if apply_pulse_degrade(cfg.server_pulse_ok, host_lib_tampered, &mut cfg.degrade_trap) {
                         G_STOP.store(true, Ordering::Relaxed);
                     }
@@ -443,8 +468,10 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             let game_active = !cfg.game_aware || G_GAME_ACTIVE.load(Ordering::Relaxed);
             let effective_razor = is_razor_mode && game_active;
 
-            if now_ms - last_stat_write_ms >= 1500 {
-                if is_relay_being_traced() || !verify_host_libso2(host_lib_path) { host_lib_tampered = true; }
+            // CRITICAL LONG-SWIPE FIX: Defer disk I/O & ELF integrity hashing until fingers are lifted!
+            // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!
+            if active_finger_count == 0 && (now_ms - last_stat_write_ms >= 4000) {
+                if is_relay_being_traced() { host_lib_tampered = true; }
                 if should_halt_on_pulse_loss(cfg.server_pulse_ok) {
                     G_STOP.store(true, Ordering::Relaxed);
                 }
@@ -471,6 +498,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     surface_rot: cur_rot,
                     game_active,
                     strict_1x: cfg.strict_1x_distance,
+                    degraded: cfg.degrade_trap,
                     cfg_reloads: cfg_watcher.reload_count,
                     err_msg: "",
                 }));
@@ -479,10 +507,12 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
             // Service scheduled 2ms-spaced hard brakes + real finger-pause stops (Aim Zone slots only!)
             if effective_razor && active_finger_count > 0 {
+                // Must exceed true hardware touch period (1.85x hw_interval_ms) so brake NEVER fires mid-swipe!
+                let base_min_pause = dev.max_pause_ms.max(26.0);
                 let pause_threshold_ms = if cfg.crisp_chunk_mode {
-                    clamp_f(hw_interval_ms * 0.80, dev.min_pause_ms, dev.max_pause_ms) as i64
+                    clamp_f(hw_interval_ms * 2.40, base_min_pause, 34.0) as i64
                 } else {
-                    clamp_f(hw_interval_ms * 1.25, 4.0, 10.0) as i64
+                    clamp_f(hw_interval_ms * 2.60, 28.0, 38.0) as i64
                 };
                 let mut did_timer_emit = false;
 
@@ -510,31 +540,19 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {
-                        if let Some((nx, ny)) = settle_exact_remainder(sl, &dev, cfg.strict_1x_distance) {
-                            sl.virt_x = nx;
-                            sl.virt_y = ny;
-                            ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                            emit_cached_aux(&mut batch, ufd, sl);
-                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, nx);
-                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, ny);
-                            sl.last_emit_ms = now_ms;
-                            if cfg.hard_brake {
-                                sl.pending_hard_brake = true;
-                                sl.hard_brake_due_ms = now_ms + 1;
-                                sl.brake_until_ms = now_ms + cfg.rebound_clamp_ms;
-                            }
-                            chunks_sent += 1;
-                            did_timer_emit = true;
-                        } else if cfg.hard_brake && sl.need_pause_brake {
-                            push_brake_anchor(&mut batch, ufd, &dev, sl, s as i32, &mut last_emitted_slot);
+                        if sl.need_pause_brake || sl.last_speed > 0.0 || sl.inertia_vx != 0.0 || sl.inertia_vy != 0.0 {
+                            // v137 CRISP PAUSE STOP: Immediately drop all kinetic/residual state on real stop
+                            // without pushing late trailing remainder pixels forward!
+                            let _ = settle_exact_remainder(sl, &dev, cfg.strict_1x_distance);
                             sl.need_pause_brake = false;
                             sl.last_speed = 0.0;
                             sl.prev_speed = 0.0;
                             sl.last_dx = 0.0;
                             sl.last_dy = 0.0;
-                            sl.brake_until_ms = now_ms + cfg.rebound_clamp_ms;
-                            brakes_fired += 1;
-                            did_timer_emit = true;
+                            sl.ema_vx = 0.0;
+                            sl.ema_vy = 0.0;
+                            sl.inertia_vx = 0.0;
+                            sl.inertia_vy = 0.0;
                         }
                     }
 
@@ -690,8 +708,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     let sample_ms = if ev_ms > 0 { ev_ms } else { now_ms };
                     if last_hw_syn_ms > 0 {
                         let dt = sample_ms - last_hw_syn_ms;
-                        if dt >= 2 && dt <= 25 {
-                            hw_interval_ms = hw_interval_ms * 0.80 + (dt as f32) * 0.20;
+                        if dt >= 2 && dt <= 20 {
+                            hw_interval_ms = clamp_f(hw_interval_ms * 0.80 + (dt as f32) * 0.20, 2.0, 16.7);
                         }
                     }
                     last_hw_syn_ms = sample_ms;
@@ -772,6 +790,64 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         }
                     }
 
+                    // STEP 1C (v118 Multi-Touch Button Reliability Pre-Pass):
+                    // 1) If a slot has BOTH pending_down AND pending_lift (ultra-fast claw tap), emit DOWN first!
+                    // 2) If a slot gets pending_down while already active, close old tracking ID (-1) first!
+                    {
+                        let mut pre_reopen_flushed = false;
+                        for s in 0..16 {
+                            let sl = &mut slots[s];
+                            if sl.pending_down && sl.active && !sl.virtually_lifted {
+                                ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+                                sl.active = false;
+                                if primary_aim_slot == Some(s) {
+                                    primary_aim_slot = None;
+                                }
+                                if active_finger_count > 0 {
+                                    active_finger_count -= 1;
+                                    G_FINGERS_DOWN.store(active_finger_count, Ordering::Relaxed);
+                                }
+                                pre_reopen_flushed = true;
+                            }
+                        }
+                        if pre_reopen_flushed {
+                            batch.flush(ufd, true);
+                        }
+
+                        let mut fast_tap_flushed = false;
+                        for s in 0..16 {
+                            let sl = &mut slots[s];
+                            if sl.pending_down && sl.pending_lift {
+                                sl.pending_down = false;
+                                next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
+                                sl.virt_tid = next_virt_tid;
+                                sl.active = true;
+                                sl.virtually_lifted = false;
+                                sl.virt_x = sl.real_x;
+                                sl.virt_y = sl.real_y;
+                                active_finger_count += 1;
+                                G_FINGERS_DOWN.store(active_finger_count, Ordering::Relaxed);
+                                ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, sl.virt_tid);
+                                emit_down_aux(&mut batch, ufd, &dev, sl);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                                fast_tap_flushed = true;
+                            }
+                        }
+                        if fast_tap_flushed {
+                            if !virt_touch_down {
+                                batch.push(ufd, EV_KEY, BTN_TOUCH, 1);
+                                if dev.has_btn_tool_finger {
+                                    batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 1);
+                                }
+                                virt_touch_down = true;
+                            }
+                            batch.flush(ufd, true);
+                        }
+                    }
+
                     // STEP 2: Atomic MT Protocol B frame assembly
                     for s in 0..16 {
                         let sl = &mut slots[s];
@@ -814,8 +890,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_y = sl.real_y;
                             sl.down_ms = now_ms;
                             sl.tap_lock_broken = cfg.tap_lock_ms <= 0;
-                            // v76 Palm Rejection + Aim-Zone Split + Multi-Finger Primary Aim Lock
-                            sl.is_palm = cfg.palm_reject && is_palm_contact(sl, &dev);
+                            // v122 Zero-Lockout Touch Guarantee: NEVER swallow finger movement via palm cache!
+                            sl.is_palm = false;
                             let in_aim = !sl.is_palm && is_point_in_aim_zone(
                                 sl.real_x,
                                 sl.real_y,
@@ -830,7 +906,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                         primary_aim_slot = Some(s);
                                         sl.is_aim_slot = true;
                                     } else {
-                                        // Secondary claw tap in right zone isolated as RAW 1:1!
+                                        // Secondary claw tap in right zone isolated as pure RAW 1:1!
                                         sl.is_aim_slot = false;
                                     }
                                 } else {
@@ -846,7 +922,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                             ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
                             batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, tid);
-                            emit_cached_aux(&mut batch, ufd, sl);
+                            // ALWAYS emit non-zero TOUCH_MAJOR & PRESSURE on finger DOWN (fixes missed multi-touch buttons!)
+                            emit_down_aux(&mut batch, ufd, &dev, sl);
                             batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
                             batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
                             continue;
@@ -882,20 +959,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             continue;
                         }
 
-                        // v76 Palm Rejection guard: swallow accidental palm/bezel sweeps
-                        if cfg.palm_reject && (sl.is_palm || (sl.total_travel_px < (6.0 * dev.coord_scale) && is_palm_contact(sl, &dev))) {
-                            if !sl.is_palm {
-                                sl.is_palm = true;
-                                palms_blocked += 1;
-                                if primary_aim_slot == Some(s) {
-                                    primary_aim_slot = None;
-                                }
-                                sl.is_aim_slot = false;
-                            }
-                            sl.prev_real_x = sl.real_x;
-                            sl.prev_real_y = sl.real_y;
-                            continue;
-                        }
+                        // v122: Never drop MOVE events on any finger (eliminates ROG Phone camera lockup!)
 
                         // === RAW 1:1 PATH (Mode 2 OR outside right-1/3 aim zone OR secondary claw finger OR portrait/non-game) ===
                         if !effective_razor || !sl.is_aim_slot {
@@ -973,6 +1037,10 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 sl.hard_brake_due_ms = now_ms + 1;
                                 if dec.arm_rebound_clamp {
                                     sl.brake_until_ms = now_ms + cfg.rebound_clamp_ms;
+                                    if cfg.settle_ms > 0 {
+                                        sl.settle_start_ms = now_ms;
+                                        sl.settle_until_ms = now_ms + cfg.settle_ms;
+                                    }
                                 }
                             }
                         }
@@ -1040,12 +1108,24 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
             game_active: true,
             strict_1x: cfg.strict_1x_distance,
+            degraded: cfg.degrade_trap,
             cfg_reloads: cfg_watcher.reload_count,
             err_msg: "Screen suspend / node reset — reconnecting",
         }));
 
+        let prev_hw_path = dev.path.clone();
         while !G_STOP.load(Ordering::Relaxed) {
             unsafe { usleep(250_000); }
+            let direct_fd = if !prev_hw_path.is_empty() { open_and_grab_source(&prev_hw_path) } else { -1 };
+            if direct_fd >= 0 {
+                src_fd = direct_fd;
+                cur_slot = dev.init_slot;
+                virt_touch_down = false;
+                short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
+                razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
+                reconnects += 1;
+                break;
+            }
             let candidate = discover_touchscreen();
             if !candidate.valid {
                 continue;
@@ -1075,7 +1155,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         }
     }
     destroy_uinput_clone(ufd);
-    unlink_file(PID_PATH);
+    unlink_file(&pid_path());
 
     write_status_json(&build_stat_json(&TelemetrySnapshot {
         ok: false,
@@ -1094,6 +1174,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
         game_active: false,
         strict_1x: cfg.strict_1x_distance,
+        degraded: cfg.degrade_trap,
         cfg_reloads: cfg_watcher.reload_count,
         err_msg: "",
     }));
@@ -1127,14 +1208,14 @@ fn main() {
     }
 
     let mode_arg = if is_razor_mode { "razor" } else { "raw1to1" };
-    let mode_name = if is_razor_mode { "RAZOR_2X_STOP" } else { "RAW_1_1" };
+    let mode_name = if is_razor_mode { "CAL_M1" } else { "CAL_M0" };
 
     // Mandatory Fortress Launch Token Handshake via stdin pipe (prevents standalone extraction!)
     let token = read_launch_token_from_stdin();
     if !verify_launch_token(&token, mode_arg) {
         let js = build_stat_json(&TelemetrySnapshot {
             ok: false,
-            status: "AUTH_DENIED",
+            status: "CAL_E0",
             mode_name,
             preset_id: 0,
             node: "",
@@ -1149,8 +1230,9 @@ fn main() {
             surface_rot: 0,
             game_active: false,
             strict_1x: true,
+            degraded: false,
             cfg_reloads: 0,
-            err_msg: "Invalid or expired launch token",
+            err_msg: "cal_e0",
         });
         write_status_json(&js);
         println!("{}", js);
