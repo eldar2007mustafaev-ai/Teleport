@@ -725,12 +725,12 @@ public class TeleportEngine {
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
             // 0 · АДАПТАЦИЯ (АВТО-ПОДБОР): индивидуальные настройки из виртуального пространства + компенсация 1:1
             presetIdNum = 5;
-            gain = 0.85f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 2.0f; chunkPx = 8.0f; inertiaComp = 0.22f; linearMode = 1; anchorLock = 1;
+            gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
+            predictFrames = 2.0f; chunkPx = 7.0f; inertiaComp = 0.08f; linearMode = 1; anchorLock = 1;
             dz = 0.00f; noiseZonePx = 0.00f;
-            predictGain = 0.46f; settleMs = 16; settleDamp = 0.84f;
-            snapDeg = 5.0f; straightenGain = 0.26f; kdecGain = 0.24f;
-            tremorThPx = 0.80f; tremorHoldMs = 20; tremorDamp = 0.58f; microBoostGain = 0.26f;
+            predictGain = 0.52f; settleMs = 10; settleDamp = 0.72f;
+            snapDeg = 5.0f; straightenGain = 0.20f; kdecGain = 0.18f;
+            tremorThPx = 0.80f; tremorHoldMs = 16; tremorDamp = 0.48f; microBoostGain = 0.34f;
             axisLock = 0.28f; axisCone = 0.34f;
             phaseLeadJerk = 1; phaseGain = 1.32f;
             reboundMs = 16; reboundPx = 2.0f; recoilGripFlag = 1;
@@ -828,6 +828,18 @@ public class TeleportEngine {
                 axisRampFlag = 1;
             }
         }
+
+        // Main sensitivity sliders were stored by updateParameters() but never
+        // fed into the relay profile. Apply them as transparent touch-gain
+        // multipliers (100.00 = neutral), preserving the device auto-detection.
+        final float userSharpScale = (float) Math.max(0.10, Math.min(1.90, currentSharp / 5000.0));
+        final float userXScale = (float) Math.max(0.10, Math.min(1.90, currentSx / 5000.0));
+        final float userYScale = (float) Math.max(0.10, Math.min(1.90, currentSy / 5000.0));
+        final float userAccelScale = (float) Math.max(0.50, Math.min(1.50, currentAccel / 5000.0));
+        gain = Math.max(0.10f, Math.min(1.90f, gain * userSharpScale));
+        gainX = Math.max(0.10f, Math.min(1.90f, gainX * userXScale));
+        gainY = Math.max(0.10f, Math.min(1.90f, gainY * userYScale));
+        phaseGain = Math.max(0.10f, Math.min(1.94f, phaseGain * userAccelScale));
 
         // Dynamic auto-adaptation for detected phone/chipset/ROM (Mi 10T Pro, MIUI 14, Realme Note 50, Infinix Edge, etc.)
         if (dz > 0.01f) dz = Math.max(0.02f, dz * dyn.deadzoneScale);

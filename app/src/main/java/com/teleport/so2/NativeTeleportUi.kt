@@ -110,7 +110,7 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         "adaptive_auto" -> ProfileTuning(
-            gain = 96, gainX = 100, gainY = 100, chunk = 9, predict = 2, inertia = 12,
+            gain = 100, gainX = 100, gainY = 100, chunk = 7, predict = 2, inertia = 8,
             phaseLead = 126, microBoost = 30, settleMs = 11, dz = 0, nz = 0, snap = 6, straighten = 26,
             anchor = true, antiTremorRecoil = true
         )
