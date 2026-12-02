@@ -1,17 +1,9 @@
 name: Build Teleport APK
 
-run-name: Build Teleport APK (${{ github.ref_name }})
-
 on:
   push:
     branches: [ "main", "master" ]
   workflow_dispatch:
-    inputs:
-      build_note:
-        description: "Optional note for this build"
-        required: false
-        type: string
-        default: "Manual APK build"
 
 permissions:
   contents: read
@@ -19,14 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    # Make the persistent signing secrets available to every Gradle invocation,
-    # including the later assembleDebug steps that generate ShieldSeal.
-    env:
-      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
     steps:
       - name: Checkout code
@@ -47,47 +31,18 @@ jobs:
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > /usr/local/lib/android/sdk/licenses/android-sdk-preview-license
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
-      - name: Prepare Persistent Keystore (GitHub Secrets)
-        shell: bash
+      - name: Prepare Persistent Keystore (Install-On-Top + Fixed HWID)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          set -Eeuo pipefail
-          trap 'status=$?; echo "ERROR: keystore preparation failed at line ${LINENO} (exit ${status}). Check that all four GitHub Actions secrets are populated and match the same keystore."; exit "$status"' ERR
-
-          require_secret() {
-            local secret_name="$1"
-            local secret_value
-            secret_value="$(printenv "$secret_name" || true)"
-            if [[ -z "$secret_value" ]]; then
-              echo "ERROR: GitHub Actions secret is missing or empty: ${secret_name}"
-              exit 1
-            fi
-          }
-
-          require_secret KEYSTORE_BASE64
-          require_secret KEYSTORE_PASSWORD
-          require_secret KEY_ALIAS
-          require_secret KEY_PASSWORD
-
-          mkdir -p app
-          tmp_keystore="$(mktemp)"
-          trap 'rm -f "$tmp_keystore"' EXIT
-          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$tmp_keystore"; then
-            echo "ERROR: KEYSTORE_BASE64 is not valid Base64. Re-encode the original keystore file without changing it."
-            exit 1
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
+            echo "Loaded persistent keystore from GitHub Secrets (install-on-top enabled!)"
+          elif [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "WARNING: KEYSTORE_BASE64 secret not set — using ephemeral debug.keystore"
           fi
-          if [[ ! -s "$tmp_keystore" ]]; then
-            echo "ERROR: KEYSTORE_BASE64 decoded to an empty file."
-            exit 1
-          fi
-
-          if ! keytool -list -keystore "$tmp_keystore" \
-              -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null; then
-            echo "ERROR: Keystore could not be opened with KEYSTORE_PASSWORD and KEY_ALIAS. Verify these secrets against the original signing keystore."
-            exit 1
-          fi
-
-          install -m 600 "$tmp_keystore" app/keystore.jks
-          echo "Persistent signing keystore loaded; configured alias verified."
 
       - name: Build Rust Touch Relay Engine (All Android ABIs)
         run: |
