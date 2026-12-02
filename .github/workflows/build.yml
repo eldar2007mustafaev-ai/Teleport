@@ -31,17 +31,24 @@ jobs:
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > /usr/local/lib/android/sdk/licenses/android-sdk-preview-license
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
-      - name: Prepare Persistent Keystore (Install-On-Top + Fixed HWID)
+      - name: Prepare Persistent Keystore (same key for APK signing and native seal)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          mkdir -p ~/.android
+          mkdir -p ~/.android app
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
-            echo "Loaded persistent keystore from GitHub Secrets (install-on-top enabled!)"
+            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > app/keystore.jks
+            test -s app/keystore.jks
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Loaded private signing key for matching APK/native certificate checks."
           elif [ ! -f ~/.android/debug.keystore ]; then
             keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            echo "WARNING: KEYSTORE_BASE64 secret not set — using ephemeral debug.keystore"
+            echo "WARNING: signing secrets absent; using temporary debug certificate."
           fi
 
       - name: Build Rust Touch Relay Engine (All Android ABIs)
