@@ -39,29 +39,46 @@ jobs:
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
       - name: Prepare Persistent Keystore (GitHub Secrets)
+        shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          trap 'status=$?; echo "ERROR: keystore preparation failed at line ${LINENO} (exit ${status}). Check that all four GitHub Actions secrets are populated and match the same keystore."; exit "$status"' ERR
 
-          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "ERROR: Required repository secret is missing: ${name}"
+          require_secret() {
+            local secret_name="$1"
+            local secret_value
+            secret_value="$(printenv "$secret_name" || true)"
+            if [[ -z "$secret_value" ]]; then
+              echo "ERROR: GitHub Actions secret is missing or empty: ${secret_name}"
               exit 1
             fi
-          done
+          }
+
+          require_secret KEYSTORE_BASE64
+          require_secret KEYSTORE_PASSWORD
+          require_secret KEY_ALIAS
+          require_secret KEY_PASSWORD
 
           mkdir -p app
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > app/keystore.jks
-
-          if [ ! -s app/keystore.jks ]; then
-            echo "ERROR: Decoded keystore is empty"
+          tmp_keystore="$(mktemp)"
+          trap 'rm -f "$tmp_keystore"' EXIT
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$tmp_keystore"; then
+            echo "ERROR: KEYSTORE_BASE64 is not valid Base64. Re-encode the original keystore file without changing it."
+            exit 1
+          fi
+          if [[ ! -s "$tmp_keystore" ]]; then
+            echo "ERROR: KEYSTORE_BASE64 decoded to an empty file."
             exit 1
           fi
 
-          keytool -list -keystore app/keystore.jks \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS" >/dev/null
+          if ! keytool -list -keystore "$tmp_keystore" \
+              -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null; then
+            echo "ERROR: Keystore could not be opened with KEYSTORE_PASSWORD and KEY_ALIAS. Verify these secrets against the original signing keystore."
+            exit 1
+          fi
 
-          echo "Persistent signing keystore loaded and alias verified."
+          install -m 600 "$tmp_keystore" app/keystore.jks
+          echo "Persistent signing keystore loaded; configured alias verified."
 
       - name: Build Rust Touch Relay Engine (All Android ABIs)
         run: |
