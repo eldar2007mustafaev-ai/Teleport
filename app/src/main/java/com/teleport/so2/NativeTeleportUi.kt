@@ -110,7 +110,7 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         "adaptive_auto" -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 7, predict = 2, inertia = 8,
+            gain = 96, gainX = 100, gainY = 100, chunk = 9, predict = 2, inertia = 12,
             phaseLead = 126, microBoost = 30, settleMs = 11, dz = 0, nz = 0, snap = 6, straighten = 26,
             anchor = true, antiTremorRecoil = true
         )
@@ -6280,9 +6280,8 @@ class NativeTeleportUi(
             // reduce the user's touch travel. Jitter/speed now apply only a small
             // stability trim, while verified sharpness can add a modest bounded boost.
             val sharpBonus = hwSharpPolish.coerceIn(0, 16)
-            val rawGain = (1.00f + (sharpBonus * 0.004f) - jitterFactor * 0.015f - speedFactor * 0.005f)
-                .coerceIn(0.98f, 1.06f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(98, 106)
+            val rawGain = ((1.00f * hwGainBias) + (sharpBonus * 0.004f) - jitterFactor * 0.08f - speedFactor * 0.04f).coerceIn(0.88f, 1.00f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(88, 100)
             val compInertia = (((1.00f - (gainInt / 100f)) * 55f) + (hwInertiaBias * 0.28f) + (predFactor * 3f)).toInt().coerceIn(4, 24)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f
