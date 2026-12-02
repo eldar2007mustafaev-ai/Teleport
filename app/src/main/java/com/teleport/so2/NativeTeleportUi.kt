@@ -273,11 +273,11 @@ class NativeTeleportUi(
 
     private fun shortProfileLabel(id: String): String = when (id) {
         "adaptive_auto" -> "АДАПТАЦИЯ"
-        "hyper_direct" -> "БРИТВА PRO"
+        "hyper_direct" -> "МАКСИМАЛЬНО РЕЗКАЯ"
         "budget_zero_lag" -> "ДЛЯ БЮДЖЕТОК"
         "ios_smooth" -> "iOS ПЛАВНЫЙ"
         "rog_phone" -> "ROG PHONE"
-        else -> "БРИТВА PRO"
+        else -> "МАКСИМАЛЬНО РЕЗКАЯ"
     }
 
     private fun loadProfileTuningIntoEditor(id: String, pushToEngine: Boolean) {
@@ -330,9 +330,9 @@ class NativeTeleportUi(
         ),
         AimProfile(
             "hyper_direct",
-            "2 · БРИТВА PRO (МАКСИМУМ)",
+            "2 · МАКСИМАЛЬНО РЕЗКАЯ (МАКСИМУМ)",
             "1.00x • ЧАНКИ 10 • УПРЕЖД. 3 • 144 ГЦ",
-            "Чистая Бритва PRO: Резкость 1.00, Чанки 10, Упреждение 3 кадра — ноль лагов и ноль увода прицела."
+            "Чистая Максимально резкая: Резкость 1.00, Чанки 10, Упреждение 3 кадра — ноль лагов и ноль увода прицела."
         ),
         AimProfile(
             "budget_zero_lag",
@@ -342,13 +342,13 @@ class NativeTeleportUi(
         ),
         AimProfile(
             "ios_smooth",
-            "4 · iOS ПЛАВНЫЙ (LIKE IPHONE)",
+            "4 · ПЛАВНАЯ",
             "ШЁЛК • 1.00x • ЧАНКИ 4 • 144 ГЦ",
             "Очень плавное и мягкое ведение прицела без рывков и дребезга с ровной доводкой как на iPhone."
         ),
         AimProfile(
             "rog_phone",
-            "5 · ROG PHONE (ИГРОВОЙ)",
+            "5 · РЕЗКАЯ ПЛАВНАЯ",
             "ГЕЙМИНГ • 1.00x • ЧАНКИ 8 • УПРЕЖД. 2",
             "Чёткий игровой отклик, чуть ниже Бритвы PRO — идеальный баланс скорости фликов и контроля."
         )
@@ -2545,7 +2545,7 @@ class NativeTeleportUi(
             // 2x2 .shelf-cards-grid
             shelfCardViews.clear()
             val shelfItems = listOf(
-                Triple("hyper_direct", "БРИТВА PRO", "Чистый 1.00 • Чанки 10 • Упрежд. 3"),
+                Triple("hyper_direct", "МАКСИМАЛЬНО РЕЗКАЯ", "Чистый 1.00 • Чанки 10 • Упрежд. 3"),
                 Triple("budget_zero_lag", "ДЛЯ БЮДЖЕТОК", "Ноль задержки • 60-90 Гц • Упрежд. 3"),
                 Triple("ios_smooth", "iOS ПЛАВНЫЙ", "Шёлковое ведение без рывков как на iPhone"),
                 Triple("rog_phone", "ROG PHONE", "Чёткий игровой отклик чуть ниже Бритвы")
@@ -3116,7 +3116,7 @@ class NativeTeleportUi(
             })
 
             body.addView(TextView(activity).apply {
-                text = "Режим «Пластилин 100%» мылит текстуры через максимальный Mipmap LOD (+12..+15) и Vulkan-слой VK_LAYER_TP_LOD БЕЗ снижения разрешения экрана — края, оружие и прицел остаются идеально чёткими."
+                text = "Режим «Полное разрешение + LOD» мылит текстуры через максимальный Mipmap LOD (+12..+15) и Vulkan-слой VK_LAYER_TP_LOD БЕЗ снижения разрешения экрана — края, оружие и прицел остаются идеально чёткими."
                 setTextColor(Color.argb(195, 232, 242, 255))
                 textSize = 11.5f
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -3127,7 +3127,7 @@ class NativeTeleportUi(
             anglePotatoPillSubTexts.clear()
             val presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             val potatoPresets = listOf(
-                Triple(OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES, "100%", "Пластилин"),
+                Triple(OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES, "100%", "Полное разрешение + LOD"),
                 Triple(65, "65%", "Ультра"),
                 Triple(80, "80%", "Мягкая"),
                 Triple(90, "90%", "Чёткая"),
@@ -3232,10 +3232,10 @@ class NativeTeleportUi(
                     persistMasterConfigSilent()
                     val smoothTag = if (smoothOn) " (без ступенек)" else ""
                     val modeTag = when {
-                        anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "Пластилин 100% (LOD +12, без снижения разрешения)$smoothTag"
+                        anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "Полное разрешение + LOD (LOD +12, без снижения разрешения)$smoothTag"
                         anglePotatoPct >= 100 && drvOn -> "Чистый ANGLE 100%$smoothTag"
-                        drvOn -> "ANGLE + Картошка $anglePotatoPct%$smoothTag"
-                        else -> "Картошка $anglePotatoPct%$smoothTag"
+                        drvOn -> "ANGLE + Снижение нагрузки GPU $anglePotatoPct%$smoothTag"
+                        else -> "Снижение нагрузки GPU $anglePotatoPct%$smoothTag"
                     }
                     showToast("$modeTag применены — перезапустите Standoff 2")
                 } else {
@@ -4642,10 +4642,10 @@ class NativeTeleportUi(
                 )
             }
             "hyper_direct" -> listOf(
-                "БРИТВА PRO",
-                "БРИТВА PRO • 1.00 • ЧАНКИ 10",
-                "2 · БРИТВА PRO • 1.00 • Чанки 10 • Упреждение 3",
-                "БРИТВА PRO"
+                "МАКСИМАЛЬНО РЕЗКАЯ",
+                "МАКСИМАЛЬНО РЕЗКАЯ • 1.00 • ЧАНКИ 10",
+                "2 · МАКСИМАЛЬНО РЕЗКАЯ • 1.00 • Чанки 10 • Упреждение 3",
+                "МАКСИМАЛЬНО РЕЗКАЯ"
             )
             "budget_zero_lag" -> listOf(
                 "БЮДЖЕТ 0ms",
@@ -4666,10 +4666,10 @@ class NativeTeleportUi(
                 "ROG PHONE"
             )
             else -> listOf(
-                "БРИТВА PRO",
-                "БРИТВА PRO • 1.00 • ЧАНКИ 10",
-                "2 · БРИТВА PRO • 1.00 • Чанки 10 • Упреждение 3",
-                "БРИТВА PRO"
+                "МАКСИМАЛЬНО РЕЗКАЯ",
+                "МАКСИМАЛЬНО РЕЗКАЯ • 1.00 • ЧАНКИ 10",
+                "2 · МАКСИМАЛЬНО РЕЗКАЯ • 1.00 • Чанки 10 • Упреждение 3",
+                "МАКСИМАЛЬНО РЕЗКАЯ"
             )
         }
         liveScaleChip?.text = chipTxt
@@ -4939,7 +4939,7 @@ class NativeTeleportUi(
             text = if (anglePotatoEnabled) {
                 val drvLbl = if (drvOn) "ANGLE Vulkan" else "Стандарт GL"
                 val smLbl = if (smoothOn) "сглаж. ВКЛ" else "макс FPS"
-                if (anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES) "● Активно: Пластилин 100% (Full-Res LOD +12) • $drvLbl" else "● Активно: $drvLbl • $anglePotatoPct% • $smLbl"
+                if (anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES) "● Активно: Полное разрешение + LOD (Full-Res LOD +12) • $drvLbl" else "● Активно: $drvLbl • $anglePotatoPct% • $smLbl"
             } else {
                 "○ Выключено • выберите пресет без ступенек и нажмите применить"
             }
@@ -4948,14 +4948,14 @@ class NativeTeleportUi(
         anglePotatoApplyBtn?.apply {
             text = if (anglePotatoEnabled) {
                 when {
-                    anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "✓ Пластилин 100% (Full-Res LOD +12) активен"
+                    anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "✓ Полное разрешение + LOD (Full-Res LOD +12) активен"
                     anglePotatoPct >= 100 && drvOn -> "✓ Чистый ANGLE (100%) активен"
-                    drvOn -> "✓ Картошка PRO ($anglePotatoPct%) + ANGLE активны"
-                    else -> "✓ Картошка PRO ($anglePotatoPct%) активна"
+                    drvOn -> "✓ Снижение нагрузки GPU PRO ($anglePotatoPct%) + ANGLE активны"
+                    else -> "✓ Снижение нагрузки GPU PRO ($anglePotatoPct%) активна"
                 }
             } else {
                 when {
-                    anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "🥔 Применить Пластилин 100% (без потери разрешения)"
+                    anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "🥔 Применить Полное разрешение + LOD (без потери разрешения)"
                     anglePotatoPct >= 100 && drvOn -> "🥔 Применить чистый ANGLE (100%)"
                     drvOn -> "🥔 Применить Картошку PRO ($anglePotatoPct%)"
                     else -> "🥔 Применить Картошку ($anglePotatoPct%)"
@@ -4974,7 +4974,7 @@ class NativeTeleportUi(
         if (!silent) {
             savePersistedStr("angle_potato_pct", anglePotatoPct.toString())
             persistMasterConfigSilent()
-            showToast(when (anglePotatoPct) { OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "Выбран Пластилин 100% (мыльные текстуры, родное разрешение)"; 65 -> "Выбрана Ультра-картошка 65% (макс. FPS без Root)"; 100 -> "Выбран чистый ANGLE (100%, без ступенек)"; else -> "Выбрана мягкая картошка $anglePotatoPct%" })
+            showToast(when (anglePotatoPct) { OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "Выбран Полное разрешение + LOD (мыльные текстуры, родное разрешение)"; 65 -> "Выбрана Максимальное снижение нагрузки 65% (макс. FPS без Root)"; 100 -> "Выбран чистый ANGLE (100%, без ступенек)"; else -> "Выбрана снижение нагрузки $anglePotatoPct%" })
         }
     }
 
@@ -6275,10 +6275,14 @@ class NativeTeleportUi(
             val speedFactor = ((avgSpeed - 10f) / 38f).coerceIn(0f, 1f)
             val predFactor = selectedPred / 5.0f
 
-            // v154 True 1:1 Fidelity ("сколько пальцем провел — столько и привелось") + Strong Sharpness + 200k Weakness Counter-Measures!
+            // v164: preserve a crisp 1:1 baseline across phones and tablets.
+            // Device weaknesses tune chunking/filtering below; they must not silently
+            // reduce the user's touch travel. Jitter/speed now apply only a small
+            // stability trim, while verified sharpness can add a modest bounded boost.
             val sharpBonus = hwSharpPolish.coerceIn(0, 16)
-            val rawGain = ((1.00f * hwGainBias) + (sharpBonus * 0.004f) - jitterFactor * 0.08f - speedFactor * 0.04f).coerceIn(0.88f, 1.00f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(88, 100)
+            val rawGain = (1.00f + (sharpBonus * 0.004f) - jitterFactor * 0.015f - speedFactor * 0.005f)
+                .coerceIn(0.98f, 1.06f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(98, 106)
             val compInertia = (((1.00f - (gainInt / 100f)) * 55f) + (hwInertiaBias * 0.28f) + (predFactor * 3f)).toInt().coerceIn(4, 24)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f

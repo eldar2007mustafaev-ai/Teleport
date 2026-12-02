@@ -574,6 +574,17 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
     fun resume() { driftAnim?.resume() }
     fun release() { driftAnim?.cancel(); driftAnim = null }
 
+    // Do not keep an infinite animator invalidating an off-screen/detached view.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        resume()
+    }
+
+    override fun onDetachedFromWindow() {
+        pause()
+        super.onDetachedFromWindow()
+    }
+
     fun setTheme(newTheme: LiquidTheme) {
         theme = newTheme
         wCache = 0
@@ -696,6 +707,16 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
 
     fun pause() { flowAnim?.pause() }
     fun resume() { if (visibility == VISIBLE && bitmap != null) flowAnim?.resume() }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        resume()
+    }
+
+    override fun onDetachedFromWindow() {
+        pause()
+        super.onDetachedFromWindow()
+    }
 
     fun release() {
         released = true
@@ -1044,6 +1065,16 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
     fun pause() {
         bgAnimator?.pause()
         gleamAnimator?.pause()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        resume()
+    }
+
+    override fun onDetachedFromWindow() {
+        pause()
+        super.onDetachedFromWindow()
     }
 
     fun resume() {

@@ -1,8 +1,11 @@
 package com.teleport.so2;
 
 /**
- * Multi-OEM Full-Res Plasticine & Rootless Potato Graphics + ANGLE Vulkan Library (Android 10-16):
- * Works 100% without Root via Shizuku (UID 2000):
+ * Multi-OEM graphics profile command builder.
+ * NOTE: Android/OEM game-driver and device_config properties are advisory and may be
+ * ignored by a device or by the target game. This class cannot force internal render
+ * resolution or guarantee ANGLE/Vulkan selection on every Android build.
+ * Applies supported system/game-driver hints through Shizuku (UID 2000); actual effect is OEM-dependent:
  * - Mode 101 ("100% Пластилин"): Keeps 100% NATIVE RESOLUTION (`downscaleFactor=disable`, sharp edges,
  *   weapon & crosshair) + maximum Mipmap LOD bias (+12..+15), Adreno LOD config & Vulkan layer `VK_LAYER_TP_LOD`.
  * - Mode 65  ("65% Ультра"): Heavy rootless GPU relief (`downscaleFactor=0.65`) for official Play Store SO2
