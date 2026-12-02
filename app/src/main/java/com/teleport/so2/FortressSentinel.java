@@ -1,7 +1,6 @@
 package com.teleport.so2;
 
 import android.content.Context;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 
 import java.io.File;
@@ -115,7 +114,7 @@ final class FortressSentinel {
 
             // Flag bit 4 (16): Package name + Anti-Cloner / Anti-VirtualApp data directory verification
             String pkg = context.getPackageName();
-            boolean pkgOk = (pkg != null && pkg.length() == 16 && pkg.startsWith(StrVault.d(6888, new byte[]{-93,-23,121,125,-113,71,96,-42})) && pkg.endsWith(StrVault.d(10471, new byte[]{17,-88,-36,91})));
+            boolean pkgOk = (pkg != null && pkg.length() == 16 && pkg.startsWith("com.tele") && pkg.endsWith(".so2"));
             boolean clonerDetected = false;
             try {
                 File fDir = context.getFilesDir();
@@ -128,7 +127,7 @@ final class FortressSentinel {
                         clonerDetected = true;
                     }
                     // Genuine Android data path ends with /com.teleport.so2/files and has no nested foreign package
-                    if (!clonerDetected && !path.endsWith("/" + pkg + StrVault.d(14054, new byte[]{31,68,-20,89,-37,-45}))) {
+                    if (!clonerDetected && !path.endsWith("/" + pkg + "/files")) {
                         clonerDetected = true;
                     }
                     if (!clonerDetected) {
@@ -136,9 +135,9 @@ final class FortressSentinel {
                         if (firstPkg > 0) {
                             String prefix = path.substring(0, firstPkg);
                             // Genuine prefixes: /data/user/<id> or /data/data or /data/user_de/<id>
-                            boolean genuinePrefix = prefix.equals(StrVault.d(17637, new byte[]{106,-79,-58,69,95,-5,123,-63,66,-21}))
-                                    || prefix.startsWith(StrVault.d(21220, new byte[]{-66,-35,-48,-34,-77,-69,-103,70,-110,-107,-57}))
-                                    || prefix.startsWith(StrVault.d(24803, new byte[]{66,8,-98,103,25,97,41,-93,66,-125,104,63,17,-56}));
+                            boolean genuinePrefix = prefix.equals("/data/data")
+                                    || prefix.startsWith("/data/user/")
+                                    || prefix.startsWith("/data/user_de/");
                             if (!genuinePrefix) {
                                 clonerDetected = true;
                             }
@@ -184,25 +183,6 @@ final class FortressSentinel {
             if (patchGuardClean) {
                 flags |= 32;
             }
-
-            // Flag bit 6 (64): Anti-Watermark + Anti-Debuggable (defeats apktool/MT label & manifest tampering)
-            boolean labelClean = false;
-            try {
-                ApplicationInfo ai = context.getApplicationInfo();
-                if (pm != null && ai != null) {
-                    boolean notDebuggable = (ai.flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0;
-                    CharSequence lblCs = ai.loadLabel(pm);
-                    String lbl = (lblCs != null) ? lblCs.toString().trim() : "";
-                    String lblLow = lbl.toLowerCase(Locale.US);
-                    boolean badMark = lblLow.contains(StrVault.d(54441, new byte[]{55,119,13,-117,-7})) || lblLow.contains(StrVault.d(58014, new byte[]{-9,21,-112,-123,-16,-8}))
-                            || lblLow.contains(StrVault.d(3587, new byte[]{-91,125,29,-95,-12})) || lblLow.contains(StrVault.d(7160, new byte[]{88,-103,-26,-30,64}))
-                            || lblLow.contains(StrVault.d(10733, new byte[]{107,89,-110,42})) || lblLow.contains(StrVault.d(14306, new byte[]{-20,-67,-16,120,13,-38}));
-                    labelClean = notDebuggable && !badMark && lbl.equals(StrVault.d(17879, new byte[]{-108,-103,-121,92,89,-93,-83,-42,-61,25,24,6}));
-                }
-            } catch (Throwable ignored) {}
-            if (labelClean) {
-                flags |= 64;
-            }
         } catch (Throwable t) {
             return false;
         }
@@ -221,11 +201,11 @@ final class FortressSentinel {
 
             String pkg = context.getPackageName();
             String material = challenge + "|" + pkg + "|" + certSha256.toLowerCase(Locale.US) + "|" + apkSize + StrVault.d(57601, new byte[]{-60,68,-81,62,-66,-22,-115,-11,-102,-2,-79,57,-116,33,48,-102,-42,112,0,-70,-86,-31,-14,-101});
-            MessageDigest md = MessageDigest.getInstance(StrVault.d(28386, new byte[]{82,125,124,89,-25,43,-91}));
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(material.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder(64);
             for (byte b : digest) {
-                sb.append(String.format(Locale.US, StrVault.d(31969, new byte[]{93,-47,29,46}), b));
+                sb.append(String.format(Locale.US, "%02x", b));
             }
             return GlMetricsBridge.m26(sb.toString(), apkSize);
         } catch (Throwable t) {

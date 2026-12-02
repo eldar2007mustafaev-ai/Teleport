@@ -432,7 +432,7 @@ static bool scan_frida_threads_ports_and_fds() {
         while ((ent = readdir(dir)) != nullptr) {
             if (ent->d_name[0] < '0' || ent->d_name[0] > '9') continue;
             char p[128];
-            snprintf(p, sizeof(p), SO2_OBF("/proc/self/task/%s/comm").c_str(), ent->d_name);
+            snprintf(p, sizeof(p), "/proc/self/task/%s/comm", ent->d_name);
             FILE *f = fopen(p, "r");
             if (!f) continue;
             char comm[64] = {0};
@@ -460,7 +460,7 @@ static bool scan_frida_threads_ports_and_fds() {
         char target[256];
         while ((ent = readdir(fdDir)) != nullptr) {
             if (ent->d_name[0] < '0' || ent->d_name[0] > '9') continue;
-            snprintf(linkPath, sizeof(linkPath), SO2_OBF("/proc/self/fd/%s").c_str(), ent->d_name);
+            snprintf(linkPath, sizeof(linkPath), "/proc/self/fd/%s", ent->d_name);
             ssize_t len = readlink(linkPath, target, sizeof(target) - 1);
             if (len > 0) {
                 target[len] = '\0';
@@ -481,8 +481,8 @@ static bool scan_frida_threads_ports_and_fds() {
         if (!tcp) continue;
         char line[256];
         while (fgets(line, sizeof(line), tcp)) {
-            if (strstr(line, SO2_OBF(":69A2 ").c_str()) != nullptr || strstr(line, SO2_OBF(":69a2 ").c_str()) != nullptr ||
-                strstr(line, SO2_OBF(":69A3 ").c_str()) != nullptr || strstr(line, SO2_OBF(":69a3 ").c_str()) != nullptr) {
+            if (strstr(line, ":69A2 ") != nullptr || strstr(line, ":69a2 ") != nullptr ||
+                strstr(line, ":69A3 ") != nullptr || strstr(line, ":69a3 ") != nullptr) {
                 fclose(tcp);
                 return true;
             }
@@ -537,25 +537,8 @@ static void init_lock5_elf_baseline(const JNINativeMethod *table, size_t tableBy
     g_lock5_elf_ok.store(true);
 }
 
-static std::atomic<int64_t> g_lock5_last_check_ms{0};
-
-static int64_t monotonic_ms_fast() {
-    struct timespec ts{};
-    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
-        return static_cast<int64_t>(ts.tv_sec) * 1000LL + static_cast<int64_t>(ts.tv_nsec) / 1000000LL;
-    }
-    return 0;
-}
-
-static bool verify_lock5_elf_integrity_force(bool forceFull) {
+static bool verify_lock5_elf_integrity() {
     if (!g_lock5_elf_ok.load()) return false;
-    int64_t nowMs = monotonic_ms_fast();
-    if (!forceFull) {
-        int64_t prevMs = g_lock5_last_check_ms.load();
-        if (prevMs > 0 && nowMs >= prevMs && (nowMs - prevMs) < 2500LL) {
-            return true;
-        }
-    }
 
     // 1. Verify JNI RegisterNatives table pointers haven't been swapped
     if (g_registered_table_ptr && g_registered_table_bytes > 0) {
@@ -577,12 +560,7 @@ static bool verify_lock5_elf_integrity_force(bool forceFull) {
         }
     }
 
-    g_lock5_last_check_ms.store(nowMs);
     return true;
-}
-
-static bool verify_lock5_elf_integrity() {
-    return verify_lock5_elf_integrity_force(false);
 }
 
 // === FORTRESS v76: ANTI-EMULATOR / ANTI-VM / QEMU GUARD ===
@@ -610,17 +588,17 @@ static bool is_emulator_detected() {
     blob.reserve(2048);
 
 #ifdef __ANDROID__
-    const std::string props[5] = {
-        SO2_OBF("ro.kernel.qemu"),
-        SO2_OBF("ro.hardware"),
-        SO2_OBF("ro.product.model"),
-        SO2_OBF("ro.product.brand"),
-        SO2_OBF("ro.build.fingerprint")
+    const char *props[5] = {
+        "ro.kernel.qemu",
+        "ro.hardware",
+        "ro.product.model",
+        "ro.product.brand",
+        "ro.build.fingerprint"
     };
     char pval[PROP_VALUE_MAX];
     for (int i = 0; i < 5; ++i) {
         pval[0] = '\0';
-        int plen = __system_property_get(props[i].c_str(), pval);
+        int plen = __system_property_get(props[i], pval);
         if (plen > 0) {
             if (i == 0 && strcmp(pval, "1") == 0) return true;
             blob.append(pval, static_cast<size_t>(plen));
@@ -629,7 +607,7 @@ static bool is_emulator_detected() {
     }
 #endif
 
-    int cpuFd = so2_rawsys::sys_openat(AT_FDCWD, SO2_OBF("/proc/cpuinfo").c_str(), O_RDONLY | O_CLOEXEC, 0);
+    int cpuFd = so2_rawsys::sys_openat(AT_FDCWD, "/proc/cpuinfo", O_RDONLY | O_CLOEXEC, 0);
     if (cpuFd >= 0) {
         char cbuf[2048];
         ssize_t n = so2_rawsys::sys_read(cpuFd, cbuf, sizeof(cbuf) - 1);
@@ -674,7 +652,7 @@ static void start_native_watchdog_once() {
     if (g_watchdog_started.exchange(true)) return;
     std::thread([]() {
         while (true) {
-            std::this_thread::sleep_for(std::chrono::seconds(8));
+            std::this_thread::sleep_for(std::chrono::seconds(4));
             struct timespec t0{}, t1{};
             bool got0 = (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t0) == 0);
             volatile uint32_t spin = 0x13579BDFu;
@@ -685,7 +663,7 @@ static void start_native_watchdog_once() {
                 ? ((t1.tv_sec - t0.tv_sec) * 1000LL + (t1.tv_nsec - t0.tv_nsec) / 1000000LL)
                 : 0LL;
             // Pure thread CPU time: immune to OS background freeze/preemption, only triggers under active stepping!
-            bool stepDbg = (dtMs > 1800);
+            bool stepDbg = (dtMs > 250);
             if (stepDbg) { g_silent_degrade_active.store(true); }
             bool shieldTripped =
                 !so2_shield::check_inline_hooks_clean(
@@ -697,19 +675,13 @@ static void start_native_watchdog_once() {
                 !so2_shield::verify_multifn_code_seal() ||
                 !so2_shield::verify_self_elf_on_disk(reinterpret_cast<const void *>(&sha256_transform));
             if (shieldTripped) { g_silent_degrade_active.store(true); }
-            if (g_lock4_session_sealed.load() && !so2_pulse::is_pulse_alive()) {
-                g_lock4_session_sealed.store(false);
-                so2_obf::secure_zero(g_session_key, sizeof(g_session_key));
-                so2_obf::secure_zero(g_session_hwid, sizeof(g_session_hwid));
-                so2_obf::secure_zero(g_session_seal, sizeof(g_session_seal));
-            }
             if (g_lock3_honeypot_poisoned.load() ||
                 stepDbg ||
                 shieldTripped ||
                 is_tracer_attached() ||
                 scan_proc_maps_tampered() ||
                 scan_frida_threads_ports_and_fds() ||
-                !verify_lock5_elf_integrity_force(true)) {
+                !verify_lock5_elf_integrity()) {
                 g_lock2_watchdog_clean.store(false);
                 schedule_delayed_poison_crash();
                 break;
@@ -754,9 +726,9 @@ static std::string find_self_apk_path_from_maps() {
                     std::string p = lineBuf.substr(slashPos);
                     while (!p.empty() && (p.back() == '\r' || p.back() == ' ')) p.pop_back();
                     if (p.find(pkg) != std::string::npos &&
-                        p.find(SO2_OBF("split_")) == std::string::npos &&
+                        p.find("split_") == std::string::npos &&
                         p.size() > 4 &&
-                        p.compare(p.size() - 4, 4, SO2_OBF(".apk")) == 0) {
+                        p.compare(p.size() - 4, 4, ".apk") == 0) {
                         found = p;
                         break;
                     }
@@ -924,7 +896,7 @@ static int verify_apk_on_disk(const std::string &hintPath) {
     if (lowerPath.find(expectedPkg) == std::string::npos ||
         lowerPath.find(SO2_OBF("orig.apk")) != std::string::npos ||
         lowerPath.find(SO2_OBF("origin.apk")) != std::string::npos ||
-        lowerPath.find(SO2_OBF("/sdcard/")) != std::string::npos) {
+        lowerPath.find("/sdcard/") != std::string::npos) {
         return 11;
     }
 
@@ -1011,8 +983,8 @@ static int verify_apk_on_disk(const std::string &hintPath) {
                 // Verify every top-level classes*.dex against DexSeal SHA-256 via raw syscalls
                 if (entry.find('/') == std::string::npos &&
                     entry.size() >= 11 &&
-                    entry.compare(0, 7, SO2_OBF("classes")) == 0 &&
-                    entry.compare(entry.size() - 4, 4, SO2_OBF(".dex")) == 0) {
+                    entry.compare(0, 7, "classes") == 0 &&
+                    entry.compare(entry.size() - 4, 4, ".dex") == 0) {
                     std::string dexHex;
                     if (!sha256_zip_dex_entry(fd, compMethod, compSize, uncompSize, localOff, fileSize, dexHex) ||
                         !match_dex_seal_hash(dexHex, matchedDexSlots)) {
@@ -1144,7 +1116,7 @@ static int verify_apk_on_disk(const std::string &hintPath) {
 
 static void generate_boot_challenge_once() {
     if (g_boot_challenge[0] != '\0') return;
-    int rfd = so2_rawsys::sys_openat(AT_FDCWD, SO2_OBF("/dev/urandom").c_str(), O_RDONLY | O_CLOEXEC, 0);
+    int rfd = open("/dev/urandom", O_RDONLY);
     if (rfd >= 0) {
         ssize_t got = read(rfd, g_boot_nonce_raw, sizeof(g_boot_nonce_raw));
         close(rfd);
@@ -1168,7 +1140,7 @@ static void compute_session_seal(const char *key, const char *hwid, int64_t ts, 
     std::string material = std::string(key) + "|" + std::string(hwid) + "|" + pinned + "|" +
                            std::to_string(ts) + "|" + std::to_string(monoSec) + "|" +
                            std::string(g_boot_challenge) + "|" + std::to_string(static_cast<long>(getuid())) +
-                           SO2_OBF("|F37_7LOCK_SEAL");
+                           "|F37_7LOCK_SEAL";
     sha256_bytes(reinterpret_cast<const uint8_t *>(material.data()), material.size(), out);
 }
 
@@ -1199,21 +1171,12 @@ static bool is_7lock_session_valid() {
 }
 
 static bool is_blacklisted_str(const std::string &lower) {
-    return lower.find(SO2_OBF("ba465e1492cbb45a")) != std::string::npos ||
-           lower.find(SO2_OBF("hw9900aabb1122cc")) != std::string::npos ||
-           lower.find(SO2_OBF("so2-hwid-v10")) != std::string::npos ||
-           lower.find(SO2_OBF("so2teleport-local-key")) != std::string::npos ||
-           lower.find(SO2_OBF("bohdaniuk")) != std::string::npos ||
-           lower.find(SO2_OBF("crack")) != std::string::npos ||
-           lower.find(SO2_OBF("6rusok")) != std::string::npos ||
-           lower.find(SO2_OBF("i6rusokai")) != std::string::npos ||
-           lower.find(SO2_OBF("crackedby")) != std::string::npos ||
-           lower.find(SO2_OBF("free_key")) != std::string::npos ||
-           lower.find(SO2_OBF("tp99999")) != std::string::npos ||
-           lower.find(SO2_OBF("00000002029292992")) != std::string::npos ||
-           lower.find(SO2_OBF("modby")) != std::string::npos ||
-           lower.find(SO2_OBF("bypass")) != std::string::npos ||
-           lower.find(SO2_OBF("patched")) != std::string::npos;
+    return lower.find("ba465e1492cbb45a") != std::string::npos ||
+           lower.find("hw9900aabb1122cc") != std::string::npos ||
+           lower.find("so2-hwid-v10") != std::string::npos ||
+           lower.find("so2teleport-local-key") != std::string::npos ||
+           lower.find("bohdaniuk") != std::string::npos ||
+           lower.find("crack") != std::string::npos;
 }
 
 // === HIDDEN JNI GATEWAY (27 METHODS, REGISTERED VIA RegisterNatives ONLY) ===
@@ -1242,7 +1205,7 @@ static jint jni_m0_check_env_code(
     if (jPmIsProxy == JNI_TRUE) return 2;
     if (jKillerClassFound == JNI_TRUE) return 3;
     if (!verify_cert_sha256_internal(actualCert)) return 4;
-    const char *ldPreload = getenv(SO2_OBF("LD_PRELOAD").c_str());
+    const char *ldPreload = getenv("LD_PRELOAD");
     if (ldPreload && ldPreload[0] != '\0') return 5;
     if (is_tracer_attached()) return 5;
     if (scan_proc_maps_tampered() || scan_frida_threads_ports_and_fds()) return 6;
@@ -1346,7 +1309,7 @@ static jstring jni_m10_compute_hwid(JNIEnv *env, jclass, jstring jDrm, jstring j
     if (jDrm) { const char *c = env->GetStringUTFChars(jDrm, nullptr); if (c) drm = c; env->ReleaseStringUTFChars(jDrm, c); }
     if (jAid) { const char *c = env->GetStringUTFChars(jAid, nullptr); if (c) aid = c; env->ReleaseStringUTFChars(jAid, c); }
     if (jBoard) { const char *c = env->GetStringUTFChars(jBoard, nullptr); if (c) board = c; env->ReleaseStringUTFChars(jBoard, c); }
-    std::string raw = SO2_OBF("SO2HWID_V10:") + drm + ":" + aid + ":" + board;
+    std::string raw = "SO2HWID_V10:" + drm + ":" + aid + ":" + board;
     uint8_t digest[32];
     sha256_bytes(reinterpret_cast<const uint8_t *>(raw.data()), raw.size(), digest);
     return env->NewStringUTF(to_hex(digest, 8).c_str());
@@ -1374,8 +1337,8 @@ static jboolean jni_m13_is_html_tampered(JNIEnv *env, jclass, jbyteArray jHtmlBy
     jbyte *bytes = env->GetByteArrayElements(jHtmlBytes, nullptr);
     std::string html(reinterpret_cast<const char *>(bytes), static_cast<size_t>(len));
     env->ReleaseByteArrayElements(jHtmlBytes, bytes, JNI_ABORT);
-    if (html.find(SO2_OBF("SO2TELEPORT_QUANTUM_V9_SEAL")) == std::string::npos ||
-        html.find(SO2_OBF("pollLicenseExpiration")) == std::string::npos) return JNI_TRUE;
+    if (html.find("SO2TELEPORT_QUANTUM_V9_SEAL") == std::string::npos ||
+        html.find("pollLicenseExpiration") == std::string::npos) return JNI_TRUE;
     if (is_blacklisted_str(to_lower_ascii(html))) return JNI_TRUE;
     return verify_html_sha256_internal(reinterpret_cast<const uint8_t *>(html.data()), html.size()) ? JNI_FALSE : JNI_TRUE;
 }
@@ -1476,26 +1439,6 @@ static jstring jni_m19_get_secret(JNIEnv *env, jclass, jint slot) {
     } else if (slot == 15) {
         static const uint8_t enc[24] = {0x55, 0x64, 0x87, 0xa6, 0xda, 0xb6, 0x40, 0x6d, 0x51, 0x16, 0x76, 0x9b, 0xfe, 0xc0, 0xf6, 0x06, 0x28, 0x4e, 0x77, 0xb9, 0x9d, 0xbd, 0xcd, 0xf7};
         return env->NewStringUTF(stream_decode(enc, 24, 0x67).c_str());
-    } else if (slot == 16) {
-        if (!is_7lock_session_valid()) return env->NewStringUTF("");
-        static const uint8_t enc[8] = {0x04, 0x71, 0x96, 0xef, 0xdc, 0xf2, 0x18, 0x20};
-        return env->NewStringUTF(stream_decode(enc, 8, 0x71).c_str());
-    } else if (slot == 17) {
-        if (!is_7lock_session_valid()) return env->NewStringUTF("");
-        static const uint8_t enc[16] = {0xf6, 0x95, 0x67, 0x5b, 0x62, 0x0b, 0xe3, 0xc7, 0xb5, 0xf3, 0x9e, 0x6c, 0x54, 0x24, 0x12, 0xfc};
-        return env->NewStringUTF(stream_decode(enc, 16, 0x83).c_str());
-    } else if (slot == 18) {
-        if (!is_7lock_session_valid()) return env->NewStringUTF("");
-        static const uint8_t enc[9] = {0xe0, 0x83, 0x77, 0x45, 0x2f, 0x1f, 0xef, 0xc3, 0xf8};
-        return env->NewStringUTF(stream_decode(enc, 9, 0x95).c_str());
-    } else if (slot == 19) {
-        if (!is_7lock_session_valid()) return env->NewStringUTF("");
-        static const uint8_t enc[11] = {0xd2, 0xb3, 0x5b, 0x77, 0x1d, 0x63, 0xdd, 0xed, 0x8a, 0x95, 0xa8};
-        return env->NewStringUTF(stream_decode(enc, 11, 0xA7).c_str());
-    } else if (slot == 20) {
-        if (!is_7lock_session_valid()) return env->NewStringUTF("");
-        static const uint8_t enc[5] = {0xd9, 0xf7, 0x14, 0x31, 0x4e};
-        return env->NewStringUTF(stream_decode(enc, 5, 0xB9).c_str());
     }
     return env->NewStringUTF("");
 }
@@ -1553,7 +1496,7 @@ static jboolean jni_m24_verify_java_layer(JNIEnv *, jclass, jint sentinelFlags, 
         g_lock6_java_ok.store(false);
         return JNI_FALSE;
     }
-    bool ok = (sentinelFlags == 0x7F) && (appClassOk == JNI_TRUE)
+    bool ok = (sentinelFlags == 0x3F) && (appClassOk == JNI_TRUE)
               && verify_lock5_elf_integrity() && so2_shield::verify_multifn_code_seal();
     g_lock6_java_ok.store(ok);
     return ok ? JNI_TRUE : JNI_FALSE;
@@ -1615,14 +1558,14 @@ static jboolean jni_m29_dispatch_pulse(JNIEnv *, jclass, jint x, jint y, jint dx
 }
 
 static jstring jni_m30_configure_dsp(JNIEnv *env, jclass, jint curveMode, jfloat impulseScale, jint chunks, jboolean instantSnap) {
-    if (!is_7lock_session_valid()) return env->NewStringUTF(SO2_OBF("{\"ok\":false}").c_str());
+    if (!is_7lock_session_valid()) return env->NewStringUTF("{\"ok\":false}");
     so2_dsp::InputDspEngine::instance().configure(curveMode, impulseScale, chunks, instantSnap == JNI_TRUE);
     auto &bus = so2_fortress::DirectTouchBus::instance();
     return env->NewStringUTF(so2_dsp::InputDspEngine::instance().run_benchmark_json(bus.is_open(), bus.is_reader_active(), bus.jumps_injected()).c_str());
 }
 
 static jstring jni_m31_dsp_diagnostics(JNIEnv *env, jclass) {
-    if (!is_7lock_session_valid()) return env->NewStringUTF(SO2_OBF("{\"ok\":false}").c_str());
+    if (!is_7lock_session_valid()) return env->NewStringUTF("{\"ok\":false}");
     auto &bus = so2_fortress::DirectTouchBus::instance();
     return env->NewStringUTF(so2_dsp::InputDspEngine::instance().run_benchmark_json(bus.is_open(), bus.is_reader_active(), bus.jumps_injected()).c_str());
 }
@@ -1664,11 +1607,11 @@ static jstring jni_m32_issue_relay_token(JNIEnv *env, jclass, jstring jMode) {
         }
         g_silent_degrade_active.store(true);
     }
-    std::string mode = SO2_OBF("razor");
+    std::string mode = "razor";
     if (jMode) {
         const char *c = env->GetStringUTFChars(jMode, nullptr);
         if (c) {
-            if (strcmp(c, SO2_OBF("raw1to1").c_str()) == 0) mode = SO2_OBF("raw1to1");
+            if (strcmp(c, "raw1to1") == 0) mode = "raw1to1";
             env->ReleaseStringUTFChars(jMode, c);
         }
     }
@@ -1686,7 +1629,7 @@ static jstring jni_m32_issue_relay_token(JNIEnv *env, jclass, jstring jMode) {
     }
 
     uint8_t nonceBytes[8] = {0};
-    int urFd = so2_rawsys::sys_openat(AT_FDCWD, SO2_OBF("/dev/urandom").c_str(), O_RDONLY | O_CLOEXEC, 0);
+    int urFd = so2_rawsys::sys_openat(AT_FDCWD, "/dev/urandom", O_RDONLY | O_CLOEXEC, 0);
     if (urFd >= 0) {
         (void)so2_rawsys::sys_read(urFd, nonceBytes, sizeof(nonceBytes));
         so2_rawsys::sys_close(urFd);
@@ -1702,13 +1645,13 @@ static jstring jni_m32_issue_relay_token(JNIEnv *env, jclass, jstring jMode) {
         nowSec = static_cast<int64_t>(rts.tv_sec);
     }
     std::string tsStr = std::to_string(nowSec);
-    std::string material = SO2_OBF("TP84|") + mode + "|" + tsStr + "|" + nonceHex;
+    std::string material = "TP84|" + mode + "|" + tsStr + "|" + nonceHex;
 
     uint8_t mac[32];
     hmac_sha256_raw(secret, 32, reinterpret_cast<const uint8_t *>(material.data()), material.size(), mac);
     memset(secret, 0, sizeof(secret));
 
-    std::string token = SO2_OBF("TP84:") + tsStr + ":" + nonceHex + ":" + to_hex(mac, 32);
+    std::string token = "TP84:" + tsStr + ":" + nonceHex + ":" + to_hex(mac, 32);
     return env->NewStringUTF(token.c_str());
 }
 
@@ -1783,10 +1726,15 @@ static jstring jni_m34_encrypt_relay_config(JNIEnv *env, jclass, jstring jPlainC
     if (plain.empty() || plain.size() > 8192) return env->NewStringUTF("");
 
     // Determine whether Silent Degrade Trap should be silently embedded in encrypted config
-    // v128: Only trip on confirmed tamper/debugger (never falsely trigger 15-FPS trap on OEM libc or seamless restore!)
-    bool degraded = g_lock3_honeypot_poisoned.load()
+    bool degraded = g_silent_degrade_active.load()
+                    || g_lock3_honeypot_poisoned.load()
+                    || !is_7lock_session_valid()
                     || !verify_lock5_elf_integrity()
                     || !so2_shield::verify_multifn_code_seal()
+                    || !so2_shield::check_inline_hooks_clean(
+                        reinterpret_cast<const void *>(&verify_apk_on_disk),
+                        reinterpret_cast<const void *>(&is_7lock_session_valid),
+                        reinterpret_cast<const void *>(&jni_m32_issue_relay_token))
                     || is_tracer_attached()
                     || !so2_shield::verify_self_elf_on_disk(reinterpret_cast<const void *>(&sha256_transform));
     if (!plain.empty() && plain.back() != '\n') plain.push_back('\n');
@@ -1794,30 +1742,6 @@ static jstring jni_m34_encrypt_relay_config(JNIEnv *env, jclass, jstring jPlainC
     if (!pulseOk) degraded = true;
     plain.append(pulseOk ? SO2_OBF("server_pulse_ok=1\n") : SO2_OBF("server_pulse_ok=0\n"));
     plain.append(degraded ? SO2_OBF("degrade_trap=1\n") : SO2_OBF("degrade_trap=0\n"));
-    // v124 Cross-Layer Dependency Chain Seal (C++ -> Encrypted TP76CFG -> Rust IPC -> DSP)
-    uint32_t presetNum = 1u;
-    size_t pPos = plain.find(SO2_OBF("preset_id="));
-    if (pPos != std::string::npos && pPos + 10 < plain.size()) {
-        char ch = plain[pPos + 10];
-        if (ch >= '1' && ch <= '9') presetNum = static_cast<uint32_t>(ch - '0');
-    }
-    uint32_t depHash = 0x811C9DC5u;
-    auto mixDep = [&](uint32_t v) {
-        depHash ^= v;
-        depHash *= 0x01000193u;
-        depHash ^= (depHash >> 13);
-    };
-    mixDep(0x54503132u);
-    mixDep(141u);
-    mixDep(presetNum);
-    mixDep(pulseOk ? 0xA5A5u : 0x5A5Au);
-    mixDep(degraded ? 0xDEADu : 0x1337u);
-    mixDep(!degraded ? 0x7777u : 0x0000u);
-    char depBuf[32];
-    snprintf(depBuf, sizeof(depBuf), "%08x", depHash);
-    plain.append(SO2_OBF("dep_chain="));
-    plain.append(depBuf);
-    plain.push_back('\n');
 
     static const uint8_t kCfgSecretEnc[32] = {
         0x93, 0x4f, 0x28, 0xb1, 0x5c, 0xe4, 0x17, 0x8a,
@@ -1832,7 +1756,7 @@ static jstring jni_m34_encrypt_relay_config(JNIEnv *env, jclass, jstring jPlainC
     }
 
     uint8_t nonce[16] = {0};
-    int urFd = so2_rawsys::sys_openat(AT_FDCWD, SO2_OBF("/dev/urandom").c_str(), O_RDONLY | O_CLOEXEC, 0);
+    int urFd = so2_rawsys::sys_openat(AT_FDCWD, "/dev/urandom", O_RDONLY | O_CLOEXEC, 0);
     if (urFd >= 0) {
         (void)so2_rawsys::sys_read(urFd, nonce, sizeof(nonce));
         so2_rawsys::sys_close(urFd);
@@ -2059,7 +1983,7 @@ static jstring jni_m36_verify_and_seal_server_resp(
         gmtime_r(&nowT, &utcTm);
         char dayBuf[16] = {0};
         snprintf(dayBuf, sizeof(dayBuf), "%04d-%02d-%02d", utcTm.tm_year + 1900, utcTm.tm_mon + 1, utcTm.tm_mday);
-        std::string expSig = compute_daily_hmac_internal(key + "|" + hwid + "|" + nonce + SO2_OBF("|ok"), dayBuf);
+        std::string expSig = compute_daily_hmac_internal(key + "|" + hwid + "|" + nonce + "|ok", dayBuf);
         if (!ct_equals(to_lower_ascii(srvSig), to_lower_ascii(expSig))) {
             return env->NewStringUTF("");
         }
@@ -2102,12 +2026,12 @@ static jboolean jni_m37_verify_session_ticket(JNIEnv *env, jclass, jstring jKey,
     std::string macHex = ticket.substr(sep + 1);
     if (tsStr.empty() || macHex.size() != 64) return JNI_FALSE;
 
-    // 24-hour (86400s) seamless session ticket window (120-min marathon safe!)
+    // 6-hour (21600s) seamless session ticket window
     int64_t tktSec = strtoll(tsStr.c_str(), nullptr, 10);
     struct timespec nowRt{};
     if (clock_gettime(CLOCK_REALTIME, &nowRt) == 0 && nowRt.tv_sec > 1600000000L) {
         int64_t age = static_cast<int64_t>(nowRt.tv_sec) - tktSec;
-        if (age < -300 || age > 86400) {
+        if (age < -300 || age > 21600) {
             return JNI_FALSE;
         }
     }
@@ -2139,136 +2063,49 @@ static jstring jni_m40_get_oem_firmware_json(JNIEnv *env, jclass) {
     return env->NewStringUTF(js.c_str());
 }
 
-static JNINativeMethod gBridgeMethods[41];
-static std::vector<std::string> g_jni_str_pool;
-
-static void init_obf_jni_table_once() {
-    if (!g_jni_str_pool.empty()) return;
-    g_jni_str_pool.reserve(82);
-    g_jni_str_pool.push_back(SO2_OBF("m0"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;ZZ)I"));
-    gBridgeMethods[0] = {g_jni_str_pool[0].c_str(), g_jni_str_pool[1].c_str(), reinterpret_cast<void *>(jni_m0_check_env_code)};
-    g_jni_str_pool.push_back(SO2_OBF("m1"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;ZZ)Z"));
-    gBridgeMethods[1] = {g_jni_str_pool[2].c_str(), g_jni_str_pool[3].c_str(), reinterpret_cast<void *>(jni_m1_check_env)};
-    g_jni_str_pool.push_back(SO2_OBF("m2"));
-    g_jni_str_pool.push_back(SO2_OBF("([B)Z"));
-    gBridgeMethods[2] = {g_jni_str_pool[4].c_str(), g_jni_str_pool[5].c_str(), reinterpret_cast<void *>(jni_m2_verify_html)};
-    g_jni_str_pool.push_back(SO2_OBF("m3"));
-    g_jni_str_pool.push_back(SO2_OBF("()Z"));
-    gBridgeMethods[3] = {g_jni_str_pool[6].c_str(), g_jni_str_pool[7].c_str(), reinterpret_cast<void *>(jni_m3_is_integrity_ok)};
-    g_jni_str_pool.push_back(SO2_OBF("m4"));
-    g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
-    gBridgeMethods[4] = {g_jni_str_pool[8].c_str(), g_jni_str_pool[9].c_str(), reinterpret_cast<void *>(jni_m4_get_config_url)};
-    g_jni_str_pool.push_back(SO2_OBF("m5"));
-    g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
-    gBridgeMethods[5] = {g_jni_str_pool[10].c_str(), g_jni_str_pool[11].c_str(), reinterpret_cast<void *>(jni_m5_get_sig_url)};
-    g_jni_str_pool.push_back(SO2_OBF("m6"));
-    g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
-    gBridgeMethods[6] = {g_jni_str_pool[12].c_str(), g_jni_str_pool[13].c_str(), reinterpret_cast<void *>(jni_m6_get_pub_key)};
-    g_jni_str_pool.push_back(SO2_OBF("m7"));
-    g_jni_str_pool.push_back(SO2_OBF("()[B"));
-    gBridgeMethods[7] = {g_jni_str_pool[14].c_str(), g_jni_str_pool[15].c_str(), reinterpret_cast<void *>(jni_m7_load_ui_bytes)};
-    g_jni_str_pool.push_back(SO2_OBF("m8"));
-    g_jni_str_pool.push_back(SO2_OBF("()Z"));
-    gBridgeMethods[8] = {g_jni_str_pool[16].c_str(), g_jni_str_pool[17].c_str(), reinterpret_cast<void *>(jni_m8_is_session_active)};
-    g_jni_str_pool.push_back(SO2_OBF("m9"));
-    g_jni_str_pool.push_back(SO2_OBF("()V"));
-    gBridgeMethods[9] = {g_jni_str_pool[18].c_str(), g_jni_str_pool[19].c_str(), reinterpret_cast<void *>(jni_m9_kill)};
-    g_jni_str_pool.push_back(SO2_OBF("m10"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"));
-    gBridgeMethods[10] = {g_jni_str_pool[20].c_str(), g_jni_str_pool[21].c_str(), reinterpret_cast<void *>(jni_m10_compute_hwid)};
-    g_jni_str_pool.push_back(SO2_OBF("m11"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"));
-    gBridgeMethods[11] = {g_jni_str_pool[22].c_str(), g_jni_str_pool[23].c_str(), reinterpret_cast<void *>(jni_m11_daily_hmac)};
-    g_jni_str_pool.push_back(SO2_OBF("m12"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"));
-    gBridgeMethods[12] = {g_jni_str_pool[24].c_str(), g_jni_str_pool[25].c_str(), reinterpret_cast<void *>(jni_m12_verify_hmac)};
-    g_jni_str_pool.push_back(SO2_OBF("m13"));
-    g_jni_str_pool.push_back(SO2_OBF("([B)Z"));
-    gBridgeMethods[13] = {g_jni_str_pool[26].c_str(), g_jni_str_pool[27].c_str(), reinterpret_cast<void *>(jni_m13_is_html_tampered)};
-    g_jni_str_pool.push_back(SO2_OBF("m14"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;)Z"));
-    gBridgeMethods[14] = {g_jni_str_pool[28].c_str(), g_jni_str_pool[29].c_str(), reinterpret_cast<void *>(jni_m14_is_blacklisted)};
-    g_jni_str_pool.push_back(SO2_OBF("m15"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;ZJ)V"));
-    gBridgeMethods[15] = {g_jni_str_pool[30].c_str(), g_jni_str_pool[31].c_str(), reinterpret_cast<void *>(jni_m15_seal_session)};
-    g_jni_str_pool.push_back(SO2_OBF("m16"));
-    g_jni_str_pool.push_back(SO2_OBF("()Z"));
-    gBridgeMethods[16] = {g_jni_str_pool[32].c_str(), g_jni_str_pool[33].c_str(), reinterpret_cast<void *>(jni_m16_is_session_sealed)};
-    g_jni_str_pool.push_back(SO2_OBF("m17"));
-    g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
-    gBridgeMethods[17] = {g_jni_str_pool[34].c_str(), g_jni_str_pool[35].c_str(), reinterpret_cast<void *>(jni_m17_get_session_key)};
-    g_jni_str_pool.push_back(SO2_OBF("m18"));
-    g_jni_str_pool.push_back(SO2_OBF("()V"));
-    gBridgeMethods[18] = {g_jni_str_pool[36].c_str(), g_jni_str_pool[37].c_str(), reinterpret_cast<void *>(jni_m18_force_terminate)};
-    g_jni_str_pool.push_back(SO2_OBF("m19"));
-    g_jni_str_pool.push_back(SO2_OBF("(I)Ljava/lang/String;"));
-    gBridgeMethods[19] = {g_jni_str_pool[38].c_str(), g_jni_str_pool[39].c_str(), reinterpret_cast<void *>(jni_m19_get_secret)};
-    g_jni_str_pool.push_back(SO2_OBF("m20"));
-    g_jni_str_pool.push_back(SO2_OBF("(Z)V"));
-    gBridgeMethods[20] = {g_jni_str_pool[40].c_str(), g_jni_str_pool[41].c_str(), reinterpret_cast<void *>(jni_m20_report_honeypot)};
-    g_jni_str_pool.push_back(SO2_OBF("m21"));
-    g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
-    gBridgeMethods[21] = {g_jni_str_pool[42].c_str(), g_jni_str_pool[43].c_str(), reinterpret_cast<void *>(jni_m21_detect_touch)};
-    g_jni_str_pool.push_back(SO2_OBF("m22"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;)I"));
-    gBridgeMethods[22] = {g_jni_str_pool[44].c_str(), g_jni_str_pool[45].c_str(), reinterpret_cast<void *>(jni_m22_verify_disk_apk)};
-    g_jni_str_pool.push_back(SO2_OBF("m23"));
-    g_jni_str_pool.push_back(SO2_OBF("()I"));
-    gBridgeMethods[23] = {g_jni_str_pool[46].c_str(), g_jni_str_pool[47].c_str(), reinterpret_cast<void *>(jni_m23_lock_mask)};
-    g_jni_str_pool.push_back(SO2_OBF("m24"));
-    g_jni_str_pool.push_back(SO2_OBF("(IZ)Z"));
-    gBridgeMethods[24] = {g_jni_str_pool[48].c_str(), g_jni_str_pool[49].c_str(), reinterpret_cast<void *>(jni_m24_verify_java_layer)};
-    g_jni_str_pool.push_back(SO2_OBF("m25"));
-    g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
-    gBridgeMethods[25] = {g_jni_str_pool[50].c_str(), g_jni_str_pool[51].c_str(), reinterpret_cast<void *>(jni_m25_get_boot_challenge)};
-    g_jni_str_pool.push_back(SO2_OBF("m26"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;J)Z"));
-    gBridgeMethods[26] = {g_jni_str_pool[52].c_str(), g_jni_str_pool[53].c_str(), reinterpret_cast<void *>(jni_m26_verify_handshake)};
-    g_jni_str_pool.push_back(SO2_OBF("m27"));
-    g_jni_str_pool.push_back(SO2_OBF("(II)Z"));
-    gBridgeMethods[27] = {g_jni_str_pool[54].c_str(), g_jni_str_pool[55].c_str(), reinterpret_cast<void *>(jni_m27_open_direct_bus)};
-    g_jni_str_pool.push_back(SO2_OBF("m28"));
-    g_jni_str_pool.push_back(SO2_OBF("()V"));
-    gBridgeMethods[28] = {g_jni_str_pool[56].c_str(), g_jni_str_pool[57].c_str(), reinterpret_cast<void *>(jni_m28_close_direct_bus)};
-    g_jni_str_pool.push_back(SO2_OBF("m29"));
-    g_jni_str_pool.push_back(SO2_OBF("(IIII)Z"));
-    gBridgeMethods[29] = {g_jni_str_pool[58].c_str(), g_jni_str_pool[59].c_str(), reinterpret_cast<void *>(jni_m29_dispatch_pulse)};
-    g_jni_str_pool.push_back(SO2_OBF("m30"));
-    g_jni_str_pool.push_back(SO2_OBF("(IFIZ)Ljava/lang/String;"));
-    gBridgeMethods[30] = {g_jni_str_pool[60].c_str(), g_jni_str_pool[61].c_str(), reinterpret_cast<void *>(jni_m30_configure_dsp)};
-    g_jni_str_pool.push_back(SO2_OBF("m31"));
-    g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
-    gBridgeMethods[31] = {g_jni_str_pool[62].c_str(), g_jni_str_pool[63].c_str(), reinterpret_cast<void *>(jni_m31_dsp_diagnostics)};
-    g_jni_str_pool.push_back(SO2_OBF("m32"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;)Ljava/lang/String;"));
-    gBridgeMethods[32] = {g_jni_str_pool[64].c_str(), g_jni_str_pool[65].c_str(), reinterpret_cast<void *>(jni_m32_issue_relay_token)};
-    g_jni_str_pool.push_back(SO2_OBF("m33"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;)Z"));
-    gBridgeMethods[33] = {g_jni_str_pool[66].c_str(), g_jni_str_pool[67].c_str(), reinterpret_cast<void *>(jni_m33_verify_relay_binary)};
-    g_jni_str_pool.push_back(SO2_OBF("m34"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;)Ljava/lang/String;"));
-    gBridgeMethods[34] = {g_jni_str_pool[68].c_str(), g_jni_str_pool[69].c_str(), reinterpret_cast<void *>(jni_m34_encrypt_relay_config)};
-    g_jni_str_pool.push_back(SO2_OBF("m35"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"));
-    gBridgeMethods[35] = {g_jni_str_pool[70].c_str(), g_jni_str_pool[71].c_str(), reinterpret_cast<void *>(jni_m35_mint_auth_nonce)};
-    g_jni_str_pool.push_back(SO2_OBF("m36"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"));
-    gBridgeMethods[36] = {g_jni_str_pool[72].c_str(), g_jni_str_pool[73].c_str(), reinterpret_cast<void *>(jni_m36_verify_and_seal_server_resp)};
-    g_jni_str_pool.push_back(SO2_OBF("m37"));
-    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"));
-    gBridgeMethods[37] = {g_jni_str_pool[74].c_str(), g_jni_str_pool[75].c_str(), reinterpret_cast<void *>(jni_m37_verify_session_ticket)};
-    g_jni_str_pool.push_back(SO2_OBF("m38"));
-    g_jni_str_pool.push_back(SO2_OBF("(ZZ)V"));
-    gBridgeMethods[38] = {g_jni_str_pool[76].c_str(), g_jni_str_pool[77].c_str(), reinterpret_cast<void *>(jni_m38_report_server_pulse)};
-    g_jni_str_pool.push_back(SO2_OBF("m39"));
-    g_jni_str_pool.push_back(SO2_OBF("()Z"));
-    gBridgeMethods[39] = {g_jni_str_pool[78].c_str(), g_jni_str_pool[79].c_str(), reinterpret_cast<void *>(jni_m39_is_server_pulse_alive)};
-    g_jni_str_pool.push_back(SO2_OBF("m40"));
-    g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
-    gBridgeMethods[40] = {g_jni_str_pool[80].c_str(), g_jni_str_pool[81].c_str(), reinterpret_cast<void *>(jni_m40_get_oem_firmware_json)};
-}
+static const JNINativeMethod gBridgeMethods[] = {
+    {"m0", "(Ljava/lang/String;Ljava/lang/String;ZZ)I", reinterpret_cast<void *>(jni_m0_check_env_code)},
+    {"m1", "(Ljava/lang/String;Ljava/lang/String;ZZ)Z", reinterpret_cast<void *>(jni_m1_check_env)},
+    {"m2", "([B)Z", reinterpret_cast<void *>(jni_m2_verify_html)},
+    {"m3", "()Z", reinterpret_cast<void *>(jni_m3_is_integrity_ok)},
+    {"m4", "()Ljava/lang/String;", reinterpret_cast<void *>(jni_m4_get_config_url)},
+    {"m5", "()Ljava/lang/String;", reinterpret_cast<void *>(jni_m5_get_sig_url)},
+    {"m6", "()Ljava/lang/String;", reinterpret_cast<void *>(jni_m6_get_pub_key)},
+    {"m7", "()[B", reinterpret_cast<void *>(jni_m7_load_ui_bytes)},
+    {"m8", "()Z", reinterpret_cast<void *>(jni_m8_is_session_active)},
+    {"m9", "()V", reinterpret_cast<void *>(jni_m9_kill)},
+    {"m10", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void *>(jni_m10_compute_hwid)},
+    {"m11", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void *>(jni_m11_daily_hmac)},
+    {"m12", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", reinterpret_cast<void *>(jni_m12_verify_hmac)},
+    {"m13", "([B)Z", reinterpret_cast<void *>(jni_m13_is_html_tampered)},
+    {"m14", "(Ljava/lang/String;)Z", reinterpret_cast<void *>(jni_m14_is_blacklisted)},
+    {"m15", "(Ljava/lang/String;Ljava/lang/String;ZJ)V", reinterpret_cast<void *>(jni_m15_seal_session)},
+    {"m16", "()Z", reinterpret_cast<void *>(jni_m16_is_session_sealed)},
+    {"m17", "()Ljava/lang/String;", reinterpret_cast<void *>(jni_m17_get_session_key)},
+    {"m18", "()V", reinterpret_cast<void *>(jni_m18_force_terminate)},
+    {"m19", "(I)Ljava/lang/String;", reinterpret_cast<void *>(jni_m19_get_secret)},
+    {"m20", "(Z)V", reinterpret_cast<void *>(jni_m20_report_honeypot)},
+    {"m21", "()Ljava/lang/String;", reinterpret_cast<void *>(jni_m21_detect_touch)},
+    {"m22", "(Ljava/lang/String;)I", reinterpret_cast<void *>(jni_m22_verify_disk_apk)},
+    {"m23", "()I", reinterpret_cast<void *>(jni_m23_lock_mask)},
+    {"m24", "(IZ)Z", reinterpret_cast<void *>(jni_m24_verify_java_layer)},
+    {"m25", "()Ljava/lang/String;", reinterpret_cast<void *>(jni_m25_get_boot_challenge)},
+    {"m26", "(Ljava/lang/String;J)Z", reinterpret_cast<void *>(jni_m26_verify_handshake)},
+    {"m27", "(II)Z", reinterpret_cast<void *>(jni_m27_open_direct_bus)},
+    {"m28", "()V", reinterpret_cast<void *>(jni_m28_close_direct_bus)},
+    {"m29", "(IIII)Z", reinterpret_cast<void *>(jni_m29_dispatch_pulse)},
+    {"m30", "(IFIZ)Ljava/lang/String;", reinterpret_cast<void *>(jni_m30_configure_dsp)},
+    {"m31", "()Ljava/lang/String;", reinterpret_cast<void *>(jni_m31_dsp_diagnostics)},
+    {"m32", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void *>(jni_m32_issue_relay_token)},
+    {"m33", "(Ljava/lang/String;)Z", reinterpret_cast<void *>(jni_m33_verify_relay_binary)},
+    {"m34", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void *>(jni_m34_encrypt_relay_config)},
+    {"m35", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void *>(jni_m35_mint_auth_nonce)},
+    {"m36", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void *>(jni_m36_verify_and_seal_server_resp)},
+    {"m37", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", reinterpret_cast<void *>(jni_m37_verify_session_ticket)},
+    {"m38", "(ZZ)V", reinterpret_cast<void *>(jni_m38_report_server_pulse)},
+    {"m39", "()Z", reinterpret_cast<void *>(jni_m39_is_server_pulse_alive)},
+    {"m40", "()Ljava/lang/String;", reinterpret_cast<void *>(jni_m40_get_oem_firmware_json)}
+};
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
     JNIEnv *env = nullptr;
@@ -2286,11 +2123,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
         !so2_shield::check_inline_hooks_clean(
             reinterpret_cast<const void *>(&verify_apk_on_disk),
             reinterpret_cast<const void *>(&is_7lock_session_valid),
-            reinterpret_cast<const void *>(&jni_m32_issue_relay_token)) ||
-        !so2_shield::check_inline_hooks_clean(
-            reinterpret_cast<const void *>(&jni_m36_verify_and_seal_server_resp),
-            reinterpret_cast<const void *>(&jni_m37_verify_session_ticket),
-            reinterpret_cast<const void *>(&jni_m23_lock_mask))) {
+            reinterpret_cast<const void *>(&jni_m32_issue_relay_token))) {
         g_lock2_watchdog_clean.store(false);
         g_silent_degrade_active.store(true);
     }
@@ -2314,7 +2147,6 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
     };
     so2_shield::init_multifn_code_seal(sealedFns);
     generate_boot_challenge_once();
-    init_obf_jni_table_once();
     init_lock5_elf_baseline(gBridgeMethods, sizeof(gBridgeMethods));
 
     static const uint8_t cls_enc[32] = {0xe0, 0xc1, 0x20, 0x47, 0x63, 0x57, 0xbd, 0x99, 0xeb, 0xe9, 0xd7, 0x34, 0x40, 0x79, 0x46, 0xe6, 0xdc, 0xd9, 0xd1, 0x15, 0x22, 0x16, 0x73, 0x45, 0xa8, 0x85, 0xd7, 0xc2, 0x36, 0x1e, 0x7e, 0x61};

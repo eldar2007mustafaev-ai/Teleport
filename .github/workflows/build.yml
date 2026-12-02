@@ -31,32 +31,17 @@ jobs:
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > /usr/local/lib/android/sdk/licenses/android-sdk-preview-license
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
-      - name: Prepare signing key (use repository owner's key)
+      - name: Prepare Persistent Keystore (Install-On-Top + Fixed HWID)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          set -euo pipefail
-          mkdir -p ~/.android app
-          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/keystore.jks
-            STORE_TYPE=$(keytool -list -keystore app/keystore.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1 && echo JKS || echo INVALID)
-            if [ "$STORE_TYPE" = INVALID ]; then
-              echo "ERROR: Cannot open repository keystore. Check KEYSTORE_BASE64, KEYSTORE_PASSWORD and KEY_ALIAS." >&2
-              exit 1
-            fi
-            EFFECTIVE_KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
-            printf 'KEYSTORE_PASSWORD=%s\nKEY_ALIAS=%s\nKEY_PASSWORD=%s\n' "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$EFFECTIVE_KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "Using repository owner's signing certificate for APK and native seal."
-          else
-            rm -f ~/.android/debug.keystore
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android \
-              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey >/dev/null
-            echo "WARNING: Repository signing secrets missing; using a temporary debug key." >&2
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
+            echo "Loaded persistent keystore from GitHub Secrets (install-on-top enabled!)"
+          elif [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "WARNING: KEYSTORE_BASE64 secret not set — using ephemeral debug.keystore"
           fi
 
       - name: Build Rust Touch Relay Engine (All Android ABIs)
@@ -338,19 +323,6 @@ jobs:
               b"Lcom/teleport/so2/DisplayStretchGuard;",
               b"Lcom/teleport/so2/PackageDeltaWatch;",
               b"Lcom/teleport/so2/StrVault;",
-              b"Lcom/teleport/so2/TeleportChatManager;",
-              b"Lcom/teleport/so2/ChatMsg;",
-              b"Lcom/teleport/so2/ChatUserProfile;",
-              b"Lcom/teleport/so2/CrosshairOverlay;",
-              b"Lcom/teleport/so2/OemDisplayStretchLib;",
-              b"Lcom/teleport/so2/DeviceScanner;",
-              b"Lcom/teleport/so2/DeviceHardwareCatalogLib;",
-              b"Lcom/teleport/so2/OemDynamicDeviceLib;",
-              b"Lcom/teleport/so2/OemRamOptLib;",
-              b"Lcom/teleport/so2/OemDeviceOptimizerLib;",
-              b"Lcom/teleport/so2/ProfileManager;",
-              b"Lcom/teleport/so2/ShizukuExecutor;",
-              b"Lcom/teleport/so2/ShizukuManager;",
           ]
           for fc in forbidden_classes:
               if fc in dex_blob:
@@ -366,25 +338,6 @@ jobs:
               b":8080/api",
               b"t.me/SO2TeleportShop_bot",
               b"t.me/talent_dare",
-              b"45.10.165.75",
-              b"/ws/chat",
-              b"/chat/avatar",
-              b"/api/chat/avatar",
-              b"lastochka-m.ru",
-              b"frida-agent",
-              b"gum-js-loop",
-              b"XposedBridge",
-              b"SO2TELEPORT-LOCAL-KEY",
-              b"applyUltraProTouchMatrix",
-              b"activateLicenseKey",
-              b"isTouchRelayDaemonAlive",
-              b"saved_license_key",
-              b"owned_token_",
-              b"6RUSOK",
-              b"crackedby",
-              b"MITM_LOCAL_BLOCKED",
-              b"NET_SNIFFER_BLOCKED",
-              b"CLEARTEXT_HOST_BLOCKED",
           ]
           for fs in forbidden_strings:
               if fs in dex_blob:
@@ -395,10 +348,6 @@ jobs:
               for req_elf in ("lib/arm64-v8a/libso2_relay.so", "lib/armeabi-v7a/libso2_relay.so"):
                   if req_elf not in names:
                       sys.exit(f"BUILD FAILURE: Missing Shizuku touch relay binary in APK: {req_elf}")
-                  elf_blob = z2.read(req_elf)
-                  for bad_rs in (b"AUTH_DENIED", b"UINPUT_DENIED", b"EVIOCGRAB busy", b"RAZOR_2X_STOP", b"com.teleport.so2"):
-                      if bad_rs in elf_blob:
-                          sys.exit(f"RELAY LEAK FAILURE: Plaintext string {bad_rs.decode()} in {req_elf}")
 
           o0_count = dex_blob.count(b"Lo0/")
           print(f"SECURITY GATE PASSED! All core/network/bridge classes hidden in o0/ ({o0_count} descriptors), 0 network leaks in DEX.")

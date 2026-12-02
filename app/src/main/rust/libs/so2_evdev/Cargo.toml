@@ -1,6 +1,6 @@
 [package]
 name = "so2_evdev"
-version = "141.0.0"
+version = "106.0.0"
 edition = "2021"
 
 [dependencies]

@@ -66,24 +66,23 @@ pub fn classify_touch_device(
 
     let family = if span_x > span_y && aspect < 1.72 {
         OemTouchFamily::TabletWide
-    } else if low.contains("sec_ts") || low.contains("sec_touch") || low.contains("samsung") || low.contains("stm_ts") {
+    } else if low.contains("sec_ts") || low.contains("sec_touch") || low.contains("samsung") {
         OemTouchFamily::SamsungOneUi
-    } else if low.contains("rog") || low.contains("nubia") || low.contains("redmagic") || low.contains("s3908") || low.contains("asus") {
+    } else if low.contains("rog") || low.contains("nubia") || low.contains("redmagic") || low.contains("s3908") {
         OemTouchFamily::GamingHighHz
-    } else if low.contains("xiaomi") || low.contains("fts") || low.contains("redmi") || low.contains("poco")
-        || low.contains("nt36") || low.contains("novatek") || low.contains("focaltech") || low.contains("ft3518")
+    } else if low.contains("xiaomi") || low.contains("fts") || low.contains("redmi")
+        || low.contains("nt36") || low.contains("novatek") || low.contains("focaltech")
         || subpixel_factor >= 8.0
     {
         OemTouchFamily::XiaomiHyperMiui
-    } else if low.contains("oplus") || low.contains("realme") || low.contains("oppo") || low.contains("oneplus") || low.contains("touchpanel") {
+    } else if low.contains("oplus") || low.contains("realme") || low.contains("oppo") || low.contains("touchpanel") {
         OemTouchFamily::RealmeOplusColor
-    } else if low.contains("vivo") || low.contains("vts") || low.contains("goodix") || low.contains("gt9") || low.contains("gt98") {
+    } else if low.contains("vivo") || low.contains("vts") || low.contains("goodix") || low.contains("gt9") {
         OemTouchFamily::VivoOriginFuntouch
-    } else if low.contains("huawei") || low.contains("honor") || low.contains("ts_kit") || low.contains("thp") {
+    } else if low.contains("huawei") || low.contains("honor") || low.contains("ts_kit") {
         OemTouchFamily::HonorHuaweiMagic
-    } else if low.contains("mtk-tpd") || low.contains("transsion") || low.contains("infinix") || low.contains("tecno")
-        || low.contains("hynitron") || low.contains("chipone") || low.contains("ilitek") || low.contains("himax")
-        || low.contains("omnivision") || is_protocol_a
+    } else if low.contains("mtk-tpd") || low.contains("transsion")
+        || low.contains("hynitron") || low.contains("chipone") || is_protocol_a
     {
         OemTouchFamily::TranssionXosHios
     } else {
@@ -91,13 +90,13 @@ pub fn classify_touch_device(
     };
 
     let (min_pause_ms, max_pause_ms, clone_panel_name) = match family {
-        OemTouchFamily::GamingHighHz       => (1.8, 3.8, "fts_ts"),
-        OemTouchFamily::XiaomiHyperMiui    => (1.8, 4.0, "fts_ts"),
-        OemTouchFamily::SamsungOneUi       => (2.0, 4.4, "sec_touchscreen"),
-        OemTouchFamily::RealmeOplusColor   => (2.0, 4.5, "goodix_ts"),
+        OemTouchFamily::GamingHighHz       => (2.0, 4.5, "fts_ts"),
+        OemTouchFamily::XiaomiHyperMiui    => (2.2, 5.0, "fts_ts"),
+        OemTouchFamily::SamsungOneUi       => (2.5, 5.2, "sec_touchscreen"),
+        OemTouchFamily::RealmeOplusColor   => (2.5, 5.2, "goodix_ts"),
         OemTouchFamily::VivoOriginFuntouch => (2.5, 5.2, "goodix_ts"),
         OemTouchFamily::HonorHuaweiMagic   => (2.5, 5.2, "ts_kit"),
-        OemTouchFamily::TranssionXosHios   => (2.2, 4.6, "mtk-tpd"),
+        OemTouchFamily::TranssionXosHios   => (2.8, 5.5, "mtk-tpd"),
         OemTouchFamily::TabletWide         => (2.5, 5.2, "fts_ts"),
         OemTouchFamily::GenericAosp        => (2.5, 5.2, "fts_ts"),
     };
@@ -107,11 +106,11 @@ pub fn classify_touch_device(
         coord_scale,
         subpixel_factor,
         active_poll_ms: 1,
-        idle_poll_ms: 8,
+        idle_poll_ms: 10,
         min_pause_ms,
         max_pause_ms,
-        safe_palm_bezel_pct: 88,
-        safe_palm_center_pct: 96,
+        safe_palm_bezel_pct: 74,
+        safe_palm_center_pct: 90,
         clone_panel_name,
     }
 }

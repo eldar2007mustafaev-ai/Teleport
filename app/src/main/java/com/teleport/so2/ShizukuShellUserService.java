@@ -49,7 +49,7 @@ public class ShizukuShellUserService extends IShellService.Stub {
             readerThread.setDaemon(true);
             readerThread.start();
 
-            boolean finished = process.waitFor(6500, TimeUnit.MILLISECONDS);
+            boolean finished = process.waitFor(4500, TimeUnit.MILLISECONDS);
             if (!finished) {
                 try { process.destroyForcibly(); } catch (Throwable ignored) {}
                 return "ERR:-2:timeout";

@@ -58,7 +58,7 @@ public final class FramePacerMonitor {
     public static void attach(Activity activity) {
         if (activity == null) return;
         try {
-            Trace.beginSection(StrVault.d(19936, new byte[]{73,-110,-40,105,38,-103,103,16,-93,35,17,27,70,18,-16,24,1,118,60}));
+            Trace.beginSection("SO2FramePacerAttach");
             try {
                 WindowMetrics wm = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(activity);
                 Rect b = wm.getBounds();
@@ -122,7 +122,7 @@ public final class FramePacerMonitor {
                 ? Math.max(0f, Math.min(100f, 100.0f * (1.0f - (jankFrames / (float) totalFrames))))
                 : 99.5f;
         return String.format(Locale.US,
-                StrVault.d(23533, new byte[]{50,96,49,27,102,-14,33,69,19,56,125,-83,2,27,41,30,93,-30,82,-87,-111,86,-24,-118,-55,-63,28,55,106,80,-9,36,97,62,59,97,-92,27,6,125,-74,42,-117,-93,-16,9,-81,-96,-89,-70,-62,-29,-90,76,-7,-69,27,55,18,-77,80,-96,-21,-27,-115,-92,117,-101,-6,-57,-101,19,-54,29,30,-40,-88,-12,-73,113}),
+                "{\"fps\":%.0f,\"frame_ms\":%.1f,\"max_hz\":%d,\"smooth_pct\":%.1f,\"win_w\":%d,\"win_h\":%d}",
                 fpsVal, msVal, maxHz, smoothPct, windowWidth, windowHeight);
     }
 }

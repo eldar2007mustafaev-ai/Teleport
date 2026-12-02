@@ -1,6 +1,5 @@
 -optimizationpasses 5
 -allowaccessmodification
--repackageclasses 'o0'
 -overloadaggressively
 -renamesourcefileattribute ""
 -ignorewarnings

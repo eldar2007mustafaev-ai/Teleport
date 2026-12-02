@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -143,12 +142,10 @@ object LiquidGlassCatalog {
     )
 
     val SHADERS = listOf(
-        ShaderOption("silk_gleam", "1 · Блик Света"),
-        ShaderOption("cyber_plasma", "2 · Кибер-Плазма"),
-        ShaderOption("liquid_chrome", "3 · Жидкий Хром"),
-        ShaderOption("solar_corona", "4 · Солнечная Корона"),
-        ShaderOption("quantum_prism", "5 · Квантовая Призма"),
-        ShaderOption("off", "Выкл")
+        ShaderOption("off", StrVault.d(34369, byteArrayOf(2,60,-43,-95,99,-30,-3,-14))),
+        ShaderOption("aurora", StrVault.d(34422, byteArrayOf(88,-10,-114,-113,-46,107,111,-33,-86,-68,62,-43))),
+        ShaderOption("scanline", StrVault.d(34475, byteArrayOf(27,-61,-98,-88,13,127,-52,84))),
+        ShaderOption("prism", StrVault.d(34528, byteArrayOf(31,51,-28,-32,-123,83,77,101,116,-59,117,-109)))
     )
 
     val FONTS = listOf(
@@ -162,32 +159,16 @@ object LiquidGlassCatalog {
         return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
     }
 
-    private val outlineCache = java.util.concurrent.ConcurrentHashMap<Int, ViewOutlineProvider>()
-
-    @JvmStatic
-    fun clearOutlineCache() {
-        outlineCache.clear()
-    }
-
     fun clipRounded(view: View, radiusPx: Float) {
-        val key = radiusPx.toInt().coerceAtLeast(0)
-        val provider = outlineCache.getOrPut(key) {
-            val rFixed = radiusPx
-            object : ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: Outline) {
-                    if (v.width > 0 && v.height > 0) {
-                        val r = rFixed.coerceAtMost(min(v.width, v.height) * 0.5f)
-                        outline.setRoundRect(0, 0, v.width, v.height, r)
-                    }
+        view.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: Outline) {
+                if (v.width > 0 && v.height > 0) {
+                    val r = radiusPx.coerceAtMost(min(v.width, v.height) * 0.5f)
+                    outline.setRoundRect(0, 0, v.width, v.height, r)
                 }
             }
         }
-        if (view.outlineProvider !== provider) {
-            view.outlineProvider = provider
-        }
-        if (!view.clipToOutline) {
-            view.clipToOutline = true
-        }
+        view.clipToOutline = true
     }
 }
 
@@ -224,23 +205,14 @@ class LiquidGlassDrawable(
         style = Paint.Style.STROKE
         strokeWidth = strokePx
     }
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = strokePx
-    }
 
     private var lastW = 0f
     private var lastH = 0f
-    private var lastAccent = 0
-    private var lastSec = 0
 
     private fun rebuildShaders(w: Float, h: Float) {
         if (w <= 0f || h <= 0f) return
-        if (w == lastW && h == lastH && theme.accent == lastAccent && theme.sec == lastSec) return
         lastW = w
         lastH = h
-        lastAccent = theme.accent
-        lastSec = theme.sec
 
         val accent = theme.accent
         val sec = theme.sec
@@ -285,85 +257,64 @@ class LiquidGlassDrawable(
                 )
             }
             GlassKind.CARD -> {
-                basePaint.color = Color.argb(62, 16, 21, 34)
+                basePaint.color = Color.argb(36, 12, 16, 28)
                 tintPaint.shader = LinearGradient(
-                    0f, 0f, w * 0.55f, h,
+                    0f, 0f, w * 0.75f, h,
                     intArrayOf(
-                        Color.argb(44, 255, 255, 255),
-                        Color.argb(14, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accent, 0.11f),
-                        Color.argb(32, 8, 12, 22)
-                    ),
-                    floatArrayOf(0f, 0.28f, 0.72f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                sheenPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h * 0.42f,
-                    intArrayOf(Color.argb(34, 255, 255, 255), Color.TRANSPARENT),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h,
-                    intArrayOf(
-                        Color.argb(148, 255, 255, 255),
-                        Color.argb(56, 255, 255, 255),
-                        Color.argb(38, 255, 255, 255)
-                    ),
-                    floatArrayOf(0f, 0.35f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            GlassKind.ACTIVE -> {
-                basePaint.color = Color.argb(72, 16, 24, 42)
-                tintPaint.shader = RadialGradient(
-                    w * 0.24f, h * 0.12f, (w.coerceAtLeast(h) * 1.28f).coerceAtLeast(1f),
-                    intArrayOf(
-                        Color.argb(104, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accent, 0.48f),
-                        LiquidGlassCatalog.withAlpha(sec, 0.42f)
+                        Color.argb(26, 255, 255, 255),
+                        Color.argb(7, 255, 255, 255),
+                        LiquidGlassCatalog.withAlpha(accent, 0.08f)
                     ),
                     floatArrayOf(0f, 0.46f, 1f),
                     Shader.TileMode.CLAMP
                 )
-                sheenPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h * 0.48f,
-                    intArrayOf(Color.argb(66, 255, 255, 255), Color.argb(14, 255, 255, 255), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.45f, 1f),
-                    Shader.TileMode.CLAMP
-                )
                 borderPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
-                    intArrayOf(
-                        Color.argb(225, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accent, 0.72f),
-                        Color.argb(85, 255, 255, 255)
-                    ),
-                    floatArrayOf(0f, 0.55f, 1f),
+                    intArrayOf(Color.argb(92, 255, 255, 255), Color.argb(32, 255, 255, 255)),
+                    null,
                     Shader.TileMode.CLAMP
                 )
             }
-            GlassKind.BTN_DARK -> {
-                basePaint.color = Color.argb(76, 15, 20, 34)
-                tintPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h,
+            GlassKind.ACTIVE -> {
+                basePaint.color = Color.argb(54, 14, 20, 34)
+                tintPaint.shader = RadialGradient(
+                    w * 0.20f, h * 0.14f, (w.coerceAtLeast(h) * 1.25f).coerceAtLeast(1f),
                     intArrayOf(
-                        Color.argb(48, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accent, 0.12f),
-                        Color.argb(52, 8, 12, 22)
+                        Color.argb(82, 255, 255, 255),
+                        LiquidGlassCatalog.withAlpha(accent, 0.38f),
+                        LiquidGlassCatalog.withAlpha(sec, 0.34f)
                     ),
-                    floatArrayOf(0f, 0.42f, 1f),
+                    floatArrayOf(0f, 0.48f, 1f),
                     Shader.TileMode.CLAMP
                 )
                 sheenPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h * 0.44f,
-                    intArrayOf(Color.argb(36, 255, 255, 255), Color.TRANSPARENT),
+                    0f, 0f, 0f, h * 0.46f,
+                    intArrayOf(Color.argb(42, 255, 255, 255), Color.TRANSPARENT),
                     null,
                     Shader.TileMode.CLAMP
                 )
                 borderPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
-                    intArrayOf(Color.argb(140, 255, 255, 255), Color.argb(46, 255, 255, 255)),
+                    intArrayOf(Color.argb(176, 255, 255, 255), LiquidGlassCatalog.withAlpha(accent, 0.56f)),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            GlassKind.BTN_DARK -> {
+                basePaint.color = Color.argb(46, 10, 14, 26)
+                tintPaint.shader = RadialGradient(
+                    w * 0.22f, h * 0.16f, (w.coerceAtLeast(h) * 1.25f).coerceAtLeast(1f),
+                    intArrayOf(
+                        Color.argb(48, 255, 255, 255),
+                        LiquidGlassCatalog.withAlpha(accent, 0.12f),
+                        Color.argb(44, 10, 14, 26)
+                    ),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                borderPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h,
+                    intArrayOf(Color.argb(96, 255, 255, 255), Color.argb(34, 255, 255, 255)),
                     null,
                     Shader.TileMode.CLAMP
                 )
@@ -502,11 +453,16 @@ class LiquidGlassDrawable(
         val half = strokePx * 0.5f
         borderRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
         canvas.drawRoundRect(borderRect, (r - half).coerceAtLeast(0f), (r - half).coerceAtLeast(0f), borderPaint)
-        if (kind == GlassKind.SURFACE || kind == GlassKind.ACTIVE || kind == GlassKind.CARD || kind == GlassKind.BTN_DARK) {
+        if (kind == GlassKind.SURFACE || kind == GlassKind.ACTIVE) {
             val rimInset = r.coerceAtLeast(strokePx * 2f)
             if (rect.width() > rimInset * 2.2f) {
-                rimPaint.color = Color.argb(when (kind) { GlassKind.ACTIVE -> 92; GlassKind.SURFACE -> 54; else -> 42 }, 255, 255, 255)
-                canvas.drawLine(rect.left + rimInset, rect.top + strokePx, rect.right - rimInset, rect.top + strokePx, rimPaint)
+                val prevCol = borderPaint.color
+                val prevSh = borderPaint.shader
+                borderPaint.shader = null
+                borderPaint.color = Color.argb(if (kind == GlassKind.ACTIVE) 54 else 28, 255, 255, 255)
+                canvas.drawLine(rect.left + rimInset, rect.top + strokePx, rect.right - rimInset, rect.top + strokePx, borderPaint)
+                borderPaint.color = prevCol
+                borderPaint.shader = prevSh
             }
         }
     }
@@ -533,45 +489,12 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
     private val orb1Paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val orb2Paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val orb3Paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var orb1Shader: RadialGradient? = null
-    private var orb2Shader: RadialGradient? = null
-    private var orb3Shader: RadialGradient? = null
-    private val m1 = Matrix()
-    private val m2 = Matrix()
-    private val m3 = Matrix()
     private var wCache = 0
     private var hCache = 0
-    private var driftPhase = 0f
-    private var driftAnim: ValueAnimator? = null
 
     init {
-        startInfiniteDrift()
+        setLayerType(LAYER_TYPE_HARDWARE, null)
     }
-
-    private fun startInfiniteDrift() {
-        driftAnim?.cancel()
-        driftAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 22000L
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
-            interpolator = LinearInterpolator()
-            var lastNs = 0L
-            addUpdateListener {
-                driftPhase = it.animatedValue as Float
-                if (GleamSyncEngine.isScrollingNow()) return@addUpdateListener
-                val now = System.nanoTime()
-                if (now - lastNs >= 33_000_000L) {
-                    lastNs = now
-                    invalidate()
-                }
-            }
-            start()
-        }
-    }
-
-    fun pause() { driftAnim?.pause() }
-    fun resume() { driftAnim?.resume() }
-    fun release() { driftAnim?.cancel(); driftAnim = null }
 
     fun setTheme(newTheme: LiquidTheme) {
         theme = newTheme
@@ -586,27 +509,25 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP
         )
-        orb1Shader = RadialGradient(
-            0f, 0f, 1f,
-            intArrayOf(LiquidGlassCatalog.withAlpha(theme.accent, 0.36f), Color.TRANSPARENT),
+        val r1 = (w.coerceAtLeast(h) * 0.65f).coerceAtLeast(1f)
+        orb1Paint.shader = RadialGradient(
+            w * 0.10f, -h * 0.08f, r1,
+            intArrayOf(LiquidGlassCatalog.withAlpha(theme.accent, 0.35f), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.55f),
+            Shader.TileMode.CLAMP
+        )
+        orb2Paint.shader = RadialGradient(
+            w * 0.90f, h * 1.08f, r1,
+            intArrayOf(LiquidGlassCatalog.withAlpha(theme.sec, 0.30f), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.55f),
+            Shader.TileMode.CLAMP
+        )
+        orb3Paint.shader = RadialGradient(
+            w * 0.60f, h * 0.40f, (w.coerceAtLeast(h) * 0.58f).coerceAtLeast(1f),
+            intArrayOf(LiquidGlassCatalog.withAlpha(theme.accent, 0.15f), Color.TRANSPARENT),
             floatArrayOf(0f, 0.62f),
             Shader.TileMode.CLAMP
         )
-        orb2Shader = RadialGradient(
-            0f, 0f, 1f,
-            intArrayOf(LiquidGlassCatalog.withAlpha(theme.sec, 0.32f), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.62f),
-            Shader.TileMode.CLAMP
-        )
-        orb3Shader = RadialGradient(
-            0f, 0f, 1f,
-            intArrayOf(LiquidGlassCatalog.withAlpha(theme.accentBright, 0.18f), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.66f),
-            Shader.TileMode.CLAMP
-        )
-        orb1Paint.shader = orb1Shader
-        orb2Paint.shader = orb2Shader
-        orb3Paint.shader = orb3Shader
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -618,26 +539,9 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
         }
         val w = width.toFloat()
         val h = height.toFloat()
-        val r1 = (w.coerceAtLeast(h) * 0.68f).coerceAtLeast(1f)
-        val r3 = (w.coerceAtLeast(h) * 0.58f).coerceAtLeast(1f)
-        val tau = (Math.PI * 2.0).toFloat()
-        val t = driftPhase * tau
-
         canvas.drawRect(0f, 0f, w, h, basePaint)
-
-        m1.reset(); m1.setScale(r1, r1)
-        m1.postTranslate(w * (0.18f + 0.16f * kotlin.math.sin(t)), h * (0.08f + 0.14f * kotlin.math.cos(t)))
-        orb1Shader?.setLocalMatrix(m1)
         canvas.drawRect(0f, 0f, w, h, orb1Paint)
-
-        m2.reset(); m2.setScale(r1, r1)
-        m2.postTranslate(w * (0.82f - 0.18f * kotlin.math.cos(t)), h * (0.90f - 0.16f * kotlin.math.sin(t)))
-        orb2Shader?.setLocalMatrix(m2)
         canvas.drawRect(0f, 0f, w, h, orb2Paint)
-
-        m3.reset(); m3.setScale(r3, r3)
-        m3.postTranslate(w * (0.52f + 0.22f * kotlin.math.sin(t + 1.57f)), h * (0.45f + 0.18f * kotlin.math.cos(t * 2f)))
-        orb3Shader?.setLocalMatrix(m3)
         canvas.drawRect(0f, 0f, w, h, orb3Paint)
     }
 }
@@ -647,43 +551,16 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
  */
 class HdBgView(context: Context, private var theme: LiquidTheme) : View(context) {
     private var bitmap: Bitmap? = null
-    private var tileShader: BitmapShader? = null
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shaderMatrix = Matrix()
+    private val drawMatrix = Matrix()
     private var tintW = 0
     private var tintH = 0
-    private var flowPhase = 0f
-    private var flowAnim: ValueAnimator? = null
 
     init {
+        setLayerType(LAYER_TYPE_HARDWARE, null)
         visibility = GONE
     }
-
-    private fun startInfiniteFlow() {
-        flowAnim?.cancel()
-        flowAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 28000L
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
-            interpolator = LinearInterpolator()
-            var lastNs = 0L
-            addUpdateListener {
-                flowPhase = it.animatedValue as Float
-                if (visibility != VISIBLE || bitmap == null || GleamSyncEngine.isScrollingNow()) return@addUpdateListener
-                val now = System.nanoTime()
-                if (now - lastNs >= 33_000_000L) {
-                    lastNs = now
-                    invalidate()
-                }
-            }
-            start()
-        }
-    }
-
-    fun pause() { flowAnim?.pause() }
-    fun resume() { if (visibility == VISIBLE && bitmap != null) flowAnim?.resume() }
-    fun release() { flowAnim?.cancel(); flowAnim = null }
 
     fun setTheme(newTheme: LiquidTheme) {
         theme = newTheme
@@ -692,79 +569,38 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
     }
 
     fun setBgAsset(assetFile: String) {
-        val prevBmp = bitmap
         if (assetFile.isEmpty()) {
             bitmap = null
-            tileShader = null
-            bmpPaint.shader = null
-            flowAnim?.cancel()
-            flowAnim = null
             visibility = GONE
-            if (prevBmp != null && !prevBmp.isRecycled) {
-                try { prevBmp.recycle() } catch (_: Throwable) {}
-            }
             invalidate()
             return
         }
         try {
-            val dm = context.resources.displayMetrics
-            val maxW = dm.widthPixels.coerceIn(540, 1080)
-            val maxH = dm.heightPixels.coerceIn(960, 1920)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.assets.open(assetFile).use { BitmapFactory.decodeStream(it, null, bounds) }
-            var sample = 1
-            while ((bounds.outWidth / sample) > maxW * 2 || (bounds.outHeight / sample) > maxH * 2) {
-                sample *= 2
+            context.assets.open(assetFile).use { stream ->
+                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+                bitmap = BitmapFactory.decodeStream(stream, null, opts)
             }
-            val decoded = context.assets.open(assetFile).use { stream ->
-                val opts = BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                    inSampleSize = sample
-                    inDither = false
-                }
-                BitmapFactory.decodeStream(stream, null, opts)
-            }
-            bitmap = decoded
-            tileShader = if (decoded != null) {
-                BitmapShader(decoded, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR)
-            } else {
-                null
-            }
-            bmpPaint.shader = tileShader
-            if (prevBmp != null && prevBmp !== decoded && !prevBmp.isRecycled) {
-                try { prevBmp.recycle() } catch (_: Throwable) {}
-            }
-            visibility = if (decoded != null) VISIBLE else GONE
-            if (decoded != null) startInfiniteFlow() else { flowAnim?.cancel(); flowAnim = null }
+            visibility = VISIBLE
             invalidate()
         } catch (_: Throwable) {
             bitmap = null
-            tileShader = null
-            bmpPaint.shader = null
-            flowAnim?.cancel()
-            flowAnim = null
             visibility = GONE
         }
     }
 
     override fun onDraw(canvas: Canvas) {
         val bmp = bitmap ?: return
-        val sh = tileShader ?: return
         if (width <= 0 || height <= 0 || bmp.width <= 0 || bmp.height <= 0) return
         val w = width.toFloat()
         val h = height.toFloat()
-        val scale = (w / bmp.width).coerceAtLeast(h / bmp.height) * 1.12f
-        val tileW = bmp.width * scale
-        val tileH = bmp.height * scale
-        // TileMode.MIRROR repeats seamlessly every 2*tileW and 2*tileH -> infinite endless flow with ZERO seam!
-        val tx = -(flowPhase * tileW * 2f)
-        val ty = -(flowPhase * tileH * 2f)
-        shaderMatrix.reset()
-        shaderMatrix.setScale(scale, scale)
-        shaderMatrix.postTranslate(tx, ty)
-        sh.setLocalMatrix(shaderMatrix)
-        bmpPaint.alpha = 112
-        canvas.drawRect(0f, 0f, w, h, bmpPaint)
+        val scale = (w / bmp.width).coerceAtLeast(h / bmp.height)
+        val dx = (w - bmp.width * scale) * 0.5f
+        val dy = (h - bmp.height * scale) * 0.5f
+        drawMatrix.reset()
+        drawMatrix.setScale(scale, scale)
+        drawMatrix.postTranslate(dx, dy)
+        bmpPaint.alpha = 98 // Exact 0.38 opacity from #hdBgLayer.active
+        canvas.drawBitmap(bmp, drawMatrix, bmpPaint)
 
         if (tintW != width || tintH != height) {
             tintW = width
@@ -772,7 +608,7 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
             tintPaint.shader = RadialGradient(
                 w * 0.25f, h * 0.20f, (w.coerceAtLeast(h) * 0.85f).coerceAtLeast(1f),
                 intArrayOf(
-                    LiquidGlassCatalog.withAlpha(theme.accent, 0.26f),
+                    LiquidGlassCatalog.withAlpha(theme.accent, 0.28f),
                     LiquidGlassCatalog.withAlpha(theme.sec, 0.14f),
                     Color.TRANSPARENT
                 ),
@@ -789,348 +625,71 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private object AgslShaderBridge {
-    fun create(src: String): Shader? = try { RuntimeShader(src) } catch (_: Throwable) { null }
+    fun create(src: String): Shader = RuntimeShader(src)
 
     fun updateUniforms(shader: Shader, w: Float, h: Float, phase: Float, accent: Int, sec: Int) {
         val rs = shader as? RuntimeShader ?: return
-        try {
         rs.setFloatUniform("uRes", w, h)
         rs.setFloatUniform("uTime", phase)
         rs.setFloatUniform("uColA", Color.red(accent) / 255f, Color.green(accent) / 255f, Color.blue(accent) / 255f)
         rs.setFloatUniform("uColB", Color.red(sec) / 255f, Color.green(sec) / 255f, Color.blue(sec) / 255f)
-        } catch (_: Throwable) {}
     }
 }
 
-/**
- * Synchronized Global Light-Gleam & Background Animation Clock (v132):
- * Drives ALL 5 animated backgrounds AND the synchronized specular light-beam ("блик света")
- * gliding simultaneously across all config cards at native 60/90/120/144Hz!
- */
-object GleamSyncEngine {
-    @Volatile var shaderId: String = "silk_gleam"
-    @Volatile var bgPhase: Float = 0f
-    @Volatile var gleamPhase: Float = 0f
-    @Volatile var accentColor: Int = Color.parseColor("#38BDF8")
-    @Volatile var secColor: Int = Color.parseColor("#818CF8")
-    @Volatile var brightColor: Int = Color.parseColor("#7DD3FC")
-
-    private val listeners = java.util.concurrent.CopyOnWriteArrayList<View>()
-
-    fun registerCard(v: View) {
-        if (!listeners.contains(v)) listeners.add(v)
-    }
-
-    fun unregisterCard(v: View) {
-        listeners.remove(v)
-    }
-
-    fun clearCards() {
-        listeners.clear()
-    }
-
-    private var lastNotifyNs: Long = 0L
-    @Volatile private var scrollHoldUntilNs: Long = 0L
-    private val locTmp = IntArray(2)
-
-    fun notifyUserScrolling() {
-        scrollHoldUntilNs = System.nanoTime() + 220_000_000L
-    }
-
-    fun isScrollingNow(): Boolean = System.nanoTime() < scrollHoldUntilNs
-
-    fun notifyFrame() {
-        if (shaderId == "off" || gleamPhase > 0.78f || isScrollingNow()) return
-        val nowNs = System.nanoTime()
-        if (nowNs - lastNotifyNs < 33_000_000L) return
-        lastNotifyNs = nowNs
-        val screenH = listeners.firstOrNull()?.resources?.displayMetrics?.heightPixels ?: 2400
-        for (v in listeners) {
-            if (v.isAttachedToWindow && v.visibility == View.VISIBLE && v.width > 0 && v.height > 0) {
-                v.getLocationInWindow(locTmp)
-                if (locTmp[1] + v.height >= -120 && locTmp[1] <= screenH + 120) {
-                    v.postInvalidateOnAnimation()
-                }
-            }
-        }
-    }
-}
-
-/**
- * Config Card container with synchronized diagonal specular light-gleam sweep ("блик света").
- * Clipped cleanly to the card's rounded glass silhouette — zero touch interference!
- */
-class GleamConfigCardLayout(context: Context) : android.widget.LinearLayout(context) {
-    private val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
-    private val beamMatrix = Matrix()
-    private val rimRect = RectF()
-    private val clipPath = Path()
-    var cornerRadiusDp: Float = 24f
-    private val d = context.resources.displayMetrics.density
-    private val loc = IntArray(2)
-    private var cachedShaderId = ""
-    private var cachedAccent = 0
-    private var cachedSec = 0
-    private var cachedW = 0
-    private var lastClipW = -1f
-    private var lastClipH = -1f
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        GleamSyncEngine.registerCard(this)
-    }
-
-    override fun onDetachedFromWindow() {
-        GleamSyncEngine.unregisterCard(this)
-        super.onDetachedFromWindow()
-    }
-
-    private fun ensurePaints(w: Float) {
-        val sid = GleamSyncEngine.shaderId
-        val acc = GleamSyncEngine.accentColor
-        val sec = GleamSyncEngine.secColor
-        if (cachedShaderId == sid && cachedAccent == acc && cachedSec == sec && cachedW == w.toInt()) return
-        cachedShaderId = sid
-        cachedAccent = acc
-        cachedSec = sec
-        cachedW = w.toInt()
-
-        val bandW = (w * 0.62f).coerceAtLeast(160f * d)
-        val (wideColors, wideStops, coreColors) = when (sid) {
-            "cyber_plasma" -> Triple(
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    LiquidGlassCatalog.withAlpha(Color.parseColor("#00F5FF"), 0.14f),
-                    LiquidGlassCatalog.withAlpha(acc, 0.36f),
-                    Color.argb(135, 225, 252, 255),
-                    LiquidGlassCatalog.withAlpha(sec, 0.30f),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.24f, 0.44f, 0.50f, 0.60f, 1f),
-                intArrayOf(Color.TRANSPARENT, Color.argb(195, 235, 255, 255), Color.TRANSPARENT)
-            )
-            "liquid_chrome" -> Triple(
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    Color.argb(35, 220, 235, 255),
-                    Color.argb(150, 255, 255, 255),
-                    Color.argb(60, 185, 210, 255),
-                    Color.argb(120, 255, 255, 255),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.26f, 0.45f, 0.54f, 0.63f, 1f),
-                intArrayOf(Color.TRANSPARENT, Color.argb(210, 255, 255, 255), Color.TRANSPARENT)
-            )
-            "solar_corona" -> Triple(
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    LiquidGlassCatalog.withAlpha(Color.parseColor("#FF9F0A"), 0.18f),
-                    LiquidGlassCatalog.withAlpha(Color.parseColor("#FFD60A"), 0.36f),
-                    Color.argb(145, 255, 250, 220),
-                    LiquidGlassCatalog.withAlpha(acc, 0.24f),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.24f, 0.44f, 0.50f, 0.64f, 1f),
-                intArrayOf(Color.TRANSPARENT, Color.argb(195, 255, 248, 210), Color.TRANSPARENT)
-            )
-            "quantum_prism" -> Triple(
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    Color.argb(65, 56, 189, 248),
-                    Color.argb(95, 168, 85, 247),
-                    Color.argb(145, 255, 255, 255),
-                    Color.argb(95, 244, 114, 182),
-                    Color.argb(55, 52, 211, 153),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.22f, 0.38f, 0.50f, 0.62f, 0.78f, 1f),
-                intArrayOf(Color.TRANSPARENT, Color.argb(185, 255, 255, 255), Color.TRANSPARENT)
-            )
-            else -> Triple( // "silk_gleam"
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    LiquidGlassCatalog.withAlpha(acc, 0.14f),
-                    Color.argb(72, 255, 255, 255),
-                    Color.argb(138, 255, 255, 255),
-                    LiquidGlassCatalog.withAlpha(GleamSyncEngine.brightColor, 0.22f),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.22f, 0.43f, 0.50f, 0.62f, 1f),
-                intArrayOf(Color.TRANSPARENT, Color.argb(200, 255, 255, 255), Color.TRANSPARENT)
-            )
-        }
-        beamPaint.shader = LinearGradient(
-            -bandW * 0.5f, 0f, bandW * 0.5f, 0f,
-            wideColors, wideStops, Shader.TileMode.CLAMP
-        )
-        val coreW = (20f * d).coerceAtLeast(18f)
-        corePaint.shader = LinearGradient(
-            -coreW * 0.5f, 0f, coreW * 0.5f, 0f,
-            coreColors, floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-        )
-    }
-
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        val sid = GleamSyncEngine.shaderId
-        if (sid == "off" || width <= 0 || height <= 0) return
-
-        val p = GleamSyncEngine.gleamPhase
-        if (p > 0.76f) return
-        getLocationInWindow(loc)
-        val screenH = resources.displayMetrics.heightPixels
-        if (loc[1] + height < -120 || loc[1] > screenH + 120) return
-
-        val w = width.toFloat()
-        val h = height.toFloat()
-        ensurePaints(w)
-
-        val screenY = loc[1].toFloat()
-        val u = (p / 0.76f).coerceIn(0f, 1f)
-        // Cubic ease-in-out for luxurious Apple/VisionOS specular glide
-        val eased = if (u < 0.5f) 4f * u * u * u else 1f - (-2f * u + 2f).let { it * it * it } / 2f
-        val yParallax = (screenY * 0.14f)
-        val sweepSpan = w * 1.90f + 260f * d
-        val cx = -w * 0.45f - 90f * d + eased * sweepSpan - yParallax
-
-        val rad = cornerRadiusDp * d
-        beamMatrix.reset()
-        beamMatrix.setRotate(24f, 0f, 0f)
-        beamMatrix.postTranslate(cx, h * 0.5f)
-        beamPaint.shader?.setLocalMatrix(beamMatrix)
-        corePaint.shader?.setLocalMatrix(beamMatrix)
-        rimRect.set(0f, 0f, w, h)
-        canvas.drawRoundRect(rimRect, rad, rad, beamPaint)
-        canvas.drawRoundRect(rimRect, rad, rad, corePaint)
-
-        // Subtle synchronized glass rim specular glint as beam crosses the card
-        val centerDist = kotlin.math.abs((cx - w * 0.5f) / (w * 0.65f).coerceAtLeast(1f))
-        val rimGlow = (1f - centerDist).coerceIn(0f, 1f)
-        if (rimGlow > 0.05f) {
-            rimPaint.strokeWidth = 1.6f * d
-            rimPaint.color = Color.argb((rimGlow * 145f).toInt(), 255, 255, 255)
-            rimRect.set(1f * d, 1f * d, w - 1f * d, h - 1f * d)
-            canvas.drawRoundRect(rimRect, rad, rad, rimPaint)
-        }
-    }
-}
-
-/**
- * Jubilee v132 5-Shader Animated Background + Synchronized Light-Gleam Engine:
- * 1) silk_gleam    — Flowing liquid-silk light ribbons + drifting luminous orbs + stardust
- * 2) cyber_plasma  — Twin electric plasma waves + neon energy arcs + horizon glow
- * 3) liquid_chrome — Morphing metallic liquid-mercury caustics + mirror specular curtains
- * 4) solar_corona  — Cosmic nebula vortex + rising ember bokeh particles + pulsing halo rings
- * 5) quantum_prism — Iridescent rainbow interference waves + floating harmonic rings
- */
 class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(context) {
-    private var shaderId: String = "silk_gleam"
-    private var bgPhase: Float = 0f
-    private var gleamPhase: Float = 0f
-    private var bgAnimator: ValueAnimator? = null
-    private var gleamAnimator: ValueAnimator? = null
-
-    private val orbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
-    private val wavePath = Path()
-    private val d = context.resources.displayMetrics.density
-
-    private val orbShaderCache = java.util.HashMap<Long, RadialGradient>()
-    private val orbMatrix = Matrix()
-    private var chromeShader: LinearGradient? = null
-    private var chromeW = -1f
-    private var chromeH = -1f
-    private var chromeAccent = 0
-    private val chromeMatrix = Matrix()
+    private var shaderId: String = "off"
+    private var phase: Float = 0f
+    private var animator: ValueAnimator? = null
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val scanLinePaint = Paint()
+    private val shaderMatrix = Matrix()
+    private var cachedMode = ""
+    private var cachedW = 0
+    private var cachedH = 0
+    private val density = context.resources.displayMetrics.density
+    private var agslShader: Shader? = null
 
     init {
-        syncThemeToGleam()
-    }
-
-    private fun syncThemeToGleam() {
-        GleamSyncEngine.accentColor = theme.accent
-        GleamSyncEngine.secColor = theme.sec
-        GleamSyncEngine.brightColor = theme.accentBright
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+        visibility = GONE
     }
 
     fun setTheme(newTheme: LiquidTheme) {
         theme = newTheme
-        syncThemeToGleam()
+        cachedMode = ""
+        agslShader = null
         invalidate()
-        GleamSyncEngine.notifyFrame()
     }
 
     fun setShaderMode(id: String) {
-        shaderId = if (LiquidGlassCatalog.SHADERS.any { it.id == id }) id else "silk_gleam"
-        GleamSyncEngine.shaderId = shaderId
-        bgAnimator?.cancel()
-        gleamAnimator?.cancel()
-        bgAnimator = null
-        gleamAnimator = null
+        shaderId = id
+        cachedMode = ""
+        agslShader = null
+        animator?.cancel()
+        animator = null
 
-        if (shaderId == "off") {
+        if (id == "off") {
             visibility = GONE
-            GleamSyncEngine.notifyFrame()
             return
         }
         visibility = VISIBLE
-        syncThemeToGleam()
-
-        val bgDur = when (shaderId) {
-            "cyber_plasma" -> 11000L
-            "liquid_chrome" -> 13000L
-            "solar_corona" -> 15000L
-            "quantum_prism" -> 14000L
-            else -> 16000L // silk_gleam
+        if (id == "scanline" && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            invalidate()
+            return
         }
-        bgAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = bgDur
+        val dur = when (id) {
+            "aurora" -> 16000L
+            "prism" -> 9000L
+            else -> 12000L
+        }
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = dur
             repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
-            interpolator = LinearInterpolator()
-            var lastBgDrawNs = 0L
-            addUpdateListener {
-                bgPhase = it.animatedValue as Float
-                GleamSyncEngine.bgPhase = bgPhase
-                if (GleamSyncEngine.isScrollingNow()) return@addUpdateListener
-                val nowNs = System.nanoTime()
-                if (nowNs - lastBgDrawNs >= 33_000_000L) {
-                    lastBgDrawNs = nowNs
-                    invalidate()
-                }
-            }
-            start()
-        }
-
-        // Dedicated smooth synchronized light-gleam sweep cycle across ALL config cards!
-        val gleamDur = when (shaderId) {
-            "cyber_plasma" -> 2800L
-            "liquid_chrome" -> 3200L
-            "solar_corona" -> 3600L
-            "quantum_prism" -> 3400L
-            else -> 3200L
-        }
-        gleamAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = gleamDur
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
+            repeatMode = if (id == "prism") ValueAnimator.REVERSE else ValueAnimator.RESTART
             interpolator = LinearInterpolator()
             addUpdateListener {
-                gleamPhase = it.animatedValue as Float
-                GleamSyncEngine.gleamPhase = gleamPhase
-                GleamSyncEngine.notifyFrame()
+                phase = it.animatedValue as Float
+                invalidate()
             }
             start()
         }
@@ -1138,236 +697,172 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
     }
 
     fun pause() {
-        bgAnimator?.pause()
-        gleamAnimator?.pause()
+        animator?.pause()
     }
 
     fun resume() {
-        if (shaderId != "off") {
-            bgAnimator?.resume()
-            gleamAnimator?.resume()
-        }
+        if (shaderId != "off") animator?.resume()
     }
 
     fun release() {
-        bgAnimator?.cancel()
-        gleamAnimator?.cancel()
-        bgAnimator = null
-        gleamAnimator = null
+        animator?.cancel()
+        animator = null
+        agslShader = null
     }
 
-    private fun drawGlowingOrb(canvas: Canvas, cx: Float, cy: Float, radius: Float, color: Int, alpha: Float) {
-        if (radius <= 1f) return
-        val aKey = (alpha * 100f).toInt().coerceIn(0, 100)
-        val cacheKey = (color.toLong() shl 8) or (aKey.toLong() and 0xFFL)
-        var rg = orbShaderCache[cacheKey]
-        if (rg == null) {
-            if (orbShaderCache.size > 24) orbShaderCache.clear()
-            rg = RadialGradient(
-                0f, 0f, 1f,
-                intArrayOf(
-                    LiquidGlassCatalog.withAlpha(color, alpha),
-                    LiquidGlassCatalog.withAlpha(color, alpha * 0.35f),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.45f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            orbShaderCache[cacheKey] = rg
+    private fun buildAgslIfSupported(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return try {
+            val src = when (shaderId) {
+                "aurora" -> """
+                    uniform float2 uRes;
+                    uniform float uTime;
+                    uniform float3 uColA;
+                    uniform float3 uColB;
+                    half4 main(float2 fragCoord) {
+                        float2 uv = fragCoord / max(uRes, float2(1.0));
+                        float t = uTime * 6.2831853;
+                        float w1 = sin(uv.x * 4.2 + t + sin(uv.y * 3.1 - t * 0.7)) * 0.5 + 0.5;
+                        float w2 = cos(uv.y * 5.0 - t * 0.85 + cos(uv.x * 2.8 + t * 0.5)) * 0.5 + 0.5;
+                        float ribbon = pow(w1 * w2, 1.45);
+                        float caustic = pow(max(0.0, sin((uv.x + uv.y) * 9.0 - t * 1.4)), 6.0) * 0.16;
+                        float3 col = mix(uColA, uColB, w2) + float3(caustic);
+                        float alpha = clamp(ribbon * 0.34 + caustic * 0.5, 0.0, 0.36);
+                        return half4(col * alpha, alpha);
+                    }
+                """.trimIndent()
+                "prism" -> """
+                    uniform float2 uRes;
+                    uniform float uTime;
+                    uniform float3 uColA;
+                    uniform float3 uColB;
+                    half4 main(float2 fragCoord) {
+                        float2 uv = fragCoord / max(uRes, float2(1.0));
+                        float t = uTime * 3.1415926;
+                        float diag = uv.x * 0.85 + uv.y * 0.55 - 0.55 + sin(t) * 0.24;
+                        float band = exp(-diag * diag * 18.0);
+                        float r = exp(-pow(diag - 0.028, 2.0) * 26.0);
+                        float g = exp(-pow(diag, 2.0) * 26.0);
+                        float b = exp(-pow(diag + 0.028, 2.0) * 26.0);
+                        float3 disp = float3(r, g, b) * 0.55 + mix(uColA, uColB, uv.y) * band * 0.75;
+                        float shimmer = pow(max(0.0, sin(uv.x * 16.0 - uv.y * 10.0 + t * 2.0)), 8.0) * 0.12;
+                        float3 col = clamp(disp + float3(shimmer), 0.0, 1.0);
+                        float alpha = clamp(band * 0.28 + shimmer * 0.45, 0.0, 0.32);
+                        return half4(col * alpha, alpha);
+                    }
+                """.trimIndent()
+                "scanline" -> """
+                    uniform float2 uRes;
+                    uniform float uTime;
+                    uniform float3 uColA;
+                    uniform float3 uColB;
+                    half4 main(float2 fragCoord) {
+                        float2 uv = fragCoord / max(uRes, float2(1.0));
+                        float scan = step(0.55, fract(fragCoord.y * 0.24));
+                        float sweepY = fract(uTime);
+                        float beam = exp(-pow((uv.y - sweepY) * 9.0, 2.0));
+                        float3 col = mix(uColA, uColB, beam);
+                        float alpha = clamp(scan * 0.08 + beam * 0.16, 0.0, 0.22);
+                        return half4(col * alpha, alpha);
+                    }
+                """.trimIndent()
+                else -> return false
+            }
+            val rs = AgslShaderBridge.create(src)
+            agslShader = rs
+            paint.shader = rs
+            true
+        } catch (_: Throwable) {
+            agslShader = null
+            false
         }
-        orbMatrix.reset()
-        orbMatrix.setScale(radius, radius)
-        orbMatrix.postTranslate(cx, cy)
-        rg.setLocalMatrix(orbMatrix)
-        orbPaint.shader = rg
-        canvas.drawCircle(cx, cy, radius, orbPaint)
+    }
+
+    private fun rebuildShader(w: Float, h: Float) {
+        cachedMode = shaderId
+        cachedW = width
+        cachedH = height
+        if (buildAgslIfSupported()) {
+            return
+        }
+        when (shaderId) {
+            "aurora" -> {
+                paint.shader = SweepGradient(
+                    w * 0.5f, h * 0.45f,
+                    intArrayOf(
+                        LiquidGlassCatalog.withAlpha(theme.accent, 0.34f),
+                        Color.TRANSPARENT,
+                        LiquidGlassCatalog.withAlpha(theme.sec, 0.30f),
+                        Color.TRANSPARENT,
+                        LiquidGlassCatalog.withAlpha(theme.accent, 0.34f)
+                    ),
+                    floatArrayOf(0f, 0.30f, 0.50f, 0.70f, 1f)
+                )
+            }
+            "prism" -> {
+                paint.shader = LinearGradient(
+                    -w * 0.2f, 0f, w * 1.2f, h,
+                    intArrayOf(
+                        LiquidGlassCatalog.withAlpha(theme.accent, 0.30f),
+                        Color.TRANSPARENT,
+                        LiquidGlassCatalog.withAlpha(theme.sec, 0.30f),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.40f, 0.68f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            "scanline" -> {
+                paint.shader = null
+                scanLinePaint.color = LiquidGlassCatalog.withAlpha(theme.accent, 0.14f)
+                scanLinePaint.strokeWidth = (1f * density).coerceAtLeast(1f)
+            }
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
         if (shaderId == "off" || width <= 0 || height <= 0) return
         val w = width.toFloat()
         val h = height.toFloat()
-        val tau = (Math.PI * 2.0).toFloat()
-        val t = bgPhase * tau
-
+        if (cachedMode != shaderId || cachedW != width || cachedH != height) {
+            rebuildShader(w, h)
+        }
+        val activeAgsl = agslShader
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activeAgsl != null) {
+            AgslShaderBridge.updateUniforms(activeAgsl, w, h, phase, theme.accent, theme.sec)
+            canvas.drawRect(0f, 0f, w, h, paint)
+            return
+        }
         when (shaderId) {
-            "silk_gleam" -> drawSilkGleamBg(canvas, w, h, t)
-            "cyber_plasma" -> drawCyberPlasmaBg(canvas, w, h, t)
-            "liquid_chrome" -> drawLiquidChromeBg(canvas, w, h, t)
-            "solar_corona" -> drawSolarCoronaBg(canvas, w, h, t)
-            "quantum_prism" -> drawQuantumPrismBg(canvas, w, h, t)
-        }
-    }
-
-    // SHADER 1: Блик Света — Liquid Velvet Silk Waves + Drifting Luminous Orbs + Specular Stardust
-    private fun drawSilkGleamBg(canvas: Canvas, w: Float, h: Float, t: Float) {
-        val rBig = w.coerceAtLeast(h) * 0.55f
-        drawGlowingOrb(canvas, w * (0.25f + 0.22f * kotlin.math.sin(t)), h * (0.18f + 0.14f * kotlin.math.cos(t)), rBig, theme.accent, 0.28f)
-        drawGlowingOrb(canvas, w * (0.78f - 0.24f * kotlin.math.cos(t)), h * (0.76f - 0.18f * kotlin.math.sin(t)), rBig * 0.92f, theme.sec, 0.26f)
-        drawGlowingOrb(canvas, w * (0.50f + 0.30f * kotlin.math.sin(t + 1.8f)), h * (0.48f + 0.20f * kotlin.math.cos(t + 0.7f)), rBig * 0.65f, theme.accentBright, 0.16f)
-
-        // 3 silky flowing light ribbons
-        for (k in 0..2) {
-            wavePath.reset()
-            val yBase = h * (0.24f + k * 0.26f)
-            val amp = (28f + k * 14f) * d
-            val freq = 2.2f + k * 0.7f
-            val ph = t * (1 + k) + k * 1.4f
-            var x = -20f * d
-            var first = true
-            while (x <= w + 24f * d) {
-                val u = x / w
-                val y = yBase + kotlin.math.sin(u * freq * 3.14159f + ph) * amp + kotlin.math.cos(u * 4.5f - t) * (amp * 0.4f)
-                if (first) { wavePath.moveTo(x, y); first = false } else wavePath.lineTo(x, y)
-                x += 22f * d
+            "aurora" -> {
+                shaderMatrix.reset()
+                shaderMatrix.setRotate(phase * 360f, w * 0.5f, h * 0.45f)
+                paint.shader?.setLocalMatrix(shaderMatrix)
+                canvas.drawRect(0f, 0f, w, h, paint)
             }
-            ribbonPaint.strokeWidth = (28f - k * 5f) * d
-            ribbonPaint.color = LiquidGlassCatalog.withAlpha(if (k == 1) theme.sec else theme.accentBright, 0.10f)
-            canvas.drawPath(wavePath, ribbonPaint)
-
-            ribbonPaint.strokeWidth = (2.2f) * d
-            ribbonPaint.color = Color.argb(65, 255, 255, 255)
-            canvas.drawPath(wavePath, ribbonPaint)
-        }
-
-        // Delicate twinkling stardust
-        for (i in 0 until 18) {
-            val seed = i * 1.73205f
-            val px = ((kotlin.math.sin(seed * 3.1f + t) * 0.5f + 0.5f) * w)
-            val py = (((i / 18f) + bgPhase * (1 + (i % 2))) % 1.0f) * h
-            val tw = (kotlin.math.sin(t * 2f + seed * 5f) * 0.5f + 0.5f)
-            particlePaint.color = Color.argb((40 + tw * 135).toInt(), 255, 255, 255)
-            canvas.drawCircle(px, py, (1.1f + tw * 1.6f) * d, particlePaint)
-        }
-    }
-
-    // SHADER 2: Кибер-Плазма — Electric Plasma Waves + Neon Energy Arcs + Cyber Horizon
-    private fun drawCyberPlasmaBg(canvas: Canvas, w: Float, h: Float, t: Float) {
-        val cyan = 0xFF00F5FF.toInt()
-        val mag = 0xFFD946EF.toInt()
-        val r = w.coerceAtLeast(h) * 0.58f
-        drawGlowingOrb(canvas, w * (0.20f + 0.35f * kotlin.math.sin(t)), h * (0.30f + 0.20f * kotlin.math.cos(t * 2f)), r, cyan, 0.25f)
-        drawGlowingOrb(canvas, w * (0.80f - 0.32f * kotlin.math.sin(t)), h * (0.68f - 0.22f * kotlin.math.cos(t)), r * 0.95f, mag, 0.24f)
-        drawGlowingOrb(canvas, w * 0.5f, h * (0.5f + 0.25f * kotlin.math.sin(t * 2f)), r * 0.60f, theme.accent, 0.20f)
-
-        // 4 electric neon plasma arcs
-        for (k in 0..3) {
-            wavePath.reset()
-            val yBase = h * (0.15f + k * 0.22f)
-            val ph = t * (1 + (k % 2)) + k * 1.1f
-            var x = 0f
-            var first = true
-            while (x <= w + 18f * d) {
-                val u = x / w
-                val y = yBase + kotlin.math.sin(u * 9.5f + ph) * (22f * d) * kotlin.math.cos(u * 3.14f + t)
-                if (first) { wavePath.moveTo(x, y); first = false } else wavePath.lineTo(x, y)
-                x += 16f * d
+            "prism" -> {
+                val dx = (phase - 0.5f) * w * 0.22f
+                val dy = (phase - 0.5f) * h * 0.12f
+                shaderMatrix.reset()
+                shaderMatrix.setTranslate(dx, dy)
+                paint.shader?.setLocalMatrix(shaderMatrix)
+                canvas.drawRect(0f, 0f, w, h, paint)
             }
-            ribbonPaint.strokeWidth = 10f * d
-            ribbonPaint.color = LiquidGlassCatalog.withAlpha(if (k % 2 == 0) cyan else theme.accentBright, 0.16f)
-            canvas.drawPath(wavePath, ribbonPaint)
-
-            ribbonPaint.strokeWidth = 1.6f * d
-            ribbonPaint.color = Color.argb(120, 225, 255, 255)
-            canvas.drawPath(wavePath, ribbonPaint)
-        }
-    }
-
-    // SHADER 3: Жидкий Хром — Liquid-Mercury Metallic Curtains & Specular Mirror Waves
-    private fun drawLiquidChromeBg(canvas: Canvas, w: Float, h: Float, t: Float) {
-        val silver = 0xFFE2E8F0.toInt()
-        val steel = 0xFF94A3B8.toInt()
-        val sweep = kotlin.math.sin(t) * w * 0.35f
-        if (chromeShader == null || chromeW != w || chromeH != h || chromeAccent != theme.accent) {
-            chromeW = w
-            chromeH = h
-            chromeAccent = theme.accent
-            chromeShader = LinearGradient(
-                0f, 0f, w, h,
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    LiquidGlassCatalog.withAlpha(steel, 0.22f),
-                    LiquidGlassCatalog.withAlpha(silver, 0.28f),
-                    LiquidGlassCatalog.withAlpha(theme.accent, 0.20f),
-                    LiquidGlassCatalog.withAlpha(silver, 0.24f),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.20f, 0.38f, 0.55f, 0.74f, 1f),
-                Shader.TileMode.MIRROR
-            )
-        }
-        chromeMatrix.reset()
-        chromeMatrix.setTranslate(sweep, 0f)
-        chromeShader?.setLocalMatrix(chromeMatrix)
-        fillPaint.shader = chromeShader
-        canvas.drawRect(0f, 0f, w, h, fillPaint)
-        fillPaint.shader = null
-
-        // Morphing liquid-chrome caustic bands
-        for (k in 0..2) {
-            val cy = h * (0.22f + k * 0.28f) + kotlin.math.sin(t + k * 2.1f) * 40f * d
-            val cx = w * (0.5f + 0.36f * kotlin.math.cos(t * (1 + (k % 2)) + k))
-            drawGlowingOrb(canvas, cx, cy, w * 0.52f, if (k == 1) theme.accentBright else silver, 0.22f)
-        }
-    }
-
-    // SHADER 4: Солнечная Корона — Radiant Nebula Vortex + Rising Glowing Ember Bokeh + Coronal Rings
-    private fun drawSolarCoronaBg(canvas: Canvas, w: Float, h: Float, t: Float) {
-        val gold = 0xFFFFD60A.toInt()
-        val amber = 0xFFFF6B00.toInt()
-        val cx = w * (0.50f + 0.16f * kotlin.math.sin(t))
-        val cy = h * (0.34f + 0.10f * kotlin.math.cos(t))
-        val r = w.coerceAtLeast(h) * 0.58f
-        drawGlowingOrb(canvas, cx, cy, r, gold, 0.26f)
-        drawGlowingOrb(canvas, w - cx, h * 0.78f, r * 0.85f, amber, 0.24f)
-        drawGlowingOrb(canvas, w * 0.5f, h * 0.52f, r * 0.65f, theme.accent, 0.16f)
-
-        // Pulsing coronal halo rings
-        for (i in 0..2) {
-            val p = (bgPhase + i * 0.333f) % 1.0f
-            val rad = (45f + p * w * 0.75f) * 1f
-            val al = ((1f - p) * 75f).toInt().coerceIn(0, 75)
-            ringPaint.strokeWidth = (3f - p * 2f).coerceAtLeast(1f) * d
-            ringPaint.color = Color.argb(al, 255, 224, 120)
-            canvas.drawCircle(cx, cy, rad, ringPaint)
-        }
-
-        // Rising warm ember bokeh particles
-        for (i in 0 until 22) {
-            val seed = i * 2.39996f
-            val prog = (bgPhase * (1 + (i % 2)) + i / 22f) % 1.0f
-            val py = h * (1.05f - prog * 1.15f)
-            val px = ((i * 0.173f) % 1.0f) * w + kotlin.math.sin(t * 2f + seed) * 26f * d
-            val alpha = (kotlin.math.sin(prog * 3.14159f) * 165f).toInt().coerceIn(0, 165)
-            particlePaint.color = if (i % 2 == 0) Color.argb(alpha, 255, 214, 70) else Color.argb(alpha, 255, 130, 50)
-            canvas.drawCircle(px, py, (2.2f + (i % 4) * 1.3f) * d, particlePaint)
-        }
-    }
-
-    // SHADER 5: Квантовая Призма — Iridescent Rainbow Interference + Floating Harmonic Rings
-    private fun drawQuantumPrismBg(canvas: Canvas, w: Float, h: Float, t: Float) {
-        val c1 = 0xFF38BDF8.toInt()
-        val c2 = 0xFFA855F7.toInt()
-        val c3 = 0xFFF472B6.toInt()
-        val c4 = 0xFF34D399.toInt()
-        val r = w.coerceAtLeast(h) * 0.52f
-        drawGlowingOrb(canvas, w * (0.22f + 0.28f * kotlin.math.cos(t)), h * (0.22f + 0.18f * kotlin.math.sin(t)), r, c1, 0.25f)
-        drawGlowingOrb(canvas, w * (0.78f - 0.25f * kotlin.math.sin(t)), h * (0.38f + 0.22f * kotlin.math.cos(t)), r, c2, 0.25f)
-        drawGlowingOrb(canvas, w * (0.32f + 0.30f * kotlin.math.sin(t + 2f)), h * (0.76f - 0.16f * kotlin.math.cos(t)), r * 0.90f, c3, 0.23f)
-        drawGlowingOrb(canvas, w * (0.74f - 0.22f * kotlin.math.cos(t + 1f)), h * (0.82f - 0.20f * kotlin.math.sin(t)), r * 0.80f, c4, 0.20f)
-
-        // Floating iridescent harmonic rings
-        for (i in 0..3) {
-            val cx = w * (0.20f + i * 0.20f + 0.12f * kotlin.math.sin(t + i * 1.3f))
-            val cy = h * (0.25f + (i % 3) * 0.25f + 0.10f * kotlin.math.cos(t + i))
-            val rad = (48f + i * 24f + 12f * kotlin.math.sin(t * 2f + i)) * d
-            ringPaint.strokeWidth = 2.0f * d
-            ringPaint.color = LiquidGlassCatalog.withAlpha(when (i) { 0 -> c1; 1 -> c2; 2 -> c3; else -> c4 }, 0.32f)
-            canvas.drawCircle(cx, cy, rad, ringPaint)
+            "scanline" -> {
+                val step = (4f * density).coerceAtLeast(4f)
+                var y = 0f
+                while (y < h) {
+                    canvas.drawLine(0f, y, w, y, scanLinePaint)
+                    y += step
+                }
+            }
         }
     }
 }
 
+/**
+ * Exact 1-to-1 Native Canvas replica of #gyroRadarWrap SVG radar in index.html
+ */
 class GyroRadarView(context: Context, private var theme: LiquidTheme) : View(context) {
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -1695,12 +1190,6 @@ class CircularAvatarView(context: Context, private var theme: LiquidTheme) : Vie
     fun setTheme(newTheme: LiquidTheme) {
         theme = newTheme
         setAvatarSphereBackground()
-        invalidate()
-    }
-
-    fun setAvatarBitmap(bmp: Bitmap?, fallbackText: String) {
-        labelText = fallbackText.ifEmpty { "P" }
-        bitmap = bmp
         invalidate()
     }
 

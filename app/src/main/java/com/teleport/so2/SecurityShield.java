@@ -13,6 +13,8 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -72,9 +74,9 @@ public class SecurityShield {
         if (hwid == null || hwid.trim().isEmpty()) return;
         cachedHwid = hwid.trim().toLowerCase(Locale.US);
         if (ctx != null) {
-            ctx.getSharedPreferences(StrVault.d(35552, new byte[]{32,-57,115,-104,40,51,-64,54,111,-93,29,119,-73,35,-83,26,-78,-102,31,61,62}), Context.MODE_PRIVATE)
+            ctx.getSharedPreferences("SO2TeleportPrefs_V410", Context.MODE_PRIVATE)
                     .edit()
-                    .putString(StrVault.d(39135, new byte[]{98,-86,-25,30,72,-69,12,45,-52,-121,3,-31,122,88,67,92,86,112}), cachedHwid)
+                    .putString("bound_working_hwid", cachedHwid)
                     .apply();
         }
     }
@@ -84,8 +86,8 @@ public class SecurityShield {
             return cachedHwid;
         }
         if (ctx != null) {
-            String bound = ctx.getSharedPreferences(StrVault.d(42718, new byte[]{-76,43,47,-38,-67,-96,-103,-18,-88,-69,-4,-97,13,82,-98,-5,108,-50,-127,86,-125}), Context.MODE_PRIVATE)
-                    .getString(StrVault.d(46301, new byte[]{17,-31,90,65,96,84,-126,122,22,65,-52,-7,39,-60,-128,121,-13,76}), "");
+            String bound = ctx.getSharedPreferences("SO2TeleportPrefs_V410", Context.MODE_PRIVATE)
+                    .getString("bound_working_hwid", "");
             if (bound != null && bound.length() >= 8) {
                 cachedHwid = bound.trim().toLowerCase(Locale.US);
                 return cachedHwid;
@@ -109,14 +111,14 @@ public class SecurityShield {
                 byte[] digest = signWithTeeHmac(drmId);
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < Math.min(8, digest.length); i++) {
-                    sb.append(String.format(StrVault.d(49884, new byte[]{-39,-117,-61,-117}), digest[i]));
+                    sb.append(String.format("%02x", digest[i]));
                 }
                 cachedHwid = sb.toString();
                 return cachedHwid;
             }
         } catch (Throwable ignored) {}
 
-        cachedHwid = StrVault.d(53467, new byte[]{51,-15,25,-69,68,-18,-13,39,60,-91,-15});
+        cachedHwid = "hw_fallback";
         return cachedHwid;
     }
 
@@ -146,10 +148,10 @@ public class SecurityShield {
                 }
             }
             if (certBytes != null) {
-                MessageDigest md = MessageDigest.getInstance(StrVault.d(57050, new byte[]{-29,24,119,120,-35,-6,86}));
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
                 byte[] d = md.digest(certBytes);
                 StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < 8; i++) sb.append(String.format(StrVault.d(60633, new byte[]{20,31,56,112}), d[i]));
+                for (int i = 0; i < 8; i++) sb.append(String.format("%02x", d[i]));
                 return sb.toString();
             }
         } catch (Throwable ignored) {}
@@ -157,28 +159,28 @@ public class SecurityShield {
     }
 
     private static byte[] signWithTeeHmac(byte[] data) throws Exception {
-        KeyStore ks = KeyStore.getInstance(StrVault.d(6216, new byte[]{-101,75,-113,12,20,-87,77,-34,117,20,-67,-46,51,20,-73}));
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
-        String hmacAlias = StrVault.d(9799, new byte[]{-118,99,46,89,71,2,-70,71,17,-70,-84,-93,73,39,79,56,20,16,-96});
+        String hmacAlias = "so2_tee_hmac_hw_v10";
         SecretKey hmacKey;
         if (!ks.containsAlias(hmacAlias)) {
-            KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, StrVault.d(13382, new byte[]{-121,56,-128,75,-43,-100,20,58,-94,4,93,114,73,21,106}));
+            KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore");
             kg.init(new KeyGenParameterSpec.Builder(hmacAlias, KeyProperties.PURPOSE_SIGN).build());
             hmacKey = kg.generateKey();
         } else {
             hmacKey = ((KeyStore.SecretKeyEntry) ks.getEntry(hmacAlias, null)).getSecretKey();
         }
-        Mac mac = Mac.getInstance(StrVault.d(16965, new byte[]{-89,-96,-39,-126,-63,123,119,12,-107,84}));
+        Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(hmacKey);
         return mac.doFinal(data);
     }
 
     private static SecretKey openTeeAesVaultKey() throws Exception {
-        KeyStore ks = KeyStore.getInstance(StrVault.d(20548, new byte[]{98,-38,92,-9,73,47,49,37,-36,11,-92,-78,-72,-44,34}));
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
-        String aesAlias = StrVault.d(24131, new byte[]{96,-17,-122,-116,-9,48,-42,-3,0,-13,51,103,-69,-31,-98,35,16,-51,59});
+        String aesAlias = "so2_tee_aes_gcm_v10";
         if (!ks.containsAlias(aesAlias)) {
-            KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, StrVault.d(27714, new byte[]{-58,67,-56,5,102,70,48,37,-67,50,105,18,-126,50,-111}));
+            KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
             kg.init(new KeyGenParameterSpec.Builder(
                     aesAlias,
                     KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
@@ -195,12 +197,12 @@ public class SecurityShield {
         if (ctx == null || value == null) return;
         try {
             SecretKey secretKey = openTeeAesVaultKey();
-            Cipher cipher = Cipher.getInstance(StrVault.d(31297, new byte[]{67,63,15,-23,112,19,104,-126,53,70,31,-103,-29,-14,25,122,35}));
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, secretKey);
             byte[] iv = cipher.getIV();
             byte[] enc = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
             String combined = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(enc, Base64.NO_WRAP);
-            ctx.getSharedPreferences(StrVault.d(34880, new byte[]{-46,44,-18,-85,-59,73,-125,19,-31,20,127,40,-84,-32,-66,-26,-45}), Context.MODE_PRIVATE)
+            ctx.getSharedPreferences("so2_tee_store_v10", Context.MODE_PRIVATE)
                     .edit().putString(sha256Hex(slotName), combined).apply();
         } catch (Throwable ignored) {}
     }
@@ -208,14 +210,14 @@ public class SecurityShield {
     public static String getSecurePref(Context ctx, String slotName) {
         if (ctx == null) return "";
         try {
-            String raw = ctx.getSharedPreferences(StrVault.d(38463, new byte[]{39,-30,-53,-66,59,111,-19,14,-83,124,126,14,73,-14,-62,51,-120}), Context.MODE_PRIVATE)
+            String raw = ctx.getSharedPreferences("so2_tee_store_v10", Context.MODE_PRIVATE)
                     .getString(sha256Hex(slotName), "");
             if (raw == null || !raw.contains(":")) return "";
             String[] parts = raw.split(":", 2);
             byte[] iv = Base64.decode(parts[0], Base64.NO_WRAP);
             byte[] enc = Base64.decode(parts[1], Base64.NO_WRAP);
             SecretKey secretKey = openTeeAesVaultKey();
-            Cipher cipher = Cipher.getInstance(StrVault.d(42046, new byte[]{-9,-43,-88,-95,90,97,98,72,113,-58,14,-61,-59,-63,29,63,-100}));
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(128, iv));
             return new String(cipher.doFinal(enc), StandardCharsets.UTF_8);
         } catch (Throwable t) {
@@ -230,19 +232,19 @@ public class SecurityShield {
         bgGuard.execute(() -> {
             try {
                 startBackgroundGuard(ctx);
-                putSecurePref(ctx, StrVault.d(45629, new byte[]{-22,-83,61,-75,-68,-112,77,88,52,120,-68,-41,15,-110,-48}), clean);
+                putSecurePref(ctx, "active_lic_slot", clean);
             } catch (Throwable ignored) {}
         });
     }
 
     public static boolean isSessionCryptographicallyValid(Context ctx) {
-        return NativeGuard.isIntegrityOk() && NativeGuard.isSessionActive() && getVerifiedKey(ctx).length() >= 5 && runtimeClean;
+        return getVerifiedKey(ctx).length() >= 5 && runtimeClean;
     }
 
     public static String getVerifiedKey(Context ctx) {
         if (cachedVerifiedKey != null && cachedVerifiedKey.length() >= 5) return cachedVerifiedKey;
         if (ctx != null) {
-            String k = getSecurePref(ctx, StrVault.d(49212, new byte[]{-91,96,-121,-45,-48,-50,-110,25,-67,-11,-48,69,-70,58,-1}));
+            String k = getSecurePref(ctx, "active_lic_slot");
             if (k != null && k.length() >= 5) {
                 cachedVerifiedKey = k;
                 return k;
@@ -254,16 +256,32 @@ public class SecurityShield {
     public static void clearSessionToken(Context ctx) {
         cachedVerifiedKey = "";
         if (ctx != null) {
-            ctx.getSharedPreferences(StrVault.d(52795, new byte[]{16,-15,-101,37,-76,-107,46,87,6,-66,39,-2,-28,31,117,-90,63}), Context.MODE_PRIVATE).edit().clear().apply();
+            ctx.getSharedPreferences("so2_tee_store_v10", Context.MODE_PRIVATE).edit().clear().apply();
         }
     }
 
+    public static void hardenWebView(WebView wv, Window window) {
+        try {
+            WebView.setWebContentsDebuggingEnabled(false);
+            if (wv != null) {
+                WebSettings ws = wv.getSettings();
+                ws.setAllowFileAccess(false);
+                ws.setAllowContentAccess(false);
+                ws.setAllowFileAccessFromFileURLs(false);
+                ws.setAllowUniversalAccessFromFileURLs(false);
+                ws.setSavePassword(false);
+            }
+            if (window != null) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            }
+        } catch (Throwable ignored) {}
+    }
 
     private static String sha256Hex(String in) throws Exception {
-        MessageDigest md = MessageDigest.getInstance(StrVault.d(56378, new byte[]{-29,11,118,-91,78,-56,-34}));
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
         byte[] d = md.digest(in.getBytes(StandardCharsets.UTF_8));
         StringBuilder sb = new StringBuilder();
-        for (byte b : d) sb.append(String.format(StrVault.d(59961, new byte[]{39,-73,119,-107}), b));
+        for (byte b : d) sb.append(String.format("%02x", b));
         return sb.toString();
     }
 }

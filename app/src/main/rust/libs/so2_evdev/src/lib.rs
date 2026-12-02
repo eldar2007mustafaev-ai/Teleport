@@ -76,11 +76,6 @@ pub const fn eviocgname(len: u32) -> c_uint {
 }
 
 #[inline]
-pub const fn eviocgphys(len: u32) -> c_uint {
-    ioc(2, b'E', 0x07, len)
-}
-
-#[inline]
 pub const fn eviocgprop(len: u32) -> c_uint {
     ioc(2, b'E', 0x09, len)
 }
@@ -235,7 +230,6 @@ pub fn boost_realtime_priority() {
 pub struct TouchDevice {
     pub path: String,
     pub name: String,
-    pub phys: String,
     pub min_x: i32,
     pub max_x: i32,
     pub min_y: i32,
@@ -268,7 +262,6 @@ impl Default for TouchDevice {
         Self {
             path: String::new(),
             name: String::new(),
-            phys: String::new(),
             min_x: 0,
             max_x: 1080,
             min_y: 0,
@@ -366,30 +359,6 @@ pub struct SlotState {
     pub virtually_lifted: bool,
     pub total_travel_px: f32,
     pub virt_tid: i32,
-    // v115 Pro DSP state: 2nd noise cutoff accumulator, 1-frame prediction debt, smooth settle & heading
-    pub noise_acc_x: f32,
-    pub noise_acc_y: f32,
-    pub pred_debt_x: f32,
-    pub pred_debt_y: f32,
-    pub settle_start_ms: i64,
-    pub settle_until_ms: i64,
-    pub smooth_dir_x: f32,
-    pub smooth_dir_y: f32,
-    // v116 Anti-Tremor & strict-1.00x MicroBoost state
-    pub tremor_flip_count: u8,
-    pub tremor_last_ms: i64,
-    pub tremor_last_dx: f32,
-    pub tremor_last_dy: f32,
-    pub micro_debt_x: f32,
-    pub micro_debt_y: f32,
-    pub anchor_broken: bool,
-    pub ema_vx: f32,
-    pub ema_vy: f32,
-    pub inertia_vx: f32,
-    pub inertia_vy: f32,
-    pub entropy_seed: u64,
-    pub anti_rail_streak: u8,
-    pub last_aux_breathe_ms: i64,
 }
 
 impl SlotState {
@@ -405,8 +374,6 @@ impl SlotState {
         self.need_pause_brake = false;
         self.pending_hard_brake = false;
         self.hard_brake_due_ms = 0;
-        self.last_touch_major = 0;
-        self.last_width_major = 0;
         self.has_dirty_touch_major = false;
         self.has_dirty_pressure = false;
         self.accum_x = 0.0;
@@ -441,27 +408,6 @@ impl SlotState {
         self.virtually_lifted = false;
         self.total_travel_px = 0.0;
         self.virt_tid = -1;
-        self.noise_acc_x = 0.0;
-        self.noise_acc_y = 0.0;
-        self.pred_debt_x = 0.0;
-        self.pred_debt_y = 0.0;
-        self.settle_start_ms = 0;
-        self.settle_until_ms = 0;
-        self.smooth_dir_x = 0.0;
-        self.smooth_dir_y = 0.0;
-        self.tremor_flip_count = 0;
-        self.tremor_last_ms = 0;
-        self.tremor_last_dx = 0.0;
-        self.tremor_last_dy = 0.0;
-        self.micro_debt_x = 0.0;
-        self.micro_debt_y = 0.0;
-        self.anchor_broken = false;
-        self.ema_vx = 0.0;
-        self.ema_vy = 0.0;
-        self.inertia_vx = 0.0;
-        self.inertia_vy = 0.0;
-        self.anti_rail_streak = 0;
-        self.last_aux_breathe_ms = 0;
     }
 }
 
@@ -532,12 +478,7 @@ pub fn discover_touchscreen() -> TouchDevice {
     let mut best = TouchDevice::default();
     let mut best_score: i64 = -1;
 
-    for i in 0..128 {
-        if let Ok(link) = std::fs::read_link(format!("/sys/class/input/event{}", i)) {
-            if link.to_string_lossy().contains("/virtual/") {
-                continue;
-            }
-        }
+    for i in 0..64 {
         let path = format!("/dev/input/event{}", i);
         let Ok(cpath) = CString::new(path.as_str()) else {
             continue;
@@ -613,11 +554,6 @@ pub fn discover_touchscreen() -> TouchDevice {
                     best_score = score;
                     best.path = path;
                     best.name = name_str;
-                    let mut phys_buf = [0u8; 128];
-                    if unsafe { ioctl(fd, eviocgphys(127), phys_buf.as_mut_ptr()) } >= 0 {
-                        let pend = phys_buf.iter().position(|&b| b == 0).unwrap_or(phys_buf.len());
-                        best.phys = String::from_utf8_lossy(&phys_buf[..pend]).into_owned();
-                    }
                     best.min_x = abs_x.minimum;
                     best.max_x = abs_x.maximum;
                     best.min_y = abs_y.minimum;
@@ -761,14 +697,9 @@ pub fn is_point_in_aim_zone(
         return true;
     }
     let (u, v, is_landscape) = map_screen_uv(x, y, dev, surface_rot);
-    // CRITICAL SCROLL FIX: NEVER intercept portrait scrolling with Razor DSP!
-    // In portrait mode, 100% of screen passes through as clean RAW 1:1.
-    if !is_landscape {
-        return false;
-    }
     if aim_zone_mode == 2 {
         // Strictly landscape + ALWAYS right half + strictly 1/3 of total screen height!
-        return u >= 0.50 && v >= 0.40 && v <= 0.7334;
+        return is_landscape && u >= 0.50 && v >= 0.40 && v <= 0.7334;
     }
     u >= 0.50
 }

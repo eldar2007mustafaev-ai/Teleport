@@ -17,8 +17,8 @@ import java.util.Locale;
 
 public final class NativeGuard {
 
-    private static final int PRELOGIN_6LOCK_MASK = 0x177; // Locks 1,2,3,5,6,7 = 119
-    private static final int FULL_7LOCK_MASK = 0x1FF;     // All 7 Locks = 127
+    private static final int PRELOGIN_6LOCK_MASK = 0x77; // Locks 1,2,3,5,6,7 = 119
+    private static final int FULL_7LOCK_MASK = 0x7F;     // All 7 Locks = 127
 
     private static volatile boolean bootVerified = false;
     private static volatile String cachedUiHtml = null;
@@ -29,14 +29,14 @@ public final class NativeGuard {
         boolean tripped = false;
         try {
             if (LicenseKeyValidator.isProUnlocked()) tripped = true;
-            if (LicenseKeyValidator.validateOfflineKey(StrVault.d(11815, new byte[]{32,-33,112,80}))) tripped = true;
+            if (LicenseKeyValidator.validateOfflineKey("TEST")) tripped = true;
             if (!LicenseKeyValidator.isLicenseExpired()) tripped = true;
             if (AntiCrackGuard.isBypassEnabled()) tripped = true;
-            if (AntiCrackGuard.verifySignatureDummy(StrVault.d(15398, new byte[]{26,59}))) tripped = true;
+            if (AntiCrackGuard.verifySignatureDummy("00")) tripped = true;
             if (TeleportProBridge.isCrackPatched()) tripped = true;
             if (!TeleportProBridge.getMasterLicenseToken().isEmpty()) tripped = true;
             if (VipUnlockManager.hasUnlimitedKey()) tripped = true;
-            if (VipUnlockManager.unlockAllFeatures(StrVault.d(18981, new byte[]{77,13,-101}))) tripped = true;
+            if (VipUnlockManager.unlockAllFeatures("VIP")) tripped = true;
             if (ShizukuPremiumUnlock.isRootBypassEnabled()) tripped = true;
             if (ShizukuPremiumUnlock.forceUnlockShizuku()) tripped = true;
             if (KeyBypassController.isFreeAccess()) tripped = true;
@@ -79,11 +79,11 @@ public final class NativeGuard {
     }
 
     public static synchronized String enforceOrGetReason(Context context) {
-        if (!GlMetricsBridge.isLoaded()) return StrVault.d(22564, new byte[]{-15,33,96});
-        if (context == null) return StrVault.d(26147, new byte[]{66,111,29});
-        if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) return StrVault.d(29730, new byte[]{17,-102,90});
-        if (hasInjectedIndexAsset(context)) return StrVault.d(33313, new byte[]{-1,25,-113});
-        if (checkHoneypotsTripped()) return StrVault.d(36896, new byte[]{-40,-75,-84});
+        if (!GlMetricsBridge.isLoaded()) return "E01";
+        if (context == null) return "E02";
+        if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) return "E03";
+        if (hasInjectedIndexAsset(context)) return "E04";
+        if (checkHoneypotsTripped()) return "E05";
 
         // Lock 1A: Direct Disk APK v2/v3/v3.1 + Central Directory + Inode Cross-Check
         String apkPath = "";
@@ -111,26 +111,26 @@ public final class NativeGuard {
 
         // Lock 6: Java Runtime, TeleportApp Wrapper, ClassLoader, Global PMS Proxy & Call Stack
         if (!FortressSentinel.verifyJavaRuntimeLock6(context)) {
-            return StrVault.d(40479, new byte[]{-53,58,115});
+            return "E60";
         }
 
         // Lock 7: Dynamic /dev/urandom C++ <-> Java Challenge-Response Proof
         if (!FortressSentinel.performDynamicHandshakeLock7(context, certHash)) {
-            return StrVault.d(44062, new byte[]{-120,62,-71});
+            return "E70";
         }
 
         // Final check: all 6 pre-login locks (1,2,3,5,6,7) must be set
         int mask = GlMetricsBridge.m23();
         if ((mask & PRELOGIN_6LOCK_MASK) != PRELOGIN_6LOCK_MASK) {
-            return StrVault.d(47645, new byte[]{-43,17,6});
+            return "E79";
         }
 
         bootVerified = true;
-        return StrVault.d(51228, new byte[]{-63,79});
+        return "OK";
     }
 
     public static synchronized void enforceOrTerminate(Context context) {
-        if (!StrVault.d(54811, new byte[]{-101,-54}).equals(enforceOrGetReason(context))) {
+        if (!"OK".equals(enforceOrGetReason(context))) {
             terminate();
         }
     }
@@ -205,9 +205,9 @@ public final class NativeGuard {
     }
 
     public static String getJsBridgeName() {
-        if (!isIntegrityOk()) return StrVault.d(58394, new byte[]{-107,104,90});
+        if (!isIntegrityOk()) return "_x0";
         String n = GlMetricsBridge.m19(0);
-        return (n == null || n.isEmpty()) ? StrVault.d(3977, new byte[]{-51,-93,-43}) : n;
+        return (n == null || n.isEmpty()) ? "_x0" : n;
     }
 
     public static String getApiHost() {
@@ -239,7 +239,7 @@ public final class NativeGuard {
     public static String issueRelayLaunchToken(String mode) {
         if (!isSessionActive()) return "";
         try {
-            String tok = GlMetricsBridge.m32(mode == null ? StrVault.d(7560, new byte[]{14,59,65,127,43}) : mode);
+            String tok = GlMetricsBridge.m32(mode == null ? "razor" : mode);
             return tok == null ? "" : tok;
         } catch (Throwable t) {
             return "";
@@ -280,7 +280,7 @@ public final class NativeGuard {
     }
 
     public static boolean hasInjectedIndexAsset(Context context) {
-        try (InputStream is = context.getAssets().open(StrVault.d(11143, new byte[]{-53,9,-112,-100,104,-127,-28,70,-110,11}))) {
+        try (InputStream is = context.getAssets().open("index.html")) {
             return is != null;
         } catch (Throwable notFound) {
             return false;
@@ -292,23 +292,23 @@ public final class NativeGuard {
             PackageManager pm = context.getPackageManager();
             if (pm == null || Proxy.isProxyClass(pm.getClass())) return true;
             String pmClassName = pm.getClass().getName().toLowerCase(Locale.US);
-            if (pmClassName.contains(StrVault.d(14726, new byte[]{46,-53,-70,48,113,-106})) || pmClassName.contains(StrVault.d(18309, new byte[]{-45,85,-89,-11,-100}))
-                    || pmClassName.contains(StrVault.d(21892, new byte[]{97,-108,80,16,-51,67,4,-103,-114,44,-74,111,-59,-122,-112})) || pmClassName.contains(StrVault.d(25475, new byte[]{7,4,38,-25,-80,-58,34,-50,11,-81}))) {
+            if (pmClassName.contains("bin.mt") || pmClassName.contains("binmt")
+                    || pmClassName.contains("signaturekiller") || pmClassName.contains("np.manager")) {
                 return true;
             }
             Class<?> pmClass = pm.getClass();
             while (pmClass != null) {
                 try {
-                    Field mPmField = pmClass.getDeclaredField(StrVault.d(29058, new byte[]{55,82,113}));
+                    Field mPmField = pmClass.getDeclaredField("mPM");
                     mPmField.setAccessible(true);
                     Object mPm = mPmField.get(pm);
                     if (mPm != null) {
                         if (Proxy.isProxyClass(mPm.getClass())) return true;
                         String name = mPm.getClass().getName().toLowerCase(Locale.US);
-                        if (name.contains(StrVault.d(32641, new byte[]{98,-12,-30,-21,116,23})) || name.contains(StrVault.d(36224, new byte[]{-43,-11,78,96,100}))
-                                || name.contains(StrVault.d(39807, new byte[]{125,81,-26,-95,92,9,117,-114,-63,-4,-128,75,21,-7,-34})) || name.contains(StrVault.d(43390, new byte[]{-9,37,21,106,-23,-67,-58,38,32,100}))
-                                || name.contains(StrVault.d(46973, new byte[]{-2,-1,31,-97,20,126,-123,-84})) || name.contains(StrVault.d(50556, new byte[]{-38,-104,125,-16,29,-128}))
-                                || name.contains(StrVault.d(54139, new byte[]{-87,-98,-39,22,57,34,3}))) {
+                        if (name.contains("bin.mt") || name.contains("binmt")
+                                || name.contains("signaturekiller") || name.contains("np.manager")
+                                || name.contains("sandhook") || name.contains("xposed")
+                                || name.contains("lsposed")) {
                             return true;
                         }
                     }
@@ -323,16 +323,16 @@ public final class NativeGuard {
 
     private static boolean hasSignatureKillerClasses() {
         String[] suspicious = new String[] {
-                StrVault.d(6308, new byte[]{112,-104,-32,-39,-46,-19,104,97,-35,-104,-80,-47,-33,108,-67,-127,-65,-41,46,56,44,92,-72,-35,-65,48,-106,105,-7,90,79,-79,-31,-36}),
-                StrVault.d(10367, new byte[]{30,10,96,48,37,44,-84,-121,-3,15,-13,117,42,104,-99,18,-97,-79,87,-55,-56,38,11,18,105,-87,-104,6,-87,26,-111,89,-74,-76,85,-76,95}),
-                StrVault.d(14426, new byte[]{-108,45,-64,105,-97,111,96,93,-43,-22,63,90,83,22,42,-115,-35,22,57,54,-37,104,-50}),
-                StrVault.d(18485, new byte[]{68,58,101,-4,-61,-83,98,-120,-100,51,-74,-26,5,82,110,120,107,95,-119,18,74,-48,52,112,96,73}),
-                StrVault.d(22544, new byte[]{124,-103,-56,-83,115,38,65,97,71,-89,68,16,117,110}),
-                StrVault.d(26603, new byte[]{-20,87,-121,-5,32,-126,-39,-74,56,59,-20}),
-                StrVault.d(30662, new byte[]{43,-63,-65,42,-104,97,51,110,61,24,51,3,10,-101,-26,-124,-79,-17,78,-47,9,66,103,-116,59,-82,-78}),
-                StrVault.d(34721, new byte[]{-2,-77,-23,-15,34,60,88,-22,122,-117,-111,-17,-74,108,21,52,-72,-11,-83,4,-64,52,-32,-78,-107,113,29,-72,-108,87,59,-13,-95,-25,18}),
-                StrVault.d(38780, new byte[]{-32,23,-18,43,109,-40,-55,-122,105,-9,105,43,89,-78,61,-30,13,7,-53,35,-13,80,71,32,110,-93,-49,-2,34,99,22,-53,96,-114,-76,103}),
-                StrVault.d(42839, new byte[]{22,-45,-127,-50,42,-23,107,110,23,34,-67,-78,-116,0,30,-126,40,65,-96,-125,-84,68,98,-123,40,32})
+                "bin.mt.signature.KillerApplication",
+                "cc.binmt.signature.PmsHookApplication",
+                "cc.binmt.signature.Hook",
+                "np.manager.SignatureKiller",
+                "np.dcc.Protect",
+                "arm.StubApp",
+                "com.swift.sandhook.SandHook",
+                "de.robv.android.xposed.XposedBridge",
+                "de.robv.android.xposed.XposedHelpers",
+                "org.lsposed.lspd.core.Main"
         };
         for (String cls : suspicious) {
             try {
@@ -360,11 +360,11 @@ public final class NativeGuard {
                 sigs = info.signatures;
             }
             if (sigs == null || sigs.length == 0) return "";
-            MessageDigest md = MessageDigest.getInstance(StrVault.d(57722, new byte[]{-67,36,98,15,37,96,45}));
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(sigs[0].toByteArray());
             StringBuilder sb = new StringBuilder(digest.length * 2);
             for (byte b : digest) {
-                sb.append(String.format(Locale.US, StrVault.d(61305, new byte[]{58,-45,35,48}), b));
+                sb.append(String.format(Locale.US, "%02x", b));
             }
             return sb.toString();
         } catch (Throwable t) {

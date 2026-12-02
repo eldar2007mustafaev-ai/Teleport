@@ -1,7 +1,7 @@
 #![allow(non_camel_case_types)]
 
 use so2_evdev::{
-    clamp_i, eviocgabs, eviocgbit, eviocgprop, ioc, test_bit, InputAbsInfo, InputEvent, InputId, SlotState,
+    clamp_i, eviocgabs, eviocgbit, test_bit, InputAbsInfo, InputEvent, InputId, SlotState,
     TimeVal, TouchDevice, ABS_MT_DISTANCE, ABS_MT_ORIENTATION, ABS_MT_POSITION_X,
     ABS_MT_POSITION_Y, ABS_MT_PRESSURE, ABS_MT_SLOT, ABS_MT_TOUCH_MAJOR, ABS_MT_TOUCH_MINOR,
     ABS_MT_TRACKING_ID, ABS_MT_WIDTH_MAJOR, ABS_MT_WIDTH_MINOR, BTN_TOOL_FINGER, BTN_TOUCH,
@@ -19,10 +19,6 @@ pub const UI_SET_EVBIT: c_uint = 0x4004_5564;
 pub const UI_SET_KEYBIT: c_uint = 0x4004_5565;
 pub const UI_SET_ABSBIT: c_uint = 0x4004_5567;
 pub const UI_SET_PROPBIT: c_uint = 0x4004_556e;
-#[inline]
-fn ui_set_phys_ioctl() -> c_uint {
-    ioc(1, b'U', 108, size_of::<*const c_char>() as u32)
-}
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -82,7 +78,6 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
 
     let mut src_key_bits = [0u8; 96];
     let mut src_abs_bits = [0u8; 8];
-    let mut src_prop_bits = [0u8; 4];
     unsafe {
         ioctl(
             src_fd,
@@ -94,14 +89,8 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
             eviocgbit(EV_ABS as u8, src_abs_bits.len() as u32),
             src_abs_bits.as_mut_ptr(),
         );
-        ioctl(
-            src_fd,
-            eviocgprop(src_prop_bits.len() as u32),
-            src_prop_bits.as_mut_ptr(),
-        );
     }
 
-    let src_phys = dev.phys.clone();
     let setup_common = |fd: c_int| -> bool {
         unsafe {
             let mut ok = ioctl(fd, UI_SET_EVBIT, EV_SYN as c_int) >= 0;
@@ -112,16 +101,6 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
             }
             ok = ok && ioctl(fd, UI_SET_EVBIT, EV_ABS as c_int) >= 0;
             ok = ok && ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_DIRECT as c_int) >= 0;
-            for bit in 0..32usize {
-                if bit != INPUT_PROP_DIRECT as usize && test_bit(&src_prop_bits, bit) {
-                    let _ = ioctl(fd, UI_SET_PROPBIT, bit as c_int);
-                }
-            }
-            if !src_phys.is_empty() {
-                if let Ok(cphys) = CString::new(src_phys.as_str()) {
-                    let _ = ioctl(fd, ui_set_phys_ioctl(), cphys.as_ptr());
-                }
-            }
             ok
         }
     };
@@ -314,21 +293,21 @@ pub fn destroy_uinput_clone(ufd: c_int) {
 }
 
 pub struct FrameBatch {
-    buf: [InputEvent; 1024],
+    buf: [InputEvent; 256],
     pub count: usize,
 }
 
 impl FrameBatch {
     pub fn new() -> Self {
         Self {
-            buf: [InputEvent::default(); 1024],
+            buf: [InputEvent::default(); 256],
             count: 0,
         }
     }
 
     #[inline]
     pub fn push(&mut self, ufd: c_int, type_: u16, code: u16, value: i32) {
-        if self.count >= 1008 {
+        if self.count >= 250 {
             self.flush(ufd, false);
         }
         self.buf[self.count] = InputEvent {
@@ -358,19 +337,9 @@ impl FrameBatch {
             self.count += 1;
         }
         if self.count > 0 {
-            let total = self.count * size_of::<InputEvent>();
-            let base_ptr = self.buf.as_ptr() as *const u8;
-            let mut offset: usize = 0;
-            let mut retries: u8 = 0;
-            while offset < total && retries < 16 {
-                let w = unsafe {
-                    write(ufd, base_ptr.add(offset).cast(), total - offset)
-                };
-                if w > 0 {
-                    offset += w as usize;
-                } else {
-                    retries += 1;
-                }
+            let bytes = self.count * size_of::<InputEvent>();
+            unsafe {
+                write(ufd, self.buf.as_ptr().cast(), bytes);
             }
             self.count = 0;
         }
@@ -394,37 +363,6 @@ pub fn emit_cached_aux(batch: &mut FrameBatch, ufd: c_int, sl: &mut SlotState) {
     if sl.has_dirty_pressure {
         batch.push(ufd, EV_ABS, ABS_MT_PRESSURE, sl.last_pressure);
         sl.has_dirty_pressure = false;
-    }
-}
-
-/// Guaranteed non-zero touch_major & pressure emission on EVERY finger/button DOWN!
-/// Fixes Android InputReader dropping/delaying secondary multi-touch buttons whose
-/// kernel uinput state stayed at 0 on fresh slots.
-#[inline]
-pub fn emit_down_aux(batch: &mut FrameBatch, ufd: c_int, dev: &TouchDevice, sl: &mut SlotState) {
-    if dev.has_touch_major && dev.touch_major_max > dev.touch_major_min {
-        let min_nz = (dev.touch_major_min + 1).min(dev.touch_major_max);
-        let fallback = (dev.touch_major_min + 6).min(dev.touch_major_max);
-        let val = if sl.last_touch_major > dev.touch_major_min {
-            clamp_i(sl.last_touch_major, min_nz, dev.touch_major_max)
-        } else {
-            fallback
-        };
-        sl.last_touch_major = val;
-        sl.has_dirty_touch_major = false;
-        batch.push(ufd, EV_ABS, ABS_MT_TOUCH_MAJOR, val);
-    }
-    if dev.has_pressure && dev.pressure_max > dev.pressure_min {
-        let min_nz = (dev.pressure_min + 1).min(dev.pressure_max);
-        let fallback = (dev.pressure_min + 32).min(dev.pressure_max);
-        let val = if sl.last_pressure > dev.pressure_min {
-            clamp_i(sl.last_pressure, min_nz, dev.pressure_max)
-        } else {
-            fallback
-        };
-        sl.last_pressure = val;
-        sl.has_dirty_pressure = false;
-        batch.push(ufd, EV_ABS, ABS_MT_PRESSURE, val);
     }
 }
 
