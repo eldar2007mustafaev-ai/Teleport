@@ -1,9 +1,17 @@
 name: Build Teleport APK
 
+run-name: Build Teleport APK (${{ github.ref_name }})
+
 on:
   push:
     branches: [ "main", "master" ]
   workflow_dispatch:
+    inputs:
+      build_note:
+        description: "Optional note for this build"
+        required: false
+        type: string
+        default: "Manual APK build"
 
 permissions:
   contents: read
@@ -11,6 +19,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     # Make the persistent signing secrets available to every Gradle invocation,
     # including the later assembleDebug steps that generate ShieldSeal.
     env:
