@@ -382,11 +382,11 @@ android {
     signingConfigs {
         debug {
             def pinnedKs = file("keystore.jks")
-            def hasPinnedKs = pinnedKs.exists() && System.getenv("KEYSTORE_PASSWORD") && System.getenv("KEY_ALIAS") && System.getenv("KEY_PASSWORD")
+            def hasPinnedKs = pinnedKs.exists() && System.getenv("KEYSTORE_PASSWORD") && System.getenv("KEY_ALIAS")
             storeFile hasPinnedKs ? pinnedKs : resolvedDebugKeystore
             storePassword hasPinnedKs ? System.getenv("KEYSTORE_PASSWORD") : "android"
             keyAlias hasPinnedKs ? System.getenv("KEY_ALIAS") : "androiddebugkey"
-            keyPassword hasPinnedKs ? System.getenv("KEY_PASSWORD") : "android"
+            keyPassword hasPinnedKs ? (System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")) : "android"
             enableV1Signing true
             enableV2Signing true
             enableV3Signing true
@@ -395,7 +395,7 @@ android {
             storeFile file("keystore.jks")
             storePassword System.getenv("KEYSTORE_PASSWORD")
             keyAlias System.getenv("KEY_ALIAS")
-            keyPassword System.getenv("KEY_PASSWORD")
+            keyPassword (System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD"))
             enableV1Signing true
             enableV2Signing true
             enableV3Signing true
