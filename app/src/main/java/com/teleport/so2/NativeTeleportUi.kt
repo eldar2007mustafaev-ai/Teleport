@@ -618,6 +618,7 @@ class NativeTeleportUi(
     private var destroyed = false
     private var isAuthScreenShown = true
     private var cachedShizukuReady = false
+    @Volatile private var fpsLockOperationInProgress = false
     private var lastToggleAt = 0L
 
     private val sliderPushRunnable = Runnable {
@@ -5098,35 +5099,104 @@ class NativeTeleportUi(
     }
 
     private fun setFpsLockEnabledFromUi(enabled: Boolean) {
-        if (enabled == fpsLockEnabled) return
-        if (enabled) {
-            if (!refreshShizukuIndicator()) {
-                requestAndRecheckShizuku()
-                return
+        if (enabled == fpsLockEnabled || fpsLockOperationInProgress) return
+        fpsLockOperationInProgress = true
+        showToast(if (enabled) "Проверка доступа и применение режима…" else "Возврат системного режима…")
+
+        // Binder/native shell work must never run on the Android main thread.
+        runBg {
+            var success = false
+            var permissionDialogLaunched = false
+            var failureMessage = if (enabled) {
+                "Не удалось включить фиксацию. Проверьте Shizuku и подключение."
+            } else {
+                "Не удалось вернуть системный режим."
             }
-            if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
-                showToast("Обновите сессию и попробуйте снова")
-                return
+            var target = snapToDeviceFpsTier(fpsLockTarget)
+
+            try {
+                if (enabled) {
+                    val ready = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+                    if (!ready) {
+                        val requestState = try {
+                            bridge.requestShizukuPermissionSmart()
+                        } catch (_: Throwable) {
+                            ShizukuManager.REQ_BINDER_DEAD
+                        }
+                        permissionDialogLaunched = requestState == ShizukuManager.REQ_DIALOG_LAUNCHED
+                        failureMessage = if (permissionDialogLaunched) {
+                            "Разрешите Teleport в окне Shizuku, затем включите фиксацию."
+                        } else {
+                            "Запустите Shizuku и повторите попытку."
+                        }
+                    } else {
+                        val sessionOk = try {
+                            bridge.isNativeSessionVerifiedJs() || bridge.tryRestoreNativeSessionAfterRecovery()
+                        } catch (_: Throwable) { false }
+                        if (!sessionOk) {
+                            failureMessage = "Обновите сессию и попробуйте снова."
+                        } else {
+                            success = try { bridge.applyGameFpsLock(target) } catch (_: Throwable) { false }
+                        }
+                    }
+                } else {
+                    success = try {
+                        bridge.resetGameFpsLock()
+                        true
+                    } catch (_: Throwable) { false }
+                }
+            } catch (_: Throwable) {
+                success = false
             }
-            val target = snapToDeviceFpsTier(fpsLockTarget)
-            if (!bridge.applyGameFpsLock(target)) {
-                showToast("Не удалось включить фиксацию. Проверьте Shizuku и подключение.")
-                return
+
+            mainHandler.post {
+                fpsLockOperationInProgress = false
+                if (destroyed || !isUiAlive()) return@post
+
+                if (success) {
+                    if (enabled) {
+                        fpsLockTarget = target
+                        fpsLockEnabled = true
+                        savePersistedStr("fps_lock_enabled", "1")
+                        savePersistedStr("fps_lock_target", target.toString())
+                        persistMasterConfigSilent()
+                        refreshFpsLockVisuals()
+                        showToast("Запрошена фиксация $target Гц. Реальный FPS зависит от игры.")
+                    } else {
+                        fpsLockEnabled = false
+                        savePersistedStr("fps_lock_enabled", "0")
+                        persistMasterConfigSilent()
+                        refreshFpsLockVisuals()
+                        showToast("Фиксация выключена, восстановлен системный режим.")
+                    }
+                } else {
+                    refreshFpsLockVisuals()
+                    showToast(failureMessage)
+                    if (permissionDialogLaunched) {
+                        // Do not open another modal over Android's Shizuku permission dialog.
+                        shizukuModal?.visibility = View.GONE
+                    }
+                }
+
+                // Refresh the indicator asynchronously so a Binder query cannot stall UI.
+                runBg {
+                    val readyNow = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+                    mainHandler.post {
+                        if (!destroyed && isUiAlive()) {
+                            cachedShizukuReady = readyNow
+                            val col = Color.parseColor(if (readyNow) "#30D158" else "#FF453A")
+                            shizukuDot?.background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(col)
+                            }
+                            shizukuStateText?.apply {
+                                setTextColor(col)
+                            }
+                            if (readyNow) shizukuModal?.visibility = View.GONE
+                        }
+                    }
+                }
             }
-            fpsLockTarget = target
-            fpsLockEnabled = true
-            savePersistedStr("fps_lock_enabled", "1")
-            savePersistedStr("fps_lock_target", target.toString())
-            persistMasterConfigSilent()
-            refreshFpsLockVisuals()
-            showToast("Запрошена фиксация $target Гц. Реальный FPS зависит от игры.")
-        } else {
-            bridge.resetGameFpsLock()
-            fpsLockEnabled = false
-            savePersistedStr("fps_lock_enabled", "0")
-            persistMasterConfigSilent()
-            refreshFpsLockVisuals()
-            showToast("Фиксация выключена, восстановлен системный режим")
         }
     }
 
