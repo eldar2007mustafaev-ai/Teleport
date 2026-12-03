@@ -838,11 +838,13 @@ class NativeTeleportUi(
     }
 
     private fun getDeviceFpsTiers(): List<Int> {
-        val allTiers = if (isXiaomiPocoDevice()) listOf(60, 72, 83, 90, 120, 144, 165, 185, 240)
-            else listOf(60, 90, 120, 144, 165, 185, 240)
         val csv = try { bridge.getAvailableFpsTiersCsv() } catch (_: Throwable) { "" }
-        val parsed = csv.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in allTiers }.distinct().sorted()
-        return if (parsed.isNotEmpty()) parsed else allTiers
+        val parsed = csv.split(",").mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 60..240 }.distinct().sorted()
+        if (parsed.isNotEmpty()) return parsed
+        // Safe fallback: never advertise refresh rates above the detected panel maximum.
+        val maxHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 60 }
+        return listOf(60, 90, 120, 144, 165, 185, 240).filter { it <= maxHz }.ifEmpty { listOf(60) }
     }
 
     private fun snapToDeviceFpsTier(raw: Int): Int {
@@ -3460,7 +3462,7 @@ class NativeTeleportUi(
             prefKey = "accBoostFpsUnlock",
             iconGlyph = "🚀",
             title = "Разблокировка и фиксация FPS",
-            subtitle = if (isXiaomiPocoDevice()) "Xiaomi / POCO: доступны дополнительные цели 72 и 83 FPS (если поддерживает прошивка)" else "Умная фиксация под поддерживаемые режимы экрана",
+            subtitle = if (isXiaomiPocoDevice()) "Цели обновления экрана, обнаруженные в поддерживаемых режимах дисплея" else "Доступные режимы обновления экрана на этом устройстве",
             badgeText = if (fpsLockEnabled) "✓ $fpsLockTarget FPS" else "ЭКРАН $nativePanelHz Гц",
             defaultOpen = true,
             onBadgeCreated = { fpsLockBadge = it }

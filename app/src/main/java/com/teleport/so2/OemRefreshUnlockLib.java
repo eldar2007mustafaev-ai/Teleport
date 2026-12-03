@@ -31,8 +31,12 @@ final class OemRefreshUnlockLib {
     }
 
     static boolean isXiaomiFamily() {
-        String s = getManufacturerLower();
-        return s.contains(StrVault.d(13651, new byte[]{-90,-11,61,124,124,24})) || s.contains(StrVault.d(17248, new byte[]{-41,-46,-5,96,-35})) || s.contains(StrVault.d(20845, new byte[]{18,104,-63,-55}));
+        // Xiaomi, Redmi and POCO devices may report different MANUFACTURER/BRAND values.
+        String values = ((Build.MANUFACTURER == null ? "" : Build.MANUFACTURER) + " " +
+                (Build.BRAND == null ? "" : Build.BRAND) + " " +
+                (Build.PRODUCT == null ? "" : Build.PRODUCT) + " " +
+                (Build.DEVICE == null ? "" : Build.DEVICE)).toLowerCase(Locale.US);
+        return values.contains("xiaomi") || values.contains("redmi") || values.contains("poco");
     }
 
     static boolean isSamsungFamily() {
@@ -75,25 +79,30 @@ final class OemRefreshUnlockLib {
     }
 
     static int[] getAvailableTiers(int rawDeviceMaxHz) {
-        // Xiaomi / POCO firmware commonly exposes additional game pacing targets.
-        // Offer 72/83 only on this OEM family and only when the panel can sustain them.
-        if (isXiaomiFamily()) {
-            java.util.ArrayList<Integer> tiers = new java.util.ArrayList<>();
-            for (int tier : STANDARD_TIERS) {
-                if (tier <= rawDeviceMaxHz) tiers.add(tier);
+        return getAvailableTiers(rawDeviceMaxHz, new int[]{60, 90, 120, 144, 165, 185, 240});
+    }
+
+    /** Only expose refresh rates actually reported by Display.getSupportedModes(). */
+    static int[] getAvailableTiers(int rawDeviceMaxHz, int[] supportedModes) {
+        java.util.TreeSet<Integer> available = new java.util.TreeSet<>();
+        if (supportedModes != null) {
+            for (int rate : supportedModes) {
+                if (rate >= 60 && rate <= rawDeviceMaxHz && rate <= 240) available.add(rate);
             }
-            if (rawDeviceMaxHz >= 72) tiers.add(72);
-            if (rawDeviceMaxHz >= 83) tiers.add(83);
-            java.util.Collections.sort(tiers);
-            int[] out = new int[tiers.size()];
-            for (int i = 0; i < tiers.size(); i++) out[i] = tiers.get(i);
-            return out;
         }
-        return STANDARD_TIERS.clone();
+        if (available.isEmpty()) available.add(Math.max(60, Math.min(240, rawDeviceMaxHz)));
+        int[] out = new int[available.size()];
+        int i = 0;
+        for (Integer rate : available) out[i++] = rate;
+        return out;
     }
 
     static int snapToNearestSystemTier(int rawFps, int rawDeviceMaxHz) {
-        int[] tiers = getAvailableTiers(rawDeviceMaxHz);
+        return snapToNearestSystemTier(rawFps, rawDeviceMaxHz, new int[]{60, 90, 120, 144, 165, 185, 240});
+    }
+
+    static int snapToNearestSystemTier(int rawFps, int rawDeviceMaxHz, int[] supportedModes) {
+        int[] tiers = getAvailableTiers(rawDeviceMaxHz, supportedModes);
         if (tiers.length == 0) return 60;
         int best = tiers[0];
         int bestDiff = Math.abs(rawFps - best);

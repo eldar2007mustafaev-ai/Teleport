@@ -32,6 +32,7 @@ public class TeleportEngine {
     private static int nativeLongSide = 2400;
     private static int nativeDensityDpi = 440;
     private static int deviceMaxRefreshRate = 120;
+    private static volatile int[] deviceSupportedRefreshRates = new int[]{60, 90, 120};
     private static boolean isNaturalLandscapeDevice = false;
     private static boolean isBudgetDeviceHardware = false;
     private static volatile boolean isTabletDeviceMode = false;
@@ -127,8 +128,12 @@ public class TeleportEngine {
             int rot = d.getRotation();
 
             float maxHz = d.getRefreshRate();
+            java.util.TreeSet<Integer> supportedHz = new java.util.TreeSet<>();
+            supportedHz.add(Math.max(60, Math.round(d.getRefreshRate())));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 for (Display.Mode m : d.getSupportedModes()) {
+                    int modeHz = Math.round(m.getRefreshRate());
+                    if (modeHz >= 40 && modeHz <= 240) supportedHz.add(modeHz);
                     if (m.getRefreshRate() > maxHz) maxHz = m.getRefreshRate();
                     int sSide = Math.min(m.getPhysicalWidth(), m.getPhysicalHeight());
                     int lSide = Math.max(m.getPhysicalWidth(), m.getPhysicalHeight());
@@ -139,6 +144,10 @@ public class TeleportEngine {
                 }
             }
             deviceMaxRefreshRate = Math.max(60, Math.round(maxHz));
+            supportedHz.add(deviceMaxRefreshRate);
+            deviceSupportedRefreshRates = new int[supportedHz.size()];
+            int supportedIndex = 0;
+            for (Integer rate : supportedHz) deviceSupportedRefreshRates[supportedIndex++] = rate;
             isNaturalLandscapeDevice = (rot == Surface.ROTATION_0 || rot == Surface.ROTATION_180)
                     ? (dm.widthPixels > dm.heightPixels)
                     : (dm.widthPixels < dm.heightPixels);
@@ -341,11 +350,11 @@ public class TeleportEngine {
     }
 
     public static int[] getAvailableFpsTiers() {
-        return OemRefreshUnlockLib.getAvailableTiers(getDeviceMaxRefreshRate());
+        return OemRefreshUnlockLib.getAvailableTiers(getDeviceMaxRefreshRate(), deviceSupportedRefreshRates);
     }
 
     public static int snapFpsToSystemTier(int rawFps) {
-        return OemRefreshUnlockLib.snapToNearestSystemTier(rawFps, getDeviceMaxRefreshRate());
+        return OemRefreshUnlockLib.snapToNearestSystemTier(rawFps, getDeviceMaxRefreshRate(), deviceSupportedRefreshRates);
     }
 
     public static String getDetectedOemRefreshStrategy(int targetHz) {
