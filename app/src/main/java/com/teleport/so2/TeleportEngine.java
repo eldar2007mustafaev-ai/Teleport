@@ -31,8 +31,9 @@ public class TeleportEngine {
     private static int nativeShortSide = 1080;
     private static int nativeLongSide = 2400;
     private static int nativeDensityDpi = 440;
-    private static int deviceMaxRefreshRate = 120;
-    private static volatile int[] deviceSupportedRefreshRates = new int[]{60, 90, 120};
+    // Conservative until init() successfully queries the active physical display.
+    private static int deviceMaxRefreshRate = 60;
+    private static volatile int[] deviceSupportedRefreshRates = new int[]{60};
     private static boolean isNaturalLandscapeDevice = false;
     private static boolean isBudgetDeviceHardware = false;
     private static volatile boolean isTabletDeviceMode = false;
@@ -208,7 +209,7 @@ public class TeleportEngine {
     }
 
     public static int getNativeShortSide() { return nativeShortSide > 0 ? nativeShortSide : 1080; }
-    public static int getDeviceMaxRefreshRate() { return deviceMaxRefreshRate > 0 ? deviceMaxRefreshRate : 120; }
+    public static int getDeviceMaxRefreshRate() { return deviceMaxRefreshRate > 0 ? deviceMaxRefreshRate : 60; }
     public static int getNativeLongSide() { return nativeLongSide > 0 ? nativeLongSide : 2400; }
     public static int getNativeDensityDpi() { return nativeDensityDpi >= 160 ? nativeDensityDpi : 440; }
 
@@ -345,7 +346,14 @@ public class TeleportEngine {
         stretchExecutor.execute(TeleportEngine::resetResolutionToNativeSync);
     }
 
+    /** Legacy API name: returns the highest real display refresh mode in Hz. */
     public static int getMaxSupportedFpsTier() {
+        int[] available = getAvailableFpsTiers();
+        if (available != null && available.length > 0) {
+            int max = 0;
+            for (int rate : available) max = Math.max(max, rate);
+            if (max >= 60) return max;
+        }
         return OemRefreshUnlockLib.getMaxSupportedTier(getDeviceMaxRefreshRate());
     }
 
@@ -1321,7 +1329,7 @@ public class TeleportEngine {
     }
 
     /**
-     * Multi-OEM FPS Unlock / 100% Hard Lock (clean system tiers: 60 / 90 / 120 / 144, capped at device max Hz).
+     * Requests a display refresh mode supported by the current device/OEM.
      * - Realme/OPPO/OnePlus: min_refresh_rate=1, peak_refresh_rate=targetHz
      * - All other phones: 100% lock min=targetHz, peak=targetHz + OEM keys + Game Overlay
      */

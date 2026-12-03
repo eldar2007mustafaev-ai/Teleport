@@ -4,14 +4,15 @@ import android.os.Build;
 import java.util.Locale;
 
 /**
- * Multi-OEM Refresh Rate & FPS Unlock Library (Android 10-16):
+ * Multi-OEM display refresh-rate request library (Android 8+):
  * - Realme / OPPO / OnePlus (Realme UI, ColorOS, OxygenOS):
  *     min_refresh_rate = 1.0, peak_refresh_rate = targetHz.0 + Oplus OEM modes
- *     (bypasses Oplus 60Hz fallback and unlocks full native FPS across games!)
+ *     (requests the selected peak display mode where the OEM exposes it)
  * - Xiaomi / HyperOS / MIUI, Samsung OneUI, Vivo/iQOO OriginOS/Funtouch,
  *   Infinix/Tecno/itel XOS/HiOS, Honor/Huawei MagicOS, Pixel/ROG/RedMagic/AOSP:
- *     100% hard FPS lock (min = targetHz, peak = targetHz + OEM keys + Game Overlay).
- * - Only allows clean system refresh tiers: 60, 90, 120, 144 (capped at real device max Hz).
+ *     requests the selected display refresh mode through system/OEM settings.
+ * - Uses integer refresh modes reported by Android, including OEM-specific rates such as 72/83 Hz.
+ * - Caps requests at 240 Hz and never invents a mode absent from the reported mode list.
  */
 final class OemRefreshUnlockLib {
 
@@ -68,32 +69,41 @@ final class OemRefreshUnlockLib {
         return StrVault.d(41979, new byte[]{-117,-53,-120,-38,-20,93,-122,-126,-61,-22,-79,10,97,4,90,-108,-25,116,89,-20,-35,-107,81,-32,-4,-78}) + targetHz + StrVault.d(45576, new byte[]{83,-87,106,77,126});
     }
 
+    /** Returns the real reported maximum, not a marketing bucket (60/90/120/144). */
     static int getMaxSupportedTier(int rawDeviceMaxHz) {
-        if (rawDeviceMaxHz >= 220) return 240;
-        if (rawDeviceMaxHz >= 175) return 185;
-        if (rawDeviceMaxHz >= 155) return 165;
-        if (rawDeviceMaxHz >= 138) return 144;
-        if (rawDeviceMaxHz >= 114) return 120;
-        if (rawDeviceMaxHz >= 84) return 90;
-        return 60;
+        return Math.max(60, Math.min(240, rawDeviceMaxHz));
     }
 
     static int[] getAvailableTiers(int rawDeviceMaxHz) {
-        return getAvailableTiers(rawDeviceMaxHz, new int[]{60, 90, 120, 144, 165, 185, 240});
+        // Fallback for callers without a Display.Mode list. Include the reported
+        // maximum itself so non-standard panels (for example 72/83 Hz) are not lost.
+        java.util.TreeSet<Integer> modes = new java.util.TreeSet<>();
+        for (int rate : STANDARD_TIERS) {
+            if (rate <= rawDeviceMaxHz) modes.add(rate);
+        }
+        if (rawDeviceMaxHz >= 60 && rawDeviceMaxHz <= 240) modes.add(rawDeviceMaxHz);
+        return toSortedArray(modes);
     }
 
-    /** Only expose refresh rates actually reported by Display.getSupportedModes(). */
+    /** Only expose modes reported by Android; do not invent OEM refresh tiers. */
     static int[] getAvailableTiers(int rawDeviceMaxHz, int[] supportedModes) {
+        final int safeMax = Math.max(60, Math.min(240, rawDeviceMaxHz));
         java.util.TreeSet<Integer> available = new java.util.TreeSet<>();
         if (supportedModes != null) {
             for (int rate : supportedModes) {
-                if (rate >= 60 && rate <= rawDeviceMaxHz && rate <= 240) available.add(rate);
+                if (rate >= 60 && rate <= safeMax) available.add(rate);
             }
         }
-        if (available.isEmpty()) available.add(Math.max(60, Math.min(240, rawDeviceMaxHz)));
-        int[] out = new int[available.size()];
+        // The current/max mode is also reported by Display.getRefreshRate() and
+        // must remain selectable if OEMs omit it from getSupportedModes().
+        if (available.isEmpty() || !available.contains(safeMax)) available.add(safeMax);
+        return toSortedArray(available);
+    }
+
+    private static int[] toSortedArray(java.util.SortedSet<Integer> rates) {
+        int[] out = new int[rates.size()];
         int i = 0;
-        for (Integer rate : available) out[i++] = rate;
+        for (Integer rate : rates) out[i++] = rate;
         return out;
     }
 
@@ -117,7 +127,7 @@ final class OemRefreshUnlockLib {
     }
 
     /**
-     * Builds the OEM-specific shell command to unlock/lock display refresh rate:
+     * Builds the OEM-specific shell command to request a display refresh mode:
      * - Realme/OPPO/OnePlus: min_refresh_rate = 1.0, peak_refresh_rate = targetHz.0
      * - All other OEMs: min_refresh_rate = targetHz.0, peak_refresh_rate = targetHz.0 (100% lock)
      */
@@ -128,7 +138,7 @@ final class OemRefreshUnlockLib {
         sb.append(StrVault.d(52770, new byte[]{-75,45,51,111,-29,-82,29,-92,38,-41,-41,37,56,-106,1,82,-24,-83,-32,-96,-43,-11,12,-60,123,57,-98,123,12,-79,-113,52,64,-20,18,-77,-46,-40,-82,4,-119,-29,25,0,29,39,-88,46,-96,-67,41,-87,17,22,-35,-22,-80,24,-40,-77,-85,-128,-16,-120,-27,10,7,-102,29,30,-66,104,-86,97,4,-20}));
 
         if (isOplusFamily()) {
-            // Realme / OPPO / OnePlus: min=1, peak=targetHz unlocks full dynamic-to-peak FPS in games!
+            // Realme / OPPO / OnePlus: preserve dynamic minimum and request target peak refresh.
             int oplusMode = (safeHz <= 60) ? 2 : (safeHz <= 90 ? 1 : 0);
             sb.append(String.format(Locale.US,
                     StrVault.d(56367, new byte[]{50,-89,-114,116,120,73,-45,-110,101,87,-19,117,-21,52,55,123,-64,104,-75,111,-9,-44,-116,48,-122,-48,61,-49,117,-113,-27,-100,121,-88,55,-23,-34,65,124,127,-18,-95,-128,-49,-96,-117,75,-6,-22,-2,-48,-59,-26,21}) +
@@ -140,7 +150,7 @@ final class OemRefreshUnlockLib {
                     StrVault.d(19949, new byte[]{-124,-39,97,-103,42,-24,-102,-15,-1,-126,40,39,6,44,28,106,-5,-93,-58,-94,99,-82,120,-24,-86,-79,14,20,76,89,1,-103,76,-105,-87,28,-64,57,103,70,-31,87,77,-34,-24,-9,53,51,39,100,-60,14,-104,60,-101,-67,-29,-103,-11,86}),
                     safeHz, safeHz, safeHz, oplusMode, oplusMode, oplusMode));
         } else {
-            // 100% hard FPS lock on Xiaomi/HyperOS, Samsung, Vivo, Infinix/Tecno, Honor/Huawei, Pixel/AOSP
+            // Request a fixed system refresh range on other Android/OEM families.
             sb.append(String.format(Locale.US,
                     StrVault.d(23546, new byte[]{-27,3,-102,-40,110,89,116,-50,66,-79,-45,66,-6,35,65,-96,22,-17,102,120,125,121,-126,-26,57,117,11,106,-25,-6,-113,-13,-124,120,-29,-60,89,37,7,-53,-26,28,73,-83,-82,-78,-109,-98,11,98,115,-24,36,-64,78,54}) +
                     StrVault.d(27143, new byte[]{61,44,105,-38,13,-45,47,-17,51,121,-105,44,7,78,-76,-104,103,87,-52,35,90,-36,11,-125,110,-32,-107,80,-73,-16,-54,79,86,125,22,-122,-63,-126,-118,-4,35,125,-34,-6,-45,31,17,-29,60,81,-104,14,62,-22,-27}) +

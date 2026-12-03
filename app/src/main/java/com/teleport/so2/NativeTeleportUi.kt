@@ -844,7 +844,8 @@ class NativeTeleportUi(
         if (parsed.isNotEmpty()) return parsed
         // Safe fallback: never advertise refresh rates above the detected panel maximum.
         val maxHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 60 }
-        return listOf(60, 90, 120, 144, 165, 185, 240).filter { it <= maxHz }.ifEmpty { listOf(60) }
+        return (listOf(60, 90, 120, 144, 165, 185, 240).filter { it <= maxHz } + maxHz)
+            .filter { it in 60..240 }.distinct().sorted().ifEmpty { listOf(60) }
     }
 
     private fun snapToDeviceFpsTier(raw: Int): Int {
@@ -3452,18 +3453,18 @@ class NativeTeleportUi(
             ).apply { bottomMargin = dp(12) })
         }
 
-        // === ADVANCED MULTI-OEM FPS UNLOCKER (Realme/OPPO min=1 -> Peak; All Others 100% Hard Lock; Clean Tiers 60/90/120/144) ===
+        // === DISPLAY REFRESH-RATE REQUEST (only Android-reported modes are selectable) ===
         val fpsTiers = getDeviceFpsTiers()
         fpsLockTarget = snapToDeviceFpsTier(fpsLockTarget)
-        val nativePanelHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 120 }
+        val nativePanelHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 60 }
         val deviceMaxTier = fpsTiers.last()
 
         col.addView(createSpringAccordion(
             prefKey = "accBoostFpsUnlock",
             iconGlyph = "🚀",
-            title = "Разблокировка и фиксация FPS",
+            title = "Режим дисплея для игр",
             subtitle = if (isXiaomiPocoDevice()) "Цели обновления экрана, обнаруженные в поддерживаемых режимах дисплея" else "Доступные режимы обновления экрана на этом устройстве",
-            badgeText = if (fpsLockEnabled) "✓ $fpsLockTarget FPS" else "ЭКРАН $nativePanelHz Гц",
+            badgeText = if (fpsLockEnabled) "✓ $fpsLockTarget Гц" else "ЭКРАН $nativePanelHz Гц",
             defaultOpen = true,
             onBadgeCreated = { fpsLockBadge = it }
         ) { body ->
@@ -3477,6 +3478,15 @@ class NativeTeleportUi(
                 bottomMargin = dp(4)
             })
 
+            body.addView(TextView(activity).apply {
+                text = "Важно: здесь выбирается частота обновления экрана (Гц), а не принудительный FPS игры. Игра может иметь собственный лимит; процессор Snapdragon не является обязательным условием."
+                textSize = 11f
+                setTextColor(Color.argb(190, 220, 232, 248))
+                setLineSpacing(dp(2).toFloat(), 1f)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
+
             val stTv = TextView(activity).apply {
                 textSize = 11.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -3486,13 +3496,13 @@ class NativeTeleportUi(
                 bottomMargin = dp(10)
             })
 
-            // Big readout + discrete snapping SeekBar (ONLY clean system tiers: 60 / 90 / 120 / 144 up to deviceMaxTier!)
+            // Discrete choices are the actual integer refresh modes reported by Android.
             val headReadout = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             val bigVal = TextView(activity).apply {
-                text = "$fpsLockTarget FPS"
+                text = "$fpsLockTarget Гц"
                 setTextColor(Color.WHITE)
                 textSize = 22f
                 tag = "mono_keep"
@@ -3501,7 +3511,7 @@ class NativeTeleportUi(
             fpsLockBigValTxt = bigVal
             headReadout.addView(bigVal, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             headReadout.addView(TextView(activity).apply {
-                text = "Экран: $nativePanelHz Гц • Макс: $deviceMaxTier FPS"
+                text = "Максимум панели: $deviceMaxTier Гц"
                 setTextColor(Color.argb(195, 232, 242, 255))
                 textSize = 11.5f
             })
@@ -3584,12 +3594,13 @@ class NativeTeleportUi(
                     bottomMargin = dp(mbDp)
                 })
             }
-            val row1 = fpsTiers.filter { it <= 144 }
-            val row2 = fpsTiers.filter { it > 144 }
-            if (row1.isNotEmpty()) addFpsPillRow(row1, if (row2.isNotEmpty()) 8 else 12)
-            if (row2.isNotEmpty()) addFpsPillRow(row2, 12)
+            // Four choices per row keeps the controls legible on narrow phones.
+            val fpsRows = fpsTiers.chunked(4)
+            fpsRows.forEachIndexed { index, row ->
+                addFpsPillRow(row, if (index == fpsRows.lastIndex) 12 else 6)
+            }
 
-            val applyFpsBtn = createPrimaryButton("⚡ Зафиксировать $fpsLockTarget FPS") {
+            val applyFpsBtn = createPrimaryButton("⚡ Запросить режим $fpsLockTarget Гц") {
                 if (!refreshShizukuIndicator()) {
                     requestAndRecheckShizuku()
                     return@createPrimaryButton
@@ -3608,7 +3619,7 @@ class NativeTeleportUi(
                     refreshFpsLockVisuals()
                     persistMasterConfigSilent()
                     val strat = try { bridge.getDetectedOemRefreshStrategy(cleanTarget) } catch (_: Throwable) { "$cleanTarget Гц" }
-                    showToast("Разблокировка $strat применена!")
+                    showToast("Запрошен режим дисплея $cleanTarget Гц ($strat). FPS игры может быть ниже.")
                 } else {
                     showToast("Проверьте доступ Shizuku и интернет")
                 }
@@ -3618,13 +3629,13 @@ class NativeTeleportUi(
                 bottomMargin = dp(8)
             })
 
-            val resetFpsBtn = createSecondaryButton("↺ Сбросить фиксацию FPS") {
+            val resetFpsBtn = createSecondaryButton("↺ Вернуть системный режим дисплея") {
                 bridge.resetGameFpsLock()
                 fpsLockEnabled = false
                 savePersistedStr("fps_lock_enabled", "0")
                 refreshFpsLockVisuals()
                 persistMasterConfigSilent()
-                showToast("Фиксация FPS сброшена на системный режим")
+                showToast("Возвращён системный режим дисплея")
             }
             fpsLockResetBtn = resetFpsBtn
             body.addView(resetFpsBtn)
@@ -5060,7 +5071,7 @@ class NativeTeleportUi(
             if (sb.progress != idx) sb.progress = idx
             sb.progressTintList = android.content.res.ColorStateList.valueOf(curTheme.accent)
         }
-        fpsLockBigValTxt?.text = "$fpsLockTarget FPS"
+        fpsLockBigValTxt?.text = "$fpsLockTarget Гц"
         fpsLockOemStrategyTxt?.apply {
             text = "РЕЖИМ ПРОШИВКИ: $strat"
             setTextColor(curTheme.accentBright)
@@ -5073,20 +5084,20 @@ class NativeTeleportUi(
             )
         }
         fpsLockBadge?.apply {
-            text = if (fpsLockEnabled) "✓ $fpsLockTarget FPS" else "MAX $maxPanelHz Гц"
+            text = if (fpsLockEnabled) "✓ $fpsLockTarget Гц" else "MAX $maxPanelHz Гц"
             setTextColor(if (fpsLockEnabled) curTheme.accentBright else Color.argb(215, 232, 242, 255))
             applyGlass(this, if (fpsLockEnabled) GlassKind.ACTIVE else GlassKind.CHIP, 999, if (fpsLockEnabled) 1.15f else 1f)
         }
         fpsLockStatusTxt?.apply {
             text = if (fpsLockEnabled) {
-                "● Активно: $fpsLockTarget FPS • 240 Гц опрос сенсора"
+                "● Запрошено: $fpsLockTarget Гц. Реальный FPS игры зависит от её лимита и производительности устройства."
             } else {
-                "○ Выберите системный FPS (до $maxPanelHz Гц) и нажмите кнопку ниже"
+                "○ Выберите режим дисплея до $maxPanelHz Гц. Доступны только режимы, сообщённые Android."
             }
             setTextColor(if (fpsLockEnabled) curTheme.accentBright else Color.argb(175, 232, 242, 255))
         }
         fpsLockApplyBtn?.apply {
-            text = if (fpsLockEnabled) "✓ Фиксация $fpsLockTarget FPS активна" else "⚡ Зафиксировать $fpsLockTarget FPS"
+            text = if (fpsLockEnabled) "✓ Режим $fpsLockTarget Гц запрошен" else "⚡ Запросить режим $fpsLockTarget Гц"
             applyGlass(this, GlassKind.ACTIVE, 999, if (fpsLockEnabled) 1.35f else 1f)
         }
         fpsLockResetBtn?.apply {
@@ -5100,7 +5111,7 @@ class NativeTeleportUi(
         if (!silent) {
             savePersistedStr("fps_lock_target", fpsLockTarget.toString())
             persistMasterConfigSilent()
-            showToast("Выбрано: $fpsLockTarget FPS")
+            showToast("Выбран режим дисплея: $fpsLockTarget Гц")
         }
     }
 

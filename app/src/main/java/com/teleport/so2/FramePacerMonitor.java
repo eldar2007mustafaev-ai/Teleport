@@ -116,11 +116,14 @@ public final class FramePacerMonitor {
 
     public static String getTelemetryJson() {
         int maxHz = TeleportEngine.getDeviceMaxRefreshRate();
-        float fpsVal = liveFps > 1f ? liveFps : (float) maxHz;
-        float msVal = liveFrameMs > 0.5f ? liveFrameMs : (1000.0f / Math.max(60, maxHz));
+        // Choreographer/JankStats run in Teleport's own process. They measure
+        // this app's UI frames, not a separate game's render loop. Never pretend
+        // that the panel refresh rate is the game's measured FPS.
+        float fpsVal = liveFps > 1f ? liveFps : 0f;
+        float msVal = liveFrameMs > 0.5f ? liveFrameMs : 0f;
         float smoothPct = totalFrames > 0
                 ? Math.max(0f, Math.min(100f, 100.0f * (1.0f - (jankFrames / (float) totalFrames))))
-                : 99.5f;
+                : 0f;
         return String.format(Locale.US,
                 StrVault.d(23533, new byte[]{50,96,49,27,102,-14,33,69,19,56,125,-83,2,27,41,30,93,-30,82,-87,-111,86,-24,-118,-55,-63,28,55,106,80,-9,36,97,62,59,97,-92,27,6,125,-74,42,-117,-93,-16,9,-81,-96,-89,-70,-62,-29,-90,76,-7,-69,27,55,18,-77,80,-96,-21,-27,-115,-92,117,-101,-6,-57,-101,19,-54,29,30,-40,-88,-12,-73,113}),
                 fpsVal, msVal, maxHz, smoothPct, windowWidth, windowHeight);

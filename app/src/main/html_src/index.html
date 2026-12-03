@@ -1170,7 +1170,7 @@
           <div class="acc-left">
             <div class="acc-icon" aria-hidden="true">🔥</div>
             <div class="acc-title-wrap">
-              <div class="acc-title">Имба-Твик и Фикс FPS <span id="oneClickTweakStatusBadge" class="badge-chip">SKIAGL 72MB</span></div>
+              <div class="acc-title">Системные твики и режим дисплея <span id="oneClickTweakStatusBadge" class="badge-chip">SKIAGL 72MB</span></div>
               <div class="acc-sub">Устранение просадок FPS на Samsung A57 и бюджетных устройствах</div>
             </div>
           </div>
@@ -1192,7 +1192,7 @@
             </div>
 
             <button id="btnOneClickSettingsTweak" type="button" class="btn-main" onclick="runOneClickUltimateTweaks()">
-              ⚡ Применить системные твики и фикс FPS
+              ⚡ Применить системные твики
             </button>
 
             <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:8px;">
@@ -1254,7 +1254,7 @@
         <div class="acc-body-wrap">
           <div class="acc-body-inner">
             <div class="pro-slider-row">
-              <div class="pro-slider-head"><label class="pro-slider-name" for="sl_opt_fps">Фиксация частоты экрана</label><span id="val_opt_fps" class="pro-slider-pill">120 Hz</span></div>
+              <div class="pro-slider-head"><label class="pro-slider-name" for="sl_opt_fps">Целевой режим дисплея (Гц)</label><span id="val_opt_fps" class="pro-slider-pill">120 Hz</span></div>
               <input id="sl_opt_fps" type="range" min="60" max="144" step="1" value="120" oninput="updateOptLabels()" />
             </div>
             <div class="pro-slider-row">
@@ -2846,7 +2846,7 @@
           const detectedHz = Number(AndroidBridge.getDeviceMaxRefreshRate()) || 120;
           const fpsSlider = document.getElementById("sl_opt_fps");
           if (fpsSlider) {
-            const maxAllowed = Math.max(144, detectedHz);
+            const maxAllowed = Math.max(60, Math.min(240, detectedHz));
             fpsSlider.max = String(maxAllowed);
             if (!localStorage.getItem(MASTER_CFG_STORAGE_KEY)) {
               fpsSlider.value = String(detectedHz);
@@ -2920,7 +2920,7 @@
       }
       if (typeof cfg.oneClickActive === "boolean" && cfg.oneClickActive) {
         const ob = document.getElementById("oneClickTweakStatusBadge");
-        if (ob) ob.textContent = "АКТИВЕН • 120 FPS";
+        if (ob) ob.textContent = "АКТИВЕН • системный режим";
       }
       if (cfg.accordions && typeof cfg.accordions === "object") {
         Object.keys(cfg.accordions).forEach(accId => {
@@ -3338,10 +3338,10 @@
     function runOneClickUltimateTweaks() {
       callBridgeAsync(b => b.startTeleport("ULTIMATE_TWEAKS_1CLICK"));
       const badge = document.getElementById("oneClickTweakStatusBadge");
-      if (badge) badge.textContent = "АКТИВЕН • 120 FPS";
+      if (badge) badge.textContent = "АКТИВЕН • системный режим";
       writePersistedUi("one_click_tweaks", "so2_one_click_v1", "1");
       persistCurrentConfigSilent();
-      showToast("Системные твики SkiaGL и фикс FPS применены");
+      showToast("Системные настройки применены; реальный FPS зависит от игры и устройства");
     }
 
     function runRamCleanNow() {
@@ -3430,7 +3430,7 @@
         b.setTouchSamplingBoost(true, ts);
         b.applyShooterOptimizer(fps, gpu, 1, edge, mt, 60, 1);
       });
-      showToast("Разгон " + fps + " Гц и сенсор " + ts + " Гц применены");
+      showToast("Запрошен режим дисплея " + fps + " Гц и опрос тача " + ts + " Гц; FPS игры может отличаться");
     }
 
     function startScreenCalibModal() {
@@ -3618,7 +3618,7 @@
     }
 
     function triggerCustomBgUpload() {
-      showToast("Кастомный фон отключен ради максимальной плавности 120 FPS");
+      showToast("Кастомный фон отключен ради более стабильной отрисовки");
     }
 
     function onCustomBgFileSelected(event) {}
