@@ -1,7 +1,0 @@
-[package]
-name = "so2_evdev"
-version = "141.0.0"
-edition = "2021"
-
-[dependencies]
-so2_oem_compat = { path = "../so2_oem_compat" }

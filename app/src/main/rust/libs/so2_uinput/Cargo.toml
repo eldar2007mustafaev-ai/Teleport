@@ -1,7 +1,0 @@
-[package]
-name = "so2_uinput"
-version = "141.0.0"
-edition = "2021"
-
-[dependencies]
-so2_evdev = { path = "../so2_evdev" }
