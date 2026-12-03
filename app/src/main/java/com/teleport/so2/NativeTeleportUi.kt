@@ -111,7 +111,8 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         "adaptive_auto" -> ProfileTuning(
-            gain = 96, gainX = 100, gainY = 100, chunk = 9, predict = 2, inertia = 12,
+            // Slightly firmer baseline: preserves direct touch travel while keeping device calibration.
+            gain = 108, gainX = 106, gainY = 106, chunk = 9, predict = 2, inertia = 8,
             phaseLead = 126, microBoost = 30, settleMs = 11, touchFilter = 48, dz = 0, nz = 0, snap = 6, straighten = 26,
             anchor = true, antiTremorRecoil = true
         )
@@ -830,11 +831,18 @@ class NativeTeleportUi(
         } catch (_: Throwable) { false }
     }
 
+    private fun isXiaomiPocoDevice(): Boolean {
+        val maker = (android.os.Build.MANUFACTURER ?: "").lowercase(java.util.Locale.US)
+        val brand = (android.os.Build.BRAND ?: "").lowercase(java.util.Locale.US)
+        return maker.contains("xiaomi") || maker.contains("redmi") || brand.contains("poco") || brand.contains("xiaomi") || brand.contains("redmi")
+    }
+
     private fun getDeviceFpsTiers(): List<Int> {
-        val allTiers = listOf(60, 90, 120, 144, 165, 185, 240)
+        val allTiers = if (isXiaomiPocoDevice()) listOf(60, 72, 83, 90, 120, 144, 165, 185, 240)
+            else listOf(60, 90, 120, 144, 165, 185, 240)
         val csv = try { bridge.getAvailableFpsTiersCsv() } catch (_: Throwable) { "" }
         val parsed = csv.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in allTiers }.distinct().sorted()
-        return if (parsed.size >= 7) parsed else allTiers
+        return if (parsed.isNotEmpty()) parsed else allTiers
     }
 
     private fun snapToDeviceFpsTier(raw: Int): Int {
@@ -3452,7 +3460,7 @@ class NativeTeleportUi(
             prefKey = "accBoostFpsUnlock",
             iconGlyph = "🚀",
             title = "Разблокировка и фиксация FPS",
-            subtitle = "Умная фиксация под телефоны и планшеты (60 / 90 / 120 / 144 / 165 / 185 / 240 FPS)",
+            subtitle = if (isXiaomiPocoDevice()) "Xiaomi / POCO: доступны дополнительные цели 72 и 83 FPS (если поддерживает прошивка)" else "Умная фиксация под поддерживаемые режимы экрана",
             badgeText = if (fpsLockEnabled) "✓ $fpsLockTarget FPS" else "ЭКРАН $nativePanelHz Гц",
             defaultOpen = true,
             onBadgeCreated = { fpsLockBadge = it }
@@ -6342,9 +6350,9 @@ class NativeTeleportUi(
             // Hardware bias remains useful, while measured jitter only applies a
             // light trim; speed is handled by chunk/prediction tuning below.
             val sharpBonus = hwSharpPolish.coerceIn(0, 16)
-            val rawGain = (hwGainBias + (sharpBonus * 0.003f) - jitterFactor * 0.015f)
-                .coerceIn(0.94f, 1.06f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(94, 106)
+            val rawGain = (1.02f + ((hwGainBias - 1.0f).coerceIn(-0.02f, 0.04f)) + (sharpBonus * 0.0035f) - jitterFactor * 0.008f)
+                .coerceIn(1.00f, 1.10f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(100, 110)
             val compInertia = (((1.00f - (gainInt / 100f)) * 55f) + (hwInertiaBias * 0.28f) + (predFactor * 3f)).toInt().coerceIn(4, 24)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f

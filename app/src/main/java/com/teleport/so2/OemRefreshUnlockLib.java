@@ -75,11 +75,26 @@ final class OemRefreshUnlockLib {
     }
 
     static int[] getAvailableTiers(int rawDeviceMaxHz) {
+        // Xiaomi / POCO firmware commonly exposes additional game pacing targets.
+        // Offer 72/83 only on this OEM family and only when the panel can sustain them.
+        if (isXiaomiFamily()) {
+            java.util.ArrayList<Integer> tiers = new java.util.ArrayList<>();
+            for (int tier : STANDARD_TIERS) {
+                if (tier <= rawDeviceMaxHz) tiers.add(tier);
+            }
+            if (rawDeviceMaxHz >= 72) tiers.add(72);
+            if (rawDeviceMaxHz >= 83) tiers.add(83);
+            java.util.Collections.sort(tiers);
+            int[] out = new int[tiers.size()];
+            for (int i = 0; i < tiers.size(); i++) out[i] = tiers.get(i);
+            return out;
+        }
         return STANDARD_TIERS.clone();
     }
 
     static int snapToNearestSystemTier(int rawFps, int rawDeviceMaxHz) {
         int[] tiers = getAvailableTiers(rawDeviceMaxHz);
+        if (tiers.length == 0) return 60;
         int best = tiers[0];
         int bestDiff = Math.abs(rawFps - best);
         for (int t : tiers) {
