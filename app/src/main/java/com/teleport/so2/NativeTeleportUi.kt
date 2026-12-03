@@ -96,6 +96,7 @@ class NativeTeleportUi(
         val phaseLead: Int,     // 0..150   -> 0.00..1.50
         val microBoost: Int,    // 0..45    -> 0.00..0.45
         val settleMs: Int,      // 0..30    -> ms
+        val touchFilter: Int,   // 0..90    -> jitter damping % (per profile)
         val dz: Int,            // 0..200   -> 0.00..2.00 px
         val nz: Int,            // 0..5     -> px (start only)
         val snap: Int,          // 0..15    -> deg
@@ -111,27 +112,27 @@ class NativeTeleportUi(
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         "adaptive_auto" -> ProfileTuning(
             gain = 96, gainX = 100, gainY = 100, chunk = 9, predict = 2, inertia = 12,
-            phaseLead = 126, microBoost = 30, settleMs = 11, dz = 0, nz = 0, snap = 6, straighten = 26,
+            phaseLead = 126, microBoost = 30, settleMs = 11, touchFilter = 48, dz = 0, nz = 0, snap = 6, straighten = 26,
             anchor = true, antiTremorRecoil = true
         )
         "hyper_direct" -> ProfileTuning(
             gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 3, inertia = 0,
-            phaseLead = 118, microBoost = 28, settleMs = 14, dz = 0, nz = 0, snap = 6, straighten = 28,
+            phaseLead = 118, microBoost = 28, settleMs = 14, touchFilter = 35, dz = 0, nz = 0, snap = 6, straighten = 28,
             anchor = true, antiTremorRecoil = true
         )
         "budget_zero_lag" -> ProfileTuning(
             gain = 100, gainX = 100, gainY = 100, chunk = 6, predict = 2, inertia = 0,
-            phaseLead = 110, microBoost = 26, settleMs = 10, dz = 0, nz = 0, snap = 4, straighten = 18,
+            phaseLead = 110, microBoost = 26, settleMs = 10, touchFilter = 28, dz = 0, nz = 0, snap = 4, straighten = 18,
             anchor = true, antiTremorRecoil = true
         )
         "ios_smooth" -> ProfileTuning(
             gain = 100, gainX = 100, gainY = 100, chunk = 4, predict = 1, inertia = 8,
-            phaseLead = 95, microBoost = 18, settleMs = 12, dz = 0, nz = 0, snap = 5, straighten = 30,
+            phaseLead = 95, microBoost = 18, settleMs = 12, touchFilter = 62, dz = 0, nz = 0, snap = 5, straighten = 30,
             anchor = true, antiTremorRecoil = true
         )
         "rog_phone" -> ProfileTuning(
             gain = 100, gainX = 100, gainY = 100, chunk = 8, predict = 2, inertia = 0,
-            phaseLead = 115, microBoost = 24, settleMs = 12, dz = 0, nz = 0, snap = 5, straighten = 24,
+            phaseLead = 115, microBoost = 24, settleMs = 12, touchFilter = 62, dz = 0, nz = 0, snap = 5, straighten = 24,
             anchor = true, antiTremorRecoil = true
         )
         else -> defaultTuningForProfile("hyper_direct")
@@ -142,13 +143,13 @@ class NativeTeleportUi(
         if (pushNow) {
             bridge.updateFixsensProfileConfig(
                 t.gain, t.gainX, t.gainY, t.predict * 10, t.chunk,
-                t.dz, t.nz * 100, t.snap * 10, t.straighten, t.settleMs, -1,
+                t.dz, t.nz * 100, t.snap * 10, t.straighten, t.settleMs, t.touchFilter,
                 t.anchor, true, t.antiTremorRecoil, t.antiTremorRecoil
             )
         } else {
             bridge.setFixsensProfileTuningSilent(
                 t.gain, t.gainX, t.gainY, t.predict * 10, t.chunk,
-                t.dz, t.nz * 100, t.snap * 10, t.straighten, t.settleMs, -1,
+                t.dz, t.nz * 100, t.snap * 10, t.straighten, t.settleMs, t.touchFilter,
                 t.anchor, true, t.antiTremorRecoil, t.antiTremorRecoil
             )
         }
@@ -167,6 +168,7 @@ class NativeTeleportUi(
             phaseLead = prefs.getInt(p + "phaselead", d.phaseLead).coerceIn(0, 150),
             microBoost = prefs.getInt(p + "microboost", d.microBoost).coerceIn(0, 45),
             settleMs = prefs.getInt(p + "settlems", d.settleMs).coerceIn(0, 30),
+            touchFilter = prefs.getInt(p + "touchfilter", d.touchFilter).coerceIn(0, 90),
             dz = prefs.getInt(p + "dz", d.dz).coerceIn(0, 200),
             nz = prefs.getInt(p + "nz", d.nz).coerceIn(0, 5),
             snap = prefs.getInt(p + "snap", d.snap).coerceIn(0, 15),
@@ -188,6 +190,7 @@ class NativeTeleportUi(
             .putInt(p + "phaselead", t.phaseLead.coerceIn(0, 150))
             .putInt(p + "microboost", t.microBoost.coerceIn(0, 45))
             .putInt(p + "settlems", t.settleMs.coerceIn(0, 30))
+            .putInt(p + "touchfilter", t.touchFilter.coerceIn(0, 90))
             .putInt(p + "dz", t.dz.coerceIn(0, 200))
             .putInt(p + "nz", t.nz.coerceIn(0, 5))
             .putInt(p + "snap", t.snap.coerceIn(0, 15))
@@ -209,6 +212,7 @@ class NativeTeleportUi(
             phaseLead = (sliderValues["sl_fs_phase_lead"] ?: d.phaseLead).coerceIn(0, 150),
             microBoost = (sliderValues["sl_fs_micro_boost"] ?: d.microBoost).coerceIn(0, 45),
             settleMs = (sliderValues["sl_fs_settle_ms"] ?: d.settleMs).coerceIn(0, 30),
+            touchFilter = (sliderValues["sl_fs_touch_filter"] ?: d.touchFilter).coerceIn(0, 90),
             dz = (sliderValues["sl_fs_dz"] ?: d.dz).coerceIn(0, 200),
             nz = (sliderValues["sl_fs_nz"] ?: d.nz).coerceIn(0, 5),
             snap = (sliderValues["sl_fs_snap"] ?: d.snap).coerceIn(0, 15),
@@ -291,6 +295,7 @@ class NativeTeleportUi(
         setSliderValueProgrammatic("sl_fs_phase_lead", t.phaseLead)
         setSliderValueProgrammatic("sl_fs_micro_boost", t.microBoost)
         setSliderValueProgrammatic("sl_fs_settle_ms", t.settleMs)
+        setSliderValueProgrammatic("sl_fs_touch_filter", t.touchFilter)
         setSliderValueProgrammatic("sl_fs_dz", t.dz)
         setSliderValueProgrammatic("sl_fs_nz", t.nz)
         setSliderValueProgrammatic("sl_fs_snap", t.snap)
@@ -717,6 +722,7 @@ class NativeTeleportUi(
             "sl_fs_chunk" to 10,
             "sl_fs_predict" to 3,
             "sl_fs_nz" to 0,
+            "sl_fs_touch_filter" to 48,
             "sl_fs_snap" to 11,
             "sl_fs_straighten" to 46
         )
@@ -2394,6 +2400,13 @@ class NativeTeleportUi(
                 "sl_fs_settle_ms", "Мягкий стоп после флика", 0, 30, 1,
                 "Время гашения микро-отскока пальца при резкой остановке (10–14ms)",
                 fmtMs
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
+            body.addView(createProSliderRow(
+                "sl_fs_touch_filter", "Фильтрация касаний", 0, 90, 1,
+                "Подавляет мелкую дрожь касания; низкие значения сохраняют более сырой и быстрый отклик. Настройка хранится отдельно в каждом конфиге.",
+                fmtPct
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
@@ -5134,6 +5147,7 @@ class NativeTeleportUi(
                 put("phaseLead", pt.phaseLead)
                 put("microBoost", pt.microBoost)
                 put("settleMs", pt.settleMs)
+                put("touchFilter", pt.touchFilter)
                 put("dz", pt.dz)
                 put("nz", pt.nz)
                 put("snap", pt.snap)
@@ -5213,6 +5227,7 @@ class NativeTeleportUi(
                         ed.putInt(pp + "phaselead", po.optInt("phaseLead", d.phaseLead).coerceIn(0, 150))
                         ed.putInt(pp + "microboost", po.optInt("microBoost", d.microBoost).coerceIn(0, 45))
                         ed.putInt(pp + "settlems", po.optInt("settleMs", d.settleMs).coerceIn(0, 30))
+                        ed.putInt(pp + "touchfilter", po.optInt("touchFilter", d.touchFilter).coerceIn(0, 90))
                         ed.putInt(pp + "dz", po.optInt("dz", d.dz).coerceIn(0, 200))
                         ed.putInt(pp + "nz", po.optInt("nz", d.nz).coerceIn(0, 5))
                         ed.putInt(pp + "snap", po.optInt("snap", d.snap).coerceIn(0, 15))
@@ -6355,6 +6370,7 @@ class NativeTeleportUi(
                 phaseLead = optPhaseLead,
                 microBoost = optMicroBoost,
                 settleMs = optSettleMs,
+                touchFilter = (28 + (jitterFactor * 42f).toInt()).coerceIn(20, 75),
                 dz = optDz,
                 nz = optNz,
                 snap = optSnap,
