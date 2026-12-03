@@ -6152,7 +6152,7 @@ class NativeTeleportUi(
         val hwEstLagMs = hwJson.optInt("estLagMs", 18)
         val hwRecChunk = hwJson.optInt("recChunk", 8).coerceIn(4, 14)
         val hwRecPred = hwJson.optInt("recPredict", 2).coerceIn(0, 5)
-        val hwGainBias = hwJson.optDouble("gainBias", 1.0).toFloat().coerceIn(0.86f, 1.02f)
+        val hwGainBias = hwJson.optDouble("gainBias", 1.0).toFloat().coerceIn(0.92f, 1.06f)
         val hwInertiaBias = hwJson.optInt("inertiaBias", 10).coerceIn(0, 30)
         val hwHzHint = hwJson.optString("hzHint", "")
         val hwRomHint = hwJson.optString("romHint", "")
@@ -6337,13 +6337,14 @@ class NativeTeleportUi(
             val speedFactor = ((avgSpeed - 10f) / 38f).coerceIn(0f, 1f)
             val predFactor = selectedPred / 5.0f
 
-            // v164: preserve a crisp 1:1 baseline across phones and tablets.
-            // Device weaknesses tune chunking/filtering below; they must not silently
-            // reduce the user's touch travel. Jitter/speed now apply only a small
-            // stability trim, while verified sharpness can add a modest bounded boost.
+            // v172: device-aware neutral baseline. Unknown tablets and budget devices
+            // must not inherit aggressive gain cuts from guessed panel/SoC metadata.
+            // Hardware bias remains useful, while measured jitter only applies a
+            // light trim; speed is handled by chunk/prediction tuning below.
             val sharpBonus = hwSharpPolish.coerceIn(0, 16)
-            val rawGain = ((1.00f * hwGainBias) + (sharpBonus * 0.004f) - jitterFactor * 0.08f - speedFactor * 0.04f).coerceIn(0.88f, 1.00f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(88, 100)
+            val rawGain = (hwGainBias + (sharpBonus * 0.003f) - jitterFactor * 0.015f)
+                .coerceIn(0.94f, 1.06f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(94, 106)
             val compInertia = (((1.00f - (gainInt / 100f)) * 55f) + (hwInertiaBias * 0.28f) + (predFactor * 3f)).toInt().coerceIn(4, 24)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f

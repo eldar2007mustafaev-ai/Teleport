@@ -208,17 +208,17 @@ final class OemDynamicDeviceLib {
                     if (isTablet) {
                         if (diagInches >= 11.8) {
                             formFactorLabel = StrVault.d(37460, new byte[]{32,29,-104,-125,-24,-14,-123,119,-47,-46,-22,30,-74,-29,-107,-21,-121,5,-93,116,113,26,19,-10,-109,115,-5,74,-28,-119,-79,7,-72,19,8,-94});
-                            padGainScale = 0.91f;
+                            padGainScale = 1.0f;
                             padChunkBonus = 2;
                             padInertiaBonus = 5;
                         } else if (diagInches >= 9.3) {
                             formFactorLabel = StrVault.d(41057, new byte[]{91,-34,-56,36,98,-79,-57,-94,9,52,87,5,-69,-67,102,-63,-104,106,-82,-26,-20,-119,-101,53,73,-72,103,8,0,109,-107,40,25,23,-79,113,-54,-74,33,102,109,105,72});
-                            padGainScale = 0.94f;
+                            padGainScale = 1.0f;
                             padChunkBonus = 2;
                             padInertiaBonus = 4;
                         } else {
                             formFactorLabel = StrVault.d(44654, new byte[]{-33,78,91,92,-71,-9,60,101,-92,-45,92,20,79,-38,35,-72,-125,-119,6,-114,-45,112,7,-111,102,-119,-30,-68,-26,6,-33,-103,46,-2,45,65,22,-82});
-                            padGainScale = 0.96f;
+                            padGainScale = 1.0f;
                             padChunkBonus = 1;
                             padInertiaBonus = 2;
                         }
