@@ -1071,7 +1071,6 @@ public class AndroidBridge {
                                 }
                                 return true;
                             case MotionEvent.ACTION_UP:
-                            case MotionEvent.ACTION_CANCEL:
                                 v.setScaleX(1.0f); v.setScaleY(1.0f); v.setAlpha(1.0f);
                                 if (isDragging) {
                                     boolean droppedInTrash = wasInTrashZone || isTouchOverTrashZone(event.getRawX(), event.getRawY());
@@ -1083,6 +1082,12 @@ public class AndroidBridge {
                                 }
                                 detachTrashOverlaySafe();
                                 toggleTwoStepStretchAction();
+                                return true;
+                            case MotionEvent.ACTION_CANCEL:
+                                v.setScaleX(1.0f); v.setScaleY(1.0f); v.setAlpha(1.0f);
+                                if (isDragging) detachTrashOverlaySafe();
+                                isDragging = false;
+                                wasInTrashZone = false;
                                 return true;
                         }
                         return false;
@@ -1142,7 +1147,8 @@ public class AndroidBridge {
         networkExecutor.execute(() -> {
             try {
                 boolean realStretched = DisplayStretchGuard.syncAndCheckActiveOnDevice(context);
-                if (realStretched || isBoxBarsActive || DisplayStretchGuard.isStretchMarkedActive(context)) {
+                isBoxBarsActive = realStretched || DisplayStretchGuard.isStretchMarkedActive(context) || isBoxBarsActive;
+                if (isBoxBarsActive) {
                     boolean resetOk = TeleportEngine.resetResolutionToNativeSync();
                     mainHandler.post(() -> {
                         isBoxBarsActive = !resetOk;

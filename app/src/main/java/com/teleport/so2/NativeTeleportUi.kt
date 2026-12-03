@@ -2903,6 +2903,12 @@ class NativeTeleportUi(
             body.addView(pvWrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(148)).apply { bottomMargin = dp(12) })
 
             ratioPillViews.clear()
+            val ratioTabs = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                applyGlass(this, GlassKind.CARD, 18, 1f)
+            }
+            val ratioChoices = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             fun addRatioRow(items: List<Triple<String, String, String>>, bottomMb: Int) {
                 val rRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
                 items.forEachIndexed { idx, (key, title, sub) ->
@@ -2931,24 +2937,65 @@ class NativeTeleportUi(
                         if (idx < items.lastIndex) marginEnd = dp(8)
                     })
                 }
-                body.addView(rRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                ratioChoices.addView(rRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(bottomMb)
                 })
             }
-
-            addRatioRow(listOf(
-                Triple("4:3", "4:3", StrVault.d(30491, byteArrayOf(75,120,-121,92,-18,-90,-99,-6,-45,-13,-61,-44,-97,-88,-69,-127))),
-                Triple("PAD-WIDE", "PAD", StrVault.d(30528, byteArrayOf(28,65,-123,95,-36,-119,-32,-5,9,-111,17,52,-109))),
-                Triple("5:4", "5:4", StrVault.d(30565, byteArrayOf(-3,-35,-120,-90,-86,-125,43,-69,-128,-36))),
-                Triple("16:10", "16:10", StrVault.d(30602, byteArrayOf(-111,121,-124,-82,-37,-70,5,-95,-17,-110,119,-128))),
-                Triple("1:1", "1:1", StrVault.d(30639, byteArrayOf(-40,-98,47,16,115,20,4,-93)))
-            ), 8)
-            addRatioRow(listOf(
-                Triple("3:2", "3:2", StrVault.d(30676, byteArrayOf(36,60,125,122,-14,125,-42,-18,95,-54,87,-20,90,61))),
-                Triple("16:9", "16:9", StrVault.d(30713, byteArrayOf(117,2,109,-26,79,85,-60,-13,-116))),
-                Triple("SHRINK-84", "84%", StrVault.d(30750, byteArrayOf(-11,-32,-104,-34,-121,-106,-109,-45))),
-                Triple("21:9", "21:9", StrVault.d(30787, byteArrayOf(-99,-35,-34,-126,84,119,-44,74,-6,16,-90,6)))
-            ), 14)
+            val stretchChoices = listOf(
+                Triple("4:3", "4:3", "Классический"),
+                Triple("PAD-WIDE", "PAD", "Широкий планшет"),
+                Triple("5:4", "5:4", "Компактный"),
+                Triple("16:10", "16:10", "Широкий"),
+                Triple("1:1", "1:1", "Квадрат"),
+                Triple("3:2", "3:2", "Сбалансированный"),
+                Triple("16:9", "16:9", "Широкоформатный"),
+                Triple("21:9", "21:9", "Ультраширокий")
+            )
+            val shrinkChoices = listOf(
+                Triple("SHRINK-96", "96%", "Лёгкий"),
+                Triple("SHRINK-92", "92%", "Мягкий"),
+                Triple("SHRINK-88", "88%", "Средний"),
+                Triple("SHRINK-84", "84%", "Сильный"),
+                Triple("SHRINK-80", "80%", "Максимальный")
+            )
+            fun renderRatioChoices(shrink: Boolean) {
+                ratioChoices.removeAllViews()
+                ratioPillViews.clear()
+                val choices = if (shrink) shrinkChoices else stretchChoices
+                choices.chunked(3).forEachIndexed { idx, row -> addRatioRow(row, if (idx == choices.chunked(3).lastIndex) 0 else 8) }
+                val preferred = if (shrink) "SHRINK-84" else "4:3"
+                val target = if (choices.any { it.first == currentStretchRatio }) currentStretchRatio else preferred
+                selectRatioPill(target, silent = true)
+            }
+            fun styleRatioTab(view: TextView, active: Boolean) {
+                view.setTextColor(if (active) Color.WHITE else Color.argb(190, 220, 232, 248))
+                view.textSize = 13f
+                view.gravity = Gravity.CENTER
+                view.setPadding(dp(8), dp(12), dp(8), dp(12))
+                applyGlass(view, if (active) GlassKind.ACTIVE else GlassKind.CARD, 14, 1f)
+            }
+            val stretchTab = TextView(activity).apply { text = "📐  Растяги" }
+            val shrinkTab = TextView(activity).apply { text = "↔  Стяги" }
+            fun showRatioTab(shrink: Boolean) {
+                styleRatioTab(stretchTab, !shrink)
+                styleRatioTab(shrinkTab, shrink)
+                renderRatioChoices(shrink)
+            }
+            stretchTab.setOnClickListener { showRatioTab(false) }
+            shrinkTab.setOnClickListener { showRatioTab(true) }
+            ratioTabs.addView(stretchTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            ratioTabs.addView(shrinkTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            body.addView(ratioTabs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            body.addView(ratioChoices, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(TextView(activity).apply {
+                text = "Коротко: выбери режим → запусти кнопку T → нажми её в игре для применения или повторного нажатия для возврата. Перетащи T в корзину, чтобы убрать кнопку. Подробный гайд — в закрепе нашего Telegram-канала."
+                setTextColor(Color.argb(205, 220, 232, 248))
+                textSize = 11f
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                applyGlass(this, GlassKind.CARD, 14, 1f)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+            showRatioTab(currentStretchRatio.startsWith("SHRINK-"))
 
             val launchBtn = createPrimaryButton("⚡ Запустить плавающую кнопку «T» ($currentStretchRatio)") {
                 val res = bridge.activateStretchFloatingButton(currentStretchRatio)
