@@ -532,6 +532,8 @@ class NativeTeleportUi(
     private var fpsLockSeekBar: SeekBar? = null
     private var fpsLockBigValTxt: TextView? = null
     private var fpsLockOemStrategyTxt: TextView? = null
+    private var fpsLockToggleRender: ((Boolean, Boolean) -> Unit)? = null
+    private var fpsLockToggleLabel: TextView? = null
     private val fpsLockPillViews = HashMap<Int, View>()
     private val fpsLockPillSubTexts = HashMap<Int, TextView>()
 
@@ -842,10 +844,14 @@ class NativeTeleportUi(
         val parsed = csv.split(",").mapNotNull { it.trim().toIntOrNull() }
             .filter { it in 60..240 }.distinct().sorted()
         if (parsed.isNotEmpty()) return parsed
-        // Safe fallback: never advertise refresh rates above the detected panel maximum.
+        // Conservative fallback if the native mode query is unavailable.
+        // Show only common fixed tiers; 72/83 are included only when the panel's
+        // reported maximum is exactly that OEM-specific rate. Never turn a
+        // variable/adaptive value (for example 80 Hz) into a fixed preset.
         val maxHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 60 }
-        return (listOf(60, 90, 120, 144, 165, 185, 240).filter { it <= maxHz } + maxHz)
-            .filter { it in 60..240 }.distinct().sorted().ifEmpty { listOf(60) }
+        val standard = listOf(60, 90, 120, 144, 165, 180, 240).filter { it <= maxHz }
+        val special = if (maxHz == 72 || maxHz == 83) listOf(maxHz) else emptyList()
+        return (standard + special).distinct().sorted().ifEmpty { listOf(60) }
     }
 
     private fun snapToDeviceFpsTier(raw: Int): Int {
@@ -3496,6 +3502,38 @@ class NativeTeleportUi(
                 bottomMargin = dp(10)
             })
 
+            // Optional FPS/refresh lock. Disabled by default on a fresh install;
+            // users explicitly opt in, and can restore the OEM system policy at any time.
+            val lockToggleRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                applyGlass(this, GlassKind.CARD, 20, 1f)
+            }
+            val lockToggleText = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            lockToggleText.addView(TextView(activity).apply {
+                text = "Фиксация частоты"
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            })
+            val lockToggleSub = TextView(activity).apply {
+                text = if (fpsLockEnabled) "Включено · $fpsLockTarget Гц" else "Выключено · используется системный режим"
+                setTextColor(Color.argb(190, 220, 232, 248))
+                textSize = 11f
+            }
+            fpsLockToggleLabel = lockToggleSub
+            lockToggleText.addView(lockToggleSub)
+            lockToggleRow.addView(lockToggleText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val (lockTrack, lockRender) = createGlassSwitchPill(fpsLockEnabled, 52, 30)
+            fpsLockToggleRender = lockRender
+            lockToggleRow.addView(lockTrack, LinearLayout.LayoutParams(dp(52), dp(30)).apply { marginStart = dp(12) })
+            lockToggleRow.setOnClickListener { setFpsLockEnabledFromUi(!fpsLockEnabled) }
+            attachSpringPress(lockToggleRow, 0.98f)
+            body.addView(lockToggleRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            })
+
             // Discrete choices are the actual integer refresh modes reported by Android.
             val headReadout = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -5059,6 +5097,39 @@ class NativeTeleportUi(
         }
     }
 
+    private fun setFpsLockEnabledFromUi(enabled: Boolean) {
+        if (enabled == fpsLockEnabled) return
+        if (enabled) {
+            if (!refreshShizukuIndicator()) {
+                requestAndRecheckShizuku()
+                return
+            }
+            if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
+                showToast("Обновите сессию и попробуйте снова")
+                return
+            }
+            val target = snapToDeviceFpsTier(fpsLockTarget)
+            if (!bridge.applyGameFpsLock(target)) {
+                showToast("Не удалось включить фиксацию. Проверьте Shizuku и подключение.")
+                return
+            }
+            fpsLockTarget = target
+            fpsLockEnabled = true
+            savePersistedStr("fps_lock_enabled", "1")
+            savePersistedStr("fps_lock_target", target.toString())
+            persistMasterConfigSilent()
+            refreshFpsLockVisuals()
+            showToast("Запрошена фиксация $target Гц. Реальный FPS зависит от игры.")
+        } else {
+            bridge.resetGameFpsLock()
+            fpsLockEnabled = false
+            savePersistedStr("fps_lock_enabled", "0")
+            persistMasterConfigSilent()
+            refreshFpsLockVisuals()
+            showToast("Фиксация выключена, восстановлен системный режим")
+        }
+    }
+
     private fun refreshFpsLockVisuals() {
         val curTheme = theme()
         val tiers = getDeviceFpsTiers()
@@ -5082,6 +5153,12 @@ class NativeTeleportUi(
             fpsLockPillSubTexts[k]?.setTextColor(
                 if (selected) curTheme.accentBright else Color.argb(190, 232, 242, 255)
             )
+        }
+        fpsLockToggleRender?.invoke(fpsLockEnabled, true)
+        fpsLockToggleLabel?.text = if (fpsLockEnabled) {
+            "Включено · $fpsLockTarget Гц"
+        } else {
+            "Выключено · используется системный режим"
         }
         fpsLockBadge?.apply {
             text = if (fpsLockEnabled) "✓ $fpsLockTarget Гц" else "MAX $maxPanelHz Гц"
