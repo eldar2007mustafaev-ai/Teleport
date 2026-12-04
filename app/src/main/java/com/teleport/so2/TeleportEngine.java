@@ -310,9 +310,19 @@ public class TeleportEngine {
 
             boolean applied = execWmSizeUniversal(outW, outH);
             DisplayStretchGuard.markStretchActive(appContext, applied);
-            if (applied && sEngineEnabled.get()) {
+            // Stretch changes the logical display size. Re-apply the current touch
+            // sensitivity profile whenever the relay is active, even if the cached
+            // engine flag briefly became stale during the display-mode transition.
+            if (applied && (sEngineEnabled.get() || TouchRelayController.isRelayDaemonAlive())) {
                 final String liveBody = buildLiveRelayConfigBody();
-                relayExecutor.execute(() -> TouchRelayController.pushLiveConfig(liveBody));
+                relayExecutor.execute(() -> {
+                    if (TouchRelayController.isRelayDaemonAlive()) {
+                        sEngineEnabled.set(true);
+                        TouchRelayController.pushLiveConfig(liveBody);
+                    } else if (sEngineEnabled.get()) {
+                        TouchRelayController.pushLiveConfig(liveBody);
+                    }
+                });
             }
             return applied ? (outW + "x" + outH) : "";
         } catch (Throwable ignored) {
@@ -331,9 +341,16 @@ public class TeleportEngine {
     public static boolean resetResolutionToNativeSync() {
         // Always allowed even offline so the user is NEVER stuck with a stretched display!
         boolean ok = DisplayStretchGuard.executeHardResetNow(appContext);
-        if (ok && sEngineEnabled.get()) {
+        if (ok && (sEngineEnabled.get() || TouchRelayController.isRelayDaemonAlive())) {
             final String liveBody = buildLiveRelayConfigBody();
-            relayExecutor.execute(() -> TouchRelayController.pushLiveConfig(liveBody));
+            relayExecutor.execute(() -> {
+                if (TouchRelayController.isRelayDaemonAlive()) {
+                    sEngineEnabled.set(true);
+                    TouchRelayController.pushLiveConfig(liveBody);
+                } else if (sEngineEnabled.get()) {
+                    TouchRelayController.pushLiveConfig(liveBody);
+                }
+            });
         }
         return ok;
     }
