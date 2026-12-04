@@ -40,15 +40,14 @@ final class DisplayStretchGuard {
     }
 
     private static String runReliableShell(String cmd) {
-        String out = ShizukuManager.execCommandOutput(cmd);
-        if (out != null && (out.contains(StrVault.d(17628, new byte[]{2,89,26,102,-9,52,-18,-74,115,35,57,119,67,95})) || out.contains(StrVault.d(21211, new byte[]{-126,-82,69,-15,-79,81,-91,-30,67,95,37,23,96,-6})))) {
-            return out;
+        // Execute a reset pass exactly once. If Binder fails after dispatch, the result
+        // is uncertain; retrying through a second process could race the first command.
+        // ShizukuManager.execCommandResult deliberately does not retry uncertain calls.
+        ShizukuExecutor.CommandResult result = ShizukuManager.execCommandResult(cmd);
+        if (result == null || !result.success || result.output == null) {
+            return "";
         }
-        ShizukuExecutor.CommandResult direct = ShizukuManager.execDirectWithOutput(cmd);
-        if (direct != null && direct.output != null && !direct.output.trim().isEmpty()) {
-            return direct.output.trim();
-        }
-        return out == null ? "" : out;
+        return result.output.trim();
     }
 
     static boolean syncAndCheckActiveOnDevice(Context ctx) {
