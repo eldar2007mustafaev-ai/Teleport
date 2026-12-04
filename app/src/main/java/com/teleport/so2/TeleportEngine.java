@@ -1302,7 +1302,8 @@ public class TeleportEngine {
         int fpsVal = getMaxSupportedFpsTier();
         if (appContext != null) {
             SharedPreferences p = appContext.getSharedPreferences(StrVault.d(7328, new byte[]{-72,-113,64,69,-50,91,-115,-25,82,10,45,-6,15,70}), Context.MODE_PRIVATE);
-            fpsOn = p.getBoolean(StrVault.d(10911, new byte[]{77,32,30,113,124,-33,-51,-118,-126,-110,78,81,-95,20,87}), false);
+            fpsOn = p.getBoolean(StrVault.d(10911, new byte[]{77,32,30,113,124,-33,-51,-118,-126,-110,78,81,-95,20,87}), false)
+                    && getAvailableFpsTiers().length > 1;
             fpsVal = snapFpsToSystemTier(p.getInt(StrVault.d(14494, new byte[]{-75,-55,112,-9,-47,2,-50,11,123,103,95,61,73,-31}), fpsVal));
             p.edit()
                     .putBoolean(StrVault.d(18077, new byte[]{-73,84,-74,13,-46,80,-120,-124,-60,87,124,14,43,-54,-128,16,-8,74,-55}), true)
@@ -1321,7 +1322,8 @@ public class TeleportEngine {
         int fpsVal = getMaxSupportedFpsTier();
         if (appContext != null) {
             SharedPreferences p = appContext.getSharedPreferences(StrVault.d(35992, new byte[]{25,-11,-11,-109,116,-76,88,120,36,-45,-101,-49,-74,-96}), Context.MODE_PRIVATE);
-            fpsOn = p.getBoolean(StrVault.d(39575, new byte[]{-41,-86,-66,-66,-86,-28,102,-7,44,77,99,-79,-110,47,-39}), false);
+            fpsOn = p.getBoolean(StrVault.d(39575, new byte[]{-41,-86,-66,-66,-86,-28,102,-7,44,77,99,-79,-110,47,-39}), false)
+                    && getAvailableFpsTiers().length > 1;
             fpsVal = snapFpsToSystemTier(p.getInt(StrVault.d(43158, new byte[]{36,63,-96,33,-101,-18,49,120,-106,22,26,125,-104,108}), fpsVal));
             p.edit().putBoolean(StrVault.d(46741, new byte[]{22,-114,-58,-124,-68,33,51,-25,-122,54,-98,110,-108,72,55,-106,53,37,8}), false).commit();
         }
@@ -1338,6 +1340,10 @@ public class TeleportEngine {
             resetGameFpsLock();
             return true;
         }
+        // Never apply a synthetic 60 Hz "lock" on devices where Android
+        // reports no higher fixed refresh mode.
+        int[] supportedModes = getAvailableFpsTiers();
+        if (supportedModes == null || supportedModes.length <= 1) return false;
         if (!NativeGuard.isSessionActive()) return false;
         if (!NetGate.requireOnline(appContext)) return false;
         if (!ShizukuManager.isPermissionGranted()) return false;

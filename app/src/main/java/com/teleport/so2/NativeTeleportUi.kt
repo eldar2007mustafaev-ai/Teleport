@@ -639,10 +639,10 @@ class NativeTeleportUi(
                 mainHandler.post {
                     if (destroyed) return@post
                     if (!hardOk || !natOk) {
-                        enforceAuthGateSentinel()
+                        enforceAuthGateSentinel(hardOk, natOk)
                     }
                     if (shReady != cachedShizukuReady) {
-                        refreshShizukuIndicator()
+                        refreshShizukuIndicator(shReady)
                     }
                 }
             }
@@ -650,9 +650,7 @@ class NativeTeleportUi(
         }
     }
 
-    private fun enforceAuthGateSentinel() {
-        val hardOk = try { bridge.isSessionHardVerified() } catch (_: Throwable) { false }
-        val natOk = try { NativeGuard.isIntegrityOk() && NativeGuard.isSessionActive() } catch (_: Throwable) { false }
+    private fun enforceAuthGateSentinel(hardOk: Boolean, natOk: Boolean) {
         if (!hardOk || !natOk) {
             if (!isAuthScreenShown || authOverlay?.visibility != View.VISIBLE) {
                 try { chatManager.disconnect() } catch (_: Throwable) {}
@@ -845,14 +843,11 @@ class NativeTeleportUi(
         val parsed = csv.split(",").mapNotNull { it.trim().toIntOrNull() }
             .filter { it in 60..240 }.distinct().sorted()
         if (parsed.isNotEmpty()) return parsed
-        // Conservative fallback if the native mode query is unavailable.
-        // Show only common fixed tiers; 72/83 are included only when the panel's
-        // reported maximum is exactly that OEM-specific rate. Never turn a
-        // variable/adaptive value (for example 80 Hz) into a fixed preset.
+        // If Android cannot provide a mode list, trust only the exact reported
+        // maximum. Never invent intermediate fixed modes from a numeric ceiling.
         val maxHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 60 }
-        val standard = listOf(60, 90, 120, 144, 165, 180, 240).filter { it <= maxHz }
-        val special = if (maxHz == 72 || maxHz == 83) listOf(maxHz) else emptyList()
-        return (standard + special).distinct().sorted().ifEmpty { listOf(60) }
+        val knownFixedModes = setOf(60, 72, 83, 90, 120, 144, 165, 180, 240)
+        return if (maxHz in knownFixedModes) listOf(60, maxHz).distinct().sorted() else listOf(60)
     }
 
     private fun snapToDeviceFpsTier(raw: Int): Int {
@@ -3466,6 +3461,9 @@ class NativeTeleportUi(
         val nativePanelHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 60 }
         val deviceMaxTier = fpsTiers.last()
 
+        // Do not expose a lock control on 60 Hz-only devices. The feature is
+        // useful only when Android reports at least one higher fixed mode.
+        if (fpsTiers.size > 1) {
         col.addView(createSpringAccordion(
             prefKey = "accBoostFpsUnlock",
             iconGlyph = "🚀",
@@ -3640,28 +3638,7 @@ class NativeTeleportUi(
             }
 
             val applyFpsBtn = createPrimaryButton("⚡ Запросить режим $fpsLockTarget Гц") {
-                if (!refreshShizukuIndicator()) {
-                    requestAndRecheckShizuku()
-                    return@createPrimaryButton
-                }
-                if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
-                    showToast("Обновите сессию и попробуйте снова")
-                    return@createPrimaryButton
-                }
-                val cleanTarget = snapToDeviceFpsTier(fpsLockTarget)
-                val ok = bridge.applyGameFpsLock(cleanTarget)
-                if (ok) {
-                    fpsLockTarget = cleanTarget
-                    fpsLockEnabled = true
-                    savePersistedStr("fps_lock_enabled", "1")
-                    savePersistedStr("fps_lock_target", cleanTarget.toString())
-                    refreshFpsLockVisuals()
-                    persistMasterConfigSilent()
-                    val strat = try { bridge.getDetectedOemRefreshStrategy(cleanTarget) } catch (_: Throwable) { "$cleanTarget Гц" }
-                    showToast("Запрошен режим дисплея $cleanTarget Гц ($strat). FPS игры может быть ниже.")
-                } else {
-                    showToast("Проверьте доступ Shizuku и интернет")
-                }
+                setFpsLockEnabledFromUi(true, force = true)
             }
             fpsLockApplyBtn = applyFpsBtn
             body.addView(applyFpsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -3669,12 +3646,7 @@ class NativeTeleportUi(
             })
 
             val resetFpsBtn = createSecondaryButton("↺ Вернуть системный режим дисплея") {
-                bridge.resetGameFpsLock()
-                fpsLockEnabled = false
-                savePersistedStr("fps_lock_enabled", "0")
-                refreshFpsLockVisuals()
-                persistMasterConfigSilent()
-                showToast("Возвращён системный режим дисплея")
+                setFpsLockEnabledFromUi(false)
             }
             fpsLockResetBtn = resetFpsBtn
             body.addView(resetFpsBtn)
@@ -3683,6 +3655,7 @@ class NativeTeleportUi(
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
+        }
 
         return col
     }
@@ -5098,8 +5071,14 @@ class NativeTeleportUi(
         }
     }
 
-    private fun setFpsLockEnabledFromUi(enabled: Boolean) {
-        if (enabled == fpsLockEnabled || fpsLockOperationInProgress) return
+    private fun setFpsLockEnabledFromUi(enabled: Boolean, force: Boolean = false) {
+        if (enabled && getDeviceFpsTiers().size <= 1) {
+            fpsLockEnabled = false
+            savePersistedStr("fps_lock_enabled", "0")
+            showToast("На этом устройстве нет поддерживаемого режима фиксации")
+            return
+        }
+        if ((!force && enabled == fpsLockEnabled) || fpsLockOperationInProgress) return
         fpsLockOperationInProgress = true
         showToast(if (enabled) "Проверка доступа и применение режима…" else "Возврат системного режима…")
 
@@ -6870,8 +6849,7 @@ class NativeTeleportUi(
         profAvatarView?.setAvatar(img, fallback)
     }
 
-    private fun refreshShizukuIndicator(): Boolean {
-        val ready = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+    private fun refreshShizukuIndicator(ready: Boolean = try { bridge.isShizukuReady() } catch (_: Throwable) { false }): Boolean {
         cachedShizukuReady = ready
         val col = Color.parseColor(if (ready) "#30D158" else "#FF453A")
         shizukuDot?.background = GradientDrawable().apply {
@@ -7167,7 +7145,7 @@ class NativeTeleportUi(
             val hardOk = try { bridge.isSessionHardVerified() } catch (_: Throwable) { false }
             val natOk = try { NativeGuard.isIntegrityOk() && NativeGuard.isSessionActive() } catch (_: Throwable) { false }
             if (!hardOk || !natOk) {
-                mainHandler.post { if (!destroyed) enforceAuthGateSentinel() }
+                mainHandler.post { if (!destroyed) enforceAuthGateSentinel(hardOk, natOk) }
             }
         }
         registerGyroSensorIfNeeded()
