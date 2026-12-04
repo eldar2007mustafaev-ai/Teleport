@@ -6307,7 +6307,9 @@ class NativeTeleportUi(
         val hwWeakFixes = hwJson.optString("weaknessFixes", "")
         val hwSharpPolish = hwJson.optInt("sharpnessPolishPct", 0).coerceIn(-6, 6)
         val hwCatalogCount = hwJson.optInt(StrVault.d(22716, byteArrayOf(21,15,-76,54,-96,-28,65,6,-60,83,67,-41)), 10000)
-        val hwIsTablet = hwJson.optBoolean(StrVault.d(26299, byteArrayOf(116,33,-25,84,-49,108,67,71)), false)
+        val hwIsTablet = hwJson.optBoolean(
+            StrVault.d(26299, byteArrayOf(116,33,-25,84,-49,108,67,71)), false
+        ) || activity.resources.configuration.smallestScreenWidthDp >= 600
         val hwFormFactor = hwJson.optString(StrVault.d(29882, byteArrayOf(-80,32,-49,-32,89,85,66,-43,-31,96,-28,126,-60,56,70)), if (hwIsTablet) StrVault.d(33465, byteArrayOf(-121,83,-29,-34,-87,-89,28,-37,124,93,-47,94,-93,-1,-94,-98,11,89,13,-1)) else StrVault.d(37048, byteArrayOf(31,-128,-19,33,15,-31,74,51,-14,-83,-121,-49,59,-85,-86,-8)))
         val hwDiagInches = hwJson.optDouble(StrVault.d(40631, byteArrayOf(-97,-90,-122,-48,93,-20,-72,30,39,-49,-79,-121,-15,-104)), if (hwIsTablet) 10.5 else 6.6)
         val hwSocName = hwJson.optString(StrVault.d(44214, byteArrayOf(-32,-119,82,-10,59,99,-101)), "")
@@ -6484,21 +6486,27 @@ class NativeTeleportUi(
             val speedFactor = ((avgSpeed - 10f) / 38f).coerceIn(0f, 1f)
             val predFactor = selectedPred / 5.0f
 
-            // v172: device-aware neutral baseline. Unknown tablets and budget devices
-            // must not inherit aggressive gain cuts from guessed panel/SoC metadata.
-            // Hardware bias remains useful, while measured jitter only applies a
-            // light trim; speed is handled by chunk/prediction tuning below.
+            // v177: noticeably stronger adaptive sensitivity. The previous 1.00–1.10x
+            // range was too subtle to feel in-game. Keep a firm baseline and adapt within
+            // safe editor limits using measured swipe speed, jitter and form factor.
             val sharpBonus = hwSharpPolish.coerceIn(0, 16)
-            val rawGain = (1.02f + ((hwGainBias - 1.0f).coerceIn(-0.02f, 0.04f)) + (sharpBonus * 0.0035f) - jitterFactor * 0.008f)
-                .coerceIn(1.00f, 1.10f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(100, 110)
+            val tabletBoost = if (hwIsTablet) 0.035f else 0f
+            val rawGain = (
+                1.20f +
+                ((hwGainBias - 1.0f).coerceIn(-0.02f, 0.04f)) +
+                (sharpBonus * 0.0035f) +
+                (speedFactor * 0.055f) +
+                tabletBoost -
+                (jitterFactor * 0.018f)
+            ).coerceIn(1.18f, 1.38f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(118, 138)
             val compInertia = (((1.00f - (gainInt / 100f)) * 55f) + (hwInertiaBias * 0.28f) + (predFactor * 3f)).toInt().coerceIn(4, 24)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f
-            val padXBoost = if (hwIsTablet) 4 else 0
-            val padYBoost = if (hwIsTablet) -2 else 0
-            val optGainX = (100 + padXBoost + ((speedFactor - 0.5f) * 6f).toInt()).coerceIn(94, 110)
-            val optGainY = (100 + padYBoost + ((1.0f - xyRatio) * 8f).toInt()).coerceIn(92, 108)
+            val padXBoost = if (hwIsTablet) 5 else 0
+            val padYBoost = if (hwIsTablet) 3 else 0
+            val optGainX = (110 + padXBoost + (speedFactor * 5f).toInt()).coerceIn(108, 124)
+            val optGainY = (108 + padYBoost + ((1.0f - xyRatio) * 8f).toInt()).coerceIn(106, 122)
             val optPhaseLead = ((if (hwIsTablet) 124 else 118) + (sharpBonus * 1.1f).toInt() + (speedFactor * 16f).toInt() - (jitterFactor * 10f).toInt()).coerceIn(106, 146)
             val optMicroBoost = ((if (hwIsTablet) 28 else 25) + (sharpBonus / 2) + ((1.0f - jitterFactor) * 10f).toInt()).coerceIn(22, 42)
             val optSettleMs = (8 + (speedFactor * 5f).toInt()).coerceIn(7, 15)
