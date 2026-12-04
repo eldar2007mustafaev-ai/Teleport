@@ -6486,27 +6486,26 @@ class NativeTeleportUi(
             val speedFactor = ((avgSpeed - 10f) / 38f).coerceIn(0f, 1f)
             val predFactor = selectedPred / 5.0f
 
-            // v177: noticeably stronger adaptive sensitivity. The previous 1.00–1.10x
-            // range was too subtle to feel in-game. Keep a firm baseline and adapt within
-            // safe editor limits using measured swipe speed, jitter and form factor.
+            // v178: softer adaptive gain to avoid overshooting on fast touch panels.
+            // Keep a noticeable but moderate lift, with jitter reducing the gain.
             val sharpBonus = hwSharpPolish.coerceIn(0, 16)
-            val tabletBoost = if (hwIsTablet) 0.035f else 0f
+            val tabletBoost = if (hwIsTablet) 0.012f else 0f
             val rawGain = (
-                1.20f +
-                ((hwGainBias - 1.0f).coerceIn(-0.02f, 0.04f)) +
-                (sharpBonus * 0.0035f) +
-                (speedFactor * 0.055f) +
+                1.10f +
+                ((hwGainBias - 1.0f).coerceIn(-0.015f, 0.025f)) +
+                (sharpBonus * 0.0015f) +
+                (speedFactor * 0.025f) +
                 tabletBoost -
-                (jitterFactor * 0.018f)
-            ).coerceIn(1.18f, 1.38f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(118, 138)
+                (jitterFactor * 0.022f)
+            ).coerceIn(1.07f, 1.18f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(107, 118)
             val compInertia = (((1.00f - (gainInt / 100f)) * 55f) + (hwInertiaBias * 0.28f) + (predFactor * 3f)).toInt().coerceIn(4, 24)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f
             val padXBoost = if (hwIsTablet) 5 else 0
             val padYBoost = if (hwIsTablet) 3 else 0
-            val optGainX = (110 + padXBoost + (speedFactor * 5f).toInt()).coerceIn(108, 124)
-            val optGainY = (108 + padYBoost + ((1.0f - xyRatio) * 8f).toInt()).coerceIn(106, 122)
+            val optGainX = (106 + (if (hwIsTablet) 2 else 0) + (speedFactor * 3f).toInt()).coerceIn(104, 114)
+            val optGainY = (105 + (if (hwIsTablet) 1 else 0) + ((1.0f - xyRatio) * 5f).toInt()).coerceIn(103, 112)
             val optPhaseLead = ((if (hwIsTablet) 124 else 118) + (sharpBonus * 1.1f).toInt() + (speedFactor * 16f).toInt() - (jitterFactor * 10f).toInt()).coerceIn(106, 146)
             val optMicroBoost = ((if (hwIsTablet) 28 else 25) + (sharpBonus / 2) + ((1.0f - jitterFactor) * 10f).toInt()).coerceIn(22, 42)
             val optSettleMs = (8 + (speedFactor * 5f).toInt()).coerceIn(7, 15)
@@ -6957,8 +6956,16 @@ class NativeTeleportUi(
                     topSubMini?.text = lbl
                     if (chEnabled) syncCrosshairConfig(silent = true)
                 } else if (res.startsWith("BANNED|") || res.startsWith("EXPIRED|") || res.startsWith("INVALID|") || res.startsWith("NEED_AUTH")) {
+                    // License/session is no longer valid: stop active PRO work before showing auth.
                     try { chatManager.disconnect() } catch (_: Throwable) {}
                     chatOverlay?.visibility = View.GONE
+                    if (isMainTeleportOn) {
+                        isMainTeleportOn = false
+                        savePersistedStr("main_engine_power", "off")
+                        refreshPowerStateUi(animate = false)
+                    }
+                    try { bridge.stopTeleport() } catch (_: Throwable) {}
+                    try { TeleportNotifControl.dismiss(activity) } catch (_: Throwable) {}
                     showAuthScreen(res.substringAfter("|", StrVault.d(37447, byteArrayOf(13,21,1,-30,-65,37,23,10,77,23,121,-12,-93,-21,121,-18,87,36,-54,31,24,-16,36,42,-99,47,-66,-76,-115,-119,-36,114,-33,-28,-58,-106,108,-71,-83,-85,-97,109,-14,110,-74,-95,49))))
                 } else if (!NativeGuard.isSessionActive()) {
                     try { chatManager.disconnect() } catch (_: Throwable) {}

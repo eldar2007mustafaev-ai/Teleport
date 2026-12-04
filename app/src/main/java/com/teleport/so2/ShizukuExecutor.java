@@ -18,7 +18,7 @@ import rikka.shizuku.Shizuku;
 public class ShizukuExecutor {
 
     private static final int SHIZUKU_REQUEST_CODE = 1001;
-    private static final long BIND_TIMEOUT_MS = 2200L;
+    private static final long BIND_TIMEOUT_MS = 5000L;
 
     public static class CommandResult {
         public final boolean success;
@@ -56,6 +56,27 @@ public class ShizukuExecutor {
         public void onServiceDisconnected(ComponentName name) {
             shellService = null;
             isBound = false;
+            userServiceBackoffUntilMs = 0L;
+            CountDownLatch latch = bindLatch;
+            if (latch != null) latch.countDown();
+        }
+
+        @Override
+        public void onBindingDied(ComponentName name) {
+            shellService = null;
+            isBound = false;
+            userServiceBackoffUntilMs = 0L;
+            CountDownLatch latch = bindLatch;
+            if (latch != null) latch.countDown();
+        }
+
+        @Override
+        public void onNullBinding(ComponentName name) {
+            shellService = null;
+            isBound = false;
+            userServiceBackoffUntilMs = android.os.SystemClock.elapsedRealtime() + 1500L;
+            CountDownLatch latch = bindLatch;
+            if (latch != null) latch.countDown();
         }
     };
 
@@ -104,10 +125,20 @@ public class ShizukuExecutor {
                 userServiceBackoffUntilMs = android.os.SystemClock.elapsedRealtime() + 6000L;
                 return null;
             }
+            CountDownLatch pending = bindLatch;
             try {
-                bindLatch.await(BIND_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                if (pending != null) pending.await(BIND_TIMEOUT_MS, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            } finally {
+                if (bindLatch == pending) bindLatch = null;
+            }
+            if (shellService != null) {
+                try {
+                    if (!shellService.asBinder().pingBinder()) shellService = null;
+                } catch (Throwable ignored) {
+                    shellService = null;
+                }
             }
             if (shellService == null) {
                 userServiceBackoffUntilMs = android.os.SystemClock.elapsedRealtime() + 6000L;

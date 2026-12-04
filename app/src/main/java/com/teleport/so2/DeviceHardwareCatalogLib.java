@@ -86,6 +86,11 @@ final class DeviceHardwareCatalogLib {
     }
 
     private static boolean detectIsTabletHardware(Context ctx, String combined) {
+        String normalized = combined == null ? "" : combined.toLowerCase(java.util.Locale.ROOT);
+        if (normalized.contains("legion y700") || normalized.contains("lenovo y700")
+                || normalized.contains("legion_tab_y700") || normalized.contains("y700 gen 3")) {
+            return true;
+        }
         if (combined.contains(StrVault.d(46753, new byte[]{59,-119,103,80})) || combined.contains(StrVault.d(50354, new byte[]{33,-128,29,34})) || combined.contains(StrVault.d(53955, new byte[]{21,105,-57,-36}))
                 || combined.contains(StrVault.d(57556, new byte[]{-59,42,126,-93})) || combined.contains(StrVault.d(61157, new byte[]{-10,40,101,-21})) || combined.contains(StrVault.d(6758, new byte[]{-95,-11,-12,-30,-1}))
                 || combined.contains(StrVault.d(10359, new byte[]{114,53,105,95,16})) || combined.contains(StrVault.d(13960, new byte[]{-39,79,-23,126,47})) || combined.contains(StrVault.d(17561, new byte[]{-122,-16,11,-128,94,-106,66}))
