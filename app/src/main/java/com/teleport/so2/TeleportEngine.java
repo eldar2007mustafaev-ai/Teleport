@@ -163,8 +163,7 @@ public class TeleportEngine {
 
         int curDpi = dm.densityDpi > 0 ? dm.densityDpi : 440;
         int savedDpi = prefs.getInt(StrVault.d(16736, new byte[]{56,35,64,40,53,-18,65,-95,-127,100,8,-94,110,95,79}), 0);
-        Configuration initCfg = appContext.getResources().getConfiguration();
-        boolean looksLikeTablet = (initCfg != null && initCfg.smallestScreenWidthDp >= 600) || isNaturalLandscapeDevice;
+        boolean looksLikeTablet = DeviceFormFactor.isTablet(appContext, curShort, curLong, dm.xdpi, dm.ydpi);
         float minNativeRatio = looksLikeTablet ? 1.25f : 1.72f;
         if (curShort >= 720 && (curLong / (float) curShort) >= minNativeRatio) {
             nativeShortSide = curShort;
@@ -187,9 +186,8 @@ public class TeleportEngine {
             nativeLongSide = curLong >= 1800 ? curLong : 2400;
         }
 
-        Configuration cfg = appContext.getResources().getConfiguration();
         isTabletDeviceMode = prefs.getBoolean(StrVault.d(31068, new byte[]{-20,1,-47,101,52,72,-31,-33,-14,-14,-103,-120,-41}),
-                (cfg != null ? cfg.smallestScreenWidthDp : 0) >= 580 || isNaturalLandscapeDevice);
+                DeviceFormFactor.isTablet(appContext, curShort, curLong, dm.xdpi, dm.ydpi));
 
         int cores = Runtime.getRuntime().availableProcessors();
         String modelUpper = Build.MODEL != null ? Build.MODEL.toUpperCase() : "";

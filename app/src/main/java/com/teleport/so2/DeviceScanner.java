@@ -65,11 +65,12 @@ public class DeviceScanner {
             DisplayMetrics realDm = context.getResources().getDisplayMetrics();
             double xdpi = realDm.xdpi >= 72f ? realDm.xdpi : Math.max(160, dpi);
             double ydpi = realDm.ydpi >= 72f ? realDm.ydpi : Math.max(160, dpi);
-            double diagIn = Math.sqrt(Math.pow(longSide / xdpi, 2.0) + Math.pow(shortSide / ydpi, 2.0));
+            double meanDpi = (xdpi + ydpi) / 2.0;
+            double diagIn = Math.hypot((double) longSide, (double) shortSide) / Math.max(1.0, meanDpi);
             if (diagIn < 4.0 || diagIn > 18.0) {
                 diagIn = (swDp >= 580) ? (swDp >= 780 ? 11.5 : 8.8) : 6.5;
             }
-            boolean isTablet = (swDp >= 580) || (diagIn >= 7.5) || (ratio < 1.66 && shortSide >= 1200);
+            boolean isTablet = DeviceFormFactor.isTablet(context, shortSide, longSide, (float) xdpi, (float) ydpi);
             String formFactor;
             if (isTablet) {
                 if (diagIn >= 11.8) formFactor = StrVault.d(61295, new byte[]{-55,81,-60,35,-107,-96,54,-80,120});

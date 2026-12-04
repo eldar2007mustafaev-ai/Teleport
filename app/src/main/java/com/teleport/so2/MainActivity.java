@@ -2,11 +2,11 @@ package com.teleport.so2;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -133,8 +133,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isTabletDevice() {
-        Configuration cfg = getResources().getConfiguration();
-        return cfg != null && cfg.smallestScreenWidthDp >= 600;
+        return DeviceFormFactor.isTablet(this);
     }
 
     private void applySafeOrientation() {

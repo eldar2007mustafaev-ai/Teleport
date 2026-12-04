@@ -1,7 +1,6 @@
 package com.teleport.so2;
 
 import android.content.Context;
-import android.content.res.Configuration;
 import android.os.Build;
 import android.util.DisplayMetrics;
 import java.util.Locale;
@@ -105,17 +104,9 @@ final class DeviceHardwareCatalogLib {
         }
         if (ctx != null) {
             try {
-                Configuration c = ctx.getResources().getConfiguration();
-                if (c != null && c.smallestScreenWidthDp >= 580) return true;
                 DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
-                if (dm != null) {
-                    int s = Math.min(dm.widthPixels, dm.heightPixels);
-                    int l = Math.max(dm.widthPixels, dm.heightPixels);
-                    double xd = dm.xdpi >= 72f ? dm.xdpi : Math.max(160, dm.densityDpi);
-                    double yd = dm.ydpi >= 72f ? dm.ydpi : Math.max(160, dm.densityDpi);
-                    double diag = Math.sqrt(Math.pow(l / xd, 2.0) + Math.pow(s / yd, 2.0));
-                    if (diag >= 7.5 && diag <= 18.0) return true;
-                    if (s >= 1200 && ((double) l / Math.max(1, s)) < 1.66) return true;
+                if (dm != null && DeviceFormFactor.isTablet(ctx, dm.widthPixels, dm.heightPixels, dm.xdpi, dm.ydpi)) {
+                    return true;
                 }
             } catch (Throwable ignored) {}
         }

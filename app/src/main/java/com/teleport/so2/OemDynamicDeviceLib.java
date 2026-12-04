@@ -198,12 +198,12 @@ final class OemDynamicDeviceLib {
                     if (cfg != null) swDp = cfg.smallestScreenWidthDp;
                     int shortPx = Math.min(dm.widthPixels, dm.heightPixels);
                     int longPx = Math.max(dm.widthPixels, dm.heightPixels);
-                    double xdpi = dm.xdpi >= 72f ? dm.xdpi : Math.max(160, dm.densityDpi);
-                    double ydpi = dm.ydpi >= 72f ? dm.ydpi : Math.max(160, dm.densityDpi);
-                    double dIn = Math.sqrt(Math.pow(longPx / xdpi, 2.0) + Math.pow(shortPx / ydpi, 2.0));
+                    double xdpi = dm.xdpi >= 80f && dm.xdpi <= 1000f ? dm.xdpi : Math.max(160, dm.densityDpi);
+                    double ydpi = dm.ydpi >= 80f && dm.ydpi <= 1000f ? dm.ydpi : Math.max(160, dm.densityDpi);
+                    double meanDpi = (xdpi + ydpi) / 2.0;
+                    double dIn = Math.hypot((double) longPx, (double) shortPx) / Math.max(1.0, meanDpi);
                     if (dIn >= 4.0 && dIn <= 18.0) diagInches = dIn;
-                    double aspect = (double) longPx / (double) Math.max(1, shortPx);
-                    isTablet = (swDp >= 580) || (diagInches >= 7.5) || (aspect < 1.66 && shortPx >= 1200)
+                    isTablet = DeviceFormFactor.isTablet(ctx, shortPx, longPx, (float) xdpi, (float) ydpi)
                             || (phone.tierLabel != null && phone.tierLabel.toLowerCase(Locale.US).contains(StrVault.d(33863, new byte[]{-1,-45,-2})));
                     if (isTablet) {
                         if (diagInches >= 11.8) {
