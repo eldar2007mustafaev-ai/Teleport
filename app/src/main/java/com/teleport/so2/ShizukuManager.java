@@ -14,6 +14,8 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import rikka.shizuku.Shizuku;
 import rikka.shizuku.ShizukuProvider;
@@ -36,6 +38,12 @@ public class ShizukuManager {
     private static volatile long lastPermRequestMs = 0L;
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean listenersRegistered = new AtomicBoolean(false);
+    // All shell work is serialized off the UI thread; Binder/process waits must never block rendering.
+    private static final ExecutorService SHELL_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Teleport-Shizuku");
+        t.setDaemon(true);
+        return t;
+    });
 
     private static IBinder safeGetBinder() {
         try {
@@ -43,6 +51,14 @@ public class ShizukuManager {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static void dispatchCurrentPermissionState(final boolean explicitDeny) {
+        // Permission callbacks can arrive while the Shizuku Binder is restarting.
+        // Never publish a connected/granted state from the callback result alone.
+        boolean binderAlive = isBinderAlive();
+        boolean granted = binderAlive && isPermissionGranted();
+        dispatchUiState(binderAlive, granted, explicitDeny && !granted);
     }
 
     private static void dispatchUiState(final boolean binderAlive, final boolean granted, final boolean explicitDeny) {
@@ -63,8 +79,7 @@ public class ShizukuManager {
     private static final Shizuku.OnBinderReceivedListener BINDER_RECEIVED_LISTENER = () -> {
         ShizukuExecutor ex = sharedExecutor;
         if (ex != null) ex.resetConnectionState();
-        boolean granted = isPermissionGranted();
-        dispatchUiState(true, granted, false);
+        dispatchCurrentPermissionState(false);
     };
 
     private static final Shizuku.OnBinderDeadListener BINDER_DEAD_LISTENER = () -> {
@@ -79,7 +94,7 @@ public class ShizukuManager {
             grantedBinderRef = safeGetBinder();
             ShizukuExecutor ex = sharedExecutor;
             if (ex != null) ex.resetConnectionState();
-            dispatchUiState(true, true, false);
+            dispatchCurrentPermissionState(false);
         } else {
             grantedBinderRef = null;
             dispatchUiState(isBinderAlive(), false, true);
@@ -98,7 +113,7 @@ public class ShizukuManager {
             grantedBinderRef = safeGetBinder();
             ShizukuExecutor ex = sharedExecutor;
             if (ex != null) ex.resetConnectionState();
-            dispatchUiState(true, true, false);
+            dispatchCurrentPermissionState(false);
         } else {
             grantedBinderRef = null;
             dispatchUiState(isBinderAlive(), false, true);
@@ -130,15 +145,16 @@ public class ShizukuManager {
 
     public static void prewarm(Context context) {
         init(context);
-        try {
-            if (!isBinderAlive()) {
-                tryRequestBinder(context);
-            }
-            if (isPermissionGranted()) {
-                ShizukuExecutor exec = getExecutor();
-                if (exec != null) exec.executeCommand(StrVault.d(36893, new byte[]{-54,2,120,33}));
-            }
-        } catch (Throwable ignored) {}
+        final Context app = context != null ? context.getApplicationContext() : appCtxRef;
+        SHELL_EXECUTOR.execute(() -> {
+            try {
+                if (!isBinderAlive()) tryRequestBinder(app);
+                if (isPermissionGranted()) {
+                    ShizukuExecutor exec = getExecutor();
+                    if (exec != null) exec.executeCommand(StrVault.d(36893, new byte[]{-54,2,120,33}));
+                }
+            } catch (Throwable ignored) {}
+        });
     }
 
     private static ShizukuExecutor getExecutor() {
@@ -279,6 +295,9 @@ public class ShizukuManager {
      * Direct Shizuku.newProcess execution merging stderr into stdout (zero pipe deadlock!)
      */
     public static ShizukuExecutor.CommandResult execDirectWithOutput(String command) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return new ShizukuExecutor.CommandResult(false, -3, "Shizuku command rejected on UI thread");
+        }
         if (command == null || command.trim().isEmpty() || !isPermissionGranted()) {
             return new ShizukuExecutor.CommandResult(false, -1, "");
         }
@@ -330,6 +349,7 @@ public class ShizukuManager {
     }
 
     public static boolean execDirectFallback(String command) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return false;
         ShizukuExecutor.CommandResult r = execDirectWithOutput(command);
         if (r != null && (r.success || r.exitCode == 0)) return true;
         if (command == null || command.trim().isEmpty() || !isPermissionGranted()) {
@@ -366,8 +386,31 @@ public class ShizukuManager {
         return false;
     }
 
+    /** Executes once and returns the actual Shizuku shell result. Never retries an uncertain Binder call. */
+    public static ShizukuExecutor.CommandResult execCommandResult(String command) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return new ShizukuExecutor.CommandResult(false, -3, "Shizuku command rejected on UI thread");
+        }
+        if (command == null || command.trim().isEmpty() || !isPermissionGranted()) {
+            return new ShizukuExecutor.CommandResult(false, -1, "Shizuku permission unavailable or command empty");
+        }
+        try {
+            ShizukuExecutor exec = getExecutor();
+            if (exec != null) {
+                ShizukuExecutor.CommandResult result = exec.executeCommand(command);
+                return result != null ? result : new ShizukuExecutor.CommandResult(false, -1, "No command result");
+            }
+            return execDirectWithOutput(command);
+        } catch (Throwable error) {
+            return new ShizukuExecutor.CommandResult(false, -2, "Execution state unknown; not retried");
+        }
+    }
+
     public static void execCommand(String command) {
-        if (command == null || command.trim().isEmpty()) {
+        if (command == null || command.trim().isEmpty()) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            final String queuedCommand = command;
+            SHELL_EXECUTOR.execute(() -> execCommand(queuedCommand));
             return;
         }
         try {
@@ -376,28 +419,31 @@ public class ShizukuManager {
             }
             ShizukuExecutor exec = getExecutor();
             if (exec != null) {
-                ShizukuExecutor.CommandResult res = exec.executeCommand(command);
-                if (res != null && (res.success || res.exitCode >= 0)) {
-                    return;
-                }
+                // ShizukuExecutor owns the single fallback path. Retrying here after
+                // an uncertain Binder failure could execute a non-idempotent command twice.
+                exec.executeCommand(command);
+                return;
             }
             execDirectFallback(command);
         } catch (Throwable ignored) {}
     }
 
     public static String execCommandOutput(String command) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return "";
         if (command == null || command.trim().isEmpty() || !isPermissionGranted()) {
             return "";
         }
-        try {
-            ShizukuExecutor exec = getExecutor();
-            if (exec != null) {
+        ShizukuExecutor exec = getExecutor();
+        if (exec != null) {
+            try {
                 ShizukuExecutor.CommandResult res = exec.executeCommand(command);
-                if (res != null && (res.success || res.exitCode >= 0) && res.output != null && !res.output.trim().isEmpty()) {
-                    return res.output.trim();
-                }
+                return (res != null && res.output != null) ? res.output.trim() : "";
+            } catch (Throwable ignored) {
+                // Do not retry after an uncertain executor failure: the first command
+                // may already have reached the shell service.
+                return "";
             }
-        } catch (Throwable ignored) {}
+        }
         ShizukuExecutor.CommandResult direct = execDirectWithOutput(command);
         return (direct != null && direct.output != null) ? direct.output.trim() : "";
     }
