@@ -1497,18 +1497,6 @@ public class AndroidBridge {
         TeleportEngine.setPixelDownscaleFactor(pct);
     }
 
-    public boolean applyAnglePotatoGraphics(int scalePct, boolean useAngle, boolean useGameMode) {
-        return applyAnglePotatoGraphicsSmooth(scalePct, useAngle, useGameMode, true);
-    }
-
-    public boolean applyAnglePotatoGraphicsSmooth(int scalePct, boolean useAngle, boolean useGameMode, boolean smoothEdges) {
-        if (getSavedKey().isEmpty() || isClientTampered()) return false;
-        if (!safeNativeIsSessionOk()) tryRestoreNativeSessionAfterRecovery();
-        if (!safeNativeIsSessionOk()) return false;
-        if (!NetGate.requireOnline(context)) return false;
-        return TeleportEngine.applyAnglePotatoGraphics(scalePct, useAngle, useGameMode, smoothEdges);
-    }
-
     public boolean setBoostGpuOptimization(boolean enabled) {
         if (enabled) {
             if (getSavedKey().isEmpty() || isClientTampered()) return false;
@@ -1537,10 +1525,6 @@ public class AndroidBridge {
             if (!NetGate.requireOnline(context)) return false;
         }
         return TeleportEngine.setBoostRamOptimization(enabled);
-    }
-
-    public void resetAnglePotatoGraphics() {
-        TeleportEngine.resetAnglePotatoGraphics();
     }
 
     public boolean applyGameFpsLock(int targetFps) {

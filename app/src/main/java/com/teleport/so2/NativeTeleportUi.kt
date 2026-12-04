@@ -388,8 +388,6 @@ class NativeTeleportUi(
     private var isPadModeEnabled: Boolean = false
     private var currentStretchRatio: String = readPersistedStr("stretch_ratio", "4:3")
     private var currentPixelScale: Int = readPersistedStr("pixel_scale", "100").toIntOrNull()?.coerceIn(50, 100) ?: 100
-    private var anglePotatoEnabled: Boolean = readInitialAnglePotatoEnabled()
-    private var anglePotatoPct: Int = readInitialAnglePotatoPct()
     private var fpsLockEnabled: Boolean = readInitialFpsLockEnabled()
     private var fpsLockTarget: Int = readInitialFpsLockTarget()
     private var oneClickActive: Boolean = readPersistedStr("one_click_tweaks", "0") == "1"
@@ -557,12 +555,6 @@ class NativeTeleportUi(
     private var pixelProgressFill: View? = null
     private var pixelProgressSpacer: View? = null
     private val pixelTileViews = HashMap<Int, View>()
-    private var anglePotatoBadge: TextView? = null
-    private var anglePotatoStatusTxt: TextView? = null
-    private var anglePotatoApplyBtn: TextView? = null
-    private var anglePotatoResetBtn: TextView? = null
-    private val anglePotatoPillViews = HashMap<Int, View>()
-    private val anglePotatoPillSubTexts = HashMap<Int, TextView>()
     private var fpsLockBadge: TextView? = null
     private var fpsLockStatusTxt: TextView? = null
     private var fpsLockApplyBtn: TextView? = null
@@ -830,34 +822,6 @@ class NativeTeleportUi(
     private fun readInitialThemeIdx(): Int {
         val raw = readPersistedStr("theme_idx", "0")
         return (raw.toIntOrNull() ?: 0).coerceIn(0, LiquidGlassCatalog.THEMES.lastIndex)
-    }
-
-    private fun readInitialAnglePotatoEnabled(): Boolean {
-        val raw = readPersistedStr("angle_potato_enabled", "")
-        if (raw == "1") return true
-        if (raw == "0") return false
-        return try {
-            activity.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE)
-                .getBoolean("angle_potato_active", false)
-        } catch (_: Throwable) { false }
-    }
-
-    private fun normalizeSmoothPotatoPct(v: Int): Int = when {
-        v >= 101 -> OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES
-        v <= 72 -> 65
-        v <= 84 -> 80
-        v <= 94 -> 90
-        else -> 100
-    }
-
-    private fun readInitialAnglePotatoPct(): Int {
-        val raw = readPersistedStr("angle_potato_pct", "").toIntOrNull()
-        if (raw != null) return normalizeSmoothPotatoPct(raw)
-        val engPct = try {
-            activity.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE)
-                .getInt("angle_potato_pct", 70)
-        } catch (_: Throwable) { 70 }
-        return normalizeSmoothPotatoPct(engPct)
     }
 
     private fun readInitialFpsLockEnabled(): Boolean {
@@ -3191,188 +3155,6 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
 
-        // === SMOOTH POTATO GRAPHICS + ANGLE VULKAN CARD (Zero Stair-Stepping, Rootless via Shizuku) ===
-        val initAngleDrv = readPersistedBool("tgAngleDriver", true)
-        val initAngleSmooth = readPersistedBool("tgAngleSmoothEdges", true)
-        val initAngleGm = readPersistedBool("tgAngleGameMode", true)
-        prefs.edit()
-            .putBoolean("tgAngleDriver", initAngleDrv)
-            .putBoolean("tgAngleSmoothEdges", initAngleSmooth)
-            .putBoolean("tgAngleGameMode", initAngleGm)
-            .apply()
-
-        fun buildAngleBadgeText(): String {
-            if (!anglePotatoEnabled) return "ВЫКЛ"
-            if (anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES) return "✓ ПЛАСТИЛИН 100%"
-            val drvOn = prefs.getBoolean("tgAngleDriver", true)
-            return if (drvOn) "✓ ANGLE $anglePotatoPct%" else "✓ POTATO $anglePotatoPct%"
-        }
-
-        col.addView(createSpringAccordion(
-            prefKey = "accAnglePotato",
-            iconGlyph = "🥔",
-            title = "Картофельная графика PRO (ANGLE)",
-            subtitle = "Упрощённые текстуры без ступенек и квадратиков + ANGLE Vulkan",
-            badgeText = buildAngleBadgeText(),
-            defaultOpen = false,
-            onBadgeCreated = { anglePotatoBadge = it }
-        ) { body ->
-            val statusTv = TextView(activity).apply {
-                textSize = 11.5f
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            }
-            anglePotatoStatusTxt = statusTv
-            body.addView(statusTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(6)
-            })
-
-            body.addView(TextView(activity).apply {
-                text = "Режим «Полное разрешение + LOD» мылит текстуры через максимальный Mipmap LOD (+12..+15) и Vulkan-слой VK_LAYER_TP_LOD БЕЗ снижения разрешения экрана — края, оружие и прицел остаются идеально чёткими."
-                setTextColor(Color.argb(195, 232, 242, 255))
-                textSize = 11.5f
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(10)
-            })
-
-            anglePotatoPillViews.clear()
-            anglePotatoPillSubTexts.clear()
-            val presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            val potatoPresets = listOf(
-                Triple(OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES, "100%", "Полное разрешение + LOD"),
-                Triple(65, "65%", "Ультра"),
-                Triple(80, "80%", "Мягкая"),
-                Triple(90, "90%", "Чёткая"),
-                Triple(100, "100%", "ANGLE")
-            )
-            potatoPresets.forEachIndexed { idx, (pctVal, mainLbl, subLbl) ->
-                val pill = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    isClickable = true
-                    isFocusable = true
-                    minimumHeight = dp(52)
-                    setPadding(dp(2), dp(10), dp(2), dp(10))
-                    setOnClickListener {
-                        selectAnglePotatoPreset(pctVal, silent = false)
-                    }
-                }
-                pill.addView(TextView(activity).apply {
-                    text = mainLbl
-                    setTextColor(Color.WHITE)
-                    textSize = 13f
-                    tag = "mono_keep"
-                    typeface = Typeface.create(monoFont(), Typeface.BOLD)
-                })
-                val subTv = TextView(activity).apply {
-                    text = subLbl
-                    setTextColor(Color.argb(195, 232, 242, 255))
-                    textSize = 10f
-                    maxLines = 1
-                }
-                pill.addView(subTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(2)
-                })
-                attachSpringPress(pill, 0.94f)
-                anglePotatoPillViews[pctVal] = pill
-                anglePotatoPillSubTexts[pctVal] = subTv
-                presetRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (idx < potatoPresets.lastIndex) marginEnd = dp(5)
-                })
-            }
-            body.addView(presetRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(12)
-            })
-
-            body.addView(createSyncedToggleRow(
-                "Сглаживание краёв (Без ступенек)",
-                "Убирает рваные лесенки и квадратики на стенах и скинах при упрощённых текстурах",
-                "tgAngleSmoothEdges", initAngleSmooth
-            ) { on ->
-                savePersistedBool("tgAngleSmoothEdges", on)
-                refreshAnglePotatoVisuals()
-                persistMasterConfigSilent()
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            })
-
-            body.addView(createSyncedToggleRow(
-                "Драйвер ANGLE (OpenGL → Vulkan)",
-                "Переводит рендер Standoff 2 и приватных клиентов на системный ANGLE Vulkan",
-                "tgAngleDriver", initAngleDrv
-            ) { on ->
-                savePersistedBool("tgAngleDriver", on)
-                refreshAnglePotatoVisuals()
-                persistMasterConfigSilent()
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            })
-
-            body.addView(createSyncedToggleRow(
-                "GameMode + Loading Boost",
-                "Режим Performance и ускоренная загрузка карт в связке с вашим FPS",
-                "tgAngleGameMode", initAngleGm
-            ) { on ->
-                savePersistedBool("tgAngleGameMode", on)
-                refreshAnglePotatoVisuals()
-                persistMasterConfigSilent()
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(12)
-            })
-
-            val applyPotatoBtn = createPrimaryButton("🥔 Применить Картошку PRO ($anglePotatoPct%)") {
-                if (!refreshShizukuIndicator()) {
-                    requestAndRecheckShizuku()
-                    return@createPrimaryButton
-                }
-                val drvOn = prefs.getBoolean("tgAngleDriver", true)
-                val smoothOn = prefs.getBoolean("tgAngleSmoothEdges", true)
-                val gmOn = prefs.getBoolean("tgAngleGameMode", true)
-                if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
-                    showToast("Обновите сессию и попробуйте снова")
-                    return@createPrimaryButton
-                }
-                val ok = bridge.applyAnglePotatoGraphicsSmooth(anglePotatoPct, drvOn, gmOn, smoothOn)
-                if (ok) {
-                    anglePotatoEnabled = true
-                    savePersistedStr("angle_potato_enabled", "1")
-                    savePersistedStr("angle_potato_pct", anglePotatoPct.toString())
-                    savePersistedBool("tgAngleDriver", drvOn)
-                    savePersistedBool("tgAngleSmoothEdges", smoothOn)
-                    savePersistedBool("tgAngleGameMode", gmOn)
-                    refreshAnglePotatoVisuals()
-                    persistMasterConfigSilent()
-                    val smoothTag = if (smoothOn) " (без ступенек)" else ""
-                    val modeTag = when {
-                        anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "Полное разрешение + LOD (LOD +12, без снижения разрешения)$smoothTag"
-                        anglePotatoPct >= 100 && drvOn -> "Чистый ANGLE 100%$smoothTag"
-                        drvOn -> "ANGLE + Снижение нагрузки GPU $anglePotatoPct%$smoothTag"
-                        else -> "Снижение нагрузки GPU $anglePotatoPct%$smoothTag"
-                    }
-                    showToast("$modeTag применены — перезапустите Standoff 2")
-                } else {
-                    showToast("Проверьте доступ Shizuku и интернет")
-                }
-            }
-            anglePotatoApplyBtn = applyPotatoBtn
-            body.addView(applyPotatoBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            })
-
-            val resetPotatoBtn = createSecondaryButton("↺ Сбросить ANGLE и графику Standoff 2") {
-                bridge.resetAnglePotatoGraphics()
-                anglePotatoEnabled = false
-                savePersistedStr("angle_potato_enabled", "0")
-                refreshAnglePotatoVisuals()
-                persistMasterConfigSilent()
-                showToast("Графика и драйвер Standoff 2 сброшены — перезапустите игру")
-            }
-            anglePotatoResetBtn = resetPotatoBtn
-            body.addView(resetPotatoBtn)
-
-            refreshAnglePotatoVisuals()
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
         return col
     }
 
@@ -5049,66 +4831,6 @@ class NativeTeleportUi(
         }
     }
 
-    private fun refreshAnglePotatoVisuals() {
-        val curTheme = theme()
-        anglePotatoPct = normalizeSmoothPotatoPct(anglePotatoPct)
-        val drvOn = prefs.getBoolean("tgAngleDriver", true)
-        val smoothOn = prefs.getBoolean("tgAngleSmoothEdges", true)
-        anglePotatoPillViews.forEach { (k, v) ->
-            val selected = (k == anglePotatoPct)
-            applyGlass(v, if (selected) GlassKind.ACTIVE else GlassKind.CARD, 18, if (selected) 1.25f else 1f)
-            anglePotatoPillSubTexts[k]?.setTextColor(
-                if (selected) curTheme.accentBright else Color.argb(190, 232, 242, 255)
-            )
-        }
-        anglePotatoBadge?.apply {
-            text = if (!anglePotatoEnabled) "ВЫКЛ" else if (anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES) "✓ ПЛАСТИЛИН 100%" else if (drvOn) "✓ ANGLE $anglePotatoPct%" else "✓ POTATO $anglePotatoPct%"
-            setTextColor(if (anglePotatoEnabled) curTheme.accentBright else Color.argb(215, 232, 242, 255))
-            applyGlass(this, if (anglePotatoEnabled) GlassKind.ACTIVE else GlassKind.CHIP, 999, if (anglePotatoEnabled) 1.15f else 1f)
-        }
-        anglePotatoStatusTxt?.apply {
-            text = if (anglePotatoEnabled) {
-                val drvLbl = if (drvOn) "ANGLE Vulkan" else "Стандарт GL"
-                val smLbl = if (smoothOn) "сглаж. ВКЛ" else "макс FPS"
-                if (anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES) "● Активно: Полное разрешение + LOD (Full-Res LOD +12) • $drvLbl" else "● Активно: $drvLbl • $anglePotatoPct% • $smLbl"
-            } else {
-                "○ Выключено • выберите пресет без ступенек и нажмите применить"
-            }
-            setTextColor(if (anglePotatoEnabled) curTheme.accentBright else Color.argb(175, 232, 242, 255))
-        }
-        anglePotatoApplyBtn?.apply {
-            text = if (anglePotatoEnabled) {
-                when {
-                    anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "✓ Полное разрешение + LOD (Full-Res LOD +12) активен"
-                    anglePotatoPct >= 100 && drvOn -> "✓ Чистый ANGLE (100%) активен"
-                    drvOn -> "✓ Снижение нагрузки GPU PRO ($anglePotatoPct%) + ANGLE активны"
-                    else -> "✓ Снижение нагрузки GPU PRO ($anglePotatoPct%) активна"
-                }
-            } else {
-                when {
-                    anglePotatoPct == OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "🥔 Применить Полное разрешение + LOD (без потери разрешения)"
-                    anglePotatoPct >= 100 && drvOn -> "🥔 Применить чистый ANGLE (100%)"
-                    drvOn -> "🥔 Применить Картошку PRO ($anglePotatoPct%)"
-                    else -> "🥔 Применить Картошку ($anglePotatoPct%)"
-                }
-            }
-            applyGlass(this, GlassKind.ACTIVE, 999, if (anglePotatoEnabled) 1.35f else 1f)
-        }
-        anglePotatoResetBtn?.apply {
-            applyGlass(this, if (anglePotatoEnabled) GlassKind.DANGER else GlassKind.BTN_DARK, 999, 1f)
-        }
-    }
-
-    private fun selectAnglePotatoPreset(pct: Int, silent: Boolean) {
-        anglePotatoPct = normalizeSmoothPotatoPct(pct)
-        refreshAnglePotatoVisuals()
-        if (!silent) {
-            savePersistedStr("angle_potato_pct", anglePotatoPct.toString())
-            persistMasterConfigSilent()
-            showToast(when (anglePotatoPct) { OemPotatoGraphicsLib.PCT_PLASTICINE_FULLRES -> "Выбран Полное разрешение + LOD (мыльные текстуры, родное разрешение)"; 65 -> "Выбрана Максимальное снижение нагрузки 65% (макс. FPS без Root)"; 100 -> "Выбран чистый ANGLE (100%, без ступенек)"; else -> "Выбрана снижение нагрузки $anglePotatoPct%" })
-        }
-    }
-
     private fun setFpsLockEnabledFromUi(enabled: Boolean, force: Boolean = false) {
         if (enabled && getDeviceFpsTiers().size <= 1) {
             fpsLockEnabled = false
@@ -5309,9 +5031,6 @@ class NativeTeleportUi(
             put("tgStealth", prefs.getBoolean("tgStealth", true))
             put("tgWideHitbox", prefs.getBoolean("tgWideHitbox", false))
             put("tgGyroFix", gyroEnabled)
-            put("tgAngleDriver", prefs.getBoolean("tgAngleDriver", true))
-            put("tgAngleSmoothEdges", prefs.getBoolean("tgAngleSmoothEdges", true))
-            put("tgAngleGameMode", prefs.getBoolean("tgAngleGameMode", true))
             put("tgBoostOptGpu", readPersistedBool("tgBoostOptGpu", false))
             put("tgBoostOptCpu", readPersistedBool("tgBoostOptCpu", false))
             put("tgBoostOptRam", readPersistedBool("tgBoostOptRam", false))
@@ -5349,8 +5068,6 @@ class NativeTeleportUi(
             put("mainOn", isMainTeleportOn)
             put("ratio", currentStretchRatio)
             put("pixelScale", currentPixelScale)
-            put("anglePotatoEnabled", anglePotatoEnabled)
-            put("anglePotatoPct", anglePotatoPct)
             put("fpsLockEnabled", fpsLockEnabled)
             put("fpsLockTarget", fpsLockTarget)
             put("themeIndex", themeIndex)
@@ -5426,15 +5143,6 @@ class NativeTeleportUi(
             cfg.optString("ratio", "").takeIf { it.isNotBlank() }?.let { currentStretchRatio = it }
             val px = cfg.optInt("pixelScale", currentPixelScale)
             if (px in 50..100) currentPixelScale = px
-            if (cfg.has("anglePotatoEnabled")) {
-                anglePotatoEnabled = cfg.optBoolean("anglePotatoEnabled", anglePotatoEnabled)
-                savePersistedStr("angle_potato_enabled", if (anglePotatoEnabled) "1" else "0")
-            }
-            if (cfg.has("anglePotatoPct")) {
-                val ap = normalizeSmoothPotatoPct(cfg.optInt("anglePotatoPct", anglePotatoPct))
-                anglePotatoPct = ap
-                savePersistedStr("angle_potato_pct", ap.toString())
-            }
             if (cfg.has("fpsLockEnabled")) {
                 fpsLockEnabled = cfg.optBoolean("fpsLockEnabled", fpsLockEnabled)
                 savePersistedStr("fps_lock_enabled", if (fpsLockEnabled) "1" else "0")
@@ -5496,7 +5204,7 @@ class NativeTeleportUi(
                     val v = tg.optBoolean(k, true)
                     prefs.edit().putBoolean(k, v).apply()
                     if (k == "tgGyroFix") gyroEnabled = v
-                    if (k in setOf("tgAngleDriver", "tgAngleSmoothEdges", "tgAngleGameMode", "tgBoostOptGpu", "tgBoostOptCpu", "tgBoostOptRam", "tgMasterDeviceOpt")) {
+                    if (k in setOf("tgBoostOptGpu", "tgBoostOptCpu", "tgBoostOptRam", "tgMasterDeviceOpt")) {
                         savePersistedBool(k, v)
                     }
                 }

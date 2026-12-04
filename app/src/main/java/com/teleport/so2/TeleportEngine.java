@@ -1149,10 +1149,6 @@ public class TeleportEngine {
         });
     }
 
-    private static String resolvePotatoFactorStr(int scalePct) {
-        return OemPotatoGraphicsLib.resolveSmoothFactorStr(scalePct);
-    }
-
     public static boolean setBoostGpuOptimization(boolean enabled) {
         if (enabled && (!NativeGuard.isSessionActive() || !NetGate.requireOnline(appContext))) return false;
         if (!ShizukuManager.isPermissionGranted()) return false;
@@ -1219,26 +1215,20 @@ public class TeleportEngine {
         return true;
     }
 
-    private static String buildUnifiedGameOverlayValue(
-            boolean potatoOn, int potatoPct, boolean useAngle, boolean useGameMode,
-            boolean fpsLockOn, int fpsLockVal, int maxTierHz) {
-        String factorStr = potatoOn ? resolvePotatoFactorStr(potatoPct) : StrVault.d(9344, new byte[]{62,96,102,-95,-79,110,-126});
+    private static String buildUnifiedGameOverlayValue(boolean fpsLockOn, int fpsLockVal, int maxTierHz) {
+        String factorStr = StrVault.d(9344, new byte[]{62,96,102,-95,-79,110,-126});
         int effectiveFps = fpsLockOn ? snapFpsToSystemTier(fpsLockVal) : maxTierHz;
-        String useAnglePart = (potatoOn && useAngle) ? StrVault.d(12927, new byte[]{19,-74,-93,13,-85,-126,-56,33,-32,-29,16,-18,39,30}) : "";
-        String loadingBoostPart = (useGameMode || fpsLockOn) ? StrVault.d(16510, new byte[]{80,94,51,-85,-45,-67,-42,3,-18,112,-20,-27,-30,-70,92,4,77,119,-102,19,103,-51,70}) : "";
-        return StrVault.d(20093, new byte[]{35,6,104,-63,36,-46,-19,108,-28,-18,-15,39,-7,110,20,112,-65,27,-12,64,-55,-38,-3}) + factorStr + useAnglePart + StrVault.d(23676, new byte[]{17,7,99,-83,10}) + effectiveFps + loadingBoostPart
-                + StrVault.d(27259, new byte[]{88,-87,71,38,-6,79,-51,11,116,-61,76,-67,-33,41,-5,62,-45,36,-20,9,-103,84,-6,27}) + factorStr + useAnglePart + StrVault.d(30842, new byte[]{113,-61,-36,58,67}) + effectiveFps;
+        String loadingBoostPart = fpsLockOn
+                ? StrVault.d(16510, new byte[]{80,94,51,-85,-45,-67,-42,3,-18,112,-20,-27,-30,-70,92,4,77,119,-102,19,103,-51,70}) : "";
+        return StrVault.d(20093, new byte[]{35,6,104,-63,36,-46,-19,108,-28,-18,-15,39,-7,110,20,112,-65,27,-12,64,-55,-38,-3}) + factorStr + StrVault.d(23676, new byte[]{17,7,99,-83,10}) + effectiveFps + loadingBoostPart
+                + StrVault.d(27259, new byte[]{88,-87,71,38,-6,79,-51,11,116,-61,76,-67,-33,41,-5,62,-45,36,-20,9,-103,84,-6,27}) + factorStr + StrVault.d(30842, new byte[]{113,-61,-36,58,67}) + effectiveFps;
     }
 
-    private static void dispatchUnifiedGameInterventionLocked(
-            final boolean potatoOn, final int potatoPct, final boolean useAngle, final boolean useGameMode,
-            final boolean fpsLockOn, final int fpsLockVal) {
+    private static void dispatchUnifiedGameInterventionLocked(final boolean fpsLockOn, final int fpsLockVal) {
         final int maxTierHz = getMaxSupportedFpsTier();
-        final String factorStr = potatoOn ? resolvePotatoFactorStr(potatoPct) : StrVault.d(34425, new byte[]{-68,11,-113,-128,-124,53,-116});
+        final String factorStr = StrVault.d(34425, new byte[]{-68,11,-113,-128,-124,53,-116});
         final int effectiveFps = fpsLockOn ? snapFpsToSystemTier(fpsLockVal) : maxTierHz;
-        final String modeOverlay = buildUnifiedGameOverlayValue(
-                potatoOn, potatoPct, useAngle, useGameMode, fpsLockOn, effectiveFps, maxTierHz);
-
+        final String modeOverlay = buildUnifiedGameOverlayValue(fpsLockOn, effectiveFps, maxTierHz);
         stretchExecutor.execute(() -> {
             try {
                 if (!ShizukuManager.isPermissionGranted()) return;
@@ -1247,15 +1237,13 @@ public class TeleportEngine {
                 cmd.append(StrVault.d(41591, new byte[]{-94,-26,-98,-89,43,68,-89,12,23,55,-81,47,-48,-47,-63,26,-115,82,-36,-68,-114,99,-103,80,55,-77,-60,-63,-126,94,37,100,-37,102,34,118,84,17,-52,-16,-24,-105,98,-98,-31,32,-5,67,9,-63,51,-105,65,-93,83,-19,-6,-74,79,12,69,-107,119,-100,-97,-83,-62,-44,-90,114,-33,119,117,56,79,90,-53,-56,-1,109,-24,38,-1,-4,97,15,-41,-96,21,-58,-124,-67,55,-119,-63,-115,22,-38,-31,26,-93,27,-44,-123,-32,7,-51,-68,55,-65,75,-73,-2,-123,119,-22,41,-72,26,-77,41,-20,-99,77,3,-37,-17,-78,-105,111,35,58,-50,97,84,-44,6,-72,68,-106,-67,7}));
                 cmd.append(StrVault.d(45174, new byte[]{69,-99,31,22,57,-121,125,47,-29,-18,-71,57,-65,114,-76,-118,79,94,95,-58,103,111,109,-72,37,99,114,-37,-113,93,96,30,-128,-127,38,24,-52,-56,75,36,107,79,-5,-115,-109,-43,-67,-91,-31,-65,-126,-67,-32,-128,104,-104,102,48,-27,15,-84,-50,10,74,-13,81,57,-67,107,106,118,41,63,84,-26,-90,23,18,-94,-101,14,3,-71,38,99,-50,-121,-121,-20,115,24,46,-99,26,21,30,46,115,121,1,79,6,-13,75,10,-114}));
                 cmd.append(StrVault.d(48757, new byte[]{103,93,62,59,116,91}));
-
-                if (!potatoOn && !fpsLockOn) {
+                if (!fpsLockOn) {
                     String exactRef = OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.REFRESH_KEYS);
                     cmd.append(!exactRef.isEmpty() ? exactRef : OemRefreshUnlockLib.buildRefreshResetShellCmd()).append(" ");
                     cmd.append(StrVault.d(52340, new byte[]{23,-66,-84,124,-116,8,80,-125,115,55,127,31,-103,96,23,115,-48,-50,-70,-33,-94,86,15,-121,13,-9,-50,123,-39,109,30,-25,15,-106,112,-3,-4,-38,-128,126,85,91,63,68,21,-17,-111,68,34,-55,-109,53,110,-54,108,-5,-103,42,113,-50,-114,-12,101,12,-69,41,-10}));
                     cmd.append(StrVault.d(55923, new byte[]{20,83,15,28,17,-69,122,-125,70,25,7,-61,62,40,105,-68,-51,-22,24,-48,116,45,-123,72,-98,127,-14,111,-59,-11,80,-39,-1,-83,-114,-115,5,-37,42,114,-60,-21,-1,-5,-51,92,-126,-83,-40,19,-119,-61,-49,-1,-16,-25,71,118,127,26,-118,87,0,14,-46,-20,46,85,103}));
                     cmd.append(StrVault.d(59506, new byte[]{-108,-34,-91,46,97,-95,18,-49,38,115,-76,111,-29,37,9,86,-90,62,-44,18,61,-9,96,-50,-25,-25,-81,74,89,1,-114,40,92,-110,-32,64,24,-105,46,-70,8,119,43,-119,-38,-55,-2,-52,4,51,-125,-42,63,-102,31,-112,106,108,-72,10,60,-31}));
                     cmd.append(StrVault.d(5089, new byte[]{114,113,-38,91,113,111,-18,111,-14,-61,36,40,81,75,-71,50,-80,-97,101,60,-59,-22,1,43,74,-37,89,24,-8,-37,-67,-4,-63,-39,-63,-71,63,94,-99,-106,-81,35,54,-101,99,-65,-82,-79,-94,-96,-78,-117,96,121,-125,127}));
-                    cmd.append(OemPotatoGraphicsLib.buildSmoothPotatoPropsCmd(false, false, 100));
                     cmd.append(StrVault.d(8672, new byte[]{-69,19,-39,-90,-61,-92,-67,-122,-41,-40,-119,104,-36,51,112,117,-22,-63,44,3,66,-54,-113,105,90,23,-113,76}));
                     cmd.append(StrVault.d(12255, new byte[]{-51,117,-29,-56,-86,-50,-15,120,-40,17,59,-99,-23,-122,-6,-59,108,114,-40,-35,-45,-82,20,20,-89,-69,-65,-106,86,72,49,-50,-110,-85,105,82,47,43,96,-9,-30,-84,24,69,124,-33,-121,120,80,120,36,94}));
                     cmd.append(StrVault.d(15838, new byte[]{-95,-84,86,-99,20,64,44,-96,-22,-8,60,13,-17,28,-47,21,90,-99,-40,-102,48,20,35,39,-110,-59,119,-13,55,22,120,108,-124}));
@@ -1268,17 +1256,8 @@ public class TeleportEngine {
 
                 cmd.append(StrVault.d(30170, new byte[]{71,-120,-75,-11,117,-71,78,-24,4,-90,-56,-37,114,-99,-56,23,-117,10,-128,-127,98,-62,-83,-88,-102,61,-89,86,43,-115,98,18,34,-22,9,-117,-93,27,-110,9,43,31,-7,2,-31,-115,-124,-54,45,-43,39,-31,-105,-29,-7,83,-113,-82,121,96,34,-14,-117,46,63,-3}));
                 cmd.append(StrVault.d(33753, new byte[]{125,31,9,-39,40,99,-52,-115,4,-99,57,79,-94,46,-78,-102,-75,-3,-18,-101,124,-67,-103,102,66,-8,124,50,-79,44,-84,31,7,-51,-45,123,76,111,71,-46,-93,110,-83,99,-110,-46,8,-45,-111,7,48,4,-63,-80,-23,87,-96,84,-99,47,-30,-10,-80,-60,22,17,-2,-64,105,98,-104,-46,0,78,-127,-67}));
-
-                if (potatoOn && useAngle) {
-                    cmd.append(StrVault.d(37336, new byte[]{-74,-122,-125,114,59,-34,-120,-73,-40,-56,-94,61,-20,66,114,-103,110,17,109,-24,27,8,-25,-89,84,87,47,79,-83,86,-114,-17,57,54,110,-91,64,-19,-94,74,-51,-45,96,-20,-73,-60,-4,-91,-38,-53,-31,38,119,-4,19,-97,-125,25,0,-113,-75,10,47,-15,-40,-125,126,94,-101,70,64,105,-37,-118,27,-97,106,77,-9,-70,80,-65,-47,69,-29,-118,-40,-85,-83,122,-37,54,-108,79,89,-17,33,112,54,72,84,-85,-113,-73,38,-105,85,-48}));
-                    cmd.append(StrVault.d(40919, new byte[]{17,87,-59,-49,-30,92,-110,87,-11,-49,61,-109,41,-97,-108,-23,-106,22,-23,24,-17,-67,-31,20,-81,-52,-2,70,91,-125,-105,-62,-90,-120,-64,-25,76,12,-73,-103,15,17,41,-85,-12,54,-77,111,-82,-54,3,-121,-57,16,14,26,-88,13,73,-40,-70}));
-                    cmd.append(StrVault.d(44502, new byte[]{71,81,11,-49,72,8,-3,-85,28,-103,-30,-17,-98,-14,105,-59,116,81,-122,23,-113,105,115,33,-55,15,-104,-114,30,-30,33,93,-2,33,-118,-43,-111,17,-52,-92,-24,-66,100,-113,118,94,-76,71,42,-87,91,-116,-17,27,40,30}));
-                    cmd.append(StrVault.d(48085, new byte[]{-86,126,33,-33,-42,-101,36,96,-64,-70,111,-64,76,-89,-67,82,8,-18,-22,-15,123,78,-29,-76,-67,123,-80,107,-3,-34,64,-3,24,106,-27,-111,-36,-47,86,17,76,11,39,-103,-22,55,37,62,-22,102,18,-39,-68,-11,118,92,93,73,-47,-62,78,16,-8,-85,-119,-28,116,-101,-125,31,86,-11}));
-                    cmd.append(StrVault.d(51668, new byte[]{-43,-125,35,48,8,45,123,97,97,-118,8,114,8,85,-33,110,47,44,-48,125,54,-19,19,64,68,4,-22,86,-87,-41,49,-117,71,-63,90,121,21,23,-16,30,-71,87,-52,45,43,-76,41,114,-69,120,-58,62,-23,122,111,-31,-95,-50,112,-126,-103,-23,19,-119,53,-40,-65,-66,68,88,33,36,120,-125}));
-                } else {
                     cmd.append(StrVault.d(55251, new byte[]{-54,-85,-11,-99,101,-82,-117,72,-92,26,-102,-53,-77,-29,-34,19,-56,-54,-33,-92,85,87,-36,54,-32,-85,119,79,-123,-62,-57,114,9,53,121,17,-63,-50,-37,76,58,108,2,-18,-43,69,39,-116,-58,97,-42,-68,-63,69,-76,64,88,116,-108,36,-47,-71,27,-94,105,102,35}));
                     cmd.append(StrVault.d(58834, new byte[]{105,-90,115,66,-3,102,41,-119,-72,39,-31,-41,-37,15,52,-120,-112,30,-3,-35,1,56,105,-36,61,32,-86,42,28,103,54,62,-22,-31,30,116,-36,36,-11,75,31,86,58,-25,28,-35,80,-59,-51,114,-43,-55,-42,-107,21,101,36,62,-68,50,-114,81,-32,24,34,-28,-8,110,122}));
-                }
 
                 cmd.append(StrVault.d(4417, new byte[]{22,-37,-112,62,91,59,-77,-79,8,18,-123,59,-60,93,-17,-124,-93,-64,43,-9,-109,-126,39,-49,109,-3,93,-86}));
                 cmd.append(StrVault.d(8000, new byte[]{112,-111,-73,-94,-41,-16,88,96,-10,75,-49,36,-97,-128,-55,51,-86,-128,12,-42,96,-9,-82,-81,30,66,17,-124,-65,86,122,99,-23,-44,-6,20,-7})).append(modeOverlay).append(StrVault.d(11583, new byte[]{-122,-92,118,4,15,5,2,120,84,117,-67,45,9,23,-113}));
@@ -1289,128 +1268,35 @@ public class TeleportEngine {
                 cmd.append(StrVault.d(47413, new byte[]{-102,-58,-16,-88,1,109,90,15,103,-33,-96,-108,3,-53,61,-89,-2,-34,-72,95,52,47,74,95,72,115,100,-100,61,98,-9,-127,-112,-124,70,-86,20,97,-75,18,104,-9,-49,-65}));
                 cmd.append(StrVault.d(50996, new byte[]{40,19,-16,64,2,-107,2,0,17,-101,12,46,36,70,99,120,112,26,-66,-55,93,-119,-22,-127,-79,97,42,-128,-93,-67,110,97,36,-9,-85,116,-128,-12,66,26,-46,-67,55,57,127,-118,2}));
                 cmd.append(StrVault.d(54579, new byte[]{-91,-96,-103,8,-80,-82,72,56,-90,3,-30,60,60,39,47,-99,76}));
-
-                boolean smoothEdges = true;
-                if (appContext != null) {
-                    smoothEdges = appContext.getSharedPreferences(StrVault.d(58162, new byte[]{110,112,-121,62,102,-126,97,-88,-82,8,74,72,-19,21}), Context.MODE_PRIVATE)
-                            .getBoolean(StrVault.d(3745, new byte[]{86,107,117,-128,79,-6,82,28,3,43,64,46,-83,-3,-92,-60,-112,-69}), true);
-                }
-                cmd.append(OemPotatoGraphicsLib.buildSmoothPotatoPropsCmd(potatoOn, smoothEdges, potatoPct));
                 OemSettingsSnapshotLib.captureMissingFactoryValues(appContext, OemSettingsSnapshotLib.REFRESH_KEYS);
-                // Apply OEM-specific refresh unlock (Realme/OPPO: min=1 -> effectiveFps; all others: 100% hard lock to effectiveFps!)
                 cmd.append(OemRefreshUnlockLib.buildRefreshUnlockShellCmd(effectiveFps));
-
                 ShizukuManager.execCommand(cmd.toString());
             } catch (Throwable ignored) {}
         });
     }
 
-    public static boolean applyAnglePotatoGraphics(int scalePct, boolean useAngle, boolean useGameMode) {
-        return applyAnglePotatoGraphics(scalePct, useAngle, useGameMode, true);
-    }
-
-    public static boolean applyAnglePotatoGraphics(int scalePct, boolean useAngle, boolean useGameMode, boolean smoothEdges) {
-        if (!NativeGuard.isSessionActive()) return false;
-        if (!NetGate.requireOnline(appContext)) return false;
-        if (!ShizukuManager.isPermissionGranted()) return false;
-
-        final int cleanPct = OemPotatoGraphicsLib.normalizeCleanPotatoPct(scalePct);
-        boolean fpsOn = false;
-        int fpsVal = getMaxSupportedFpsTier();
-        if (appContext != null) {
-            SharedPreferences p = appContext.getSharedPreferences(StrVault.d(7328, new byte[]{-72,-113,64,69,-50,91,-115,-25,82,10,45,-6,15,70}), Context.MODE_PRIVATE);
-            fpsOn = p.getBoolean(StrVault.d(10911, new byte[]{77,32,30,113,124,-33,-51,-118,-126,-110,78,81,-95,20,87}), false)
-                    && getAvailableFpsTiers().length > 1;
-            fpsVal = snapFpsToSystemTier(p.getInt(StrVault.d(14494, new byte[]{-75,-55,112,-9,-47,2,-50,11,123,103,95,61,73,-31}), fpsVal));
-            p.edit()
-                    .putBoolean(StrVault.d(18077, new byte[]{-73,84,-74,13,-46,80,-120,-124,-60,87,124,14,43,-54,-128,16,-8,74,-55}), true)
-                    .putInt(StrVault.d(21660, new byte[]{40,49,-68,-51,116,14,27,82,-19,23,95,-30,34,11,-74,6}), cleanPct)
-                    .putBoolean(StrVault.d(25243, new byte[]{-85,75,-126,111,-108,-38,-67,-107,-7,28,-99,19,-83,66,71}), useAngle)
-                    .putBoolean(StrVault.d(28826, new byte[]{40,66,-12,47,-15,104,105,-17,-116,-86,-73,-66,59,-31,-100,-61,35}), useGameMode)
-                    .putBoolean(StrVault.d(32409, new byte[]{-48,45,22,63,-127,62,-73,51,20,98,95,9,118,-85,-83,-74,-104,-68}), smoothEdges)
-                    .commit();
-        }
-        dispatchUnifiedGameInterventionLocked(true, cleanPct, useAngle, useGameMode, fpsOn, fpsVal);
-        return true;
-    }
-
-    public static void resetAnglePotatoGraphics() {
-        boolean fpsOn = false;
-        int fpsVal = getMaxSupportedFpsTier();
-        if (appContext != null) {
-            SharedPreferences p = appContext.getSharedPreferences(StrVault.d(35992, new byte[]{25,-11,-11,-109,116,-76,88,120,36,-45,-101,-49,-74,-96}), Context.MODE_PRIVATE);
-            fpsOn = p.getBoolean(StrVault.d(39575, new byte[]{-41,-86,-66,-66,-86,-28,102,-7,44,77,99,-79,-110,47,-39}), false)
-                    && getAvailableFpsTiers().length > 1;
-            fpsVal = snapFpsToSystemTier(p.getInt(StrVault.d(43158, new byte[]{36,63,-96,33,-101,-18,49,120,-106,22,26,125,-104,108}), fpsVal));
-            p.edit().putBoolean(StrVault.d(46741, new byte[]{22,-114,-58,-124,-68,33,51,-25,-122,54,-98,110,-108,72,55,-106,53,37,8}), false).commit();
-        }
-        dispatchUnifiedGameInterventionLocked(false, 100, false, false, fpsOn, fpsVal);
-    }
-
-    /**
-     * Requests a display refresh mode supported by the current device/OEM.
-     * - Realme/OPPO/OnePlus: min_refresh_rate=1, peak_refresh_rate=targetHz
-     * - All other phones: 100% lock min=targetHz, peak=targetHz + OEM keys + Game Overlay
-     */
     public static boolean applyGameFpsLock(int targetFps) {
-        if (targetFps <= 0) {
-            resetGameFpsLock();
-            return true;
-        }
-        // Never apply a synthetic 60 Hz "lock" on devices where Android
-        // reports no higher fixed refresh mode.
+        if (targetFps <= 0) { resetGameFpsLock(); return true; }
         int[] supportedModes = getAvailableFpsTiers();
         if (supportedModes == null || supportedModes.length <= 1) return false;
-        if (!NativeGuard.isSessionActive()) return false;
-        if (!NetGate.requireOnline(appContext)) return false;
-        if (!ShizukuManager.isPermissionGranted()) return false;
-
+        if (!NativeGuard.isSessionActive() || !NetGate.requireOnline(appContext) || !ShizukuManager.isPermissionGranted()) return false;
         final int safeFps = snapFpsToSystemTier(targetFps);
-        boolean potatoOn = false;
-        int potatoPct = 50;
-        boolean useAngle = true;
-        boolean useGameMode = true;
         if (appContext != null) {
             SharedPreferences p = appContext.getSharedPreferences(StrVault.d(50324, new byte[]{96,-86,-3,97,87,-46,-69,63,101,-63,26,-121,91,125}), Context.MODE_PRIVATE);
-            potatoOn = p.getBoolean(StrVault.d(53907, new byte[]{26,97,63,118,63,-106,-100,35,-13,34,-13,-97,-62,69,-100,-128,-65,85,-107}), false);
-            potatoPct = p.getInt(StrVault.d(57490, new byte[]{2,-44,99,117,43,-93,11,-94,22,-97,-88,9,-109,62,-74,-6}), 50);
-            useAngle = p.getBoolean(StrVault.d(61073, new byte[]{119,23,11,-47,59,-17,67,45,8,-5,44,74,119,119,37}), true);
-            useGameMode = p.getBoolean(StrVault.d(6656, new byte[]{111,33,86,30,-125,-77,-40,32,126,-55,8,-109,-70,-119,-114,83,-122}), true);
-            p.edit()
-                    .putBoolean(StrVault.d(10239, new byte[]{58,-47,59,96,-114,1,12,-84,-6,-102,119,-30,-102,58,-86}), true)
-                    .putInt(StrVault.d(13822, new byte[]{89,77,-57,104,58,-128,15,30,16,-33,22,-104,-5,124}), safeFps)
-                    .commit();
+            p.edit().putBoolean(StrVault.d(10239, new byte[]{58,-47,59,96,-114,1,12,-84,-6,-102,119,-30,-102,58,-86}), true)
+                    .putInt(StrVault.d(13822, new byte[]{89,77,-57,104,58,-128,15,30,16,-33,22,-104,-5,124}), safeFps).commit();
         }
-        dispatchUnifiedGameInterventionLocked(potatoOn, potatoPct, useAngle, useGameMode, true, safeFps);
+        dispatchUnifiedGameInterventionLocked(true, safeFps);
         return true;
     }
 
     public static void resetGameFpsLock() {
-        boolean potatoOn = false;
-        int potatoPct = 50;
-        boolean useAngle = true;
-        boolean useGameMode = true;
         if (appContext != null) {
             SharedPreferences p = appContext.getSharedPreferences(StrVault.d(17405, new byte[]{-27,61,-46,93,42,41,6,-35,-118,-27,-7,116,-101,-43}), Context.MODE_PRIVATE);
-            potatoOn = p.getBoolean(StrVault.d(20988, new byte[]{25,21,39,-76,-90,40,-94,77,-91,-1,-27,-33,1,104,-10,7,-125,46,74}), false);
-            potatoPct = p.getInt(StrVault.d(24571, new byte[]{111,63,-25,52,118,43,-114,33,-83,11,55,-23,-73,-24,-59,69}), 50);
-            useAngle = p.getBoolean(StrVault.d(28154, new byte[]{-87,-122,-69,118,-44,126,17,9,-99,-87,-55,18,91,41,-68}), true);
-            useGameMode = p.getBoolean(StrVault.d(31737, new byte[]{-20,17,-29,0,-78,124,63,-36,66,-28,-96,-95,52,-47,17,71,71}), true);
-            p.edit()
-                    .putBoolean(StrVault.d(35320, new byte[]{-92,118,75,-88,-66,37,-8,-69,-55,113,-58,-108,4,0,79}), false)
-                    .putInt(StrVault.d(38903, new byte[]{59,110,-88,18,-28,22,-22,91,7,58,63,-39,63,-34}), 0)
-                    .commit();
+            p.edit().putBoolean(StrVault.d(35320, new byte[]{-92,118,75,-88,-66,37,-8,-69,-55,113,-58,-108,4,0,79}), false)
+                    .putInt(StrVault.d(38903, new byte[]{59,110,-88,18,-28,22,-22,91,7,58,63,-39,63,-34}), 0).commit();
         }
-        if (!potatoOn) {
-            stretchExecutor.execute(() -> {
-                try {
-                    if (!ShizukuManager.isPermissionGranted()) return;
-                    String exactRef = OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.REFRESH_KEYS);
-                    ShizukuManager.execCommand(!exactRef.isEmpty() ? exactRef : OemRefreshUnlockLib.buildRefreshResetShellCmd());
-                } catch (Throwable ignored) {}
-            });
-        }
-        dispatchUnifiedGameInterventionLocked(potatoOn, potatoPct, useAngle, useGameMode, false, 0);
+        dispatchUnifiedGameInterventionLocked(false, 0);
     }
 
     public static void applyGyroTuner(boolean enabled, int sensPct, int pollHz, int smoothPct, int deadzone) {
