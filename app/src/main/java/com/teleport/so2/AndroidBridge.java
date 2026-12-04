@@ -792,9 +792,11 @@ public class AndroidBridge {
         long now = System.currentTimeMillis();
 
         if (serverRes != null) {
-            long remSec = serverRes.optLong(StrVault.d(18535, new byte[]{27,75,-44,-93,116,22,-25,60,65,109,17,-27,-26}), serverRes.optLong(StrVault.d(22118, new byte[]{106,102,-104,87,-47,-16,-86,0,-57,11,-13,6}), -1L));
-            if (remSec > 0) {
-                long newDeadline = now + (remSec * 1000L);
+            final String remainingKey = StrVault.d(18535, new byte[]{27,75,-44,-93,116,22,-25,60,65,109,17,-27,-26});
+            final String remainingAltKey = StrVault.d(22118, new byte[]{106,102,-104,87,-47,-16,-86,0,-57,11,-13,6});
+            long remSec = serverRes.optLong(remainingKey, serverRes.optLong(remainingAltKey, -1L));
+            if (serverRes.has(remainingKey) || serverRes.has(remainingAltKey)) {
+                long newDeadline = remSec <= 0L ? now : now + (remSec * 1000L);
                 prefs.edit().putLong(deadlinePrefKey, newDeadline).apply();
                 return newDeadline;
             }
@@ -858,8 +860,10 @@ public class AndroidBridge {
                             return;
                         }
                         final String savedKey = getSavedKey();
-                        long sinceLastOk = System.currentTimeMillis() - prefs.getLong(StrVault.d(58385, new byte[]{-10,-73,75,4,-64,-102,-57,91,-100,-86,-121,16,-89,-107,-68,94,-25}), 0L);
-                        boolean needServerRefresh = !safeNativeIsSessionOk() || sinceLastOk >= (SESSION_CACHE_MS - 30L * 60L * 1000L);
+                        // Subscription expiry is server-authoritative. The old 5.5-hour
+                        // refresh threshold let an expired promo remain active for hours.
+                        // This watchdog already runs every 30 seconds, so refresh on each cycle.
+                        boolean needServerRefresh = !savedKey.isEmpty();
                         if (!savedKey.isEmpty() && prefs.getBoolean(PREF_FIRST_LOGIN_DONE, false) && needServerRefresh) {
                         try {
                             String hwidCsv = getAllHwidCandidatesCsv(savedKey);

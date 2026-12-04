@@ -416,20 +416,58 @@ class NativeTeleportUi(
     private val sensorManager: SensorManager? =
         activity.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private var gyroSensorRegistered = false
+    private val registeredGyroSensors = ArrayList<Sensor>()
+    private var hasRotationVectorSensor = false
+    private var hasPhysicalGyroscope = false
+    private var lastGyroEventNs = 0L
     private val gyroListener = object : SensorEventListener {
+        private fun publishOrientation() {
+            if (currentTab == 3) {
+                val p = rawPitchDeg - gyroOffsetPitch
+                val r = rawRollDeg - gyroOffsetRoll
+                gyroRadarView?.updateOrientation(p, r)
+                gyroPitchVal?.text = String.format(Locale.US, "%.1f°", p)
+                gyroRollVal?.text = String.format(Locale.US, "%.1f°", r)
+            }
+        }
+
         override fun onSensorChanged(event: SensorEvent) {
-            if (event.sensor.type == Sensor.TYPE_ACCELEROMETER && event.values.size >= 3) {
-                val ax = event.values[0]
-                val ay = event.values[1]
-                val az = event.values[2]
-                rawPitchDeg = Math.toDegrees(atan2(ay.toDouble(), sqrt((ax * ax + az * az).toDouble()))).toFloat()
-                rawRollDeg = Math.toDegrees(atan2((-ax).toDouble(), az.toDouble())).toFloat()
-                if (currentTab == 3) {
-                    val p = rawPitchDeg - gyroOffsetPitch
-                    val r = rawRollDeg - gyroOffsetRoll
-                    gyroRadarView?.updateOrientation(p, r)
-                    gyroPitchVal?.text = String.format(Locale.US, "%.1f°", p)
-                    gyroRollVal?.text = String.format(Locale.US, "%.1f°", r)
+            when (event.sensor.type) {
+                Sensor.TYPE_ROTATION_VECTOR -> {
+                    if (event.values.size >= 3) {
+                        val rotationMatrix = FloatArray(9)
+                        val orientation = FloatArray(3)
+                        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                        SensorManager.getOrientation(rotationMatrix, orientation)
+                        rawPitchDeg = Math.toDegrees(orientation[1].toDouble()).toFloat()
+                        rawRollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat()
+                        publishOrientation()
+                    }
+                }
+                Sensor.TYPE_GYROSCOPE -> {
+                    // Integrate real angular velocity only when no fused rotation-vector sensor exists.
+                    if (!hasRotationVectorSensor && event.values.size >= 3) {
+                        val previous = lastGyroEventNs
+                        lastGyroEventNs = event.timestamp
+                        if (previous > 0L && event.timestamp > previous) {
+                            val dt = ((event.timestamp - previous) / 1_000_000_000.0).toFloat()
+                                .coerceIn(0f, 0.05f)
+                            rawPitchDeg += Math.toDegrees((event.values[1] * dt).toDouble()).toFloat()
+                            rawRollDeg += Math.toDegrees((event.values[0] * dt).toDouble()).toFloat()
+                            publishOrientation()
+                        }
+                    }
+                }
+                Sensor.TYPE_ACCELEROMETER -> {
+                    // Orientation fallback for devices without rotation-vector or gyro sensors.
+                    if (!hasRotationVectorSensor && !hasPhysicalGyroscope && event.values.size >= 3) {
+                        val ax = event.values[0]
+                        val ay = event.values[1]
+                        val az = event.values[2]
+                        rawPitchDeg = Math.toDegrees(atan2(ay.toDouble(), sqrt((ax * ax + az * az).toDouble()))).toFloat()
+                        rawRollDeg = Math.toDegrees(atan2((-ax).toDouble(), az.toDouble())).toFloat()
+                        publishOrientation()
+                    }
                 }
             }
         }
@@ -7070,17 +7108,43 @@ class NativeTeleportUi(
     private fun registerGyroSensorIfNeeded() {
         if (gyroSensorRegistered) return
         val sm = sensorManager ?: return
-        val acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+        val rotation = try { sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) } catch (_: Throwable) { null }
+        val gyro = try { sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) } catch (_: Throwable) { null }
+        val accel = try { sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) } catch (_: Throwable) { null }
+        hasRotationVectorSensor = rotation != null
+        hasPhysicalGyroscope = gyro != null
+        lastGyroEventNs = 0L
+        var registered = false
         try {
-            sm.registerListener(gyroListener, acc, SensorManager.SENSOR_DELAY_UI)
-            gyroSensorRegistered = true
+            if (rotation != null && sm.registerListener(gyroListener, rotation, SensorManager.SENSOR_DELAY_GAME)) {
+                registeredGyroSensors.add(rotation)
+                registered = true
+            }
+            if (gyro != null && sm.registerListener(gyroListener, gyro, SensorManager.SENSOR_DELAY_GAME)) {
+                registeredGyroSensors.add(gyro)
+                registered = true
+            }
+            if (rotation == null && gyro == null && accel != null
+                && sm.registerListener(gyroListener, accel, SensorManager.SENSOR_DELAY_UI)) {
+                registeredGyroSensors.add(accel)
+                registered = true
+            }
         } catch (_: Throwable) {}
+        gyroSensorRegistered = registered
+        if (!registered) {
+            hasRotationVectorSensor = false
+            hasPhysicalGyroscope = false
+        }
     }
 
     private fun unregisterGyroSensor() {
         if (!gyroSensorRegistered) return
-        try { sensorManager?.unregisterListener(gyroListener) } catch (_: Throwable) {}
+        try {
+            sensorManager?.unregisterListener(gyroListener)
+        } catch (_: Throwable) {}
+        registeredGyroSensors.clear()
         gyroSensorRegistered = false
+        lastGyroEventNs = 0L
     }
 
     fun onRemoteConfigUpdated() {
