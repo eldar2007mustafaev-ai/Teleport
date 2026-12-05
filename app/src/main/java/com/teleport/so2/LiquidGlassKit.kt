@@ -546,7 +546,9 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
     private var driftAnim: ValueAnimator? = null
 
     init {
-        startInfiniteDrift()
+        // Low-motion mode: keep the gradient and a subtle static glow without
+        // a perpetual animator invalidating the full-screen background.
+        driftPhase = 0f
     }
 
     private fun startInfiniteDrift() {
@@ -631,26 +633,13 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
         val w = width.toFloat()
         val h = height.toFloat()
         val r1 = (w.coerceAtLeast(h) * 0.68f).coerceAtLeast(1f)
-        val r3 = (w.coerceAtLeast(h) * 0.58f).coerceAtLeast(1f)
-        val tau = (Math.PI * 2.0).toFloat()
-        val t = driftPhase * tau
-
         canvas.drawRect(0f, 0f, w, h, basePaint)
 
+        // One fixed glow is much cheaper than three moving full-screen shaders.
         m1.reset(); m1.setScale(r1, r1)
-        m1.postTranslate(w * (0.18f + 0.16f * kotlin.math.sin(t)), h * (0.08f + 0.14f * kotlin.math.cos(t)))
+        m1.postTranslate(w * 0.22f, h * 0.12f)
         orb1Shader?.setLocalMatrix(m1)
         canvas.drawRect(0f, 0f, w, h, orb1Paint)
-
-        m2.reset(); m2.setScale(r1, r1)
-        m2.postTranslate(w * (0.82f - 0.18f * kotlin.math.cos(t)), h * (0.90f - 0.16f * kotlin.math.sin(t)))
-        orb2Shader?.setLocalMatrix(m2)
-        canvas.drawRect(0f, 0f, w, h, orb2Paint)
-
-        m3.reset(); m3.setScale(r3, r3)
-        m3.postTranslate(w * (0.52f + 0.22f * kotlin.math.sin(t + 1.57f)), h * (0.45f + 0.18f * kotlin.math.cos(t * 2f)))
-        orb3Shader?.setLocalMatrix(m3)
-        canvas.drawRect(0f, 0f, w, h, orb3Paint)
     }
 }
 
@@ -809,7 +798,7 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
                     }
                     if (result != null) {
                         visibility = VISIBLE
-                        startInfiniteFlow()
+                        flowPhase = 0f
                     } else {
                         visibility = GONE
                         flowAnim?.cancel()
@@ -1013,52 +1002,12 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
         visibility = VISIBLE
         syncThemeToGleam()
 
-        val bgDur = when (shaderId) {
-            "cyber_plasma" -> 11000L
-            "liquid_chrome" -> 13000L
-            "solar_corona" -> 15000L
-            "quantum_prism" -> 14000L
-            else -> 16000L // silk_gleam
-        }
-        bgAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = bgDur
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
-            interpolator = LinearInterpolator()
-            var lastBgDrawNs = 0L
-            addUpdateListener {
-                bgPhase = it.animatedValue as Float
-                GleamSyncEngine.bgPhase = bgPhase
-                if (GleamSyncEngine.isScrollingNow()) return@addUpdateListener
-                val nowNs = System.nanoTime()
-                if (isAttachedToWindow && nowNs - lastBgDrawNs >= 50_000_000L) {
-                    lastBgDrawNs = nowNs
-                    invalidate()
-                }
-            }
-            start()
-        }
-
-        // Dedicated smooth synchronized light-gleam sweep cycle across ALL config cards!
-        val gleamDur = when (shaderId) {
-            "cyber_plasma" -> 2800L
-            "liquid_chrome" -> 3200L
-            "solar_corona" -> 3600L
-            "quantum_prism" -> 3400L
-            else -> 3200L
-        }
-        gleamAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = gleamDur
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                gleamPhase = it.animatedValue as Float
-                GleamSyncEngine.gleamPhase = gleamPhase
-                GleamSyncEngine.notifyFrame()
-            }
-            start()
-        }
+        // Low-motion mode: render the chosen shader as a static backdrop.
+        // No infinite ValueAnimators and no per-frame card invalidation.
+        bgPhase = 0f
+        gleamPhase = 1f
+        GleamSyncEngine.bgPhase = 0f
+        GleamSyncEngine.gleamPhase = 1f
         invalidate()
     }
 
@@ -1078,10 +1027,7 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
     }
 
     fun resume() {
-        if (shaderId != "off") {
-            bgAnimator?.resume()
-            gleamAnimator?.resume()
-        }
+        // Static low-motion shader mode has no background animators to resume.
     }
 
     fun release() {
