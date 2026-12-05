@@ -31,6 +31,11 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Set up Gradle 8.5
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
       - name: Accept Android SDK and NDK Licenses
         run: |
           mkdir -p /usr/local/lib/android/sdk/licenses
@@ -123,9 +128,8 @@ jobs:
 
       - name: Build Debug APK (Pass 1 + Pin DEX SHA-256 into libso2.so + Pass 2)
         run: |
-          gradle wrapper --gradle-version 8.5
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          gradle --version
+          gradle assembleDebug --no-daemon --stacktrace
 
           python3 - <<'EOF'
           import hashlib, zipfile, os
@@ -204,7 +208,7 @@ jobs:
           EOF
 
           # Pass 2: Recompile only libso2.so with pinned dex_seal.h & repackage APK (DEX stays identical!)
-          ./gradlew assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon --stacktrace
 
           python3 - <<'EOF'
           import hashlib, os, zipfile, sys
@@ -268,7 +272,7 @@ jobs:
           EOF
 
           # Repackage final APK with sealed libso2_relay.so (libso2.so, DEX, Manifest, resources.arsc stay 100% identical!)
-          ./gradlew assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon --stacktrace
 
           python3 - <<'EOF'
           import hashlib, hmac, os, zipfile, sys
