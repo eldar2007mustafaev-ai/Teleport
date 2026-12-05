@@ -1528,7 +1528,8 @@ class StretchPreviewBoxView(context: Context, private var theme: LiquidTheme) : 
     }
     private val outerRect = RectF()
     private val innerRect = RectF()
-    private var innerWidthDp = 162f
+    private var targetAspect = 4f / 3f
+    private var animValue = 1f
     private var anim: ValueAnimator? = null
 
     init {
@@ -1544,30 +1545,34 @@ class StretchPreviewBoxView(context: Context, private var theme: LiquidTheme) : 
     }
 
     fun setRatio(ratio: String, animate: Boolean) {
-        val target = when (ratio) {
-            "1:1" -> 122f
-            "5:4" -> 142f
-            "PAD-WIDE" -> 136f
-            "4:3" -> 162f
-            "3:2" -> 178f
-            "16:10" -> 190f
-            "16:9" -> 204f
-            "SHRINK-84" -> 182f
-            "21:9" -> 214f
-            else -> 168f
+        val clean = ratio.trim().uppercase(java.util.Locale.US)
+        val aspect = when (clean) {
+            "1:1" -> 1f
+            "5:4" -> 1.25f
+            "4:3" -> 4f / 3f
+            "3:2" -> 1.5f
+            "16:10" -> 1.6f
+            "PAD-WIDE", "5:3" -> 5f / 3f
+            "16:9" -> 16f / 9f
+            "21:9" -> 21f / 9f
+            else -> targetAspect
         }
+        val scale = if (clean.startsWith("SHRINK-")) {
+            (clean.substringAfter('-', "84").toFloatOrNull() ?: 84f).coerceIn(50f, 100f) / 100f
+        } else 1f
+        targetAspect = aspect
         anim?.cancel()
         if (animate) {
-            anim = ValueAnimator.ofFloat(innerWidthDp, target).apply {
+            anim = ValueAnimator.ofFloat(animValue, scale).apply {
                 duration = 200L
                 addUpdateListener {
-                    innerWidthDp = it.animatedValue as Float
+                    animValue = it.animatedValue as Float
                     invalidate()
                 }
                 start()
             }
         } else {
-            innerWidthDp = target
+            animValue = scale
             invalidate()
         }
     }
@@ -1578,21 +1583,28 @@ class StretchPreviewBoxView(context: Context, private var theme: LiquidTheme) : 
         val cy = height * 0.5f
         val ow = (220f * density).coerceAtMost(width - 24f * density)
         val oh = (114f * density).coerceAtMost(height - 20f * density)
-        val iw = (innerWidthDp * density).coerceAtMost(ow)
-
         outerRect.set(cx - ow * 0.5f, cy - oh * 0.5f, cx + ow * 0.5f, cy + oh * 0.5f)
         canvas.drawRoundRect(outerRect, 12f * density, 12f * density, outerPaint)
 
-        innerRect.set(cx - iw * 0.5f, cy - oh * 0.5f, cx + iw * 0.5f, cy + oh * 0.5f)
+        // Fit the selected aspect ratio inside the preview frame without distortion.
+        val safeAspect = targetAspect.coerceIn(1f, 21f / 9f)
+        var iw = ow
+        var ih = iw / safeAspect
+        if (ih > oh) {
+            ih = oh
+            iw = ih * safeAspect
+        }
+        iw *= animValue
+        ih *= animValue
+        innerRect.set(cx - iw * 0.5f, cy - ih * 0.5f, cx + iw * 0.5f, cy + ih * 0.5f)
         innerFillPaint.shader = RadialGradient(
-            innerRect.left + iw * 0.2f, innerRect.top + oh * 0.14f, iw.coerceAtLeast(oh) * 1.25f,
+            innerRect.left + iw * 0.2f, innerRect.top + ih * 0.14f, maxOf(iw, ih) * 1.25f,
             intArrayOf(
                 Color.argb(82, 255, 255, 255),
                 LiquidGlassCatalog.withAlpha(theme.accent, 0.36f),
                 LiquidGlassCatalog.withAlpha(theme.sec, 0.32f)
             ),
-            floatArrayOf(0f, 0.48f, 1f),
-            Shader.TileMode.CLAMP
+            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(innerRect, 10f * density, 10f * density, innerFillPaint)
         canvas.drawRoundRect(innerRect, 10f * density, 10f * density, innerStrokePaint)
