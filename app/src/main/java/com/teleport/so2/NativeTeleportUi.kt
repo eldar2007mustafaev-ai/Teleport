@@ -1,8 +1,5 @@
 package com.teleport.so2
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -492,6 +489,10 @@ class NativeTeleportUi(
     private var mainScrollColumn: LinearLayout? = null
     private var tabViewport: FrameLayout? = null
     private val tabPages = ArrayList<LinearLayout>(5)
+    private val tabPageBuilt = BooleanArray(5)
+    private val tabPageBuilders: List<() -> LinearLayout> = listOf(
+        ::buildSensTab, ::buildScreenTab, ::buildBoostTab, ::buildGyroTab, ::buildProfileTab
+    )
     private var savedMainScrollY: Int = 0
     private var tabGapPx: Int = 0
     private var viewportWidthPx: Int = 0
@@ -506,7 +507,6 @@ class NativeTeleportUi(
     private var lensScaleYSpring: SpringAnimation? = null
 
     private val syncedSwitchRenderers = HashMap<String, MutableList<(Boolean, Boolean) -> Unit>>()
-    private val activeAccordionAnimators = HashMap<View, ValueAnimator>()
 
     // Header & profile views
     private var topAvatarView: CircularAvatarView? = null
@@ -970,8 +970,6 @@ class NativeTeleportUi(
         savedMainScrollY = mainScrollView?.scrollY ?: savedMainScrollY
         syncedSwitchRenderers.clear()
         sliderBindings.clear()
-        activeAccordionAnimators.values.forEach { it.cancel() }
-        activeAccordionAnimators.clear()
         animatedBgView?.release()
         hdBgView?.release()
         shaderFxView?.release()
@@ -1049,16 +1047,14 @@ class NativeTeleportUi(
         tabViewport = vp
         tabPages.clear()
 
-        val pageBuilders = listOf(
-            ::buildSensTab,
-            ::buildScreenTab,
-            ::buildBoostTab,
-            ::buildGyroTab,
-            ::buildProfileTab
-        )
-        pageBuilders.forEachIndexed { idx, builder ->
-            val page = builder()
-            page.visibility = if (idx == currentTab) View.VISIBLE else View.GONE
+        tabPageBuilt.fill(false)
+        repeat(5) { idx ->
+            // Keep lightweight placeholders for the synchronized pager. Build the
+            // expensive page tree only when the user opens that tab.
+            val page = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = if (idx == currentTab) View.VISIBLE else View.GONE
+            }
             tabPages.add(page)
             vp.addView(page, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1066,6 +1062,7 @@ class NativeTeleportUi(
                 Gravity.TOP
             ))
         }
+        ensureTabPageBuilt(currentTab)
 
         vp.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (v.width > 0 && v.width != viewportWidthPx) {
@@ -1514,6 +1511,7 @@ class NativeTeleportUi(
         var pointerDown = false
         var isDragging = false
         var startX = 0f
+        var preparedTargetIdx = currentTab
 
         fun floatIdxFromTouchX(localX: Float): Float {
             val innerW = (bar.width - bar.paddingLeft - bar.paddingRight).coerceAtLeast(1)
@@ -1530,7 +1528,7 @@ class NativeTeleportUi(
                     isDragging = false
                     startX = ev.x
                     navSyncSpring?.cancel()
-                    preparePagesForTransition()
+                    preparedTargetIdx = currentTab
                     morphLensScale(1.04f, 0.96f)
                     true
                 }
@@ -1542,6 +1540,11 @@ class NativeTeleportUi(
                     }
                     if (isDragging) {
                         val fIdx = floatIdxFromTouchX(ev.x)
+                        val targetPage = fIdx.roundToInt().coerceIn(0, 4)
+                        if (targetPage != preparedTargetIdx) {
+                            preparePagesForTransition(targetPage)
+                            preparedTargetIdx = targetPage
+                        }
                         applySynchronizedPosition(fIdx, isDragging = true)
                     }
                     true
@@ -1566,14 +1569,39 @@ class NativeTeleportUi(
         return bar
     }
 
-    private fun preparePagesForTransition() {
+    private fun ensureTabPageBuilt(index: Int) {
+        val idx = index.coerceIn(0, 4)
+        if (tabPageBuilt[idx]) return
+        val parent = tabViewport ?: return
+        val oldPage = tabPages.getOrNull(idx) ?: return
+        val params = oldPage.layoutParams
+        val built = tabPageBuilders[idx]()
+        built.visibility = oldPage.visibility
+        built.translationX = oldPage.translationX
+        val childIndex = parent.indexOfChild(oldPage)
+        if (childIndex >= 0) {
+            parent.removeViewAt(childIndex)
+            parent.addView(built, childIndex, params)
+        }
+        tabPages[idx] = built
+        tabPageBuilt[idx] = true
+    }
+
+    private fun preparePagesForTransition(targetIdx: Int, fromIdx: Int = currentTab) {
+        val target = targetIdx.coerceIn(0, 4)
+        val from = fromIdx.coerceIn(0, 4)
+        val firstNeeded = minOf(from, target)
+        val lastNeeded = maxOf(from, target)
+        for (idx in firstNeeded..lastNeeded) ensureTabPageBuilt(idx)
+
         val vp = tabViewport ?: return
         if (vp.height > 0) vp.minimumHeight = vp.height
         val vpW = vp.width.takeIf { it > 0 } ?: viewportWidthPx
         val stride = (vpW + tabGapPx).toFloat()
         tabPages.forEachIndexed { idx, page ->
-            if (page.visibility != View.VISIBLE) page.visibility = View.VISIBLE
-            if (vpW > 0) page.translationX = (idx - currentFloatTab) * stride
+            val needed = idx in firstNeeded..lastNeeded
+            page.visibility = if (needed) View.VISIBLE else View.GONE
+            if (needed && vpW > 0) page.translationX = (idx - currentFloatTab) * stride
         }
     }
 
@@ -1642,6 +1670,7 @@ class NativeTeleportUi(
     private fun snapToTab(targetIdx: Int, animate: Boolean) {
         val prevTab = currentTab
         val idx = targetIdx.coerceIn(0, 4)
+        ensureTabPageBuilt(idx)
         currentTab = idx
         val tabNames = listOf("tabSens", "tabScreen", "tabBoost", "tabGyro", "tabProfile")
         prefs.edit().putInt("last_tab", idx).apply()
@@ -1649,7 +1678,7 @@ class NativeTeleportUi(
 
         navSyncSpring?.cancel()
         if (animate && abs(currentFloatTab - idx) > 0.005f) {
-            preparePagesForTransition()
+            preparePagesForTransition(idx, prevTab)
             val holder = FloatValueHolder(currentFloatTab * 1000f)
             navSyncSpring = SpringAnimation(holder).apply {
                 spring = SpringForce(idx * 1000f).apply {
@@ -1807,7 +1836,6 @@ class NativeTeleportUi(
     }
 
     private fun animateAccordionSpring(body: LinearLayout, chevron: View, expand: Boolean) {
-        activeAccordionAnimators.remove(body)?.cancel()
         body.animate().cancel()
         chevron.animate().cancel()
 
@@ -1818,82 +1846,37 @@ class NativeTeleportUi(
             .start()
 
         if (expand) {
-            val startH = if (body.visibility == View.VISIBLE && body.height > 1) body.height else 1
+            body.animate().cancel()
             body.visibility = View.VISIBLE
             body.alpha = 0f
-            body.translationY = -dpf(14f)
-            body.scaleY = 0.94f
-
-            val parentW = (body.parent as? View)?.width?.takeIf { it > 0 }
-                ?: activity.resources.displayMetrics.widthPixels
-            body.measure(
-                View.MeasureSpec.makeMeasureSpec(parentW, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
-            val targetH = body.measuredHeight.coerceAtLeast(dp(44))
-            body.layoutParams.height = startH
-            body.requestLayout()
-
-            var wasCanceled = false
-            val anim = ValueAnimator.ofInt(startH, targetH).apply {
-                duration = 280L
-                interpolator = DecelerateInterpolator(2.3f)
-                addUpdateListener { a ->
-                    body.layoutParams.height = a.animatedValue as Int
-                    body.requestLayout()
+            body.translationY = -dpf(12f)
+            body.scaleY = 0.97f
+            body.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleY(1f)
+                .setDuration(220L)
+                .setInterpolator(DecelerateInterpolator(2.0f))
+                .withEndAction {
+                    body.alpha = 1f
+                    body.translationY = 0f
+                    body.scaleY = 1f
                 }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationCancel(animation: Animator) { wasCanceled = true }
-                    override fun onAnimationEnd(animation: Animator) {
-                        activeAccordionAnimators.remove(body)
-                        if (!wasCanceled) {
-                            body.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                            body.requestLayout()
-                        }
-                    }
-                })
-                start()
-            }
-            activeAccordionAnimators[body] = anim
-
-            body.animate().alpha(1f).setDuration(190L).start()
-            SpringAnimation(body, DynamicAnimation.TRANSLATION_Y, 0f).apply {
-                spring.stiffness = SpringForce.STIFFNESS_MEDIUM
-                spring.dampingRatio = SpringForce.DAMPING_RATIO_LOW_BOUNCY
-                start()
-            }
-            SpringAnimation(body, DynamicAnimation.SCALE_Y, 1f).apply {
-                spring.stiffness = SpringForce.STIFFNESS_MEDIUM
-                spring.dampingRatio = SpringForce.DAMPING_RATIO_LOW_BOUNCY
-                start()
-            }
+                .start()
         } else {
-            val startH = body.height.coerceAtLeast(1)
-            body.animate().alpha(0f).translationY(-dpf(10f)).scaleY(0.95f).setDuration(175L).start()
-            var wasCanceled = false
-            val anim = ValueAnimator.ofInt(startH, 0).apply {
-                duration = 210L
-                interpolator = DecelerateInterpolator(2.0f)
-                addUpdateListener { a ->
-                    body.layoutParams.height = a.animatedValue as Int
-                    body.requestLayout()
+            body.animate()
+                .alpha(0f)
+                .translationY(-dpf(8f))
+                .scaleY(0.98f)
+                .setDuration(190L)
+                .setInterpolator(DecelerateInterpolator(2.0f))
+                .withEndAction {
+                    body.visibility = View.GONE
+                    body.alpha = 1f
+                    body.translationY = 0f
+                    body.scaleY = 1f
                 }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationCancel(animation: Animator) { wasCanceled = true }
-                    override fun onAnimationEnd(animation: Animator) {
-                        activeAccordionAnimators.remove(body)
-                        if (!wasCanceled) {
-                            body.visibility = View.GONE
-                            body.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                            body.alpha = 1f
-                            body.translationY = 0f
-                            body.scaleY = 1f
-                        }
-                    }
-                })
-                start()
-            }
-            activeAccordionAnimators[body] = anim
+                .start()
         }
     }
 
@@ -6975,8 +6958,6 @@ class NativeTeleportUi(
         gyroRadarView?.release()
         mainHandler.removeCallbacksAndMessages(null)
         navSyncSpring?.cancel()
-        activeAccordionAnimators.values.forEach { it.cancel() }
-        activeAccordionAnimators.clear()
         try { chatManager.disconnect() } catch (_: Throwable) {}
         ioExecutor.shutdownNow()
     }
