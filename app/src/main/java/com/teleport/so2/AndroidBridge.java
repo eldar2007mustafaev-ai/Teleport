@@ -790,28 +790,44 @@ public class AndroidBridge {
         if (cleanKey == null || cleanKey.isEmpty() || isBlacklistedArtifact(cleanKey)) return 0L;
         String deadlinePrefKey = StrVault.d(58401, new byte[]{111,-94,-104,96,63,74,-107,-37,21,-104,-62,-107,-96,-84,-20,-31}) + cleanKey;
         long now = System.currentTimeMillis();
+        long savedDeadline = prefs.getLong(deadlinePrefKey, 0L);
 
         if (serverRes != null) {
+            // Prefer the absolute server expiry. It is stable across repeated
+            // verification calls and avoids resetting a promo timer on every refresh.
+            long expUnix = serverRes.optLong(StrVault.d(25701, new byte[]{117,-76,-71,-12,-49,-30,87,-122,1,-91}), -1L);
+            if (expUnix > 0L) {
+                long serverDeadline = (expUnix < 100000000000L) ? (expUnix * 1000L) : expUnix;
+                prefs.edit().putLong(deadlinePrefKey, serverDeadline).apply();
+                return serverDeadline;
+            }
+
+            // Some older server responses expose only a relative duration.
+            // Never let that moving value extend an already-known deadline.
             final String remainingKey = StrVault.d(18535, new byte[]{27,75,-44,-93,116,22,-25,60,65,109,17,-27,-26});
             final String remainingAltKey = StrVault.d(22118, new byte[]{106,102,-104,87,-47,-16,-86,0,-57,11,-13,6});
-            long remSec = serverRes.optLong(remainingKey, serverRes.optLong(remainingAltKey, -1L));
             if (serverRes.has(remainingKey) || serverRes.has(remainingAltKey)) {
-                long newDeadline = remSec <= 0L ? now : now + (remSec * 1000L);
-                prefs.edit().putLong(deadlinePrefKey, newDeadline).apply();
-                return newDeadline;
-            }
-            long expUnix = serverRes.optLong(StrVault.d(25701, new byte[]{117,-76,-71,-12,-49,-30,87,-122,1,-91}), -1L);
-            if (expUnix > 1700000000L) {
-                long newDeadline = (expUnix < 100000000000L) ? (expUnix * 1000L) : expUnix;
-                prefs.edit().putLong(deadlinePrefKey, newDeadline).apply();
-                return newDeadline;
+                long remSec = serverRes.optLong(remainingKey, serverRes.optLong(remainingAltKey, -1L));
+                long candidateDeadline;
+                if (remSec <= 0L) {
+                    candidateDeadline = now;
+                } else if (remSec > (Long.MAX_VALUE - now) / 1000L) {
+                    candidateDeadline = Long.MAX_VALUE;
+                } else {
+                    candidateDeadline = now + remSec * 1000L;
+                }
+                if (savedDeadline > 0L && candidateDeadline > savedDeadline) {
+                    candidateDeadline = savedDeadline;
+                }
+                prefs.edit().putLong(deadlinePrefKey, candidateDeadline).apply();
+                return candidateDeadline;
             }
         }
 
-        long savedDeadline = prefs.getLong(deadlinePrefKey, 0L);
         if (savedDeadline > 0L) return savedDeadline;
 
-        long computedDeadline = now + getDefaultDurationMsForKey(cleanKey);
+        long durationMs = getDefaultDurationMsForKey(cleanKey);
+        long computedDeadline = durationMs > Long.MAX_VALUE - now ? Long.MAX_VALUE : now + durationMs;
         prefs.edit().putLong(deadlinePrefKey, computedDeadline).apply();
         return computedDeadline;
     }
