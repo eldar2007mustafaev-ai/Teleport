@@ -138,7 +138,11 @@ public class TeleportEngine {
                     if (m.getRefreshRate() > maxHz) maxHz = m.getRefreshRate();
                     int sSide = Math.min(m.getPhysicalWidth(), m.getPhysicalHeight());
                     int lSide = Math.max(m.getPhysicalWidth(), m.getPhysicalHeight());
-                    if (sSide >= 720 && lSide >= 1200 && (sSide <= 2800)) {
+                    // Display.getSupportedModes() can contain several refresh-rate modes
+                    // and OEM-scaled logical sizes. Keep the largest plausible physical
+                    // panel mode as the native fallback for ratio calculations.
+                    if (sSide >= 720 && lSide >= 1200 && sSide <= 4000
+                            && ((long) sSide * (long) lSide) > ((long) modeShort * (long) modeLong)) {
                         modeShort = sSide;
                         modeLong = lSide;
                     }
@@ -165,7 +169,13 @@ public class TeleportEngine {
         int savedDpi = prefs.getInt(StrVault.d(16736, new byte[]{56,35,64,40,53,-18,65,-95,-127,100,8,-94,110,95,79}), 0);
         boolean looksLikeTablet = DeviceFormFactor.isTablet(appContext, curShort, curLong, dm.xdpi, dm.ydpi);
         float minNativeRatio = looksLikeTablet ? 1.25f : 1.72f;
-        if (curShort >= 720 && (curLong / (float) curShort) >= minNativeRatio) {
+        if (modeShort >= 720 && modeLong >= 1200) {
+            // Supported Display.Mode dimensions are the best public-API fallback when
+            // Shizuku is unavailable or an OEM reports an existing wm size override.
+            nativeShortSide = modeShort;
+            nativeLongSide = modeLong;
+            nativeDensityDpi = (savedDpi >= 160) ? savedDpi : curDpi;
+        } else if (curShort >= 720 && (curLong / (float) curShort) >= minNativeRatio) {
             nativeShortSide = curShort;
             nativeLongSide = curLong;
             nativeDensityDpi = (savedDpi >= 160 && curShort < savedShort) ? savedDpi : curDpi;

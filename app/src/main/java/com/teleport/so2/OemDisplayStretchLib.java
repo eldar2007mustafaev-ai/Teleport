@@ -38,18 +38,24 @@ final class OemDisplayStretchLib {
         try {
             String out = runReliableWmShell(StrVault.d(23546, new byte[]{-47,-5,6,87,110,-75,10,45,36,-5,120,51,81,-40,-73,-126,102,54,48,101,-1,-28,-40,-14,-98,-16,23,70,-88,35,74,1,-55,-85}));
             if (out != null && !out.isEmpty()) {
+                // Prefer the explicitly reported physical panel size. On some OEM builds
+                // `wm size` prints the active override before the physical size; accepting
+                // the first arbitrary WxH pair makes later stretch calculations compound
+                // an earlier override (especially on tablets and after app relaunch).
+                Matcher explicitPhysical = Pattern.compile("(?im)^\\s*Physical size:\\s*(\\d+)x(\\d+)\\s*$").matcher(out);
+                if (explicitPhysical.find()) {
+                    int w = Integer.parseInt(explicitPhysical.group(1));
+                    int h = Integer.parseInt(explicitPhysical.group(2));
+                    if (w >= 480 && h >= 480) return new int[]{w, h};
+                }
                 Matcher m1 = PHYS_WM_PAT.matcher(out);
                 if (m1.find()) {
                     int w = Integer.parseInt(m1.group(1));
                     int h = Integer.parseInt(m1.group(2));
                     if (w >= 480 && h >= 480) return new int[]{w, h};
                 }
-                Matcher mAny = ANY_WM_PAT.matcher(out);
-                if (mAny.find()) {
-                    int w = Integer.parseInt(mAny.group(1));
-                    int h = Integer.parseInt(mAny.group(2));
-                    if (w >= 480 && h >= 480) return new int[]{w, h};
-                }
+                // Do not fall back to an arbitrary WxH match here: it can be the
+                // currently forced override rather than the panel's native dimensions.
             }
             String out2 = ShizukuManager.execCommandOutput(StrVault.d(27143, new byte[]{-62,-36,12,-10,-125,-20,107,-20,-4,124,-84,-36,48,50,41,103,-10,101,45,31,78,108,18,36,46,27,-16,98,-73,73,37,26,-39,-76,-82,47,-27,43,25,-120,26,109,-104,-39,45,-26,96,110,-122,81,-4,-122,-117,-82}));
             if (out2 != null && !out2.isEmpty()) {
