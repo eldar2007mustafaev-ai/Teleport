@@ -1274,8 +1274,9 @@ class GyroRadarView(context: Context, private var theme: LiquidTheme) : View(con
     private var cachedR = 0f
 
     init {
+        // Keep the radar static while idle. A permanent 16-second ValueAnimator
+        // wakes the UI thread on every display frame even when this view is off-screen.
         setLayerType(LAYER_TYPE_HARDWARE, null)
-        startSpin(16000L)
     }
 
     fun setTheme(newTheme: LiquidTheme) {
@@ -1293,15 +1294,15 @@ class GyroRadarView(context: Context, private var theme: LiquidTheme) : View(con
     fun triggerCalibrationBurst() {
         pitchDeg = 0f
         rollDeg = 0f
+        // A short one-shot accent is enough; never restart an infinite idle loop.
         startSpin(900L)
-        postDelayed({ startSpin(16000L) }, 650L)
     }
 
     private fun startSpin(durMs: Long) {
         spinAnim?.cancel()
         spinAnim = ValueAnimator.ofFloat(spinDeg, spinDeg + 360f).apply {
             duration = durMs
-            repeatCount = ValueAnimator.INFINITE
+            repeatCount = 0
             interpolator = LinearInterpolator()
             addUpdateListener {
                 spinDeg = (it.animatedValue as Float) % 360f
