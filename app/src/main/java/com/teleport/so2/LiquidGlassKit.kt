@@ -561,7 +561,7 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
                 driftPhase = it.animatedValue as Float
                 if (GleamSyncEngine.isScrollingNow()) return@addUpdateListener
                 val now = System.nanoTime()
-                if (now - lastNs >= 33_000_000L) {
+                if (isAttachedToWindow && now - lastNs >= 50_000_000L) {
                     lastNs = now
                     invalidate()
                 }
@@ -684,7 +684,7 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
                 flowPhase = it.animatedValue as Float
                 if (visibility != VISIBLE || bitmap == null || GleamSyncEngine.isScrollingNow()) return@addUpdateListener
                 val now = System.nanoTime()
-                if (now - lastNs >= 33_000_000L) {
+                if (isAttachedToWindow && now - lastNs >= 50_000_000L) {
                     lastNs = now
                     invalidate()
                 }
@@ -921,7 +921,7 @@ object GleamSyncEngine {
     fun notifyFrame() {
         if (shaderId == "off" || gleamPhase > 0.78f || isScrollingNow()) return
         val nowNs = System.nanoTime()
-        if (nowNs - lastNotifyNs < 33_000_000L) return
+        if (nowNs - lastNotifyNs < 50_000_000L) return
         lastNotifyNs = nowNs
         val screenH = listeners.firstOrNull()?.resources?.displayMetrics?.heightPixels ?: 2400
         for (v in listeners) {
@@ -1031,7 +1031,7 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
                 GleamSyncEngine.bgPhase = bgPhase
                 if (GleamSyncEngine.isScrollingNow()) return@addUpdateListener
                 val nowNs = System.nanoTime()
-                if (nowNs - lastBgDrawNs >= 33_000_000L) {
+                if (isAttachedToWindow && nowNs - lastBgDrawNs >= 50_000_000L) {
                     lastBgDrawNs = nowNs
                     invalidate()
                 }
