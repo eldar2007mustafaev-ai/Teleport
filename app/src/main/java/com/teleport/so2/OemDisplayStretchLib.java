@@ -105,6 +105,20 @@ final class OemDisplayStretchLib {
         return StrVault.d(15904, new byte[]{-121,93,-2,68,97,-10,111,-40,52,17,71,-86,-50,22,52,-96,-30,98,71,62,78,101,-108,14,-45,33,-29,-19,51,47,28,80,39,-10,-53,5,-96,106,73,-56,-75,98,64,8,-80,-60,-85,127,113,56,67,-44,-9,41,84,25,-45,-10,-63,-31,74,60,101,103});
     }
 
+
+    private static boolean isRequestedSizeActive(String wmArg) {
+        try {
+            String state = runReliableWmShell("wm size; cmd window size");
+            if (state == null || state.isEmpty()) return false;
+            Pattern override = Pattern.compile("(?im)^\\s*Override size:\\s*(\\d+)x(\\d+)\\s*$");
+            Matcher matcher = override.matcher(state);
+            while (matcher.find()) {
+                if ((matcher.group(1) + "x" + matcher.group(2)).equals(wmArg)) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     /**
      * Applies `wm size WxH` across 4 passes with real stderr diagnostics so MIUI/HyperOS
      * security-settings blocks are detected immediately instead of misreporting Shizuku access!
@@ -122,7 +136,7 @@ final class OemDisplayStretchLib {
                 StrVault.d(30292, new byte[]{-69,23,60,15,-103,8,-120,-110}) + wmArg + StrVault.d(33889, new byte[]{-81,-45,-122,25,-77,-114,3}) +
                 StrVault.d(37486, new byte[]{108,-44,-25,80,-16,-59,25,32,-77,-27,66,108,-75,-48,-108,-90,52,-116,-115,34,-26,-4,-76,2,-22,111,6,-42,-117,6,16,61,8,2});
         String res1 = runReliableWmShell(pass1);
-        if (hasAppliedSize(res1, wmArg)) {
+        if (isRequestedSizeActive(wmArg)) {
             return true;
         }
 
@@ -133,7 +147,7 @@ final class OemDisplayStretchLib {
                 StrVault.d(55471, new byte[]{76,-22,124,-40,115,69,43,85,-37,-32,-50,80,73}) + wmArg + StrVault.d(59068, new byte[]{4,122,-84,99,123,106,72}) +
                 StrVault.d(4665, new byte[]{49,62,-119,-2,78,-3,16,-46,-114,-109,85,-87,27,120,-60,31,-2,8,-128,114,11,27,112,-35,-45,91,108,104,-112,-5,-56,62,39,28});
         String res2 = runReliableWmShell(pass2);
-        if (hasAppliedSize(res2, wmArg)) {
+        if (isRequestedSizeActive(wmArg)) {
             return true;
         }
 
@@ -146,11 +160,15 @@ final class OemDisplayStretchLib {
                 StrVault.d(33441, new byte[]{-24,12,78,-125,71,55,36,81,-106,-94,-62,-25,125,24,-1,-90,121,116,-26,-43,-84,-69,-78,-4,46,-126,40,-60,-52,-120,-10,-115,-84,-2})
         );
         String res3 = (direct != null && direct.output != null) ? direct.output : "";
-        if (hasAppliedSize(res3, wmArg)) {
+        if (isRequestedSizeActive(wmArg)) {
             return true;
         }
 
-        String combinedDiag = (res1 == null ? "" : res1) + "\n" + (res2 == null ? "" : res2) + "\n" + res3;
+        String pass4 = "wm size -d 0 " + wmArg + "; cmd window size -d 0 " + wmArg + "; wm size -d 0; cmd window size -d 0";
+        String res4 = runReliableWmShell(pass4);
+        if (isRequestedSizeActive(wmArg)) return true;
+        String stateDiag = runReliableWmShell("wm size; cmd window size");
+        String combinedDiag = (res1 == null ? "" : res1) + "\n" + (res2 == null ? "" : res2) + "\n" + res3 + "\n" + (res4 == null ? "" : res4) + "\n" + (stateDiag == null ? "" : stateDiag);
         lastStretchErrorRu = classifyShellErrorRu(combinedDiag);
         return false;
     }

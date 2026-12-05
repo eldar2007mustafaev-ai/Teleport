@@ -410,6 +410,8 @@ class NativeTeleportUi(
     private var gyroOffsetRoll: Float = prefs.getFloat("gyro_off_r", 0f)
     private var rawPitchDeg: Float = 0f
     private var rawRollDeg: Float = 0f
+    private var filteredPitchDeg: Float = 0f
+    private var filteredRollDeg: Float = 0f
 
     private val sensorManager: SensorManager? =
         activity.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -420,9 +422,17 @@ class NativeTeleportUi(
     private var lastGyroEventNs = 0L
     private val gyroListener = object : SensorEventListener {
         private fun publishOrientation() {
-            if (currentTab == 3) {
-                val p = rawPitchDeg - gyroOffsetPitch
-                val r = rawRollDeg - gyroOffsetRoll
+            if (currentTab == 3 && gyroEnabled) {
+                val sensitivity = ((sliderValues["sl_gyro_sens"] ?: 100).coerceIn(50, 400) / 100f)
+                val smooth = (sliderValues["sl_gyro_smooth"] ?: 35).coerceIn(0, 100)
+                val deadzone = (sliderValues["sl_gyro_deadzone"] ?: 2).coerceIn(0, 30).toFloat()
+                val alpha = (1f - smooth / 100f).coerceIn(0.05f, 1f)
+                val targetPitch = (rawPitchDeg - gyroOffsetPitch) * sensitivity
+                val targetRoll = (rawRollDeg - gyroOffsetRoll) * sensitivity
+                filteredPitchDeg += (targetPitch - filteredPitchDeg) * alpha
+                filteredRollDeg += (targetRoll - filteredRollDeg) * alpha
+                val p = if (kotlin.math.abs(filteredPitchDeg) < deadzone) 0f else filteredPitchDeg
+                val r = if (kotlin.math.abs(filteredRollDeg) < deadzone) 0f else filteredRollDeg
                 gyroRadarView?.updateOrientation(p, r)
                 gyroPitchVal?.text = String.format(Locale.US, "%.1f°", p)
                 gyroRollVal?.text = String.format(Locale.US, "%.1f°", r)
@@ -3557,7 +3567,8 @@ class NativeTeleportUi(
         }
         val (m1, pVal) = makeMetric(StrVault.d(32156, byteArrayOf(-102,84,90,71,102,72,2,-126,38,-71,122,35,-86,77,68,-30)), "0.0°")
         val (m2, rVal) = makeMetric(StrVault.d(32193, byteArrayOf(-60,16,-55,30,89,-8,-109,-48,-59,96,110,-37,29,70,-68)), "0.0°")
-        val (m3, hzVal) = makeMetric(StrVault.d(32230, byteArrayOf(-125,-91,-22,-85,25,-39,0,-124,48,-118)), "${sliderValues["sl_gyro_hz"] ?: 400} Hz")
+        val gyroSource = if (hasRotationVectorSensor) "FUSED" else if (hasPhysicalGyroscope) "GYRO" else "ACCEL"
+        val (m3, hzVal) = makeMetric("ИСТОЧНИК", gyroSource)
         gyroPitchVal = pVal
         gyroRollVal = rVal
         gyroLiveHzVal = hzVal
@@ -3569,6 +3580,8 @@ class NativeTeleportUi(
         calibCard.addView(createSecondaryButton(StrVault.d(32267, byteArrayOf(-13,87,59,-58,-13,63,63,76,85,43,-43,-76,-66,97,-91,74,32,106,67,-104,-7,81,-24,104,5,95,116,-37,-110,4,32,118,-61,118,29,63,87,-97,113,44,-117,-100,15,40,12,-20,-17,-55,-103,22,52,-17,-102,68,-20,-93))) {
             gyroOffsetPitch = rawPitchDeg
             gyroOffsetRoll = rawRollDeg
+            filteredPitchDeg = 0f
+            filteredRollDeg = 0f
             prefs.edit().putFloat("gyro_off_p", gyroOffsetPitch).putFloat("gyro_off_r", gyroOffsetRoll).apply()
             gyroCalibBadge?.text = StrVault.d(32304, byteArrayOf(-98,112,-2,40,77,-65,-76,103,-107,64,104,-55,7,119,116,98,-92,44,-120,-40,-108,87,32))
             gyroPitchVal?.text = "0.0°"
@@ -3591,14 +3604,14 @@ class NativeTeleportUi(
             prefKey = "accGyroTuner",
             iconGlyph = "🧭",
             title = StrVault.d(32415, byteArrayOf(-77,66,84,-48,-76,-91,-14,124,-20,59,33,-127,59,-70,26,-84,47,72,109,40,-32,86,-66,122,-118,-127,-17,85,-23)),
-            subtitle = StrVault.d(32452, byteArrayOf(-4,-6,43,-8,103,105,72,96,25,-76,-112,-20,59,100,98,18,98,100,-100,117,-10,-93,76,-85,113,-79,63,127,-83,-31,38,-117,-20,33,101,55,-117,-24,-83,40,-54,7,23,96,-19,-46,70,2,33,-5,114,-99,58,82,-103,-17,-120,62,-43,46,85,-3,-69,-18,-99,104,-39,45,67,-47,-38,-21,-78,72,125,-32,38,45,-31,-61,102,-56,6,-69,-119,124,-78,1)),
+            subtitle = "Калибровка и фильтр движения датчика в приложении. Не меняет чувствительность гироскопа внутри игры.",
             badgeText = if (gyroEnabled) StrVault.d(32489, byteArrayOf(-83,-80,-43,-96,31,-13)) else StrVault.d(32526, byteArrayOf(89,9,59,-51,-35,42,31,30)),
             defaultOpen = true,
             onBadgeCreated = { gyroStateChip = it }
         ) { body ->
             body.addView(createSyncedToggleRow(
-                StrVault.d(32563, byteArrayOf(51,-55,-7,119,33,126,-82,41,-49,88,-57,-6,103,-94,-106,-96,-44,4,101,-59,63,-113,-39,28,50,-18,111,37,-54,19,3,76,120,111,-99,51,32,-71,-98,37)),
-                StrVault.d(32600, byteArrayOf(116,45,38,-126,-62,-125,-21,22,82,30,-78,-4,19,103,-108,-91,58,-75,52,112,33,114,90,-71,-47,27,96,-124,88,66,-61,68,-103,96,-114,15,119,-72,-106,120,67,-30,-62,-67,28,-85,-99,109,114,-28,-52,22,86,-51,-75,103,117,98,-52,-11,24,-37,-55,-70,46,80,117,-100,-46,57,-1,72,63,76,107,35,-79,-90,58,-124,84,-22,20,6,-127,-15,34,-94,-64,61,17,93,9,-84,113,-105,25,-56,48,-31,-68,-98,-38,81,-95,42,-116,85,117)),
+                "Монитор гироскопа",
+                "Включает индикатор наклона и локальную настройку фильтра в этом приложении.",
                 "tgGyroFix", gyroEnabled
             ) { on ->
                 gyroEnabled = on
@@ -3607,17 +3620,14 @@ class NativeTeleportUi(
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             val onGyroSlider: (Int) -> Unit = {
-                gyroLiveHzVal?.text = "${sliderValues["sl_gyro_hz"] ?: 400} Hz"
                 if (gyroEnabled) applyGyroToBridge(true, showMsg = false)
                 persistMasterConfigSilent()
             }
-            body.addView(createProSliderRow("sl_gyro_sens", StrVault.d(32637, byteArrayOf(-107,9,112,-66,36,-87,-54,-12,58,-21,-48,14,81,104,113,117,-84,-125,127,31,-91,-60,-3,-90,-17,119,50,-107,43,12,-94,64,61,74,-64)), 50, 400, 5, formatter = { "$it%" }, onUserChange = onGyroSlider),
+            body.addView(createProSliderRow("sl_gyro_sens", "Масштаб движения", 50, 400, 5, formatter = { "$it%" }, onUserChange = onGyroSlider),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            body.addView(createProSliderRow("sl_gyro_hz", StrVault.d(32674, byteArrayOf(121,124,-69,-76,85,106,-84,-92,-26,103,35,54,120,68,118,21,-35,101,-27,127,-27,-93,2,13,33,-27,88,-25,-80,52,23,-17,-126,26,-3,-95,-58,63,0,-32,-28,12)), 100, 500, 20, formatter = { "$it Hz" }, onUserChange = onGyroSlider),
+            body.addView(createProSliderRow("sl_gyro_smooth", "Сглаживание движения", 0, 100, 5, formatter = { "$it%" }, onUserChange = onGyroSlider),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            body.addView(createProSliderRow("sl_gyro_smooth", StrVault.d(32711, byteArrayOf(73,120,124,-61,3,-66,-33,14,-34,-5,77,-110,3,-126,12,82,-106,55,92,-115,10,12,-117,-106,-17,113,-39,29,3,-97,-37,7,75,8,64,65,-40,-1,-38)), 0, 100, 5, formatter = { "$it%" }, onUserChange = onGyroSlider),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            body.addView(createProSliderRow("sl_gyro_deadzone", StrVault.d(32748, byteArrayOf(-52,-6,14,28,48,-65,-89,-15,70,53,-34,11,74,-123,-93,-95,-122,-5,48,-16,93,-119,-91,-57,4,-99,-124,100,-6,71,-61,12,63,38,28,100,-72,66,3,9,-17,70,23,95,-79)), 0, 30, 1, onUserChange = onGyroSlider),
+            body.addView(createProSliderRow("sl_gyro_deadzone", "Мёртвая зона", 0, 30, 1, onUserChange = onGyroSlider),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
             val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
@@ -3634,13 +3644,12 @@ class NativeTeleportUi(
                 prefs.edit().putBoolean("tgGyroFix", false).apply()
                 syncedSwitchRenderers["tgGyroFix"]?.forEach { it(false, true) }
                 setSliderValueProgrammatic("sl_gyro_sens", 100)
-                setSliderValueProgrammatic("sl_gyro_hz", 200)
                 setSliderValueProgrammatic("sl_gyro_smooth", 0)
                 setSliderValueProgrammatic("sl_gyro_deadzone", 0)
                 gyroOffsetPitch = 0f; gyroOffsetRoll = 0f
-                gyroLiveHzVal?.text = "200 Hz"
+                filteredPitchDeg = 0f; filteredRollDeg = 0f
+                gyroRadarView?.updateOrientation(0f, 0f)
                 updateGyroChipStyle(false)
-                bridge.applyGyroTuner(false, 100, 200, 0, 0)
                 persistMasterConfigSilent()
                 showToast(StrVault.d(32859, byteArrayOf(53,0,-112,103,45,-107,80,67,45,-25,47,-77,-57,-8,-49,64,-47,-93,-77,-111,-39,14,15,-84,-98,-22,-24,116,85,81,26,80,-3,-103,31,-112,-122,109,100,51,123,61,-120,3,-49,-32,-27,24,-49,42,-69,58,95,-4,-70,71,93,52,31,50,107,34,-51,-44)))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.65f))
@@ -5009,14 +5018,16 @@ class NativeTeleportUi(
     }
 
     private fun applyGyroToBridge(enabled: Boolean, showMsg: Boolean) {
-        val sens = sliderValues["sl_gyro_sens"] ?: 180
-        val hz = sliderValues["sl_gyro_hz"] ?: 400
-        val sm = sliderValues["sl_gyro_smooth"] ?: 0
-        val dz = sliderValues["sl_gyro_deadzone"] ?: 2
-        bridge.applyGyroTuner(enabled, sens, hz, sm, dz)
+        // This is an in-app sensor visualizer. Android does not expose a public API
+        // for changing another game's gyroscope sensitivity or sensor pipeline.
+        if (!enabled) {
+            filteredPitchDeg = 0f
+            filteredRollDeg = 0f
+            gyroRadarView?.updateOrientation(0f, 0f)
+        }
         persistMasterConfigSilent()
         if (showMsg) {
-            showToast(if (enabled) "Гироскоп ВКЛ: $sens% • $hz Hz" else StrVault.d(36966, byteArrayOf(-105,114,-55,-18,-112,98,-21,107,108,49,-113,38,-122,50,-65,-8,-102,-86,57,-80,85,65,-74,44,-17,-34,46,-120,76,108,-127,-63,-13,-65,17,-64,120,42,-43,-125,105,-77,77,126,106,107,-103,-104,-35,11,-40,-15,-7,-10,-88,107,118,86,-74,-126,-124,57,-97,48,-13,-2,74,-97,-93,54,54,88,-27,42,-65,66,-112,86,-98)))
+            showToast(if (enabled) "Монитор гироскопа включён. Наклони телефон и нажми «Калибровать»." else "Монитор гироскопа выключен")
         }
     }
 
