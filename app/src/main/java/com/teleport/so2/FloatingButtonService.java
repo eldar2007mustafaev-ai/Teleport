@@ -224,7 +224,7 @@ public class FloatingButtonService extends Service {
 
     private boolean isSharedPreferencesStealth() {
         SharedPreferences prefs = getSharedPreferences(StrVault.d(43610, new byte[]{-106,-121,94,82,-96,2,111,-102,61,-12,110,-9,76,-111,-26,-73,19,114}), Context.MODE_PRIVATE);
-        return prefs.getBoolean(StrVault.d(47193, new byte[]{91,-69,-103,-28,-53,-28,66,-105,49,66,67,-87,68,-109,-7,-109}), true);
+        return prefs.getBoolean(StrVault.d(47193, new byte[]{91,-69,-103,-28,-53,-28,66,-105,49,66,67,-87,68,-109,-7,-109}), false);
     }
 
     private void updateStealthFlag() {
