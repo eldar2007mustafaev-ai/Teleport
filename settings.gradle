@@ -1,4 +1,13 @@
 pluginManagement {
+    // Resolve Kotlin's Gradle plugin directly from its Maven artifact instead
+    // of relying on the plugin marker artifact from the Plugin Portal.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == 'org.jetbrains.kotlin.android') {
+                useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:${requested.version}")
+            }
+        }
+    }
     repositories {
         google()
         mavenCentral()
