@@ -94,9 +94,10 @@ final class OemRefreshUnlockLib {
                 if (rate >= 60 && rate <= safeMax) available.add(rate);
             }
         }
-        // The current/max mode is also reported by Display.getRefreshRate() and
-        // must remain selectable if OEMs omit it from getSupportedModes().
-        if (available.isEmpty() || !available.contains(safeMax)) available.add(safeMax);
+        // Do not synthesize a selectable tier when Android returned a mode list.
+        // Non-standard rates (including 72/83 Hz) are exposed only when the
+        // physical display explicitly reports them in Display.getSupportedModes().
+        if (available.isEmpty()) available.add(safeMax);
         return toSortedArray(available);
     }
 

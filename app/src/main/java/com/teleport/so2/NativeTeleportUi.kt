@@ -3026,7 +3026,7 @@ class NativeTeleportUi(
             body.addView(ratioTabs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             body.addView(ratioChoices, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(TextView(activity).apply {
-                text = "Коротко: выбери режим → запусти кнопку T → нажми её в игре для применения или повторного нажатия для возврата. Перетащи T в корзину, чтобы убрать кнопку. Подробный гайд — в закрепе нашего Telegram-канала."
+                text = "Выбери формат и запусти кнопку T. В игре нажми T для применения; повторное нажатие вернёт исходный режим."
                 setTextColor(Color.argb(205, 220, 232, 248))
                 textSize = 11f
                 setLineSpacing(dp(2).toFloat(), 1f)
@@ -3045,21 +3045,7 @@ class NativeTeleportUi(
             stretchBtnLabel = launchBtn
             body.addView(launchBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-            val stepRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            stepRow.addView(createSecondaryButton(StrVault.d(30898, byteArrayOf(61,-119,-75,38,105,30,-38,-116,-54,9,98,-70,-81,-15,109,38,26,98,-51,20,77,-99,-100,-13,40,-32,-8,23,-124,-112,-93))) {
-                if (!refreshShizukuIndicator()) { requestAndRecheckShizuku(); return@createSecondaryButton }
-                if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
-                    showToast("Обновите сессию и попробуйте снова")
-                    return@createSecondaryButton
-                }
-                bridge.applyDirectStretchRatio(currentStretchRatio)
-                showToast("Применение растяга $currentStretchRatio…")
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) })
-            stepRow.addView(createSecondaryButton(StrVault.d(30935, byteArrayOf(-91,-1,54,-38,26,76,86,-115,86,96,17,118,84,-103,112,-48,-122,-46,-81,100,-31,-11,70,-100,-84,-22,43,-55,19,-87,3,94,-95,111,59,43,-84,121,5))) {
-                if (!refreshShizukuIndicator()) { requestAndRecheckShizuku(); return@createSecondaryButton }
-                bridge.releaseStretchKeepButton()
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            body.addView(stepRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            // The floating T control handles apply/release in-game; duplicate step buttons removed.
 
             body.addView(createSecondaryButton(StrVault.d(31009, byteArrayOf(-13,126,70,52,-37,25,56,-69,-71,-28,21,-85,114,-97,-68,43,-31,104,-62,-79,-80,-12,-40,124,-31,-82,-59,32,3,-26,105,-15,19,-122,33,-93,-91,-20,31,-11,-102,-79,-98,107,-34,-36,-98,-74,-28,-22,-16,0,-106,69,-68,-126,97,13,-103,26,-127,54,-78,-116,20,-128,63,-47,-89,53,99))) {
                 if (!refreshShizukuIndicator()) { requestAndRecheckShizuku(); return@createSecondaryButton }
@@ -6037,7 +6023,7 @@ class NativeTeleportUi(
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         }
         val subTv = TextView(activity).apply {
-            text = "Води пальцем по полю ниже — скрытое виртуальное пространство проанализирует твой стиль и соберёт конфиг 1 к 1"
+            text = "Проведи пальцем по полю — подберём профиль сенсы по твоим движениям."
             setTextColor(Color.argb(195, 224, 236, 255))
             textSize = 12f
         }
@@ -6108,7 +6094,7 @@ class NativeTeleportUi(
         }
         if (hwWeaknesses.isNotEmpty()) {
             hwInfoBox.addView(TextView(activity).apply {
-                text = "🔍 Слабости (база 200k: 100k 📱 + 100k 📲): $hwWeaknesses"
+                text = "Особенности устройства: $hwWeaknesses"
                 setTextColor(Color.parseColor("#FFD60A"))
                 textSize = 10.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -6116,7 +6102,7 @@ class NativeTeleportUi(
         }
         if (hwWeakFixes.isNotEmpty()) {
             hwInfoBox.addView(TextView(activity).apply {
-                text = "🛡 Закрыто (120 мин стабильно): $hwWeakFixes"
+                text = "Учтено профилем: $hwWeakFixes"
                 setTextColor(Color.parseColor("#4ADE80"))
                 textSize = 10.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -6232,7 +6218,7 @@ class NativeTeleportUi(
         fun runHiddenVirtualSpaceSolveAndTest() {
             testRunnable?.let { mainHandler.removeCallbacks(it) }
             phase = 1
-            statusTv.text = "Скрытый прогон и тест сенсы в виртуальном пространстве…"
+            statusTv.text = "Подбираем сенсу…"
             updateCapsuleAppearance()
 
             // Hidden virtual-space mathematical analysis:
@@ -6297,7 +6283,7 @@ class NativeTeleportUi(
             val finishTask = Runnable {
                 if (!isUiAlive()) return@Runnable
                 phase = 2
-                statusTv.text = "✓ Мощный профиль подобран под устройство"
+                statusTv.text = "✓ Профиль готов"
                 updateCapsuleAppearance()
                 // Smooth ready bounce on the "Готово" capsule when tint clears!
                 capsule.animate().cancel()
@@ -6472,7 +6458,7 @@ class NativeTeleportUi(
 
         // Prediction is selected automatically from the device profile.
         card.addView(TextView(activity).apply {
-            text = "Предикция и отклик подобраны автоматически под экран и сенсор"
+            text = "Отклик и предикция настроены автоматически."
             setTextColor(Color.argb(175, 224, 236, 255))
             textSize = 11f
             gravity = Gravity.CENTER
@@ -6511,9 +6497,6 @@ class NativeTeleportUi(
             ))
         }
         attachSpringPress(capsule, 0.97f)
-        card.addView(capsule, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
 
         adaptiveResetUiAction = {
             testRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -6539,8 +6522,12 @@ class NativeTeleportUi(
             ))
         }
         overlay.addView(adScroll, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
-        ).apply { leftMargin = dp(16); rightMargin = dp(16); topMargin = dp(16); bottomMargin = dp(16) })
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ).apply { leftMargin = dp(16); rightMargin = dp(16); topMargin = dp(16); bottomMargin = dp(94) })
+        // Fixed bottom action remains visible on first open, even on short screens.
+        overlay.addView(capsule, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
+        ).apply { leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(18) })
         return overlay
     }
 
