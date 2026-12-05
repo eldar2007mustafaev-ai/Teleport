@@ -327,15 +327,11 @@ public class TeleportEngine {
             tS = Math.max(2, tS - (tS & 1));
             tL = Math.max(2, tL - (tL & 1));
 
-            // Keep the requested aspect ratio inside the native panel bounds in both
-            // portrait and landscape orientation. The old landscape-only clamp could
-            // request a dimension larger than the panel on portrait devices.
-            if (!squareRatio && !shrinkRatio && tL > natL) {
-                float down = (float) natL / (float) Math.max(1, tL);
-                tL = natL - (natL & 1);
-                tS = Math.max(2, Math.round(tS * down));
-                tS = Math.max(2, tS - (tS & 1));
-            }
+            // Do not clamp wide presets to the panel's native long side.
+            // A 21:9 virtual display on a 20:9 panel must be allowed to request
+            // a virtual long side larger than the physical panel; clamping here
+            // silently converted 21:9 back to the device's native aspect ratio.
+            // WindowManager validates whether the device/OEM accepts that override.
             int outW = panelNaturalLandscape ? tL : tS;
             int outH = panelNaturalLandscape ? tS : tL;
 
