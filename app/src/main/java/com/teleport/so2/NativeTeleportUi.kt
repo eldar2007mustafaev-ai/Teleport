@@ -5764,6 +5764,8 @@ class NativeTeleportUi(
         val col = chatMessagesCol ?: return
         chatMessagesDirty = false
         col.removeAllViews()
+        // Resolve the active theme once for both the DM list and message rows.
+        val chatTheme = theme()
 
         val isDmTab = chatManager.currentRoom == StrVault.d(41226, byteArrayOf(-63,-23))
         val isDmThread = chatManager.currentRoom.startsWith(StrVault.d(44799, byteArrayOf(77,-51,-79)))
@@ -5903,7 +5905,6 @@ class NativeTeleportUi(
         // Resolve values shared by every row once; profile/name lookups and font/theme
         // construction inside this loop become expensive in busy rooms.
         val savedNickname = bridge.getSavedNickname()
-        val chatTheme = theme()
         val chatFont = activeFont()
         val chatBoldTypeface = Typeface.create(chatFont, Typeface.BOLD)
         val isAdmin = chatManager.isAdmin
