@@ -271,6 +271,9 @@ public class TeleportEngine {
                 physH = isNaturalLandscapeDevice ? natS : natL;
             }
 
+            if (physW < 480 || physH < 480) {
+                return "";
+            }
             boolean panelNaturalLandscape = physW > physH;
             int natS = Math.min(physW, physH);
             int natL = Math.max(physW, physH);
@@ -324,7 +327,10 @@ public class TeleportEngine {
             tS = Math.max(2, tS - (tS & 1));
             tL = Math.max(2, tL - (tL & 1));
 
-            if (!squareRatio && !shrinkRatio && panelNaturalLandscape && tL > natL) {
+            // Keep the requested aspect ratio inside the native panel bounds in both
+            // portrait and landscape orientation. The old landscape-only clamp could
+            // request a dimension larger than the panel on portrait devices.
+            if (!squareRatio && !shrinkRatio && tL > natL) {
                 float down = (float) natL / (float) Math.max(1, tL);
                 tL = natL - (natL & 1);
                 tS = Math.max(2, Math.round(tS * down));
