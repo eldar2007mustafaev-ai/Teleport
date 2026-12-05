@@ -172,6 +172,7 @@ public class FloatingButtonService extends Service {
         trashView.setGravity(Gravity.CENTER);
         trashView.setTextColor(Color.WHITE);
         trashView.setBackground(getTrashDrawable(false));
+        trashView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
 
         int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -213,7 +214,8 @@ public class FloatingButtonService extends Service {
                 }
             } else {
                 if (isTrashShown) {
-                    windowManager.removeView(trashView);
+                    try { trashView.clearAnimation(); } catch (Throwable ignored) {}
+                    windowManager.removeViewImmediate(trashView);
                     isTrashShown = false;
                 }
             }

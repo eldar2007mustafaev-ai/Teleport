@@ -912,7 +912,14 @@ public class AndroidBridge {
     }
 
     private void detachTrashOverlaySafe() {
-        if (trashContainer != null) removeOverlayViewSafe(trashContainer);
+        if (trashContainer != null) {
+            try { trashContainer.animate().cancel(); } catch (Throwable ignored) {}
+            try { trashContainer.setAlpha(0f); trashContainer.setVisibility(View.GONE); } catch (Throwable ignored) {}
+            removeOverlayViewSafe(trashContainer);
+        }
+        if (trashPillView != null) {
+            try { trashPillView.animate().cancel(); trashPillView.setHovered(false); } catch (Throwable ignored) {}
+        }
         isTrashAttached = false;
     }
 
@@ -1004,7 +1011,13 @@ public class AndroidBridge {
 
                 int overlayType = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
                 trashContainer = new FrameLayout(context);
+                // Explicitly transparent overlay surface: avoids opaque black buffer artifacts
+                // on some MIUI/HyperOS and vendor WindowManager implementations.
+                trashContainer.setBackgroundColor(Color.TRANSPARENT);
+                trashContainer.setWillNotDraw(true);
+                trashContainer.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
                 trashPillView = new BridgeTrashView(context);
+                trashPillView.setBackgroundColor(Color.TRANSPARENT);
                 FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(dpToPx(276), dpToPx(58), Gravity.CENTER);
                 trashContainer.addView(trashPillView, pillLp);
 
@@ -1014,7 +1027,8 @@ public class AndroidBridge {
                 trashParams = new WindowManager.LayoutParams(dpToPx(300), dpToPx(84), overlayType, trashFlags, PixelFormat.TRANSLUCENT);
                 trashParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
                 trashParams.y = dpToPx(22);
-                trashParams.alpha = 0.95f;
+                trashParams.alpha = 1.0f;
+                trashParams.setTitle("TeleportTrashTarget");
 
                 floatingStretchBtn = new TextView(context);
                 floatingStretchBtn.setText(StrVault.d(6442, new byte[]{-22,-3}) + selectedStretchRatio.replace(StrVault.d(10025, new byte[]{80,32,31,8,-48,-36,85}), ""));
@@ -1102,6 +1116,7 @@ public class AndroidBridge {
                 isStretchOverlayShown = true;
                 Toast.makeText(context, StrVault.d(30879, new byte[]{5,84,-1,33,-86,-44,52,40,75,-17,79,127,-2,58,-97,-33,-25,-35,-27,-21}) + selectedStretchRatio + StrVault.d(30920, new byte[]{-84,-128,93,-80,-78,-117,-62,42,-14,115,85,-61,43,32,51,-36,17,-105,-36}), Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
+                detachTrashOverlaySafe();
                 Toast.makeText(context, StrVault.d(30961, new byte[]{-87,-8,45,-79,55,71,124,-112,-124,-116,-11,-92,89,-85,-117,-115,-6,92,90,-120,-8,33,118,115,102,-88,61,-53,-47}) + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         });

@@ -6243,22 +6243,19 @@ class NativeTeleportUi(
             val speedFactor = ((avgSpeed - 10f) / 38f).coerceIn(0f, 1f)
             val predFactor = selectedPred / 5.0f
 
-            // v178: softer adaptive gain to avoid overshooting on fast touch panels.
-            // Keep a noticeable but moderate lift, with jitter reducing the gain.
-            val sharpBonus = hwSharpPolish.coerceIn(0, 16)
-            val tabletBoost = if (hwIsTablet) 0.012f else 0f
-            // v176: stronger adaptive response. Keep jitter compensation and hard limits
-            // so fast panels do not become unstable or overshoot on small movements.
+            // v179: softer, less sharp adaptive response; jitter compensation remains active.
+            val sharpBonus = hwSharpPolish.coerceIn(0, 12)
+            val tabletBoost = if (hwIsTablet) 0.008f else 0f
             val rawGain = (
-                1.17f +
-                ((hwGainBias - 1.0f).coerceIn(-0.015f, 0.025f)) +
-                (sharpBonus * 0.0015f) +
-                (speedFactor * 0.035f) +
+                1.10f +
+                ((hwGainBias - 1.0f).coerceIn(-0.020f, 0.018f)) +
+                (sharpBonus * 0.0010f) +
+                (speedFactor * 0.025f) +
                 tabletBoost -
                 (jitterFactor * 0.025f)
-            ).coerceIn(1.13f, 1.26f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(113, 126)
-            val compInertia = (((1.00f - (gainInt / 100f)) * 58f) + (hwInertiaBias * 0.30f)).toInt().coerceIn(5, 27)
+            ).coerceIn(1.06f, 1.18f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(106, 118)
+            val compInertia = (((1.00f - (gainInt / 100f)) * 52f) + (hwInertiaBias * 0.28f)).toInt().coerceIn(4, 24)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f
             val padXBoost = if (hwIsTablet) 5 else 0
@@ -6881,6 +6878,14 @@ class NativeTeleportUi(
         }
         if (currentTab != 0) {
             snapToTab(0, animate = true)
+            return true
+        }
+        // Safety exit: restore the device's native resolution/DPI before leaving
+        // the app if pixel optimization is still active. The user can then press
+        // Back once more to minimize the app normally.
+        if (currentPixelScale < 100) {
+            selectPixelTile(100, silent = false)
+            showToast("Возвращаем стандартное разрешение и DPI. Нажмите «Назад» ещё раз для выхода.")
             return true
         }
         return false
