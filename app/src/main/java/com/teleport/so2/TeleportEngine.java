@@ -271,9 +271,6 @@ public class TeleportEngine {
                 physH = isNaturalLandscapeDevice ? natS : natL;
             }
 
-            if (physW < 480 || physH < 480) {
-                return "";
-            }
             boolean panelNaturalLandscape = physW > physH;
             int natS = Math.min(physW, physH);
             int natL = Math.max(physW, physH);
@@ -327,11 +324,12 @@ public class TeleportEngine {
             tS = Math.max(2, tS - (tS & 1));
             tL = Math.max(2, tL - (tL & 1));
 
-            // Do not clamp wide presets to the panel's native long side.
-            // A 21:9 virtual display on a 20:9 panel must be allowed to request
-            // a virtual long side larger than the physical panel; clamping here
-            // silently converted 21:9 back to the device's native aspect ratio.
-            // WindowManager validates whether the device/OEM accepts that override.
+            if (!squareRatio && !shrinkRatio && panelNaturalLandscape && tL > natL) {
+                float down = (float) natL / (float) Math.max(1, tL);
+                tL = natL - (natL & 1);
+                tS = Math.max(2, Math.round(tS * down));
+                tS = Math.max(2, tS - (tS & 1));
+            }
             int outW = panelNaturalLandscape ? tL : tS;
             int outH = panelNaturalLandscape ? tS : tL;
 
