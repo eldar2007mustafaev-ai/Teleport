@@ -4822,7 +4822,7 @@ class NativeTeleportUi(
             savePersistedStr("pixel_scale", currentPixelScale.toString())
             persistMasterConfigSilent()
             bridge.setPixelDownscaleFactor(currentPixelScale)
-            showToast("Масштаб пикселей: $currentPixelScale%")
+            showToast("Кнопка P готова · масштаб $currentPixelScale%")
         }
     }
 

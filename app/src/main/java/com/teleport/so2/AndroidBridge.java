@@ -834,7 +834,9 @@ public class AndroidBridge {
         if (days >= 1800) return StrVault.d(30428, new byte[]{-124,-81,-15,-71,80,-89,121,96,77,40,-42,-110,-88,107,60,120,-99,-51,-4,-126,120,-103,44,-47,74,-112,-123,123,56,-2,106,-113,-83});
         if (days > 0) return StrVault.d(30469, new byte[]{-21,-84,70,66,98,35,15,-2,-24,19,-75,-10,-94,-6,43,70}) + days + StrVault.d(30510, new byte[]{-121,-30,1,56,60,103,-50}) + hours + StrVault.d(30551, new byte[]{-63,-48,-15,-34,-77});
         if (hours > 0) return StrVault.d(30592, new byte[]{117,-10,6,-115,110,-127,96,11,-10,-55,-66,-65,-110,-114,-46,-70}) + hours + StrVault.d(30633, new byte[]{37,9,-52,127,-90});
-        return totalMinutes + StrVault.d(30633, new byte[]{37,9,-52,127,-90});
+        // The value in this branch is minutes (hours == 0), so do not reuse
+        // the hour suffix used by the preceding branch.
+        return totalMinutes + " мин.";
     }
 
     public void cleanup() {
@@ -1522,7 +1524,13 @@ public class AndroidBridge {
 
     public void setPixelDownscaleFactor(int pct) {
         if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return;
-        TeleportEngine.setPixelDownscaleFactor(pct);
+        int safePct = Math.max(50, Math.min(95, pct));
+        context.getSharedPreferences("teleport_pixel", Context.MODE_PRIVATE).edit().putInt("scale", safePct).apply();
+        try {
+            Intent pixelIntent = new Intent(context, PixelToggleService.class);
+            pixelIntent.putExtra("pixel_scale", safePct);
+            context.startService(pixelIntent);
+        } catch (Throwable ignored) {}
     }
 
     public boolean setBoostGpuOptimization(boolean enabled) {
