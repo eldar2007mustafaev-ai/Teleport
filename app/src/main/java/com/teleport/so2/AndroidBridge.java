@@ -816,18 +816,25 @@ public class AndroidBridge {
         return computedDeadline;
     }
 
+    private boolean isKeyDeadlineExpired(String cleanKey) {
+        if (cleanKey == null || cleanKey.trim().isEmpty()) return true;
+        long deadline = getOrInitKeyDeadlineMs(cleanKey, null);
+        return deadline <= 0L || System.currentTimeMillis() >= deadline;
+    }
+
     private String buildLiveSubscriptionLabel(JSONObject serverRes, String cleanKey) {
         if (cleanKey == null || cleanKey.isEmpty() || isBlacklistedArtifact(cleanKey)) return StrVault.d(29284, new byte[]{-78,45,-21,76,-102,116,35});
         long deadlineMs = getOrInitKeyDeadlineMs(cleanKey, serverRes);
         long diffMs = deadlineMs - System.currentTimeMillis();
         if (diffMs <= 0L) return StrVault.d(32867, new byte[]{-43,19,112,6,52,-77,-119});
 
-        long totalMinutes = diffMs / (60L * 1000L);
+        long totalMinutes = Math.max(1L, (diffMs + 59999L) / 60000L);
         long days = totalMinutes / (60L * 24L);
         long hours = (totalMinutes % (60L * 24L)) / 60L;
         if (days >= 1800) return StrVault.d(30428, new byte[]{-124,-81,-15,-71,80,-89,121,96,77,40,-42,-110,-88,107,60,120,-99,-51,-4,-126,120,-103,44,-47,74,-112,-123,123,56,-2,106,-113,-83});
         if (days > 0) return StrVault.d(30469, new byte[]{-21,-84,70,66,98,35,15,-2,-24,19,-75,-10,-94,-6,43,70}) + days + StrVault.d(30510, new byte[]{-121,-30,1,56,60,103,-50}) + hours + StrVault.d(30551, new byte[]{-63,-48,-15,-34,-77});
-        return StrVault.d(30592, new byte[]{117,-10,6,-115,110,-127,96,11,-10,-55,-66,-65,-110,-114,-46,-70}) + hours + StrVault.d(30633, new byte[]{37,9,-52,127,-90});
+        if (hours > 0) return StrVault.d(30592, new byte[]{117,-10,6,-115,110,-127,96,11,-10,-55,-66,-65,-110,-114,-46,-70}) + hours + StrVault.d(30633, new byte[]{37,9,-52,127,-90});
+        return totalMinutes + StrVault.d(30633, new byte[]{37,9,-52,127,-90});
     }
 
     public void cleanup() {
@@ -860,6 +867,11 @@ public class AndroidBridge {
                             return;
                         }
                         final String savedKey = getSavedKey();
+                        if (!savedKey.isEmpty() && prefs.getBoolean(PREF_FIRST_LOGIN_DONE, false)
+                                && isKeyDeadlineExpired(savedKey)) {
+                            forceKickExpiredUser(StrVault.d(32867, new byte[]{-43,19,112,6,52,-77,-119}));
+                            return;
+                        }
                         // Subscription expiry is server-authoritative. The old 5.5-hour
                         // refresh threshold let an expired promo remain active for hours.
                         // This watchdog already runs every 30 seconds, so refresh on each cycle.
@@ -1851,6 +1863,10 @@ public class AndroidBridge {
         final String cleanKey = (key != null && !key.trim().isEmpty()) ? ApiManager.normalizeKeyInput(key) : getSavedKey();
         if (cleanKey.length() < 5 || isBlacklistedArtifact(cleanKey)) return StrVault.d(31822, new byte[]{106,-57,-61,122,54,-7,66,74,54,44,61,-66,-119,76,-31,108,-91,48,91,-54,46,55,-37,65,-10,-16,51,-3,59,27,67,-84,32,-29,90,-11,-49,112,60,4,-16,54,84,46,-68,-77,-70,41,121,72});
 
+        if (cleanKey.equalsIgnoreCase(getSavedKey()) && isKeyDeadlineExpired(cleanKey)) {
+            forceKickExpiredUser(StrVault.d(32867, new byte[]{-43,19,112,6,52,-77,-119}));
+            return StrVault.d(53244, new byte[]{43,-79,126,-61,-73,-108,-40,32}) + StrVault.d(52137, new byte[]{9,-99,18,-103,47,5,-117,73,81,44,-117,-3,-9,-22,-86,60,108,116,-9,34,7,-49,-99,-10,-125,-53,-99,55,16,51,-107,18,44,61,36,-70,115,-91,44,0,51,-65,-44,-126,-64,41,72,-50,80,-68,-122,-58,95});
+        }
         long lastOkTs = prefs.getLong(StrVault.d(58385, new byte[]{-10,-73,75,4,-64,-102,-57,91,-100,-86,-121,16,-89,-107,-68,94,-25}), 0L);
         if (safeNativeIsSessionOk()
                 && (System.currentTimeMillis() - lastOkTs) < SESSION_CACHE_MS
@@ -1894,6 +1910,11 @@ public class AndroidBridge {
 
             boolean ok = res.optBoolean(StrVault.d(16742, new byte[]{-113,87}), false) || StrVault.d(20325, new byte[]{50,104}).equalsIgnoreCase(status) || StrVault.d(23908, new byte[]{-65,77,0,1,-71,67}).equalsIgnoreCase(status);
             if (ok) {
+                long authoritativeDeadline = getOrInitKeyDeadlineMs(cleanKey, res);
+                if (authoritativeDeadline <= System.currentTimeMillis()) {
+                    forceKickExpiredUser(StrVault.d(32867, new byte[]{-43,19,112,6,52,-77,-119}));
+                    return StrVault.d(53244, new byte[]{43,-79,126,-61,-73,-108,-40,32}) + StrVault.d(52137, new byte[]{9,-99,18,-103,47,5,-117,73,81,44,-117,-3,-9,-22,-86,60,108,116,-9,34,7,-49,-99,-10,-125,-53,-99,55,16,51,-107,18,44,61,36,-70,115,-91,44,0,51,-65,-44,-126,-64,41,72,-50,80,-68,-122,-58,95});
+                }
                 String nick = getSavedNickname().isEmpty() ? StrVault.d(27491, new byte[]{-119,-69,97,-99}) : getSavedNickname();
                 markKeyActivated(nick, cleanKey, res);
                 if (!safeNativeIsSessionOk()) {

@@ -712,7 +712,7 @@ class NativeTeleportUi(
         override fun run() {
             if (destroyed) return
             pollLicenseExpiration()
-            mainHandler.postDelayed(this, 30000L)
+            mainHandler.postDelayed(this, 5000L)
         }
     }
 
@@ -740,7 +740,7 @@ class NativeTeleportUi(
         checkInitialAuth()
         registerGyroSensorIfNeeded()
         mainHandler.postDelayed(statusRefreshRunnable, 600L)
-        mainHandler.postDelayed(licensePollRunnable, 30000L)
+        mainHandler.postDelayed(licensePollRunnable, 5000L)
     }
 
     fun getRootView(): View = rootLayout
