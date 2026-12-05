@@ -20,6 +20,9 @@ public final class PixelToggleService extends Service {
     private WindowManager wm;
     private TextView button;
     private WindowManager.LayoutParams lp;
+    private TextView trashView;
+    private WindowManager.LayoutParams trashLp;
+    private boolean trashShown;
     private boolean applied;
     private int scale = 85;
 
@@ -46,6 +49,7 @@ public final class PixelToggleService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START; lp.x = (int)(24*d); lp.y = (int)(220*d);
+        createTrashTarget(d, type);
         button.setOnTouchListener(new View.OnTouchListener() {
             int sx, sy; float tx, ty; boolean moved;
             @Override public boolean onTouch(View v, MotionEvent e) {
@@ -53,15 +57,73 @@ public final class PixelToggleService extends Service {
                     case MotionEvent.ACTION_DOWN: sx=lp.x; sy=lp.y; tx=e.getRawX(); ty=e.getRawY(); moved=false; return true;
                     case MotionEvent.ACTION_MOVE:
                         int dx=(int)(e.getRawX()-tx), dy=(int)(e.getRawY()-ty);
-                        if (Math.abs(dx)>6 || Math.abs(dy)>6) moved=true;
-                        lp.x=sx+dx; lp.y=sy+dy; try { wm.updateViewLayout(button,lp); } catch (Throwable ignored) {} return true;
+                        if (Math.abs(dx)>6 || Math.abs(dy)>6) {
+                            moved=true;
+                            showTrash(true);
+                        }
+                        lp.x=sx+dx; lp.y=sy+dy; try { wm.updateViewLayout(button,lp); } catch (Throwable ignored) {}
+                        if (trashView != null) trashView.setBackground(trashBackground(isOverTrash(e.getRawX(), e.getRawY())));
+                        return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) toggle(); return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        boolean remove = moved && isOverTrash(e.getRawX(), e.getRawY());
+                        showTrash(false);
+                        if (remove) {
+                            Toast.makeText(PixelToggleService.this, "Плавающая кнопка удалена", Toast.LENGTH_SHORT).show();
+                            stopSelf();
+                        } else if (!moved) toggle();
+                        return true;
                 }
                 return true;
             }
         });
         try { wm.addView(button, lp); } catch (Throwable t) { stopSelf(); }
+    }
+
+    private void createTrashTarget(float density, int overlayType) {
+        trashView = new TextView(this);
+        trashView.setText("🗑  УБРАТЬ КНОПКУ");
+        trashView.setTextSize(13);
+        trashView.setTextColor(Color.WHITE);
+        trashView.setGravity(Gravity.CENTER);
+        trashView.setBackground(trashBackground(false));
+        trashLp = new WindowManager.LayoutParams(
+                (int)(190*density), (int)(52*density), overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        trashLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        trashLp.y = (int)(42*density);
+    }
+
+    private GradientDrawable trashBackground(boolean hovered) {
+        float d = getResources().getDisplayMetrics().density;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(24*d);
+        bg.setColor(hovered ? Color.rgb(190, 48, 65) : Color.rgb(48, 53, 65));
+        bg.setStroke((int)(1.5*d), hovered ? Color.WHITE : Color.rgb(130, 140, 155));
+        return bg;
+    }
+
+    private void showTrash(boolean show) {
+        if (wm == null || trashView == null || trashLp == null) return;
+        try {
+            if (show && !trashShown) { wm.addView(trashView, trashLp); trashShown = true; }
+            else if (!show && trashShown) { wm.removeView(trashView); trashShown = false; }
+        } catch (Throwable ignored) {}
+    }
+
+    private boolean isOverTrash(float rawX, float rawY) {
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        if (Build.VERSION.SDK_INT >= 17) wm.getDefaultDisplay().getRealMetrics(dm);
+        else wm.getDefaultDisplay().getMetrics(dm);
+        float d = getResources().getDisplayMetrics().density;
+        return rawY >= dm.heightPixels - (180*d)
+                && rawX >= dm.widthPixels/2f - (125*d)
+                && rawX <= dm.widthPixels/2f + (125*d);
     }
 
     private void toggle() {
@@ -78,6 +140,8 @@ public final class PixelToggleService extends Service {
     }
 
     @Override public void onDestroy() {
+        showTrash(false);
+        trashView = null;
         if (applied) { try { TeleportEngine.resetResolutionToNative(); } catch (Throwable ignored) {} }
         if (button != null && wm != null) { try { wm.removeView(button); } catch (Throwable ignored) {} }
         button = null; super.onDestroy();
