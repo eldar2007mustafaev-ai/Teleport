@@ -6116,7 +6116,7 @@ class NativeTeleportUi(
         ).apply { bottomMargin = dp(10) })
 
         // State for virtual-space calibration & testing
-        var selectedPred = prefs.getInt("prof_v129_adaptive_auto_predict", hwRecPred).coerceIn(0, 5)
+        val selectedPred = hwRecPred.coerceIn(0, 5)
         var phase = 0 // 0 = collecting swipes, 1 = hidden testing/loading, 2 = ready!
         var collectedSamples = 0
         val targetSamples = 42
@@ -6236,16 +6236,18 @@ class NativeTeleportUi(
             // Keep a noticeable but moderate lift, with jitter reducing the gain.
             val sharpBonus = hwSharpPolish.coerceIn(0, 16)
             val tabletBoost = if (hwIsTablet) 0.012f else 0f
+            // v176: stronger adaptive response. Keep jitter compensation and hard limits
+            // so fast panels do not become unstable or overshoot on small movements.
             val rawGain = (
-                1.10f +
+                1.17f +
                 ((hwGainBias - 1.0f).coerceIn(-0.015f, 0.025f)) +
                 (sharpBonus * 0.0015f) +
-                (speedFactor * 0.025f) +
+                (speedFactor * 0.035f) +
                 tabletBoost -
-                (jitterFactor * 0.022f)
-            ).coerceIn(1.07f, 1.18f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(107, 118)
-            val compInertia = (((1.00f - (gainInt / 100f)) * 55f) + (hwInertiaBias * 0.28f) + (predFactor * 3f)).toInt().coerceIn(4, 24)
+                (jitterFactor * 0.025f)
+            ).coerceIn(1.13f, 1.26f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(113, 126)
+            val compInertia = (((1.00f - (gainInt / 100f)) * 58f) + (hwInertiaBias * 0.30f)).toInt().coerceIn(5, 27)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f
             val padXBoost = if (hwIsTablet) 5 else 0
@@ -6259,7 +6261,6 @@ class NativeTeleportUi(
             val optNz = 0
             val optSnap = (5 + (sharpBonus / 4) + (jitterFactor * 4f).toInt()).coerceIn(4, 12)
             val optStraighten = (22 + (jitterFactor * 20f).toInt()).coerceIn(20, 44)
-            val _hzEst = (1000f / avgDt).toInt().coerceIn(60, 240)
 
             solvedTuning = ProfileTuning(
                 gain = gainInt,
@@ -6284,13 +6285,7 @@ class NativeTeleportUi(
             val finishTask = Runnable {
                 if (!isUiAlive()) return@Runnable
                 phase = 2
-                statusTv.text = String.format(
-                    Locale.US,
-                    "✓ 13 параметров (%d Гц): %.2fx + Инерция %d%% • X:%.2f Y:%.2f • Чанки %d • Пр.%d",
-                    _hzEst, solvedTuning.gain / 100.0, solvedInertiaPct,
-                    solvedTuning.gainX / 100.0, solvedTuning.gainY / 100.0,
-                    solvedTuning.chunk, solvedTuning.predict
-                )
+                statusTv.text = "✓ Мощный профиль подобран под устройство"
                 updateCapsuleAppearance()
                 // Smooth ready bounce on the "Готово" capsule when tint clears!
                 capsule.animate().cancel()
@@ -6451,50 +6446,14 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
 
-        // Adaptive Prediction selector (0..5)
+        // Prediction is selected automatically from the device profile.
         card.addView(TextView(activity).apply {
-            text = "Адаптивная предикция (0–5 кадров)"
-            setTextColor(Color.argb(215, 232, 242, 255))
-            textSize = 12f
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
-
-        val predPills = ArrayList<TextView>()
-        val predRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        fun refreshPredPills() {
-            predPills.forEachIndexed { idx, tv ->
-                val active = (idx == selectedPred)
-                applyGlass(tv, if (active) GlassKind.ACTIVE else GlassKind.CARD, 999, if (active) 1.25f else 1f)
-                tv.setTextColor(if (active) Color.WHITE else Color.argb(190, 224, 236, 255))
-            }
-        }
-        for (pVal in 0..5) {
-            val pill = TextView(activity).apply {
-                text = "$pVal"
-                textSize = 13.5f
-                gravity = Gravity.CENTER
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                setPadding(0, dp(9), 0, dp(9))
-                setOnClickListener {
-                    selectedPred = pVal
-                    refreshPredPills()
-                    if (collectedSamples >= targetSamples) {
-                        runHiddenVirtualSpaceSolveAndTest()
-                    }
-                }
-            }
-            attachSpringPress(pill, 0.94f)
-            predPills.add(pill)
-            predRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (pVal < 5) marginEnd = dp(6)
-            })
-        }
-        refreshPredPills()
-        card.addView(predRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(14) })
+            text = "Предикция и отклик подобраны автоматически под экран и сенсор"
+            setTextColor(Color.argb(175, 224, 236, 255))
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(4), dp(8), dp(10))
+        })
 
         // Capsule click: only saves & applies when phase == 2 ("Готово" without tint)
         capsule.setOnClickListener {
@@ -6517,8 +6476,8 @@ class NativeTeleportUi(
             selectTeleportPreset("adaptive_auto", silent = false)
             showToast(String.format(
                 Locale.US,
-                "✓ Адаптация сохранена: %.2fx + Инерция %d%% • Предикция %d",
-                solvedTuning.gain / 100.0, solvedInertiaPct, solvedTuning.predict
+                "✓ Мощная адаптация сохранена: %.2fx",
+                solvedTuning.gain / 100.0
             ))
         }
         attachSpringPress(capsule, 0.97f)
@@ -6536,9 +6495,7 @@ class NativeTeleportUi(
             sumAbsDx = 0f
             sumAbsDy = 0f
             trailPoints.clear()
-            selectedPred = prefs.getInt("prof_v129_adaptive_auto_predict", hwRecPred).coerceIn(0, 5)
             statusTv.text = "Делай обычные флики и доводку пальцем (0%)"
-            refreshPredPills()
             updateCapsuleAppearance()
             trailCanvas.invalidate()
         }

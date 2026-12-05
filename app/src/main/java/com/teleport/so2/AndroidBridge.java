@@ -1151,7 +1151,7 @@ public class AndroidBridge {
         networkExecutor.execute(() -> {
             try {
                 boolean realStretched = DisplayStretchGuard.syncAndCheckActiveOnDevice(context);
-                isBoxBarsActive = realStretched || DisplayStretchGuard.isStretchMarkedActive(context) || isBoxBarsActive;
+                isBoxBarsActive = realStretched || DisplayStretchGuard.isStretchMarkedActive(context);
                 if (isBoxBarsActive) {
                     boolean resetOk = TeleportEngine.resetResolutionToNativeSync();
                     mainHandler.post(() -> {
@@ -1230,6 +1230,8 @@ public class AndroidBridge {
         }
         final String targetRatio = (ratio == null || ratio.trim().isEmpty()) ? selectedStretchRatio : ratio.trim().toUpperCase(Locale.US);
         selectedStretchRatio = targetRatio;
+        prefs.edit().putString(StrVault.d(42944, new byte[]{-111,9,96,22,87,2,99,55,97,65,67,17,-57,59,-4,-41,13,-103,119}), targetRatio).apply();
+        legacyPrefs.edit().putString(StrVault.d(46527, new byte[]{44,108,-3,124,125,-67,-3,69,95,-42,51,17,37}), targetRatio).apply();
         networkExecutor.execute(() -> {
             String appliedRes = TeleportEngine.applyAspectRatioStretchSync(targetRatio);
             boolean ok = appliedRes != null && !appliedRes.isEmpty();

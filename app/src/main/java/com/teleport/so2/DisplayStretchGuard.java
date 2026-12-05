@@ -70,9 +70,12 @@ final class DisplayStretchGuard {
     }
 
     private static boolean isConfirmedNativeReset(String wmOut) {
+        // A native reset is complete only when BOTH logical size and forced density
+        // are back to the device defaults. Checking wm size alone leaves custom DPI behind.
         return wmOut != null
                 && wmOut.contains(StrVault.d(42709, new byte[]{-30,38,101,79,-123,19,-117,-60,69,94,-40,107,104,73}))
-                && !wmOut.contains(StrVault.d(46292, new byte[]{-86,-15,61,65,102,61,21,-8,-68,80,-125,103,-30,21}));
+                && !wmOut.contains(StrVault.d(46292, new byte[]{-86,-15,61,65,102,61,21,-8,-68,80,-125,103,-30,21}))
+                && !wmOut.contains("Override density:");
     }
 
     static boolean executeHardResetNow(Context ctx) {
@@ -83,8 +86,8 @@ final class DisplayStretchGuard {
             }
         }
         try {
-            // Pass 1: Delete display_size_forced FIRST so OEM WindowManagerService ContentObserver
-            // does NOT re-apply the override right after reset; run BOTH wm & cmd window reset!
+            // Pass 1: Reset logical size AND forced density before accepting success.
+            // OEM builds may keep display_density_forced even after wm size reset.
             String pass1 =
                     StrVault.d(49875, new byte[]{-99,-24,-104,18,88,-99,-84,-113,-71,65,-17,-40,-66,-70,-77,44,-45,-63,-100,-83,-88,-114,-53,-80,122,0,-114,-109,-86,17,-31,125,-113,-52,46,47,-1,-108,-67,-125,25,91,-58,28,56,60,3,110,116,-73,114,-79,67,40,42,91}) +
                     StrVault.d(53458, new byte[]{-34,-103,108,33,-62,15,-20,14,83,-12,28,78,89,63,54,12,-92,-106,91,50,-65,-72,53,64,78,45,102,-11,-43,-76,-7,121,-122,42,-93,-29,11,26,115,-77,118,36,20,-75,37,-50,-40,-41,95,-26,-17,53,-122,-95,32,108}) +
@@ -95,7 +98,12 @@ final class DisplayStretchGuard {
                     StrVault.d(13373, new byte[]{46,-47,55,-6,15,90,90,-90,64,58,5,-91,-96,69,35,-77,-118,107,25,-105,61,-4,45,63,34,33,-28,-34,38,56,-49,20,70,-5,54}) +
                     StrVault.d(16956, new byte[]{-123,-80,-67,-69,45,-49,2,35,-125,64,81,24,44,-111,-64,-4,10,-46,0,9,9,32,-30,-114,-66,88,-14,8,-64,106,75,-74}) +
                     StrVault.d(20539, new byte[]{-18,125,-41,8,73,-69,51,-66,-24,79,30,101,-74,108,-32,-91,-56,22,-92,40,64,61,62,-69,-118,-47,8,21,-41,-95,-113,-52,39,54,112,42,-59,-15,30,42}) +
-                    StrVault.d(24122, new byte[]{81,52,-119,-103,31,89,-73,83,123,-2,98,-48,92,-90,-24,72,-20,-22,-30,-107,-103,-49,-21,-80,-58,-28,112,-108,-4,16,104,-23,109,-93,-65,119,-36,111,11,-46,-5,125,2,126,34,-104,-55,113});
+                    StrVault.d(24122, new byte[]{81,52,-119,-103,31,89,-73,83,123,-2,98,-48,92,-90,-24,72,-20,-22,-30,-107,-103,-49,-21,-80,-58,-28,112,-108,-4,16,104,-23,109,-93,-65,119,-36,111,11,-46,-5,125,2,126,34,-104,-55,113}) +
+                    "; settings delete global display_density_forced 2>/dev/null; " +
+                    "settings delete secure display_density_forced 2>/dev/null; " +
+                    "settings delete system display_density_forced 2>/dev/null; " +
+                    "wm density reset 2>/dev/null; cmd window density reset 2>/dev/null; " +
+                    "wm density 2>/dev/null; cmd window density 2>/dev/null";
             String out1 = runReliableShell(pass1);
             if (isConfirmedNativeReset(out1)) {
                 markStretchActive(ctx, false);
