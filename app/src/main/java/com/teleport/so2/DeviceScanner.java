@@ -87,7 +87,7 @@ public class DeviceScanner {
             int optimalZonePct = isTablet ? 70 : 75;
             int optimalPollHz = Math.max(120, Math.min(240, refreshRate >= 90 ? 240 : 180));
 
-            ProfileManager.saveTeleportSettings(context, optimalChunk, optimalThreshold, optimalZonePct, optimalPollHz);
+            ProfileManager.saveAutoTeleportSettingsIfUnset(context, optimalChunk, optimalThreshold, optimalZonePct, optimalPollHz);
 
             res.put(StrVault.d(21280, new byte[]{-69,-62,83,-119,119,62}), StrVault.d(24877, new byte[]{28,-10}));
             res.put(StrVault.d(28474, new byte[]{107,81,74,-6,-32,123,-62,54,-93,-106,-43}), manufacturer + " " + model);

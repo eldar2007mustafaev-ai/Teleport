@@ -116,6 +116,28 @@ public class ProfileManager {
                 .putInt(StrVault.d(17634, new byte[]{104,121,-108,-83,-29,116,107,-34,83,69,1,61,91}), threshold)
                 .putInt(StrVault.d(21217, new byte[]{-83,-99,-122,-125,67,-41,74,0}), aimZonePct)
                 .putInt(StrVault.d(24800, new byte[]{-22,-96,-4,-91,51,10,63,28,-7,7,-95}), pollHz)
+                .putBoolean("teleport_settings_user_custom", true)
+                .apply();
+    }
+
+    // Device scan may supply defaults only on a fresh install. Never overwrite
+    // values already present: they may be user-tuned or migrated from an older build.
+    public static void saveAutoTeleportSettingsIfUnset(Context context, int chunkSize, int threshold, int aimZonePct, int pollHz) {
+        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        String kChunk = StrVault.d(14051, new byte[]{56,-44,66,-78,93,-36,-33,-44,90});
+        String kThreshold = StrVault.d(17634, new byte[]{104,121,-108,-83,-29,116,107,-34,83,69,1,61,91});
+        String kZone = StrVault.d(21217, new byte[]{-83,-99,-122,-125,67,-41,74,0});
+        String kHz = StrVault.d(24800, new byte[]{-22,-96,-4,-91,51,10,63,28,-7,7,-95});
+        if (prefs.getBoolean("teleport_settings_user_custom", false)
+                || prefs.contains(kChunk) || prefs.contains(kThreshold)
+                || prefs.contains(kZone) || prefs.contains(kHz)) {
+            return;
+        }
+        prefs.edit()
+                .putInt(kChunk, Math.max(10, Math.min(50, chunkSize)))
+                .putInt(kThreshold, threshold)
+                .putInt(kZone, aimZonePct)
+                .putInt(kHz, pollHz)
                 .apply();
     }
 
