@@ -21,6 +21,8 @@ import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
 import android.os.Looper
 import android.text.InputFilter
 import android.text.InputType
@@ -50,6 +52,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -376,7 +379,7 @@ class NativeTeleportUi(
     private var shaderIndex: Int = readInitialOptionIdx("hd_shader", LiquidGlassCatalog.SHADERS.map { it.id }).coerceIn(0, LiquidGlassCatalog.SHADERS.lastIndex)
     private var fontIndex: Int = readInitialOptionIdx("local_font", LiquidGlassCatalog.FONTS.map { it.id })
 
-    private var currentTab: Int = readInitialTabIdx()
+    @Volatile private var currentTab: Int = readInitialTabIdx()
     private var currentFloatTab: Float = currentTab.toFloat()
     private var currentPresetId: String = readPersistedStr("active_preset", "hyper_direct").let {
         if (it in injectProfileIds) it else "hyper_direct"
@@ -390,7 +393,7 @@ class NativeTeleportUi(
     private var oneClickActive: Boolean = readPersistedStr("one_click_tweaks", "0") == "1"
 
     // 19 Sens sliders + Crosshair + Overclock + Gyro slider values map
-    private val sliderValues = HashMap<String, Int>()
+    private val sliderValues = ConcurrentHashMap<String, Int>()
     private val sliderBindings = HashMap<String, SliderBinding>()
 
     // Crosshair state
@@ -402,9 +405,9 @@ class NativeTeleportUi(
     private var previewZoomFactor: Float = prefs.getFloat("ch_zoom", 1f)
 
     // Gyro state + live sensor visualizer
-    private var gyroEnabled: Boolean = prefs.getBoolean("tgGyroFix", false)
-    private var gyroOffsetPitch: Float = prefs.getFloat("gyro_off_p", 0f)
-    private var gyroOffsetRoll: Float = prefs.getFloat("gyro_off_r", 0f)
+    @Volatile private var gyroEnabled: Boolean = prefs.getBoolean("tgGyroFix", false)
+    @Volatile private var gyroOffsetPitch: Float = prefs.getFloat("gyro_off_p", 0f)
+    @Volatile private var gyroOffsetRoll: Float = prefs.getFloat("gyro_off_r", 0f)
     private var rawPitchDeg: Float = 0f
     private var rawRollDeg: Float = 0f
     private var filteredPitchDeg: Float = 0f
@@ -414,22 +417,38 @@ class NativeTeleportUi(
         activity.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private var gyroSensorRegistered = false
     private val registeredGyroSensors = ArrayList<Sensor>()
+    // Sensor callbacks must not run on the UI looper. Reuse these buffers to
+    // avoid allocating two arrays for every high-frequency rotation-vector event.
+    private var gyroHandlerThread: HandlerThread? = null
+    private var gyroHandler: Handler? = null
+    private val gyroRotationMatrix = FloatArray(9)
+    private val gyroOrientation = FloatArray(3)
+    private var lastGyroUiPublishNs = 0L
     private var hasRotationVectorSensor = false
     private var hasPhysicalGyroscope = false
     private var lastGyroEventNs = 0L
     private val gyroListener = object : SensorEventListener {
         private fun publishOrientation() {
-            if (currentTab == 3 && gyroEnabled) {
-                val sensitivity = ((sliderValues["sl_gyro_sens"] ?: 100).coerceIn(50, 400) / 100f)
-                val smooth = (sliderValues["sl_gyro_smooth"] ?: 35).coerceIn(0, 100)
-                val deadzone = (sliderValues["sl_gyro_deadzone"] ?: 2).coerceIn(0, 30).toFloat()
-                val alpha = (1f - smooth / 100f).coerceIn(0.05f, 1f)
-                val targetPitch = (rawPitchDeg - gyroOffsetPitch) * sensitivity
-                val targetRoll = (rawRollDeg - gyroOffsetRoll) * sensitivity
-                filteredPitchDeg += (targetPitch - filteredPitchDeg) * alpha
-                filteredRollDeg += (targetRoll - filteredRollDeg) * alpha
-                val p = if (kotlin.math.abs(filteredPitchDeg) < deadzone) 0f else filteredPitchDeg
-                val r = if (kotlin.math.abs(filteredRollDeg) < deadzone) 0f else filteredRollDeg
+            if (currentTab != 3 || !gyroEnabled || destroyed) return
+
+            val sensitivity = ((sliderValues["sl_gyro_sens"] ?: 100).coerceIn(50, 400) / 100f)
+            val smooth = (sliderValues["sl_gyro_smooth"] ?: 35).coerceIn(0, 100)
+            val deadzone = (sliderValues["sl_gyro_deadzone"] ?: 2).coerceIn(0, 30).toFloat()
+            val alpha = (1f - smooth / 100f).coerceIn(0.05f, 1f)
+            val targetPitch = (rawPitchDeg - gyroOffsetPitch) * sensitivity
+            val targetRoll = (rawRollDeg - gyroOffsetRoll) * sensitivity
+            filteredPitchDeg += (targetPitch - filteredPitchDeg) * alpha
+            filteredRollDeg += (targetRoll - filteredRollDeg) * alpha
+            val p = if (kotlin.math.abs(filteredPitchDeg) < deadzone) 0f else filteredPitchDeg
+            val r = if (kotlin.math.abs(filteredRollDeg) < deadzone) 0f else filteredRollDeg
+
+            // Sensors may deliver 100–400 events/sec. Publish at most once per
+            // display frame instead of invalidating TextViews for every event.
+            val nowNs = SystemClock.elapsedRealtimeNanos()
+            if (nowNs - lastGyroUiPublishNs < 16_666_667L) return
+            lastGyroUiPublishNs = nowNs
+            mainHandler.post {
+                if (!isUiAlive() || currentTab != 3 || !gyroEnabled) return@post
                 gyroRadarView?.updateOrientation(p, r)
                 gyroPitchVal?.text = String.format(Locale.US, "%.1f°", p)
                 gyroRollVal?.text = String.format(Locale.US, "%.1f°", r)
@@ -440,12 +459,10 @@ class NativeTeleportUi(
             when (event.sensor.type) {
                 Sensor.TYPE_ROTATION_VECTOR -> {
                     if (event.values.size >= 3) {
-                        val rotationMatrix = FloatArray(9)
-                        val orientation = FloatArray(3)
-                        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                        SensorManager.getOrientation(rotationMatrix, orientation)
-                        rawPitchDeg = Math.toDegrees(orientation[1].toDouble()).toFloat()
-                        rawRollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat()
+                        SensorManager.getRotationMatrixFromVector(gyroRotationMatrix, event.values)
+                        SensorManager.getOrientation(gyroRotationMatrix, gyroOrientation)
+                        rawPitchDeg = Math.toDegrees(gyroOrientation[1].toDouble()).toFloat()
+                        rawRollDeg = Math.toDegrees(gyroOrientation[2].toDouble()).toFloat()
                         publishOrientation()
                     }
                 }
@@ -490,6 +507,10 @@ class NativeTeleportUi(
     private var tabViewport: FrameLayout? = null
     private val tabPages = ArrayList<LinearLayout>(5)
     private val tabPageBuilt = BooleanArray(5)
+    // Shared immutable names avoid allocating a new List on every tab switch.
+    private val tabPreferenceNames = arrayOf("tabSens", "tabScreen", "tabBoost", "tabGyro", "tabProfile")
+    private var fontCacheBase: Typeface? = null
+    private val fontStyleCache = arrayOfNulls<Typeface>(4)
     private val tabPageBuilders: List<() -> LinearLayout> = listOf(
         ::buildSensTab, ::buildScreenTab, ::buildBoostTab, ::buildGyroTab, ::buildProfileTab
     )
@@ -622,6 +643,7 @@ class NativeTeleportUi(
     private var chatRoomTeamBtn: TextView? = null
     private var chatRoomDmBtn: TextView? = null
     private var chatAdminModal: FrameLayout? = null
+    @Volatile private var chatMessagesDirty = true
     private var nickEditModal: FrameLayout? = null
     private var nickEditInput: EditText? = null
     private val chatManager: TeleportChatManager by lazy {
@@ -636,7 +658,10 @@ class NativeTeleportUi(
                 }
             }
             onMessagesUpdated = {
-                if (!destroyed) renderChatMessages()
+                if (!destroyed) {
+                    if (chatOverlay?.visibility == View.VISIBLE) renderChatMessages()
+                    else chatMessagesDirty = true
+                }
             }
             onSystemNotice = { notice ->
                 if (!destroyed) showToast(notice)
@@ -655,15 +680,31 @@ class NativeTeleportUi(
 
     private var insetTopPx: Int = 0
     private var insetBottomPx: Int = 0
-    private var destroyed = false
+    @Volatile private var destroyed = false
     private var isAuthScreenShown = true
     private var cachedShizukuReady = false
     @Volatile private var fpsLockOperationInProgress = false
     private var lastToggleAt = 0L
 
+    // Slider values are reflected immediately in memory/UI, while disk writes are
+    // coalesced so a fast drag does not schedule dozens of SharedPreferences applies.
+    private val pendingSliderPrefs = ConcurrentHashMap<String, Int>()
+    private val sliderPrefsFlushRunnable = Runnable { flushPendingSliderPrefs() }
     private val sliderPushRunnable = Runnable {
         persistMasterConfigSilent()
         pushCurrentSlidersToBridge()
+    }
+
+    private fun flushPendingSliderPrefs() {
+        if (pendingSliderPrefs.isEmpty()) return
+        val snapshot = HashMap<String, Int>(pendingSliderPrefs)
+        if (snapshot.isEmpty()) return
+        val editor = prefs.edit()
+        snapshot.forEach { (key, value) ->
+            editor.putInt(key, value)
+            pendingSliderPrefs.remove(key, value)
+        }
+        editor.apply()
     }
     private val crosshairIpcRunnable = Runnable {
         pushCrosshairIpcNow()
@@ -746,8 +787,8 @@ class NativeTeleportUi(
     fun getRootView(): View = rootLayout
 
     private fun initDefaultSliderValues() {
-        val _detectedHz = bridge.getDeviceMaxRefreshRate().coerceIn(60, 240)
-        if (_detectedHz < 0) return
+        // Slider defaults are independent of the display mode. Avoid a
+        // synchronous system refresh-rate query during UI construction.
         val defaults = mapOf(
             "sl_sharp" to 1000, "sl_sx" to 1000, "sl_sy" to 1000,
             "sl_grid" to 10, "sl_pause" to 0, "sl_lead" to 100,
@@ -898,9 +939,8 @@ class NativeTeleportUi(
     }
 
     private fun readInitialTabIdx(): Int {
-        val tabNames = listOf("tabSens", "tabScreen", "tabBoost", "tabGyro", "tabProfile")
         val raw = readPersistedStr("last_active_tab", "tabSens")
-        val idx = tabNames.indexOf(raw)
+        val idx = tabPreferenceNames.indexOf(raw)
         return if (idx >= 0) idx else prefs.getInt("last_tab", 0).coerceIn(0, 4)
     }
 
@@ -1441,9 +1481,16 @@ class NativeTeleportUi(
     }
 
     private fun applyFontRecursive(v: View, tf: Typeface) {
+        if (fontCacheBase !== tf) {
+            fontCacheBase = tf
+            fontStyleCache.fill(null)
+        }
         if (v is TextView && v.tag != "mono_keep") {
-            val style = v.typeface?.style ?: Typeface.NORMAL
-            v.typeface = Typeface.create(tf, style)
+            val style = (v.typeface?.style ?: Typeface.NORMAL).coerceIn(Typeface.NORMAL, Typeface.BOLD_ITALIC)
+            val resolved = fontStyleCache[style] ?: Typeface.create(tf, style).also {
+                fontStyleCache[style] = it
+            }
+            if (v.typeface !== resolved) v.typeface = resolved
         }
         if (v is ViewGroup) {
             for (i in 0 until v.childCount) applyFontRecursive(v.getChildAt(i), tf)
@@ -1590,16 +1637,19 @@ class NativeTeleportUi(
     private fun preparePagesForTransition(targetIdx: Int, fromIdx: Int = currentTab) {
         val target = targetIdx.coerceIn(0, 4)
         val from = fromIdx.coerceIn(0, 4)
-        val firstNeeded = minOf(from, target)
-        val lastNeeded = maxOf(from, target)
-        for (idx in firstNeeded..lastNeeded) ensureTabPageBuilt(idx)
+        // A fast drag from the first to the last tab used to synchronously build
+        // every page in between (some pages contain hundreds of Views). Build only
+        // the page being left and the current destination. As the finger crosses
+        // another tab, that page becomes the destination and is built on demand.
+        ensureTabPageBuilt(from)
+        ensureTabPageBuilt(target)
 
         val vp = tabViewport ?: return
         if (vp.height > 0) vp.minimumHeight = vp.height
         val vpW = vp.width.takeIf { it > 0 } ?: viewportWidthPx
         val stride = (vpW + tabGapPx).toFloat()
         tabPages.forEachIndexed { idx, page ->
-            val needed = idx in firstNeeded..lastNeeded
+            val needed = tabPageBuilt[idx] && idx in minOf(from, target)..maxOf(from, target)
             page.visibility = if (needed) View.VISIBLE else View.GONE
             if (needed && vpW > 0) page.translationX = (idx - currentFloatTab) * stride
         }
@@ -1672,9 +1722,9 @@ class NativeTeleportUi(
         val idx = targetIdx.coerceIn(0, 4)
         ensureTabPageBuilt(idx)
         currentTab = idx
-        val tabNames = listOf("tabSens", "tabScreen", "tabBoost", "tabGyro", "tabProfile")
+        if (idx == 3 && gyroEnabled) registerGyroSensorIfNeeded() else unregisterGyroSensor()
         prefs.edit().putInt("last_tab", idx).apply()
-        savePersistedStr("last_active_tab", tabNames[idx])
+        savePersistedStr("last_active_tab", tabPreferenceNames[idx])
 
         navSyncSpring?.cancel()
         if (animate && abs(currentFloatTab - idx) > 0.005f) {
@@ -2100,16 +2150,17 @@ class NativeTeleportUi(
                     sliderValues[id] = v
                     pill.text = formatter(v)
                     if (fromUser) {
-                        prefs.edit().putInt(id, v).apply()
-                        pill.animate().cancel()
-                        pill.scaleX = 1.12f
-                        pill.scaleY = 1.12f
-                        pill.animate().scaleX(1f).scaleY(1f).setDuration(150L).setInterpolator(DecelerateInterpolator(2f)).start()
+                        pendingSliderPrefs[id] = v
+                        mainHandler.removeCallbacks(sliderPrefsFlushRunnable)
+                        mainHandler.postDelayed(sliderPrefsFlushRunnable, 140L)
                         onUserChange(v)
                     }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    mainHandler.removeCallbacks(sliderPrefsFlushRunnable)
+                    flushPendingSliderPrefs()
+                }
             })
         }
         sliderBindings[id] = SliderBinding(id, minVal, maxVal, step, sb, pill, formatter)
@@ -2129,6 +2180,7 @@ class NativeTeleportUi(
 
     private fun setSliderValueProgrammatic(id: String, value: Int) {
         sliderValues[id] = value
+        pendingSliderPrefs.remove(id)
         prefs.edit().putInt(id, value).apply()
         val b = sliderBindings[id] ?: return
         val clamped = value.coerceIn(b.minVal, b.maxVal)
@@ -3140,6 +3192,29 @@ class NativeTeleportUi(
     // =========================================================================
     // TAB 2: #tabBoost (БУСТЕР — 1-CLICK + 6 TAGS + 5 MODULES + 5 OVERCLOCK SLIDERS)
     // =========================================================================
+    /**
+     * Device telemetry may trigger OEM/device-catalog initialization and must never
+     * run while constructing or interacting with the UI on the main thread.
+     */
+    private fun requestDeviceOptimizationTelemetry(target: TextView, fallback: String) {
+        try {
+            ioExecutor.execute {
+                val summary = try {
+                    JSONObject(bridge.getDeviceOptimizationTelemetryJson())
+                        .optString("summary", fallback)
+                        .takeIf { it.isNotBlank() } ?: fallback
+                } catch (_: Throwable) {
+                    fallback
+                }
+                mainHandler.post {
+                    if (!destroyed && target.isAttachedToWindow) target.text = summary
+                }
+            }
+        } catch (_: Throwable) {
+            // The UI remains usable even if the background executor is shutting down.
+        }
+    }
+
     private fun buildBoostTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
@@ -3147,8 +3222,7 @@ class NativeTeleportUi(
         run {
             var isMasterOptOn = readPersistedBool("tgMasterDeviceOpt", false)
             prefs.edit().putBoolean("tgMasterDeviceOpt", isMasterOptOn).apply()
-            val optTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()) } catch (_: Throwable) { JSONObject() }
-            val telSummary = optTel.optString("summary", "Оптимизация GPU • CPU • ОЗУ • Охлаждение • 144 Гц")
+            val telSummary = "Оптимизация устройства • получение данных…"
 
             val mCard = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -3182,6 +3256,7 @@ class NativeTeleportUi(
                 typeface = Typeface.create(monoFont(), Typeface.BOLD)
             }
             tCol.addView(telTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+            requestDeviceOptimizationTelemetry(telTv, "Оптимизация GPU • CPU • ОЗУ • Охлаждение • 144 Гц")
             topRow.addView(tCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val (swTrack, swRender) = createGlassSwitchPill(isMasterOptOn, 52, 30)
             topRow.addView(swTrack, LinearLayout.LayoutParams(dp(52), dp(30)).apply { marginStart = dp(10) })
@@ -3241,8 +3316,7 @@ class NativeTeleportUi(
                     applyGlass(mCard, if (isMasterOptOn) GlassKind.ACTIVE else GlassKind.SURFACE, 26, if (isMasterOptOn) 1.35f else 1f)
                     applyGlass(ic, if (isMasterOptOn) GlassKind.SPHERE else GlassKind.BTN_DARK, 999, 1f)
                     swRender(isMasterOptOn, true)
-                    val freshTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()).optString("summary", telSummary) } catch (_: Throwable) { telSummary }
-                    telTv.text = freshTel
+                    requestDeviceOptimizationTelemetry(telTv, telSummary)
                     persistMasterConfigSilent()
                     showToast(if (isMasterOptOn) "Безопасный профиль экрана включён" else "Настройки экрана восстановлены")
                 } else {
@@ -3584,6 +3658,7 @@ class NativeTeleportUi(
                 "tgGyroFix", gyroEnabled
             ) { on ->
                 gyroEnabled = on
+                if (on && currentTab == 3) registerGyroSensorIfNeeded() else unregisterGyroSensor()
                 updateGyroChipStyle(on)
                 applyGyroToBridge(on, showMsg = true)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -3602,6 +3677,7 @@ class NativeTeleportUi(
             val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             btnRow.addView(createPrimaryButton(StrVault.d(32785, byteArrayOf(64,-48,-15,-4,-85,-110,31,41,82,31,-19,7,-100,107,87,-121,8,-27,-103,77,123,-93,86,111,72,-8,105,-79,-100,-82,77,127,68,28,-46,9,19,66,-56))) {
                 gyroEnabled = true
+                if (currentTab == 3) registerGyroSensorIfNeeded()
                 prefs.edit().putBoolean("tgGyroFix", true).apply()
                 syncedSwitchRenderers["tgGyroFix"]?.forEach { it(true, true) }
                 updateGyroChipStyle(true)
@@ -3610,6 +3686,7 @@ class NativeTeleportUi(
 
             btnRow.addView(createSecondaryButton(StrVault.d(32822, byteArrayOf(93,6,-89,62,41,-81,-116,-96,-103,-79))) {
                 gyroEnabled = false
+                unregisterGyroSensor()
                 prefs.edit().putBoolean("tgGyroFix", false).apply()
                 syncedSwitchRenderers["tgGyroFix"]?.forEach { it(false, true) }
                 setSliderValueProgrammatic("sl_gyro_sens", 100)
@@ -5169,12 +5246,15 @@ class NativeTeleportUi(
             val sl = cfg.optJSONObject("sliders")
             if (sl != null) {
                 val keys = sl.keys()
+                val sliderEditor = prefs.edit()
                 while (keys.hasNext()) {
                     val k = keys.next()
                     val v = sl.optInt(k, sliderValues[k] ?: 0)
                     sliderValues[k] = v
-                    prefs.edit().putInt(k, v).apply()
+                    pendingSliderPrefs.remove(k)
+                    sliderEditor.putInt(k, v)
                 }
+                sliderEditor.apply()
             }
             val tg = cfg.optJSONObject("toggles")
             if (tg != null) {
@@ -5270,7 +5350,7 @@ class NativeTeleportUi(
         val avFile = if (avatarFile.exists() && avatarFile.length() > 64) avatarFile else null
         chatManager.connect(key, hwid, nick, avFile)
         updateChatRoomTabsUi()
-        renderChatMessages()
+        if (chatMessagesDirty || chatMessagesCol?.childCount == 0) renderChatMessages()
     }
 
     private fun openNickEditModal() {
@@ -5682,6 +5762,7 @@ class NativeTeleportUi(
 
     private fun renderChatMessages() {
         val col = chatMessagesCol ?: return
+        chatMessagesDirty = false
         col.removeAllViews()
 
         val isDmTab = chatManager.currentRoom == StrVault.d(41226, byteArrayOf(-63,-23))
@@ -5719,7 +5800,7 @@ class NativeTeleportUi(
                     attachSpringPress(this, 0.97f)
                 }
 
-                val av = CircularAvatarView(activity, theme()).apply {
+                val av = CircularAvatarView(activity, chatTheme).apply {
                     val fb = dispNick.firstOrNull()?.uppercaseChar()?.toString() ?: "P"
                     setAvatarBitmap(avBmp, fb)
                 }
@@ -5784,10 +5865,11 @@ class NativeTeleportUi(
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 setPadding(dp(10), dp(5), dp(10), dp(5))
                 applyGlass(this, GlassKind.BTN_DARK, 12, 1f)
-                setOnClickListener {
-                    chatManager.backToDmList()
-                    updateChatRoomTabsUi()
-                }
+            }
+            backToListBtn.setOnClickListener {
+                chatManager.backToDmList()
+                updateChatRoomTabsUi()
+                renderChatMessages()
             }
             dmHeader.addView(backToListBtn, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -5818,11 +5900,18 @@ class NativeTeleportUi(
         }
 
         val maxBubbleW = (activity.resources.displayMetrics.widthPixels * 0.76f).toInt()
+        // Resolve values shared by every row once; profile/name lookups and font/theme
+        // construction inside this loop become expensive in busy rooms.
+        val savedNickname = bridge.getSavedNickname()
+        val chatTheme = theme()
+        val chatFont = activeFont()
+        val chatBoldTypeface = Typeface.create(chatFont, Typeface.BOLD)
+        val isAdmin = chatManager.isAdmin
         for (m in snapshot) {
             val isMine = m.isMine
             val prof = chatManager.profiles[m.fromHwid]
             val baseNick = if (isMine) {
-                bridge.getSavedNickname().ifEmpty { prof?.nickname ?: m.nickname }
+                savedNickname.ifEmpty { prof?.nickname ?: m.nickname }
             } else {
                 prof?.nickname ?: m.nickname
             }
@@ -5834,7 +5923,7 @@ class NativeTeleportUi(
             }
 
             if (!isMine) {
-                val av = CircularAvatarView(activity, theme()).apply {
+                val av = CircularAvatarView(activity, chatTheme).apply {
                     val fb = baseNick.firstOrNull()?.uppercaseChar()?.toString() ?: "P"
                     setAvatarBitmap(prof?.avatarBitmap, fb)
                     if (m.fromHwid.isNotEmpty()) {
@@ -5857,7 +5946,7 @@ class NativeTeleportUi(
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 applyGlass(this, if (isMine) GlassKind.ACTIVE else GlassKind.CARD, 18, 1f)
                 setOnLongClickListener {
-                    if (chatManager.isAdmin) {
+                    if (isAdmin) {
                         openAdminModerationDialog(m)
                     } else {
                         copyMsgTextToClipboard(m.text)
@@ -5869,9 +5958,9 @@ class NativeTeleportUi(
             if (!isMine) {
                 bubble.addView(TextView(activity).apply {
                     text = senderNick
-                    setTextColor(if (m.isAdminSender) Color.parseColor("#FFD60A") else theme().accentBright)
+                    setTextColor(if (m.isAdminSender) Color.parseColor("#FFD60A") else chatTheme.accentBright)
                     textSize = 11.5f
-                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    typeface = chatBoldTypeface
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -5900,7 +5989,7 @@ class NativeTeleportUi(
                 text = StrVault.d(4664, byteArrayOf(-61,-50,93,37,123,-64,47,-68,-114,30,-118,-54,26,106,-46,122,58,-112,-128,65))
                 setTextColor(Color.argb(225, 232, 244, 255))
                 textSize = 10f
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                typeface = chatBoldTypeface
                 setPadding(dp(7), dp(2), dp(7), dp(2))
                 background = GradientDrawable().apply {
                     cornerRadius = dpf(999f)
@@ -5913,7 +6002,7 @@ class NativeTeleportUi(
                     text = StrVault.d(47797, byteArrayOf(-34,-105,22,76,-114,63,27,73,117,-6,88,31,62,-46,24,63))
                     setTextColor(Color.argb(235, 224, 242, 255))
                     textSize = 10f
-                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    typeface = chatBoldTypeface
                     setPadding(dp(8), dp(3), dp(8), dp(3))
                     background = GradientDrawable().apply {
                         cornerRadius = dpf(999f)
@@ -5937,7 +6026,7 @@ class NativeTeleportUi(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dp(6) })
 
-            val timeLabel = if (chatManager.isAdmin && !m.senderIp.isNullOrBlank()) {
+            val timeLabel = if (isAdmin && !m.senderIp.isNullOrBlank()) {
                 m.timestamp + " • " + m.senderIp
             } else {
                 m.timestamp
@@ -6100,6 +6189,8 @@ class NativeTeleportUi(
         var phase = 0 // 0 = collecting swipes, 1 = hidden testing/loading, 2 = ready!
         var collectedSamples = 0
         val targetSamples = 42
+        // Avoid rebuilding progress UI for every high-frequency touch sample.
+        var lastProgressPct = -1
         var strokeCounter = 0
         val speedList = ArrayList<Float>()
         val jitterList = ArrayList<Float>()
@@ -6366,6 +6457,7 @@ class NativeTeleportUi(
                         lastT = now
                         lastAngle = Float.NaN
                         trailPoints.add(TrailPt(event.x, event.y, now, strokeCounter))
+                        if (trailPoints.size > 240) trailPoints.subList(0, 60).clear()
                         invalidate()
                         return true
                     }
@@ -6376,6 +6468,8 @@ class NativeTeleportUi(
                         val dt = (now - lastT).coerceAtLeast(1L).toFloat()
                         if (dist >= 1.5f) {
                             trailPoints.add(TrailPt(event.x, event.y, now, strokeCounter))
+                            // Keep the fading trail bounded on devices with high touch sampling rates.
+                            if (trailPoints.size > 240) trailPoints.subList(0, 60).clear()
                             if (phase == 0) {
                                 speedList.add(dist / (dt / 8.3f).coerceAtLeast(0.4f))
                                 dtList.add(dt)
@@ -6390,8 +6484,11 @@ class NativeTeleportUi(
                                 lastAngle = ang
                                 collectedSamples++
                                 val pct = ((collectedSamples * 100) / targetSamples).coerceIn(0, 100)
-                                statusTv.text = "Анализ касаний в виртуальном пространстве: $pct%"
-                                updateCapsuleAppearance()
+                                if (pct != lastProgressPct) {
+                                    lastProgressPct = pct
+                                    statusTv.text = "Анализ касаний в виртуальном пространстве: $pct%"
+                                    updateCapsuleAppearance()
+                                }
                                 if (collectedSamples >= targetSamples) {
                                     runHiddenVirtualSpaceSolveAndTest()
                                 }
@@ -6400,7 +6497,7 @@ class NativeTeleportUi(
                             lastY = event.y
                             lastT = now
                         }
-                        invalidate()
+                        postInvalidateOnAnimation()
                         return true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -6485,6 +6582,7 @@ class NativeTeleportUi(
             testRunnable?.let { mainHandler.removeCallbacks(it) }
             phase = 0
             collectedSamples = 0
+            lastProgressPct = -1
             speedList.clear()
             jitterList.clear()
             dtList.clear()
@@ -6771,8 +6869,20 @@ class NativeTeleportUi(
     }
 
     private fun registerGyroSensorIfNeeded() {
+        // The live sensor visualizer is only needed while its tab is active and
+        // the user has enabled it. Do not keep sensor callbacks running elsewhere.
+        if (destroyed || currentTab != 3 || !gyroEnabled) {
+            unregisterGyroSensor()
+            return
+        }
         if (gyroSensorRegistered) return
         val sm = sensorManager ?: return
+        val sensorHandler = gyroHandler ?: run {
+            val thread = HandlerThread("Teleport-Gyro", android.os.Process.THREAD_PRIORITY_DISPLAY)
+            thread.start()
+            gyroHandlerThread = thread
+            Handler(thread.looper).also { gyroHandler = it }
+        }
         val rotation = try { sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) } catch (_: Throwable) { null }
         val gyro = try { sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) } catch (_: Throwable) { null }
         val accel = try { sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) } catch (_: Throwable) { null }
@@ -6781,16 +6891,16 @@ class NativeTeleportUi(
         lastGyroEventNs = 0L
         var registered = false
         try {
-            if (rotation != null && sm.registerListener(gyroListener, rotation, SensorManager.SENSOR_DELAY_GAME)) {
+            if (rotation != null && sm.registerListener(gyroListener, rotation, SensorManager.SENSOR_DELAY_GAME, sensorHandler)) {
                 registeredGyroSensors.add(rotation)
                 registered = true
             }
-            if (gyro != null && sm.registerListener(gyroListener, gyro, SensorManager.SENSOR_DELAY_GAME)) {
+            if (gyro != null && sm.registerListener(gyroListener, gyro, SensorManager.SENSOR_DELAY_GAME, sensorHandler)) {
                 registeredGyroSensors.add(gyro)
                 registered = true
             }
             if (rotation == null && gyro == null && accel != null
-                && sm.registerListener(gyroListener, accel, SensorManager.SENSOR_DELAY_UI)) {
+                && sm.registerListener(gyroListener, accel, SensorManager.SENSOR_DELAY_UI, sensorHandler)) {
                 registeredGyroSensors.add(accel)
                 registered = true
             }
@@ -6810,6 +6920,7 @@ class NativeTeleportUi(
         registeredGyroSensors.clear()
         gyroSensorRegistered = false
         lastGyroEventNs = 0L
+        lastGyroUiPublishNs = 0L
     }
 
     fun onRemoteConfigUpdated() {
@@ -6948,9 +7059,14 @@ class NativeTeleportUi(
     }
 
     fun onDestroy() {
+        flushPendingSliderPrefs()
+        mainHandler.removeCallbacks(sliderPrefsFlushRunnable)
         destroyed = true
         ShizukuManager.setUiStateListener(null)
         unregisterGyroSensor()
+        gyroHandlerThread?.quitSafely()
+        gyroHandlerThread = null
+        gyroHandler = null
         animatedBgView?.release()
         hdBgView?.release()
         shaderFxView?.release()

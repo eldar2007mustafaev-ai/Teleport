@@ -768,6 +768,15 @@ public class AndroidBridge {
         SecurityShield.setVerifiedHwid(context, matched);
     }
 
+    /**
+     * Resolve the device identity before the native UI is attached.
+     * getImmutableDrmId() may access MediaDrm/Settings and must be prewarmed
+     * from a background thread so profile/auth screens only read the cache.
+     */
+    public void prewarmDeviceIdentity() {
+        getImmutableDrmId();
+    }
+
     public String getDeviceHwid() { return getImmutableDrmId(); }
 
     public String getDisplayHwid() { return getImmutableDrmId(); }
