@@ -267,33 +267,34 @@ public class TeleportEngine {
             int tS = natS;
             int tL = natL;
 
-            if (cleanRatio.startsWith(StrVault.d(56149, new byte[]{11,-61,40,70,-97,94,-4}))) {
+            if (cleanRatio.startsWith("SHRINK-")) {
                 int pct = 84;
-                try { pct = Math.max(50, Math.min(96, Integer.parseInt(cleanRatio.replace(StrVault.d(59732, new byte[]{-76,83,-37,70,-103,88,87}), "").trim()))); } catch (Throwable ignored) {}
+                try { pct = Math.max(50, Math.min(96, Integer.parseInt(cleanRatio.substring("SHRINK-".length())))); } catch (Throwable ignored) {}
                 tS = Math.round(natS * (pct / 100.0f));
-            } else if (StrVault.d(5315, new byte[]{114,-35,-27}).equals(cleanRatio)) {
+            } else if ("1:1".equals(cleanRatio)) {
                 tL = natS;
-            } else if (StrVault.d(8898, new byte[]{29,-8,-120}).equals(cleanRatio)) {
+            } else if ("5:3".equals(cleanRatio) || "PAD-WIDE".equals(cleanRatio)) {
+                tL = Math.round(natS * (5.0f / 3.0f));
+            } else if ("5:4".equals(cleanRatio)) {
                 tL = Math.round(natS * 1.25f);
-            } else if (StrVault.d(12481, new byte[]{1,-8,-40,-3,9,46,90,-37}).equals(cleanRatio)) {
-                tL = Math.round(natS * 1.18f);
-            } else if (StrVault.d(16064, new byte[]{-127,55,-128}).equals(cleanRatio)) {
-                tL = Math.round(natS * ((natL / (float) natS) < 1.65f ? 1.18f : 1.3333334f));
-            } else if (StrVault.d(19647, new byte[]{99,21,-28}).equals(cleanRatio)) {
-                tL = Math.round(natS * 1.50f);
-            } else if (StrVault.d(23230, new byte[]{-58,-84,32,117,-70}).equals(cleanRatio)) {
-                tL = Math.round(natS * 1.60f);
-            } else if (StrVault.d(26813, new byte[]{126,-41,-60,43}).equals(cleanRatio)) {
-                tL = Math.round(natS * 1.7777778f);
-            } else if (StrVault.d(30396, new byte[]{-70,89,-32,68}).equals(cleanRatio)) {
-                tS = Math.round(natL / 2.3333333f);
+            } else if ("4:3".equals(cleanRatio)) {
+                tL = Math.round(natS * (4.0f / 3.0f));
+            } else if ("16:10".equals(cleanRatio)) {
+                tL = Math.round(natS * 1.6f);
+            } else if ("3:2".equals(cleanRatio)) {
+                tL = Math.round(natS * 1.5f);
+            } else if ("16:9".equals(cleanRatio)) {
+                tL = Math.round(natS * (16.0f / 9.0f));
+            } else if ("21:9".equals(cleanRatio)) {
+                tL = Math.round(natS * (21.0f / 9.0f));
             } else {
-                tL = Math.round(natS * 1.3333334f);
+                // Unknown profile: fail visibly instead of silently applying 4:3.
+                return "";
             }
 
             // Keep true square geometry for 1:1; a forced 640px long side
             // previously turned smaller square panels into a non-square output.
-            boolean squareRatio = StrVault.d(5315, new byte[]{114,-35,-27}).equals(cleanRatio);
+            boolean squareRatio = "1:1".equals(cleanRatio);
             if (squareRatio) {
                 int side = Math.max(1, Math.min(natS, Math.min(tS, tL)));
                 if ((side & 1) == 1 && side > 1) side -= 1;
@@ -618,18 +619,11 @@ public class TeleportEngine {
         stretchExecutor.execute(() -> {
             try {
                 if (enabled) {
-                    OemSettingsSnapshotLib.captureMissingFactoryValues(appContext, OemDeviceOptimizerLib.MASTER_OPT_KEYS);
-                    OemSettingsSnapshotLib.captureMissingFactoryValues(appContext, OemSettingsSnapshotLib.GPU_KEYS);
-                    OemSettingsSnapshotLib.captureMissingFactoryValues(appContext, OemSettingsSnapshotLib.CPU_KEYS);
-                    OemSettingsSnapshotLib.captureMissingFactoryValues(appContext, OemSettingsSnapshotLib.RAM_KEYS);
+                    // This profile no longer writes opaque CPU/GPU/RAM/thermal
+                    // properties. It only requests an Android-reported refresh tier.
                     ShizukuManager.execCommand(OemDeviceOptimizerLib.buildFullDeviceOptimizeCmd(true, hz));
                 } else {
-                    String exact = OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemDeviceOptimizerLib.MASTER_OPT_KEYS)
-                            + " " + OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.GPU_KEYS)
-                            + " " + OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.CPU_KEYS)
-                            + " " + OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.RAM_KEYS);
-                    String baseOff = OemDeviceOptimizerLib.buildFullDeviceOptimizeCmd(false, hz);
-                    ShizukuManager.execCommand(baseOff + " " + exact);
+                    ShizukuManager.execCommand(OemDeviceOptimizerLib.buildFullDeviceOptimizeCmd(false, hz));
                 }
             } catch (Throwable ignored) {}
         });

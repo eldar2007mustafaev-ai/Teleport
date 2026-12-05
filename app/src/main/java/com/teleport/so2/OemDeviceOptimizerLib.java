@@ -5,12 +5,8 @@ import android.content.Context;
 import org.json.JSONObject;
 import java.util.Locale;
 
-/**
- * Release-Grade Universal Device Optimizer Library (Android 9-16, Rootless via Shizuku):
- * Unifies thermal-safe GPU pipeline, CPU scheduler stability, Zero-Kill RAM optimization,
- * 144Hz frame-pacing preservation, background freezer, radio-scan suppression & TCP ping boost.
- * Zero overheating, zero aggressive app-kills, 100% exact factory rollback via OemSettingsSnapshotLib.
- */
+/** Conservative device profile for public builds. Telemetry is informational;
+ * the profile only requests an Android-reported display refresh tier. */
 final class OemDeviceOptimizerLib {
 
     static final String[][] MASTER_OPT_KEYS = new String[][]{
@@ -70,46 +66,18 @@ final class OemDeviceOptimizerLib {
         return o.toString();
     }
 
+    /**
+     * Conservative public-device profile.
+     * Only requests a refresh mode already detected by Android. It deliberately
+     * avoids opaque CPU/GPU/RAM/thermal/property tweaks: those are OEM-specific,
+     * can be ignored by the system, and may cause heat or frame-time regressions.
+     */
     static String buildFullDeviceOptimizeCmd(boolean enable, int targetHz) {
-        StringBuilder sb = new StringBuilder();
         if (enable) {
-            // 1. Lightweight pacing & cooling baseline (144Hz-safe, zero SoC voltage cooking!)
-            sb.append(OemLightAutoOptLib.buildLightAutoOptCmd(true));
-            sb.append(OemThermalCoolingLib.buildAntiOverheatCmd(true));
-
-            // 2. Unified ALL-IN-ONE: GPU Pipeline + CPU Scheduler + Zero-Kill RAM Optimization (zero lag!)
-            sb.append(OemGpuBoostLib.buildGpuOptimizeCmd(true));
-            sb.append(OemCpuBoostLib.buildCpuOptimizeCmd(true));
-            sb.append(OemRamOptLib.buildSafeRamOptimizeCmd(true));
-
-            // 3. Clean GPU rendering hint (SkiaGL + dirty regions ON + backpressure preserved!)
-            sb.append(StrVault.d(20397, new byte[]{25,22,-96,-112,-19,38,115,-120,-74,-69,38,64,66,-31,-64,-73,-16,-128,-116,38,90,48,-66,-114,82,-121,-67,67,-2,117,-66,109,-44,-4,62,121,49,-37,42,-41,-12,92,117,29,-20,-53,-5,92}));
-            sb.append(StrVault.d(23994, new byte[]{80,123,-36,-18,-58,96,-128,-126,43,32,5,41,-100,126,17,-78,62,-106,-58,67,-85,-29,-120,126,117,4,103,-97,115,99,20,-17,110,-65,7,47,6,19,51,-31,5,26,119,76,-27,-89,-106,-77,-86,76,-116,-76,3,84,-10,-53,84,57}));
-            sb.append(StrVault.d(27591, new byte[]{-2,-16,-108,92,49,30,-21,122,-26,124,71,55,-88,-70,-69,36,-56,30,-43,-86,-125,103,59,-13,-128,-74,48,-22,-10,-101,115,66,-76,-113,12,-5,-11,102,105,-124,25,-77,116,-110,10,25,100,-67,99,-117,-45,3,113}));
-            sb.append(StrVault.d(31188, new byte[]{-27,51,-45,20,-125,96,116,58,61,123,-57,-33,39,-24,120,19,115,61,81,-95,88,-1,-69,125,55,24,-8,-83,44,54,-13,111,-79,32,-76,62,0,-116,59,35,-61,-111,-34,-64,48,-89,-1,68,7}));
-            sb.append(StrVault.d(34785, new byte[]{22,77,-58,35,-114,86,-83,80,82,58,119,89,-45,-15,111,-4,-111,-18,-52,27,-22,-18,-68,69,-69,124,30,-69,-58,-40,-109,-50,114,-117,25,78,-105,-25,-5,103,97,-42,-108,-5,-94,96,31,-66,67,-15,-91,2,68,-62,-28}));
-
-            // 4. Refresh-rate & ROM-specific touch polish
-            sb.append(OemRefreshUnlockLib.buildRefreshUnlockShellCmd(targetHz)).append(" ");
-            sb.append(OemDynamicDeviceLib.buildDynamicDeviceFixShellCmd(targetHz)).append(" ");
-
-            // 5. Rootless Wi-Fi Low-Latency Gaming Mode + Storage fstrim (UID 2000 Shizuku)
-            sb.append(StrVault.d(38382, new byte[]{47,96,-115,-26,109,-59,-79,2,19,-54,-123,31,-21,40,-92,14,-98,58,80,-125,59,-88,-25,-9,43,96,44,73,36,-13,-67,-65,-86,97,-26,2,62,-107,40,72,124,-85,68,28,-79,-66,-47,78,-61,-79,49,76,99}));
-
-            // 6. Background speed-profile ART compilation + Doze/Standby protection for Standoff 2 & Teleport PRO
-            sb.append(StrVault.d(41979, new byte[]{-44,-106,26,-100,107,-112,-113,-32,-67,-15,56,19,54,49,34,-7,54,82,42,-112,-87,55,-100,-36,-68,120,-99,-72,44,69,-118,13,-107,-44,90,-99,-98,-90,-22,-37,-53,55,61,-89,13,-45,-92,-22,93,-48,-7,-24,116,106,24,63,100,50,-128,-107,18,-104,109,-78,-49,-6,-89,113,27,123,-110,-10,-102,-13,120,-43,-100,6,47,-9,-54,35,99,-122,-123,119,54,86,26,85,-4,25,51,-71,-53,-44,-16,-112,94,-20,45,50,42,93,-124,-124,108,-84,-44,86,-94,-18,-67,-82,-14,123,-6,127,-41,-68,-52,124,124,-58,71,24,58,-55,78,106,-60,-94,-31,-38,61,124,-96,-73,3,-91,-122,-72,31,-54,-25,-80,-38,-98,12,64,-101,-79,-28,68,-46,119,-87,122,67,-97,-2,11,-110,-54,41,123,90,4,-19,53,-17,-25,-124,-19,-58,96,58,-85,-33,-17,-123,-95,29,-97,18,-37,-8,36,-105,-41,24,-95,97,-45,99,-122,-52,64,61,-21,-30,-51,-14}));
-            sb.append(StrVault.d(45576, new byte[]{24,-88,53,-64,72,1,-120,-53,-70,-8,49,39,-127,87,99,-127,59,-2,97,27,-38,22,5,118,122,-114,49,-44,116,92,14,94,-13,-26,-80,76,64,-70,14,35,36,59,-39,53}));
-            sb.append(StrVault.d(49173, new byte[]{-99,112,92,-31,-49,-20,74,48,-54,121,59,-81,17,-9,-75,-77,-104,-122,66,-92,24,107,-118,-52,71,104,123,62,38,-112,68,82,68,-115,49,48,-99,22,-125,98,-103,24,36,94,-54,73,-128}));
-            sb.append(StrVault.d(52770, new byte[]{90,75,125,78,6,105}));
-        } else {
-            sb.append(StrVault.d(56367, new byte[]{-126,-1,-34,80,114,54,94,4,101,-19,123,23,-48,-122,51,-84,-69,-82,-11,83,-53,21,127,77,-37,52,14,88,83,64,36,-101,51,64,-72,-11,16,-88,-33,3,-18,-95,-128,-49,-96,-117,75,-6,-22,-2,-48,-59,-26,21}));
-            sb.append(OemLightAutoOptLib.buildLightAutoOptCmd(false));
-            sb.append(OemThermalCoolingLib.buildAntiOverheatCmd(false));
-            sb.append(OemGpuBoostLib.buildGpuOptimizeCmd(false));
-            sb.append(OemCpuBoostLib.buildCpuOptimizeCmd(false));
-            sb.append(OemRamOptLib.buildSafeRamOptimizeCmd(false));
-            sb.append(OemRefreshUnlockLib.buildRefreshResetShellCmd());
+            int safeHz = Math.max(60, Math.min(240, targetHz));
+            return OemRefreshUnlockLib.buildRefreshUnlockShellCmd(safeHz);
         }
-        return sb.toString();
+        return OemRefreshUnlockLib.buildRefreshResetShellCmd();
     }
+
 }

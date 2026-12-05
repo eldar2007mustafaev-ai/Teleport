@@ -2981,7 +2981,7 @@ class NativeTeleportUi(
             }
             val stretchChoices = listOf(
                 Triple("4:3", "4:3", "Классический"),
-                Triple("PAD-WIDE", "PAD", "Широкий планшет"),
+                Triple("PAD-WIDE", "5:3", "Планшетный"),
                 Triple("5:4", "5:4", "Компактный"),
                 Triple("16:10", "16:10", "Широкий"),
                 Triple("1:1", "1:1", "Квадрат"),
@@ -3219,7 +3219,7 @@ class NativeTeleportUi(
             mCard.addView(topRow)
 
             val subDesc = TextView(activity).apply {
-                text = "Единый пакет: ускорение GPU (SkiaGL/Vulkan), стабильные частоты CPU, сжатие Zero-Kill ОЗУ (Telegram/музыка/Shizuku живут), охлаждение SoC и пинг."
+                text = "Безопасный профиль экрана: запрашивает только частоту обновления, которую сообщает Android. Не разгоняет CPU/GPU, не отключает термозащиту и не закрывает фоновые приложения."
                 setTextColor(Color.argb(195, 232, 242, 255))
                 textSize = 11.5f
             }
@@ -3230,7 +3230,7 @@ class NativeTeleportUi(
                 gravity = Gravity.CENTER_VERTICAL
             }
             val embeddedChips = ArrayList<TextView>()
-            listOf("🎮 GPU", "⚡ CPU", "🧠 ОЗУ", "❄ Охлажд.").forEachIndexed { idxChip, chipLbl ->
+            listOf("📱 Экран", "♻ Без разгона", "🛡 Термозащита", "✓ Без очистки").forEachIndexed { idxChip, chipLbl ->
                 val chip = TextView(activity).apply {
                     text = chipLbl
                     setTextColor(if (isMasterOptOn) Color.WHITE else Color.argb(200, 224, 238, 255))
@@ -3275,7 +3275,7 @@ class NativeTeleportUi(
                     val freshTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()).optString("summary", telSummary) } catch (_: Throwable) { telSummary }
                     telTv.text = freshTel
                     persistMasterConfigSilent()
-                    showToast(if (isMasterOptOn) "⚡ Полная оптимизация (GPU + CPU + ОЗУ) включена!" else "Полная оптимизация (GPU + CPU + ОЗУ) сброшена на сток")
+                    showToast(if (isMasterOptOn) "Безопасный профиль экрана включён" else "Настройки экрана восстановлены")
                 } else {
                     showToast("Проверьте доступ Shizuku и интернет")
                 }
@@ -6144,6 +6144,9 @@ class NativeTeleportUi(
 
         var solvedTuning = defaultTuningForProfile("adaptive_auto")
         var solvedInertiaPct = 22
+        // User-adjustable strength for the generated auto profile (80..130%).
+        var autoStrengthPct = prefs.getInt("adaptive_strength_pct", 100).coerceIn(80, 130)
+        sliderValues["adaptive_strength_pct"] = autoStrengthPct
         var testRunnable: Runnable? = null
 
         val statusTv = TextView(activity).apply {
@@ -6243,19 +6246,19 @@ class NativeTeleportUi(
             val speedFactor = ((avgSpeed - 10f) / 38f).coerceIn(0f, 1f)
             val predFactor = selectedPred / 5.0f
 
-            // v182: reduce overshoot on tiny tracking motions while preserving
-            // a little extra response for deliberate, faster swipes.
+            // Restore the stronger v177 response curve requested by the user.
+            // The new strength slider below scales the final generated profile.
             val sharpBonus = hwSharpPolish.coerceIn(0, 10)
-            val tabletBoost = if (hwIsTablet) 0.006f else 0f
+            val tabletBoost = if (hwIsTablet) 0.010f else 0f
             val rawGain = (
-                1.07f +
+                1.16f +
                 ((hwGainBias - 1.0f).coerceIn(-0.025f, 0.020f)) +
-                (sharpBonus * 0.0010f) +
-                (speedFactor * 0.055f) +
+                (sharpBonus * 0.0020f) +
+                (speedFactor * 0.075f) +
                 tabletBoost -
-                (jitterFactor * 0.035f)
-            ).coerceIn(1.02f, 1.16f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(102, 116)
+                (jitterFactor * 0.025f)
+            ).coerceIn(1.13f, 1.26f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(113, 126)
             val compInertia = (((1.00f - (gainInt / 100f)) * 58f) + (hwInertiaBias * 0.30f)).toInt().coerceIn(5, 27)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f
@@ -6455,6 +6458,18 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
 
+        card.addView(createProSliderRow(
+            id = "adaptive_strength_pct",
+            label = "Сила автоподбора",
+            minVal = 80,
+            maxVal = 130,
+            step = 5,
+            hint = "Меньше — спокойнее микродвижения. Больше — резче отклик и быстрые развороты.",
+            formatter = { "$it%" }
+        ) { value -> autoStrengthPct = value }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
+
         // Prediction is selected automatically from the device profile.
         card.addView(TextView(activity).apply {
             text = "Предикция и отклик подобраны автоматически под экран и сенсор"
@@ -6474,8 +6489,14 @@ class NativeTeleportUi(
                 showToast("Дождись окончания тестирования сенсы…")
                 return@setOnClickListener
             }
-            saveTuningObjectForProfile("adaptive_auto", solvedTuning)
+            val strengthAdjustedTuning = solvedTuning.copy(
+                gain = (solvedTuning.gain * autoStrengthPct / 100).coerceIn(90, 160),
+                gainX = (solvedTuning.gainX * autoStrengthPct / 100).coerceIn(80, 130),
+                gainY = (solvedTuning.gainY * autoStrengthPct / 100).coerceIn(80, 130)
+            )
+            saveTuningObjectForProfile("adaptive_auto", strengthAdjustedTuning)
             prefs.edit()
+                .putInt("adaptive_strength_pct", autoStrengthPct)
                 .putInt("adaptive_inertia_pct", solvedInertiaPct)
                 .putBoolean("adaptive_calibrated", true)
                 .apply()
@@ -6486,7 +6507,7 @@ class NativeTeleportUi(
             showToast(String.format(
                 Locale.US,
                 "✓ Мощная адаптация сохранена: %.2fx",
-                solvedTuning.gain / 100.0
+                strengthAdjustedTuning.gain / 100.0
             ))
         }
         attachSpringPress(capsule, 0.97f)
