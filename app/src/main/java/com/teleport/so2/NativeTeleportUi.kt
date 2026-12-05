@@ -6243,19 +6243,20 @@ class NativeTeleportUi(
             val speedFactor = ((avgSpeed - 10f) / 38f).coerceIn(0f, 1f)
             val predFactor = selectedPred / 5.0f
 
-            // v179: softer, less sharp adaptive response; jitter compensation remains active.
-            val sharpBonus = hwSharpPolish.coerceIn(0, 12)
-            val tabletBoost = if (hwIsTablet) 0.008f else 0f
+            // v181: restore the stronger v177 adaptive response requested by users.
+            // Jitter compensation and bounded gain remain enabled.
+            val sharpBonus = hwSharpPolish.coerceIn(0, 16)
+            val tabletBoost = if (hwIsTablet) 0.012f else 0f
             val rawGain = (
-                1.10f +
-                ((hwGainBias - 1.0f).coerceIn(-0.020f, 0.018f)) +
-                (sharpBonus * 0.0010f) +
-                (speedFactor * 0.025f) +
+                1.17f +
+                ((hwGainBias - 1.0f).coerceIn(-0.015f, 0.025f)) +
+                (sharpBonus * 0.0015f) +
+                (speedFactor * 0.035f) +
                 tabletBoost -
                 (jitterFactor * 0.025f)
-            ).coerceIn(1.06f, 1.18f)
-            val gainInt = (rawGain * 100f).toInt().coerceIn(106, 118)
-            val compInertia = (((1.00f - (gainInt / 100f)) * 52f) + (hwInertiaBias * 0.28f)).toInt().coerceIn(4, 24)
+            ).coerceIn(1.13f, 1.26f)
+            val gainInt = (rawGain * 100f).toInt().coerceIn(113, 126)
+            val compInertia = (((1.00f - (gainInt / 100f)) * 58f) + (hwInertiaBias * 0.30f)).toInt().coerceIn(5, 27)
             val optChunk = (hwRecChunk + (if (hwIsTablet) 1 else 0) + ((speedFactor - 0.5f) * 4f).toInt()).coerceIn(5, 15)
             val xyRatio = if (sumAbsDx > 10f && sumAbsDy > 10f) (sumAbsDy / sumAbsDx).coerceIn(0.4f, 1.8f) else 1.0f
             val padXBoost = if (hwIsTablet) 5 else 0

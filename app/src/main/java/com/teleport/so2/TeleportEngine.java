@@ -291,12 +291,22 @@ public class TeleportEngine {
                 tL = Math.round(natS * 1.3333334f);
             }
 
-            if (tS < 480) tS = 480;
-            if (tL < 640) tL = 640;
+            // Keep true square geometry for 1:1; a forced 640px long side
+            // previously turned smaller square panels into a non-square output.
+            boolean squareRatio = StrVault.d(5315, new byte[]{114,-35,-27}).equals(cleanRatio);
+            if (squareRatio) {
+                int side = Math.max(1, Math.min(natS, Math.min(tS, tL)));
+                if ((side & 1) == 1 && side > 1) side -= 1;
+                tS = side;
+                tL = side;
+            } else {
+                if (tS < 480) tS = 480;
+                if (tL < 640) tL = 640;
+            }
             if ((tS & 1) == 1) tS += 1;
             if ((tL & 1) == 1) tL += 1;
 
-            if (panelNaturalLandscape && tL > natL) {
+            if (!squareRatio && panelNaturalLandscape && tL > natL) {
                 float down = (float) natL / (float) Math.max(1, tL);
                 tL = natL;
                 tS = Math.max(480, Math.round(tS * down));
@@ -1125,7 +1135,8 @@ public class TeleportEngine {
         final int safePct = Math.max(50, Math.min(95, pct));
         final float scale = safePct / 100.0f;
 
-        final int tDpi = Math.max(160, Math.round(getNativeDensityDpi() * scale));
+        // Keep the factory DPI unchanged. Scaling both wm size and density globally
+        // compounds the UI-size shift and can make system navigation controls hard to use.
         final int hz = getDeviceMaxRefreshRate();
 
         stretchExecutor.execute(() -> {
@@ -1133,16 +1144,15 @@ public class TeleportEngine {
                 int[] phys = queryPhysicalSizeViaShizuku();
                 int pW = (phys != null) ? phys[0] : (isNaturalLandscapeDevice ? getNativeLongSide() : getNativeShortSide());
                 int pH = (phys != null) ? phys[1] : (isNaturalLandscapeDevice ? getNativeShortSide() : getNativeLongSide());
-                int tW = Math.max(480, Math.round(pW * scale));
-                int tH = Math.max(480, Math.round(pH * scale));
+                int tW = Math.max(320, Math.round(pW * scale));
+                int tH = Math.max(320, Math.round(pH * scale));
                 if ((tW & 1) == 1) tW += 1;
                 if ((tH & 1) == 1) tH += 1;
                 boolean pxOk = execWmSizeUniversal(tW, tH);
                 DisplayStretchGuard.markStretchActive(appContext, pxOk);
-                ShizukuManager.execCommand(
-                        StrVault.d(35097, new byte[]{-104,-118,-9,112,36,122,58,68,-101,31,-70,-21}) + tDpi + StrVault.d(38680, new byte[]{-81,18,8,-127,-79,4,97,-122,89,-17,-28,-69,8,85,-66,75,80,99,-18,-92,28,1,89,125,-48,-94,63,-84,-14,-108,70,-92,-20,38,-91}) + tDpi + StrVault.d(42263, new byte[]{8,111,11,-75,-39,-117,-21,-112,113,-74,0,18,58,-120,-44}) +
-                        buildUniversalRefreshLockCmd(hz)
-                );
+                // Only change logical display size. Do not write display density for
+                // pixel scaling: density is global and distorts launcher/system UI.
+                ShizukuManager.execCommand(buildUniversalRefreshLockCmd(hz));
             } catch (Throwable ignored) {}
         });
     }

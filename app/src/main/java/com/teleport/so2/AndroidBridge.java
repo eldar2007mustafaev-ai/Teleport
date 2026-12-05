@@ -1015,7 +1015,6 @@ public class AndroidBridge {
                 // on some MIUI/HyperOS and vendor WindowManager implementations.
                 trashContainer.setBackgroundColor(Color.TRANSPARENT);
                 trashContainer.setWillNotDraw(true);
-                trashContainer.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
                 trashPillView = new BridgeTrashView(context);
                 trashPillView.setBackgroundColor(Color.TRANSPARENT);
                 FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(dpToPx(276), dpToPx(58), Gravity.CENTER);
@@ -1616,7 +1615,7 @@ public class AndroidBridge {
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
-        if (stealthOverlayFlag || legacyPrefs.getBoolean(StrVault.d(32706, new byte[]{-94,97,42,38,26,-44,-9,-7,13,41,-24,72,-34,77,22}), true)) {
+        if (stealthOverlayFlag) {
             flags |= WindowManager.LayoutParams.FLAG_SECURE;
         }
         int sizePx = dpToPx(140);

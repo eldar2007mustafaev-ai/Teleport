@@ -29,9 +29,6 @@
           "settings put system pointer_location 0",
           "settings put global always_finish_activities 0",
           "settings put global low_power 0",
-          "settings put global window_animation_scale 0.0",
-          "settings put global transition_animation_scale 0.0",
-          "settings put global animator_duration_scale 0.0",
           "settings put global block_untrusted_touches 0",
           "device_config put input_native_boot deep_press_enabled false",
           "device_config put sensors high_sampling_rate_sensors_enabled true"
@@ -61,9 +58,6 @@
           "settings put system pointer_location 0",
           "settings put global always_finish_activities 0",
           "settings put global low_power 0",
-          "settings put global window_animation_scale 0.0",
-          "settings put global transition_animation_scale 0.0",
-          "settings put global animator_duration_scale 0.0",
           "settings put global block_untrusted_touches 0",
           "device_config put input_native_boot deep_press_enabled false",
           "device_config put sensors high_sampling_rate_sensors_enabled true"
@@ -93,9 +87,6 @@
           "settings put system pointer_location 0",
           "settings put global always_finish_activities 0",
           "settings put global low_power 0",
-          "settings put global window_animation_scale 0.0",
-          "settings put global transition_animation_scale 0.0",
-          "settings put global animator_duration_scale 0.0",
           "settings put global block_untrusted_touches 0",
           "device_config put input_native_boot deep_press_enabled false",
           "device_config put sensors high_sampling_rate_sensors_enabled true"
@@ -125,9 +116,6 @@
           "settings put system pointer_location 0",
           "settings put global always_finish_activities 0",
           "settings put global low_power 0",
-          "settings put global window_animation_scale 0.0",
-          "settings put global transition_animation_scale 0.0",
-          "settings put global animator_duration_scale 0.0",
           "settings put global block_untrusted_touches 0",
           "device_config put input_native_boot deep_press_enabled false",
           "device_config put sensors high_sampling_rate_sensors_enabled true"
@@ -157,9 +145,6 @@
           "settings put system pointer_location 0",
           "settings put global always_finish_activities 0",
           "settings put global low_power 0",
-          "settings put global window_animation_scale 0.0",
-          "settings put global transition_animation_scale 0.0",
-          "settings put global animator_duration_scale 0.0",
           "settings put global block_untrusted_touches 0",
           "device_config put input_native_boot deep_press_enabled false",
           "device_config put sensors high_sampling_rate_sensors_enabled true"
