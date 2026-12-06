@@ -1620,6 +1620,7 @@ public class AndroidBridge {
 
     public String getAvailableFpsTiersCsv() {
         int[] tiers = TeleportEngine.getAvailableFpsTiers();
+        if (tiers == null || tiers.length == 0) return "";
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < tiers.length; i++) {
             if (i > 0) sb.append(",");

@@ -456,10 +456,13 @@ class NativeTeleportUi(
         }
 
         override fun onSensorChanged(event: SensorEvent) {
+            // Some vendor sensor HALs can deliver an event with a null values array.
+            // Ignore malformed samples instead of crashing UI initialization/runtime.
+            val values = event.values ?: return
             when (event.sensor.type) {
                 Sensor.TYPE_ROTATION_VECTOR -> {
-                    if (event.values.size >= 3) {
-                        SensorManager.getRotationMatrixFromVector(gyroRotationMatrix, event.values)
+                    if (values.size >= 3) {
+                        SensorManager.getRotationMatrixFromVector(gyroRotationMatrix, values)
                         SensorManager.getOrientation(gyroRotationMatrix, gyroOrientation)
                         rawPitchDeg = Math.toDegrees(gyroOrientation[1].toDouble()).toFloat()
                         rawRollDeg = Math.toDegrees(gyroOrientation[2].toDouble()).toFloat()
@@ -468,24 +471,24 @@ class NativeTeleportUi(
                 }
                 Sensor.TYPE_GYROSCOPE -> {
                     // Integrate real angular velocity only when no fused rotation-vector sensor exists.
-                    if (!hasRotationVectorSensor && event.values.size >= 3) {
+                    if (!hasRotationVectorSensor && values.size >= 3) {
                         val previous = lastGyroEventNs
                         lastGyroEventNs = event.timestamp
                         if (previous > 0L && event.timestamp > previous) {
                             val dt = ((event.timestamp - previous) / 1_000_000_000.0).toFloat()
                                 .coerceIn(0f, 0.05f)
-                            rawPitchDeg += Math.toDegrees((event.values[1] * dt).toDouble()).toFloat()
-                            rawRollDeg += Math.toDegrees((event.values[0] * dt).toDouble()).toFloat()
+                            rawPitchDeg += Math.toDegrees((values[1] * dt).toDouble()).toFloat()
+                            rawRollDeg += Math.toDegrees((values[0] * dt).toDouble()).toFloat()
                             publishOrientation()
                         }
                     }
                 }
                 Sensor.TYPE_ACCELEROMETER -> {
                     // Orientation fallback for devices without rotation-vector or gyro sensors.
-                    if (!hasRotationVectorSensor && !hasPhysicalGyroscope && event.values.size >= 3) {
-                        val ax = event.values[0]
-                        val ay = event.values[1]
-                        val az = event.values[2]
+                    if (!hasRotationVectorSensor && !hasPhysicalGyroscope && values.size >= 3) {
+                        val ax = values[0]
+                        val ay = values[1]
+                        val az = values[2]
                         rawPitchDeg = Math.toDegrees(atan2(ay.toDouble(), sqrt((ax * ax + az * az).toDouble()))).toFloat()
                         rawRollDeg = Math.toDegrees(atan2((-ax).toDouble(), az.toDouble())).toFloat()
                         publishOrientation()
