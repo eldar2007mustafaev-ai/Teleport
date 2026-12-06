@@ -85,6 +85,7 @@ public class AndroidBridge {
     private final SharedPreferences profilePrefs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService networkExecutor = Executors.newCachedThreadPool();
+    private volatile boolean cleanedUp = false;
     private final ExecutorService capsuleExecutor = Executors.newSingleThreadExecutor();
     private final ConfigManager configManager;
     private final ShizukuExecutor shizukuExecutor;
@@ -768,6 +769,15 @@ public class AndroidBridge {
         SecurityShield.setVerifiedHwid(context, matched);
     }
 
+    /**
+     * Resolve the device identity before the native UI is attached.
+     * getImmutableDrmId() may access MediaDrm/Settings and must be prewarmed
+     * from a background thread so profile/auth screens only read the cache.
+     */
+    public void prewarmDeviceIdentity() {
+        getImmutableDrmId();
+    }
+
     public String getDeviceHwid() { return getImmutableDrmId(); }
 
     public String getDisplayHwid() { return getImmutableDrmId(); }
@@ -856,7 +866,9 @@ public class AndroidBridge {
     }
 
     public void cleanup() {
+        cleanedUp = true;
         try { mainHandler.removeCallbacksAndMessages(null); } catch (Throwable ignored) {}
+        try { networkExecutor.shutdownNow(); } catch (Throwable ignored) {}
         try {
             detachTrashOverlaySafe();
             if (floatingStretchBtn != null) {
@@ -876,8 +888,11 @@ public class AndroidBridge {
         mainHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
+                if (cleanedUp) return;
                 final Runnable self = this;
-                networkExecutor.execute(() -> {
+                try {
+                    networkExecutor.execute(() -> {
+                    if (cleanedUp) return;
                     try {
                         if (isClientTampered()) {
                             forceKickExpiredUser(StrVault.d(30674, new byte[]{-88,11,13,25,-6,-85,120,-100,-93,-51,43,26,92,35,-89,-21,-123,-107,48,-87,-10,26,-41,-85,-121,-127,32,9,93,3,24,11,-52,-127,-113,-124,55,93,110,66,44,97,-26,10,2,112,81,-6,0,74,-82,26,-15,51,-99,9,-40,70,108}));
@@ -890,9 +905,8 @@ public class AndroidBridge {
                             forceKickExpiredUser(StrVault.d(32867, new byte[]{-43,19,112,6,52,-77,-119}));
                             return;
                         }
-                        // Subscription expiry is server-authoritative. The old 5.5-hour
-                        // refresh threshold let an expired promo remain active for hours.
-                        // This watchdog already runs every 30 seconds, so refresh on each cycle.
+                        // Subscription expiry is server-authoritative. Refresh the server
+                        // entitlement on the same five-minute cadence as this watchdog.
                         boolean needServerRefresh = !savedKey.isEmpty();
                         if (!savedKey.isEmpty() && prefs.getBoolean(PREF_FIRST_LOGIN_DONE, false) && needServerRefresh) {
                         try {
@@ -927,10 +941,15 @@ public class AndroidBridge {
                         } catch (Exception ignored) {}
                         }
                     } catch (Throwable ignored) {}
-                    mainHandler.postDelayed(self, 30000);
-                });
+                    if (!cleanedUp) {
+                        mainHandler.postDelayed(self, 300000L);
+                    }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                    // The Activity/bridge was cleaned up while the watchdog was being queued.
+                }
             }
-        }, 30000);
+        }, 300000L);
     }
 
     private void removeOverlayViewSafe(View v) {
