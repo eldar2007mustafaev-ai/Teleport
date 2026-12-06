@@ -154,7 +154,7 @@ public class ApiManager {
             if (probeEndpointOnce(cached)) return true;
         }
         String[] endpoints = getApiEndpoints();
-        if (endpoints.length == 0) return false;
+        if (endpoints == null || endpoints.length == 0) return false;
         int limit = Math.min(4, endpoints.length);
         CompletionService<String> cs = new ExecutorCompletionService<>(raceExecutor);
         List<Future<String>> futures = new ArrayList<>(limit);
@@ -194,7 +194,20 @@ public class ApiManager {
     private static volatile String lastNetErrorCode = StrVault.d(60862, new byte[]{-50,-58,-106,18,-78,-52,-48});
     private static volatile String lastServerSigHeader = "";
     private static volatile String lastIssuedNativeTicket = "";
+    private static volatile long lastServerClockOffsetMs = 0L;
+    private static volatile boolean hasServerClockOffset = false;
     public static String getLastIssuedNativeTicket() { return lastIssuedNativeTicket; }
+    public static long getServerClockOffsetMs() { return lastServerClockOffsetMs; }
+    public static boolean hasServerClockOffset() { return hasServerClockOffset; }
+    private static void recordServerClockMs(long serverEpochMs) {
+        if (serverEpochMs > 1_600_000_000_000L) {
+            long offset = serverEpochMs - System.currentTimeMillis();
+            if (Math.abs(offset) <= 86400_000L) {
+                lastServerClockOffsetMs = offset;
+                hasServerClockOffset = true;
+            }
+        }
+    }
 
     private static String getBaseHost() {
         String h = NativeGuard.getApiHost();
@@ -723,7 +736,7 @@ public class ApiManager {
         }
 
         String[] endpoints = getApiEndpoints();
-        if (endpoints.length == 0) {
+        if (endpoints == null || endpoints.length == 0) {
             lastNetErrorCode = StrVault.d(45409, new byte[]{-6,5,-70,-2,118,-41,-119,-106,35,-20});
             return StrVault.d(48992, new byte[]{38,81,-40,-95,121,-50,23,-4,-124,78,-31,-60,-2,55,-48,47,-3,9,-73,69,26,56,43,82,-33,-16,-47,-90,90,81,-93});
         }
@@ -782,6 +795,7 @@ public class ApiManager {
             // If server returns server_ts, reject stale replayed captures (> 24h drift)
             long srvTs = obj.optLong(StrVault.d(48320, new byte[]{-104,-38,-73,82,45,126,-100,-68,55}), 0L);
             if (srvTs > 1_600_000_000L) {
+                recordServerClockMs(srvTs * 1000L);
                 long nowSec = System.currentTimeMillis() / 1000L;
                 if (Math.abs(nowSec - srvTs) > 86400L) {
                     return false;
@@ -814,6 +828,10 @@ public class ApiManager {
             }
             ResponseBody rb = resp.body();
             if (rb == null) return "";
+            try {
+                java.util.Date srvDate = resp.headers().getDate(StrVault.d(45494, new byte[]{4,64,-104,60}));
+                if (srvDate != null) recordServerClockMs(srvDate.getTime());
+            } catch (Throwable ignored) {}
             String srvSigHdr = resp.header(StrVault.d(57873, new byte[]{-84,-23,106,-18,-108,72,97,-7,-62,-72,-119,-92,61,45,34}));
             lastServerSigHeader = (srvSigHdr != null) ? srvSigHdr.trim() : "";
             String text = rb.string();
