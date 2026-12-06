@@ -2,7 +2,10 @@ name: Build Teleport APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches:
+      - main
+      - master
+      - test/teleport-1.0-build
   workflow_dispatch:
 
 permissions:
