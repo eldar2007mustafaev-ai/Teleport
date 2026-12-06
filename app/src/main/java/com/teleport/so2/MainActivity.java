@@ -247,6 +247,9 @@ public class MainActivity extends Activity {
                 SecurityShield.startBackgroundGuard(MainActivity.this);
                 TeleportEngine.init(MainActivity.this);
                 final AndroidBridge bridge = new AndroidBridge(MainActivity.this);
+                // Resolve MediaDrm/Android ID on this boot worker, not when a UI
+                // screen first asks for the HWID (profile/auth screen construction).
+                bridge.prewarmDeviceIdentity();
                 activeBridge = bridge;
 
                 runOnUiThread(() -> {
@@ -284,6 +287,7 @@ public class MainActivity extends Activity {
                         }
                         toggleFloatingButton(false);
                     } catch (Throwable t) {
+                        android.util.Log.e("TeleportUI", "UI initialization failed", t);
                         bootStatus.setTextColor(Color.parseColor(StrVault.d(45177, new byte[]{93,-94,-52,38,-75,38,42})));
                         bootStatus.setText(StrVault.d(48760, new byte[]{77,-9,21,-46,-50,-92,96,55,5,-63,49,-102,-27,-17,43}) + t.getClass().getSimpleName() + StrVault.d(52343, new byte[]{12,-41}) + t.getMessage());
                     }
@@ -292,6 +296,7 @@ public class MainActivity extends Activity {
                 TeleportEngine.requestShizukuPermissionIfNeeded();
                 healBrokenTouchTimeouts();
             } catch (Throwable t) {
+                android.util.Log.e("TeleportUI", "UI boot worker failed", t);
                 runOnUiThread(() -> {
                     bootStatus.setTextColor(Color.parseColor(StrVault.d(55926, new byte[]{-17,-40,80,52,-62,126,-110})));
                     bootStatus.setText(StrVault.d(59509, new byte[]{15,11,33,-24,38,8,-100,33,67,-90,-103,-103}) + t.getClass().getSimpleName() + StrVault.d(5092, new byte[]{-96,92}) + t.getMessage());
@@ -795,54 +800,32 @@ public class MainActivity extends Activity {
             return;
         }
 
-        SharedPreferences prefs = getSharedPreferences(StrVault.d(10242, new byte[]{21,-92,93,4,124,-121,71,-61,-105,-66,124,122,-28,14,-30,-85,-42,73}), Context.MODE_PRIVATE);
-        String cleanRatio = (ratio == null || ratio.trim().isEmpty()) ? StrVault.d(13825, new byte[]{-65,-2,-118}) : ratio.trim();
-        prefs.edit().putString(StrVault.d(17408, new byte[]{-41,85,-123,85,-92,-19,69,-76,71,83,-49,83,3}), cleanRatio).apply();
-
-        DisplayMetrics dm = new DisplayMetrics();
-        windowManager.getDefaultDisplay().getRealMetrics(dm);
-
-        int savedBaseShort = prefs.getInt(StrVault.d(20991, new byte[]{-120,26,42,8,66,-87,-2,58,15,106,12,-88,74,-126,-75}), 0);
-        int savedBaseLong = prefs.getInt(StrVault.d(24574, new byte[]{-13,-62,14,32,-46,-12,25,19,50,61,-18,-11,-60,-45}), 0);
-
-        if (savedBaseShort <= 0 || savedBaseLong <= 0) {
-            savedBaseShort = Math.min(dm.widthPixels, dm.heightPixels);
-            savedBaseLong = Math.max(dm.widthPixels, dm.heightPixels);
-            prefs.edit()
-                    .putInt(StrVault.d(28157, new byte[]{22,105,82,89,-126,-26,-128,23,22,-109,-10,116,-89,59,49}), savedBaseShort)
-                    .putInt(StrVault.d(31740, new byte[]{-116,56,-66,-81,63,40,-121,-28,60,-14,-84,101,68,127}), savedBaseLong)
-                    .apply();
-        }
-
-        final int baseShort = savedBaseShort;
-        int targetLong;
-        if (StrVault.d(35323, new byte[]{109,-27,18}).equals(cleanRatio)) {
-            targetLong = Math.round(baseShort * 5f / 4f);
-        } else if (StrVault.d(38906, new byte[]{-74,32,97}).equals(cleanRatio)) {
-            targetLong = Math.round(baseShort * 4f / 3f);
-        } else if (StrVault.d(42489, new byte[]{-76,-77,-16}).equals(cleanRatio)) {
-            targetLong = Math.round(baseShort * 3f / 2f);
-        } else if (StrVault.d(46072, new byte[]{61,46,-60,-84,64}).equals(cleanRatio)) {
-            targetLong = Math.round(baseShort * 16f / 10f);
-        } else {
-            targetLong = Math.round(baseShort * 16f / 9f);
-        }
-
-        if ((targetLong & 1) == 1) targetLong++;
-        final int finalLong = targetLong;
-
-        int currentRot = windowManager.getDefaultDisplay().getRotation();
-        final int lockUserRot = (currentRot == Surface.ROTATION_270) ? 3 : 1;
-
-        isStretchedActive = true;
-        runOnUiThread(() -> {
-            updateFloatingBubbleAppearance();
-            Toast.makeText(MainActivity.this, StrVault.d(29215, new byte[]{110,-93,-5,-38,-90,-29,123,-127,-76,110,-118,75,-47,127,108,45,46,3}) + cleanRatio + StrVault.d(29256, new byte[]{-64,-113,-77,-108,127,-26,44,-117,76,63,-33,64,-69,-52,-107,94}), Toast.LENGTH_SHORT).show();
-        });
-
-        TeleportEngine.applyAspectRatioStretch(cleanRatio);
-        screenMetricsValid = false;
-        cachedTrashValid = false;
+        final String cleanRatio = (ratio == null || ratio.trim().isEmpty()) ? "16:9" : ratio.trim().toUpperCase(java.util.Locale.US);
+        // Run WindowManager/Shizuku operations off the UI thread. Do not mark the
+        // floating button active or report success until the requested override is verified.
+        new Thread(() -> {
+            final String appliedSize = TeleportEngine.applyAspectRatioStretchSync(cleanRatio);
+            runOnUiThread(() -> {
+                if (appliedSize != null && !appliedSize.isEmpty()) {
+                    isStretchedActive = true;
+                    screenMetricsValid = false;
+                    cachedTrashValid = false;
+                    updateFloatingBubbleAppearance();
+                    Toast.makeText(MainActivity.this,
+                            StrVault.d(29215, new byte[]{110,-93,-5,-38,-90,-29,123,-127,-76,110,-118,75,-47,127,108,45,46,3}) +
+                                    cleanRatio + " (" + appliedSize + ")",
+                            Toast.LENGTH_SHORT).show();
+                } else {
+                    isStretchedActive = false;
+                    updateFloatingBubbleAppearance();
+                    String reason = TeleportEngine.getLastStretchErrorReason();
+                    if (reason == null || reason.trim().isEmpty()) {
+                        reason = "Android не подтвердил применение разрешения. Проверь Shizuku и повтори попытку.";
+                    }
+                    Toast.makeText(MainActivity.this, reason, Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "Teleport-Stretch-Apply").start();
     }
 
     public void resetResolution() {
