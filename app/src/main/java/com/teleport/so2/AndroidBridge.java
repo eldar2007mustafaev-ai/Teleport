@@ -1610,6 +1610,9 @@ public class AndroidBridge {
 
     public String getAvailableFpsTiersCsv() {
         int[] tiers = TeleportEngine.getAvailableFpsTiers();
+        // Some OEM refresh-rate providers can return null during early UI startup.
+        // Expose an empty CSV instead of dereferencing a null array through the JS bridge.
+        if (tiers == null || tiers.length == 0) return "";
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < tiers.length; i++) {
             if (i > 0) sb.append(",");

@@ -394,7 +394,10 @@ public class TeleportEngine {
     }
 
     public static int[] getAvailableFpsTiers() {
-        return OemRefreshUnlockLib.getAvailableTiers(getDeviceMaxRefreshRate(), deviceSupportedRefreshRates);
+        int[] tiers = OemRefreshUnlockLib.getAvailableTiers(
+                getDeviceMaxRefreshRate(), deviceSupportedRefreshRates);
+        // Keep callers safe when an OEM-specific refresh-rate probe has no result.
+        return tiers != null ? tiers : new int[0];
     }
 
     public static int snapFpsToSystemTier(int rawFps) {
