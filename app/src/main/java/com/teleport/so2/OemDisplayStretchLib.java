@@ -114,15 +114,47 @@ final class OemDisplayStretchLib {
 
     private static boolean isRequestedSizeActive(String wmArg) {
         try {
-            String state = runReliableWmShell("wm size; cmd window size");
+            // OEMs differ in whether `wm size` is implemented by the legacy wm
+            // command or by cmd window. Query both independently; some builds return
+            // an empty result for one command even though the other reports the state.
+            String state = runReliableWmShell("wm size 2>&1; cmd window size 2>&1; wm size -d 0 2>&1; cmd window size -d 0 2>&1");
             if (state == null || state.isEmpty()) return false;
             Pattern override = Pattern.compile("(?im)^\\s*Override size:\\s*(\\d+)x(\\d+)\\s*$");
             Matcher matcher = override.matcher(state);
             while (matcher.find()) {
                 if ((matcher.group(1) + "x" + matcher.group(2)).equals(wmArg)) return true;
             }
+            // A few OEM implementations print the active logical size using a
+            // different label. Never count the physical panel line as an override.
+            Pattern logical = Pattern.compile("(?im)^\\s*(?:Current|Logical|Forced) size:\\s*(\\d+)x(\\d+)\\s*$");
+            matcher = logical.matcher(state);
+            while (matcher.find()) {
+                if ((matcher.group(1) + "x" + matcher.group(2)).equals(wmArg)) return true;
+            }
         } catch (Throwable ignored) {}
         return false;
+    }
+
+    private static boolean trySimpleWmFallback(String wmArg) {
+        // Last-resort compatibility path for OEMs whose shell accepts only one
+        // WindowManager command per process (common on customized Android builds).
+        final String[] commands = new String[] {
+                "wm size " + wmArg,
+                "cmd window size " + wmArg,
+                "wm size -d 0 " + wmArg,
+                "cmd window size -d 0 " + wmArg
+        };
+        for (String command : commands) {
+            try {
+                ShizukuExecutor.CommandResult result = ShizukuManager.execDirectWithOutput(command + " 2>&1");
+                if (isRequestedSizeActive(wmArg)) return true;
+                if (result != null && result.success && result.output != null
+                        && (result.output.contains("Error") || result.output.contains("error"))) {
+                    lastStretchErrorRu = classifyShellErrorRu(result.output);
+                }
+            } catch (Throwable ignored) {}
+        }
+        return isRequestedSizeActive(wmArg);
     }
 
     /**
@@ -173,6 +205,10 @@ final class OemDisplayStretchLib {
         String pass4 = "wm size -d 0 " + wmArg + "; cmd window size -d 0 " + wmArg + "; wm size -d 0; cmd window size -d 0";
         String res4 = runReliableWmShell(pass4);
         if (isRequestedSizeActive(wmArg)) return true;
+        // Independent, single-command attempts avoid shell-chain parsing quirks on
+        // vendor ROMs. Success is based on a fresh WindowManager read-back, not on
+        // the process exit code alone.
+        if (trySimpleWmFallback(wmArg)) return true;
         String stateDiag = runReliableWmShell("wm size; cmd window size");
         String combinedDiag = (res1 == null ? "" : res1) + "\n" + (res2 == null ? "" : res2) + "\n" + res3 + "\n" + (res4 == null ? "" : res4) + "\n" + (stateDiag == null ? "" : stateDiag);
         lastStretchErrorRu = classifyShellErrorRu(combinedDiag);
