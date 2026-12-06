@@ -1272,11 +1272,6 @@ class GyroRadarView(context: Context, private var theme: LiquidTheme) : View(con
     private var pitchDeg = 0f
     private var rollDeg = 0f
     private var cachedR = 0f
-    private var cachedWidth = -1
-    private var cachedHeight = -1
-    private var cachedAccent = 0
-    private var cachedSecondary = 0
-    private var cachedBright = 0
 
     init {
         // Keep the radar static while idle. A permanent 16-second ValueAnimator
@@ -1287,8 +1282,6 @@ class GyroRadarView(context: Context, private var theme: LiquidTheme) : View(con
     fun setTheme(newTheme: LiquidTheme) {
         theme = newTheme
         cachedR = 0f
-        cachedWidth = -1
-        cachedHeight = -1
         invalidate()
     }
 
@@ -1329,19 +1322,8 @@ class GyroRadarView(context: Context, private var theme: LiquidTheme) : View(con
         val cx = width * 0.5f
         val cy = height * 0.5f
 
-        if (cachedR != s ||
-            cachedWidth != width ||
-            cachedHeight != height ||
-            cachedAccent != theme.accent ||
-            cachedSecondary != theme.sec ||
-            cachedBright != theme.accentBright
-        ) {
+        if (cachedR != s) {
             cachedR = s
-            cachedWidth = width
-            cachedHeight = height
-            cachedAccent = theme.accent
-            cachedSecondary = theme.sec
-            cachedBright = theme.accentBright
             glowPaint.shader = RadialGradient(
                 cx, cy, (88f * s).coerceAtLeast(1f),
                 intArrayOf(
@@ -1418,30 +1400,7 @@ class TouchTestCanvasView(
     private var accentBright: Int,
     private val onTouchCoords: (Int, Int) -> Unit
 ) : View(context) {
-    // Fixed-size circular buffer avoids allocating a Pair and shifting the
-    // remaining points on every ACTION_MOVE event.
-    private val trail = FloatArray(20 * 2)
-    private var trailCount = 0
-    private var trailNext = 0
-    // Pointer devices can deliver substantially more MOVE events than the
-    // display can present. Keep only the newest coordinates and publish at
-    // most once per frame instead of forcing a TextView update per raw event.
-    private var pendingTouchX = 0
-    private var pendingTouchY = 0
-    private var lastPublishedTouchX = Int.MIN_VALUE
-    private var lastPublishedTouchY = Int.MIN_VALUE
-    private var touchPublishScheduled = false
-    private val publishTouchCoords = Runnable {
-        touchPublishScheduled = false
-        if (!isAttachedToWindow) return@Runnable
-        val x = pendingTouchX
-        val y = pendingTouchY
-        if (x != lastPublishedTouchX || y != lastPublishedTouchY) {
-            lastPublishedTouchX = x
-            lastPublishedTouchY = y
-            onTouchCoords(x, y)
-        }
-    }
+    private val trail = ArrayList<Pair<Float, Float>>(24)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -1454,24 +1413,8 @@ class TouchTestCanvasView(
     }
 
     fun clearTrail() {
-        trailCount = 0
-        trailNext = 0
+        trail.clear()
         invalidate()
-    }
-
-    private fun scheduleTouchCoords(x: Int, y: Int) {
-        pendingTouchX = x
-        pendingTouchY = y
-        if (!touchPublishScheduled) {
-            touchPublishScheduled = true
-            postOnAnimation(publishTouchCoords)
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        removeCallbacks(publishTouchCoords)
-        touchPublishScheduled = false
-        super.onDetachedFromWindow()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -1480,13 +1423,10 @@ class TouchTestCanvasView(
                 parent?.requestDisallowInterceptTouchEvent(true)
                 val x = event.x.coerceIn(0f, width.toFloat())
                 val y = event.y.coerceIn(0f, height.toFloat())
-                val pointOffset = trailNext * 2
-                trail[pointOffset] = x
-                trail[pointOffset + 1] = y
-                trailNext = (trailNext + 1) % 20
-                if (trailCount < 20) trailCount++
-                scheduleTouchCoords(x.toInt(), y.toInt())
-                postInvalidateOnAnimation()
+                trail.add(x to y)
+                if (trail.size > 20) trail.removeAt(0)
+                onTouchCoords(x.toInt(), y.toInt())
+                invalidate()
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -1499,14 +1439,9 @@ class TouchTestCanvasView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val n = trailCount
-        if (n == 0) return
-        val first = (trailNext - n + 20) % 20
+        val n = trail.size
         for (i in 0 until n) {
-            val pointIndex = (first + i) % 20
-            val pointOffset = pointIndex * 2
-            val px = trail[pointOffset]
-            val py = trail[pointOffset + 1]
+            val (px, py) = trail[i]
             val frac = (i + 1).toFloat() / n.toFloat()
             dotPaint.color = LiquidGlassCatalog.withAlpha(accentBright, frac * 0.92f)
             val rad = (4f + frac * 4.5f) * density
@@ -1529,11 +1464,6 @@ class StretchPreviewBoxView(context: Context, private var theme: LiquidTheme) : 
         color = Color.argb(118, 255, 255, 255)
     }
     private val innerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private var cachedFillShader: RadialGradient? = null
-    private var cachedShaderWidth = -1
-    private var cachedShaderHeight = -1
-    private var cachedShaderAccent = 0
-    private var cachedShaderSecondary = 0
     private val innerStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = Color.WHITE
@@ -1558,7 +1488,6 @@ class StretchPreviewBoxView(context: Context, private var theme: LiquidTheme) : 
 
     fun setTheme(newTheme: LiquidTheme) {
         theme = newTheme
-        cachedFillShader = null
         invalidate()
     }
 
@@ -1615,30 +1544,15 @@ class StretchPreviewBoxView(context: Context, private var theme: LiquidTheme) : 
         iw *= animValue
         ih *= animValue
         innerRect.set(cx - iw * 0.5f, cy - ih * 0.5f, cx + iw * 0.5f, cy + ih * 0.5f)
-        // The preview animates its inner rectangle every frame. Keep the
-        // radial shader anchored to the stable outer frame so animation frames
-        // reuse one shader instead of allocating a new GPU resource each draw.
-        if (cachedFillShader == null ||
-            cachedShaderWidth != width ||
-            cachedShaderHeight != height ||
-            cachedShaderAccent != theme.accent ||
-            cachedShaderSecondary != theme.sec
-        ) {
-            cachedShaderWidth = width
-            cachedShaderHeight = height
-            cachedShaderAccent = theme.accent
-            cachedShaderSecondary = theme.sec
-            cachedFillShader = RadialGradient(
-                cx - ow * 0.30f, cy - oh * 0.36f, maxOf(ow, oh) * 1.25f,
-                intArrayOf(
-                    Color.argb(82, 255, 255, 255),
-                    LiquidGlassCatalog.withAlpha(theme.accent, 0.36f),
-                    LiquidGlassCatalog.withAlpha(theme.sec, 0.32f)
-                ),
-                floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
-            )
-            innerFillPaint.shader = cachedFillShader
-        }
+        innerFillPaint.shader = RadialGradient(
+            innerRect.left + iw * 0.2f, innerRect.top + ih * 0.14f, maxOf(iw, ih) * 1.25f,
+            intArrayOf(
+                Color.argb(82, 255, 255, 255),
+                LiquidGlassCatalog.withAlpha(theme.accent, 0.36f),
+                LiquidGlassCatalog.withAlpha(theme.sec, 0.32f)
+            ),
+            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+        )
         canvas.drawRoundRect(innerRect, 10f * density, 10f * density, innerFillPaint)
         canvas.drawRoundRect(innerRect, 10f * density, 10f * density, innerStrokePaint)
 

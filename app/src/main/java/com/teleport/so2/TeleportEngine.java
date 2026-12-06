@@ -271,16 +271,25 @@ public class TeleportEngine {
                 physH = isNaturalLandscapeDevice ? natS : natL;
             }
 
+            if (physW < 480 || physH < 480) {
+                return "";
+            }
             boolean panelNaturalLandscape = physW > physH;
             int natS = Math.min(physW, physH);
             int natL = Math.max(physW, physH);
             int tS = natS;
             int tL = natL;
+            boolean shrinkRatio = cleanRatio.startsWith("SHRINK-");
 
-            if (cleanRatio.startsWith("SHRINK-")) {
+            if (shrinkRatio) {
                 int pct = 84;
                 try { pct = Math.max(50, Math.min(96, Integer.parseInt(cleanRatio.substring("SHRINK-".length())))); } catch (Throwable ignored) {}
-                tS = Math.round(natS * (pct / 100.0f));
+                // A shrink preset is a uniform scale, not a change of aspect ratio.
+                // Scaling only the short side made 96/92/88/84/80% modes increasingly
+                // distorted and caused different results on portrait vs landscape panels.
+                float scale = pct / 100.0f;
+                tS = Math.round(natS * scale);
+                tL = Math.round(natL * scale);
             } else if ("1:1".equals(cleanRatio)) {
                 tL = natS;
             } else if ("5:3".equals(cleanRatio) || "PAD-WIDE".equals(cleanRatio)) {
@@ -302,28 +311,27 @@ public class TeleportEngine {
                 return "";
             }
 
-            // Keep true square geometry for 1:1; a forced 640px long side
-            // previously turned smaller square panels into a non-square output.
+            // Preserve the requested geometry on every panel size. Fixed 480x640
+            // minimums used to silently turn 16:9 and other ratios into different
+            // aspect ratios on compact displays.
             boolean squareRatio = "1:1".equals(cleanRatio);
             if (squareRatio) {
-                int side = Math.max(1, Math.min(natS, Math.min(tS, tL)));
-                if ((side & 1) == 1 && side > 1) side -= 1;
+                int side = Math.max(2, Math.min(natS, Math.min(tS, tL)));
+                if ((side & 1) == 1) side -= 1;
                 tS = side;
                 tL = side;
-            } else {
-                if (tS < 480) tS = 480;
-                if (tL < 640) tL = 640;
             }
-            if ((tS & 1) == 1) tS += 1;
-            if ((tL & 1) == 1) tL += 1;
 
-            if (!squareRatio && panelNaturalLandscape && tL > natL) {
-                float down = (float) natL / (float) Math.max(1, tL);
-                tL = natL;
-                tS = Math.max(480, Math.round(tS * down));
-            }
-            if ((tS & 1) == 1) tS += 1;
-            if ((tL & 1) == 1) tL += 1;
+            // WindowManager expects practical, positive dimensions. Round down to
+            // even values so the ratio error stays bounded and never grows a side.
+            tS = Math.max(2, tS - (tS & 1));
+            tL = Math.max(2, tL - (tL & 1));
+
+            // Do not clamp wide presets to the panel's native long side.
+            // A 21:9 virtual display on a 20:9 panel must be allowed to request
+            // a virtual long side larger than the physical panel; clamping here
+            // silently converted 21:9 back to the device's native aspect ratio.
+            // WindowManager validates whether the device/OEM accepts that override.
             int outW = panelNaturalLandscape ? tL : tS;
             int outH = panelNaturalLandscape ? tS : tL;
 

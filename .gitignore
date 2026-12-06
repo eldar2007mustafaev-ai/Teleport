@@ -2,3 +2,9 @@
 
 # Private Android signing material
 app/keystore.jks
+# Private SO2 server runtime data
+server/.env
+server/.api_secret
+server/so2_teleport.db
+server/so2_teleport.db-*
+server/chat_avatars/
