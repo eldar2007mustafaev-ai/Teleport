@@ -41,6 +41,7 @@ add_library(
 
 set(SO2_HARDENED_FLAGS
         -O3
+        -fno-math-errno
         -fvisibility=hidden
         -ffunction-sections
         -fdata-sections
@@ -74,6 +75,7 @@ target_link_options(
 
 find_library(log-lib log)
 find_library(z-lib z)
+find_library(android-lib android)
 
 target_link_libraries(
         so2
@@ -84,15 +86,16 @@ target_link_libraries(
         so2_oem_firmware
         ${log-lib}
         ${z-lib}
+        ${android-lib}
         dl
         m
 )
 
-# Native Full-Res Plasticine Vulkan Mipmap LOD-Bias Layer (100% Native Resolution, LOD +12)
+# Native Vulkan Frame/LOD Layer (hardened symbol visibility & strip-all)
 add_library(
         VkLayer_tp_lod
         SHARED
         vk_layer_tp_lod.cpp
 )
-target_compile_options(VkLayer_tp_lod PRIVATE -O3 -ffunction-sections -fdata-sections -fno-rtti)
-target_link_options(VkLayer_tp_lod PRIVATE -Wl,--gc-sections -Wl,--build-id=none)
+target_compile_options(VkLayer_tp_lod PRIVATE ${SO2_HARDENED_FLAGS})
+target_link_options(VkLayer_tp_lod PRIVATE -Wl,--gc-sections -Wl,--strip-all -Wl,--build-id=none)

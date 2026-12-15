@@ -19,7 +19,6 @@
 #include <sys/ptrace.h>
 #include <sys/prctl.h>
 #include <zlib.h>
-#include "embedded_ui.h"
 #include "shield_seal.h"
 #include "raw_syscall.h"
 #ifdef __ANDROID__
@@ -305,13 +304,6 @@ static bool verify_cert_sha256_internal(const std::string &actualCertHex) {
     return ct_equals(actual, expected);
 }
 
-static bool verify_html_sha256_internal(const uint8_t *data, size_t len) {
-    std::string expected = to_lower_ascii(std::string(EMBEDDED_UI_SHA256));
-    if (expected.empty()) return false;
-    uint8_t digest[32];
-    sha256_bytes(data, len, digest);
-    return ct_equals(to_lower_ascii(to_hex(digest, 32)), expected);
-}
 
 // === LOCK 2: ANTI-DEBUG / ANTI-FRIDA / ANTI-HOOK WATCHDOG ===
 static bool is_tracer_attached() {
@@ -1242,6 +1234,7 @@ static jint jni_m0_check_env_code(
     if (jPmIsProxy == JNI_TRUE) return 2;
     if (jKillerClassFound == JNI_TRUE) return 3;
     if (!verify_cert_sha256_internal(actualCert)) return 4;
+    if (!so2_shield::verify_runtime_app_cert_and_flags(env, expectedPkg, get_pinned_cert_sha256(), sha256_bytes)) return 4;
     const char *ldPreload = getenv(SO2_OBF("LD_PRELOAD").c_str());
     if (ldPreload && ldPreload[0] != '\0') return 5;
     if (is_tracer_attached()) return 5;
@@ -1269,15 +1262,8 @@ static jboolean jni_m1_check_env(
     return JNI_TRUE;
 }
 
-static jboolean jni_m2_verify_html(JNIEnv *env, jclass, jbyteArray jHtmlBytes) {
-    if (!jHtmlBytes) { hard_kill_now(); return JNI_FALSE; }
-    jsize len = env->GetArrayLength(jHtmlBytes);
-    if (len < 256) { hard_kill_now(); return JNI_FALSE; }
-    jbyte *bytes = env->GetByteArrayElements(jHtmlBytes, nullptr);
-    bool ok = verify_html_sha256_internal(reinterpret_cast<const uint8_t *>(bytes), static_cast<size_t>(len));
-    env->ReleaseByteArrayElements(jHtmlBytes, bytes, JNI_ABORT);
-    if (!ok) { hard_kill_now(); return JNI_FALSE; }
-    return JNI_TRUE;
+static jboolean jni_m2_verify_html(JNIEnv *, jclass, jbyteArray) {
+    return is_prelogin_6locks_ok() ? JNI_TRUE : JNI_FALSE;
 }
 
 static jboolean jni_m3_is_integrity_ok(JNIEnv *, jclass) {
@@ -1303,34 +1289,8 @@ static jstring jni_m6_get_pub_key(JNIEnv *env, jclass) {
 }
 
 static jbyteArray jni_m7_load_ui_bytes(JNIEnv *env, jclass) {
-    if (!is_prelogin_6locks_ok()) {
-        hard_kill_now();
-        return nullptr;
-    }
-    static const uint8_t seed[32] = {
-        0x73, 0x19, 0xA4, 0x5E, 0xC2, 0x8B, 0x3D, 0xF1,
-        0x64, 0x2A, 0x97, 0xE8, 0x11, 0x55, 0xD9, 0x4C,
-        0x82, 0x37, 0xB6, 0x0F, 0x6E, 0xC5, 0x29, 0x91,
-        0xA8, 0x43, 0x7D, 0x1E, 0xF4, 0x50, 0x2B, 0x9C
-    };
-    std::vector<uint8_t> comp(EMBEDDED_UI_ENC_LEN);
-    for (size_t i = 0; i < EMBEDDED_UI_ENC_LEN; ++i) {
-        uint8_t k = static_cast<uint8_t>(seed[i & 31] ^ ((i * 73 + 0xA7) & 0xFF) ^ (((i >> 8) * 31) & 0xFF));
-        comp[i] = static_cast<uint8_t>(EMBEDDED_UI_ENC[i] ^ k);
-    }
-    uLongf destLen = static_cast<uLongf>(EMBEDDED_UI_RAW_LEN);
-    std::vector<uint8_t> raw(destLen);
-    if (uncompress(raw.data(), &destLen, comp.data(), static_cast<uLong>(comp.size())) != Z_OK) {
-        hard_kill_now();
-        return nullptr;
-    }
-    if (!verify_html_sha256_internal(raw.data(), static_cast<size_t>(destLen))) {
-        hard_kill_now();
-        return nullptr;
-    }
-    jbyteArray arr = env->NewByteArray(static_cast<jsize>(destLen));
-    if (arr) env->SetByteArrayRegion(arr, 0, static_cast<jsize>(destLen), reinterpret_cast<const jbyte *>(raw.data()));
-    return arr;
+    if (!is_prelogin_6locks_ok()) { hard_kill_now(); return nullptr; }
+    return env->NewByteArray(0);
 }
 
 static jboolean jni_m8_is_session_active(JNIEnv *, jclass) {
@@ -1367,17 +1327,8 @@ static jboolean jni_m12_verify_hmac(JNIEnv *env, jclass, jstring jPayload, jstri
     return ct_equals(to_lower_ascii(compute_daily_hmac_internal(p, d)), to_lower_ascii(sig)) ? JNI_TRUE : JNI_FALSE;
 }
 
-static jboolean jni_m13_is_html_tampered(JNIEnv *env, jclass, jbyteArray jHtmlBytes) {
-    if (!jHtmlBytes) return JNI_TRUE;
-    jsize len = env->GetArrayLength(jHtmlBytes);
-    if (len < 256) return JNI_TRUE;
-    jbyte *bytes = env->GetByteArrayElements(jHtmlBytes, nullptr);
-    std::string html(reinterpret_cast<const char *>(bytes), static_cast<size_t>(len));
-    env->ReleaseByteArrayElements(jHtmlBytes, bytes, JNI_ABORT);
-    if (html.find(SO2_OBF("SO2TELEPORT_QUANTUM_V9_SEAL")) == std::string::npos ||
-        html.find(SO2_OBF("pollLicenseExpiration")) == std::string::npos) return JNI_TRUE;
-    if (is_blacklisted_str(to_lower_ascii(html))) return JNI_TRUE;
-    return verify_html_sha256_internal(reinterpret_cast<const uint8_t *>(html.data()), html.size()) ? JNI_FALSE : JNI_TRUE;
+static jboolean jni_m13_is_html_tampered(JNIEnv *, jclass, jbyteArray) {
+    return is_prelogin_6locks_ok() ? JNI_FALSE : JNI_TRUE;
 }
 
 static jboolean jni_m14_is_blacklisted(JNIEnv *env, jclass, jstring jVal) {
@@ -1496,6 +1447,20 @@ static jstring jni_m19_get_secret(JNIEnv *env, jclass, jint slot) {
         if (!is_7lock_session_valid()) return env->NewStringUTF("");
         static const uint8_t enc[5] = {0xd9, 0xf7, 0x14, 0x31, 0x4e};
         return env->NewStringUTF(stream_decode(enc, 5, 0xB9).c_str());
+    } else if (slot == 21) {
+        // v291 Auth Ed25519 raw 32-byte public key (Base64), available pre-login under 6-lock guard
+        static const uint8_t enc[44] = {0xa2, 0xff, 0x2f, 0x48, 0x61, 0x0e, 0xaa, 0xa3, 0xc9, 0xa4, 0x86, 0x65, 0x17, 0x2e, 0x5e, 0xb6, 0xcb, 0xc1, 0xfe, 0x3c, 0x3e, 0x1f, 0x47, 0x67, 0xed, 0xd1, 0xfc, 0x9b, 0x19, 0x59, 0x7a, 0x27, 0x5e, 0xa9, 0x9a, 0xe8, 0xd1, 0x16, 0x11, 0x58, 0x6b, 0x77, 0xbd, 0xce};
+        return env->NewStringUTF(stream_decode(enc, 44, 0xCA).c_str());
+    } else if (slot == 22) {
+        // v291 Let's Encrypt ISRG Root X1 SPKI SHA-256 backup pin for permanent HTTPS domain
+        static const uint8_t enc[51] = {0xf2, 0xc4, 0x2e, 0x58, 0x20, 0x06, 0xfc, 0xbd, 0xac, 0xaf, 0xcb, 0x32, 0x37, 0x3f, 0x5f, 0xb5, 0xa7, 0xeb, 0xd2, 0x2d, 0x14, 0x29, 0x4e, 0x4d, 0x9b, 0x80, 0xc7, 0xd0, 0x2e, 0x29, 0x6f, 0x51, 0x6d, 0x8d, 0xad, 0xd2, 0xdd, 0x01, 0x09, 0x7b, 0x53, 0x4a, 0xa6, 0xd2, 0xfa, 0xe0, 0x0d, 0x04, 0x29, 0x71, 0xe2};
+        return env->NewStringUTF(stream_decode(enc, 51, 0xDB).c_str());
+    } else if (slot == 23) {
+        // v291 Reserved: Permanent HTTPS domain for CertificatePinner (populated when domain is bound)
+        return env->NewStringUTF("");
+    } else if (slot == 24) {
+        // v291 Reserved: Permanent HTTPS leaf SPKI SHA-256 pin (populated when domain cert is issued)
+        return env->NewStringUTF("");
     }
     return env->NewStringUTF("");
 }
@@ -2107,7 +2072,7 @@ static jboolean jni_m37_verify_session_ticket(JNIEnv *env, jclass, jstring jKey,
     struct timespec nowRt{};
     if (clock_gettime(CLOCK_REALTIME, &nowRt) == 0 && nowRt.tv_sec > 1600000000L) {
         int64_t age = static_cast<int64_t>(nowRt.tv_sec) - tktSec;
-        if (age < -300 || age > 86400) {
+        if (age < -900 || age > 86400) {
             return JNI_FALSE;
         }
     }
@@ -2139,12 +2104,230 @@ static jstring jni_m40_get_oem_firmware_json(JNIEnv *env, jclass) {
     return env->NewStringUTF(js.c_str());
 }
 
-static JNINativeMethod gBridgeMethods[41];
+
+// === v276 NATIVE OPAQUE PURE-DIGIT CONFIG SEAL / OPEN (m41 / m42) ===
+// Encrypts user config payload strictly inside libso2.so with random 8-byte nonce,
+// SHA-256 CTR stream cipher, 64-bit HMAC-SHA256 authentication tag, and base-10 grouped digits.
+// Zero readable settings in exported text — looks like pure random digits and changes on every export!
+static void decode_share_cfg_secret(uint8_t out[32]) {
+    static const uint8_t kShareEnc[32] = {
+        0x71, 0xc4, 0x3b, 0x92, 0xe8, 0x15, 0x6a, 0xdf,
+        0x48, 0xb3, 0x0e, 0x97, 0x2c, 0xf1, 0x56, 0x89,
+        0xd4, 0x1f, 0x72, 0xa5, 0x38, 0xc9, 0x60, 0xeb,
+        0x53, 0x86, 0x1d, 0xfe, 0x41, 0x9c, 0x27, 0xb0
+    };
+    for (int i = 0; i < 32; ++i) {
+        uint8_t m = static_cast<uint8_t>(0xA5 ^ ((i * 59 + 0x1D) & 0xFF));
+        out[i] = static_cast<uint8_t>(kShareEnc[i] ^ m);
+    }
+}
+
+static std::string share_bytes_to_grouped_digits(const std::vector<uint8_t> &raw) {
+    if (raw.empty()) return "";
+    std::vector<uint8_t> digits;
+    digits.reserve(raw.size() * 3);
+    digits.push_back(0);
+    for (uint8_t b : raw) {
+        uint32_t carry = static_cast<uint32_t>(b);
+        for (size_t i = 0; i < digits.size(); ++i) {
+            uint32_t val = static_cast<uint32_t>(digits[i]) * 256u + carry;
+            digits[i] = static_cast<uint8_t>(val % 10u);
+            carry = val / 10u;
+        }
+        while (carry > 0u) {
+            digits.push_back(static_cast<uint8_t>(carry % 10u));
+            carry /= 10u;
+        }
+    }
+    std::string out;
+    out.reserve(digits.size() + digits.size() / 6 + 4);
+    size_t count = 0;
+    for (size_t i = digits.size(); i > 0; --i) {
+        if (count > 0 && (count % 6) == 0) out.push_back('-');
+        out.push_back(static_cast<char>('0' + digits[i - 1]));
+        ++count;
+    }
+    return out;
+}
+
+static bool share_grouped_digits_to_bytes(const std::string &text, std::vector<uint8_t> &outBytes) {
+    outBytes.clear();
+    std::vector<uint8_t> dec;
+    dec.reserve(text.size());
+    for (char ch : text) {
+        if (ch >= '0' && ch <= '9') {
+            dec.push_back(static_cast<uint8_t>(ch - '0'));
+        }
+    }
+    if (dec.size() < 30 || dec.size() > 2400) return false;
+    std::vector<uint8_t> acc;
+    acc.reserve(dec.size() / 2 + 8);
+    acc.push_back(0);
+    for (uint8_t d : dec) {
+        uint32_t carry = static_cast<uint32_t>(d);
+        for (size_t i = 0; i < acc.size(); ++i) {
+            uint32_t val = static_cast<uint32_t>(acc[i]) * 10u + carry;
+            acc[i] = static_cast<uint8_t>(val & 0xFFu);
+            carry = val >> 8u;
+        }
+        while (carry > 0u) {
+            acc.push_back(static_cast<uint8_t>(carry & 0xFFu));
+            carry >>= 8u;
+        }
+    }
+    outBytes.resize(acc.size());
+    for (size_t i = 0; i < acc.size(); ++i) {
+        outBytes[i] = acc[acc.size() - 1 - i];
+    }
+    return true;
+}
+
+static jstring jni_m41_seal_share_config(JNIEnv *env, jclass, jstring jPlain) {
+    if (!jPlain || !is_prelogin_6locks_ok()) return env->NewStringUTF("");
+    const char *c = env->GetStringUTFChars(jPlain, nullptr);
+    std::string plain = c ? std::string(c) : "";
+    if (c) env->ReleaseStringUTFChars(jPlain, c);
+    if (plain.empty() || plain.size() > 512) return env->NewStringUTF("");
+
+    uint8_t secret[32];
+    decode_share_cfg_secret(secret);
+
+    uint8_t nonce[8] = {0};
+    int urFd = so2_rawsys::sys_openat(AT_FDCWD, SO2_OBF("/dev/urandom").c_str(), O_RDONLY | O_CLOEXEC, 0);
+    if (urFd >= 0) {
+        (void)so2_rawsys::sys_read(urFd, nonce, sizeof(nonce));
+        so2_rawsys::sys_close(urFd);
+    } else {
+        int64_t m = monotonic_sec();
+        memcpy(nonce, &m, sizeof(nonce));
+    }
+
+    std::string encDomain = SO2_OBF("TPSHARE_ENC_V1");
+    std::vector<uint8_t> cipher(plain.size());
+    uint32_t blkIdx = 0;
+    size_t offset = 0;
+    while (offset < plain.size()) {
+        uint8_t beBlk[4] = {
+            static_cast<uint8_t>((blkIdx >> 24) & 0xFF),
+            static_cast<uint8_t>((blkIdx >> 16) & 0xFF),
+            static_cast<uint8_t>((blkIdx >> 8) & 0xFF),
+            static_cast<uint8_t>(blkIdx & 0xFF)
+        };
+        Sha256Ctx h;
+        sha256_init(&h);
+        sha256_update(&h, secret, 32);
+        sha256_update(&h, reinterpret_cast<const uint8_t *>(encDomain.data()), encDomain.size());
+        sha256_update(&h, nonce, sizeof(nonce));
+        sha256_update(&h, beBlk, 4);
+        uint8_t ks[32];
+        sha256_final(&h, ks);
+        size_t take = (plain.size() - offset) < 32 ? (plain.size() - offset) : 32;
+        for (size_t j = 0; j < take; ++j) {
+            cipher[offset + j] = static_cast<uint8_t>(plain[offset + j]) ^ ks[j];
+        }
+        offset += take;
+        ++blkIdx;
+    }
+
+    std::vector<uint8_t> pkt;
+    pkt.reserve(1 + 8 + 2 + cipher.size() + 8);
+    pkt.push_back(0xA7u);
+    pkt.insert(pkt.end(), nonce, nonce + sizeof(nonce));
+    pkt.push_back(static_cast<uint8_t>((cipher.size() >> 8) & 0xFF));
+    pkt.push_back(static_cast<uint8_t>(cipher.size() & 0xFF));
+    pkt.insert(pkt.end(), cipher.begin(), cipher.end());
+
+    std::string macDomain = SO2_OBF("TPSHARE_MAC_V1");
+    std::vector<uint8_t> macMsg;
+    macMsg.reserve(macDomain.size() + pkt.size());
+    macMsg.insert(macMsg.end(), macDomain.begin(), macDomain.end());
+    macMsg.insert(macMsg.end(), pkt.begin(), pkt.end());
+    uint8_t mac[32];
+    hmac_sha256_raw(secret, 32, macMsg.data(), macMsg.size(), mac);
+    memset(secret, 0, sizeof(secret));
+
+    pkt.insert(pkt.end(), mac, mac + 8);
+    std::string grouped = share_bytes_to_grouped_digits(pkt);
+    return env->NewStringUTF(grouped.c_str());
+}
+
+static jstring jni_m42_open_share_config(JNIEnv *env, jclass, jstring jCode) {
+    if (!jCode || !is_prelogin_6locks_ok()) return env->NewStringUTF("");
+    const char *c = env->GetStringUTFChars(jCode, nullptr);
+    std::string code = c ? std::string(c) : "";
+    if (c) env->ReleaseStringUTFChars(jCode, c);
+    if (code.empty() || code.size() > 3000) return env->NewStringUTF("");
+
+    std::vector<uint8_t> pkt;
+    if (!share_grouped_digits_to_bytes(code, pkt)) {
+        return env->NewStringUTF("");
+    }
+    if (pkt.size() < 20 || pkt[0] != 0xA7u) {
+        return env->NewStringUTF("");
+    }
+    uint16_t cLen = static_cast<uint16_t>((static_cast<uint16_t>(pkt[9]) << 8) | static_cast<uint16_t>(pkt[10]));
+    if (cLen == 0 || cLen > 512 || pkt.size() != (11u + static_cast<size_t>(cLen) + 8u)) {
+        return env->NewStringUTF("");
+    }
+
+    uint8_t secret[32];
+    decode_share_cfg_secret(secret);
+
+    std::string macDomain = SO2_OBF("TPSHARE_MAC_V1");
+    std::vector<uint8_t> macMsg;
+    macMsg.reserve(macDomain.size() + 11u + static_cast<size_t>(cLen));
+    macMsg.insert(macMsg.end(), macDomain.begin(), macDomain.end());
+    macMsg.insert(macMsg.end(), pkt.begin(), pkt.begin() + 11 + cLen);
+    uint8_t expMac[32];
+    hmac_sha256_raw(secret, 32, macMsg.data(), macMsg.size(), expMac);
+
+    uint8_t diff = 0;
+    for (int i = 0; i < 8; ++i) {
+        diff |= static_cast<uint8_t>(expMac[i] ^ pkt[11 + cLen + i]);
+    }
+    if (diff != 0) {
+        memset(secret, 0, sizeof(secret));
+        return env->NewStringUTF("");
+    }
+
+    const uint8_t *nonce = &pkt[1];
+    std::string encDomain = SO2_OBF("TPSHARE_ENC_V1");
+    std::string plain;
+    plain.resize(cLen);
+    uint32_t blkIdx = 0;
+    size_t offset = 0;
+    while (offset < cLen) {
+        uint8_t beBlk[4] = {
+            static_cast<uint8_t>((blkIdx >> 24) & 0xFF),
+            static_cast<uint8_t>((blkIdx >> 16) & 0xFF),
+            static_cast<uint8_t>((blkIdx >> 8) & 0xFF),
+            static_cast<uint8_t>(blkIdx & 0xFF)
+        };
+        Sha256Ctx h;
+        sha256_init(&h);
+        sha256_update(&h, secret, 32);
+        sha256_update(&h, reinterpret_cast<const uint8_t *>(encDomain.data()), encDomain.size());
+        sha256_update(&h, nonce, 8);
+        sha256_update(&h, beBlk, 4);
+        uint8_t ks[32];
+        sha256_final(&h, ks);
+        size_t take = (cLen - offset) < 32 ? (cLen - offset) : 32;
+        for (size_t j = 0; j < take; ++j) {
+            plain[offset + j] = static_cast<char>(pkt[11 + offset + j] ^ ks[j]);
+        }
+        offset += take;
+        ++blkIdx;
+    }
+    memset(secret, 0, sizeof(secret));
+    return env->NewStringUTF(plain.c_str());
+}
+
+static JNINativeMethod gBridgeMethods[43];
 static std::vector<std::string> g_jni_str_pool;
 
 static void init_obf_jni_table_once() {
     if (!g_jni_str_pool.empty()) return;
-    g_jni_str_pool.reserve(82);
+    g_jni_str_pool.reserve(86);
     g_jni_str_pool.push_back(SO2_OBF("m0"));
     g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;Ljava/lang/String;ZZ)I"));
     gBridgeMethods[0] = {g_jni_str_pool[0].c_str(), g_jni_str_pool[1].c_str(), reinterpret_cast<void *>(jni_m0_check_env_code)};
@@ -2268,6 +2451,12 @@ static void init_obf_jni_table_once() {
     g_jni_str_pool.push_back(SO2_OBF("m40"));
     g_jni_str_pool.push_back(SO2_OBF("()Ljava/lang/String;"));
     gBridgeMethods[40] = {g_jni_str_pool[80].c_str(), g_jni_str_pool[81].c_str(), reinterpret_cast<void *>(jni_m40_get_oem_firmware_json)};
+    g_jni_str_pool.push_back(SO2_OBF("m41"));
+    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;)Ljava/lang/String;"));
+    gBridgeMethods[41] = {g_jni_str_pool[82].c_str(), g_jni_str_pool[83].c_str(), reinterpret_cast<void *>(jni_m41_seal_share_config)};
+    g_jni_str_pool.push_back(SO2_OBF("m42"));
+    g_jni_str_pool.push_back(SO2_OBF("(Ljava/lang/String;)Ljava/lang/String;"));
+    gBridgeMethods[42] = {g_jni_str_pool[84].c_str(), g_jni_str_pool[85].c_str(), reinterpret_cast<void *>(jni_m42_open_share_config)};
 }
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
@@ -2317,8 +2506,8 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
     init_obf_jni_table_once();
     init_lock5_elf_baseline(gBridgeMethods, sizeof(gBridgeMethods));
 
-    static const uint8_t cls_enc[32] = {0xe0, 0xc1, 0x20, 0x47, 0x63, 0x57, 0xbd, 0x99, 0xeb, 0xe9, 0xd7, 0x34, 0x40, 0x79, 0x46, 0xe6, 0xdc, 0xd9, 0xd1, 0x15, 0x22, 0x16, 0x73, 0x45, 0xa8, 0x85, 0xd7, 0xc2, 0x36, 0x1e, 0x7e, 0x61};
-    std::string clsName = stream_decode(cls_enc, 32, 0xD9);
+    static const uint8_t cls_enc[21] = {0xe0, 0xc1, 0x20, 0x47, 0x63, 0x57, 0xbd, 0x99, 0xeb, 0xe9, 0xd7, 0x34, 0x40, 0x79, 0x46, 0xe6, 0xdc, 0xd1, 0x8d, 0x11, 0x2b};
+    std::string clsName = stream_decode(cls_enc, 21, 0xD9);
     jclass cls = env->FindClass(clsName.c_str());
     if (!cls) {
         return JNI_ERR;

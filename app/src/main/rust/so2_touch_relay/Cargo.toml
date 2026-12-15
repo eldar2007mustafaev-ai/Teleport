@@ -4,6 +4,7 @@ version = "141.0.0"
 edition = "2021"
 
 [dependencies]
+libc = "0.2"
 so2_evdev = { path = "../libs/so2_evdev" }
 so2_uinput = { path = "../libs/so2_uinput" }
 so2_snap_dsp = { path = "../libs/so2_snap_dsp" }

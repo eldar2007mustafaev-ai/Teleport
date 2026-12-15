@@ -1,16 +1,21 @@
--optimizationpasses 5
+-optimizationpasses 7
 -allowaccessmodification
--repackageclasses 'o0'
+-mergeinterfacesaggressively
+-flattenpackagehierarchy ''
 -overloadaggressively
 -renamesourcefileattribute ""
 -ignorewarnings
 -dontwarn **
 
+# Unicode Homoglyph Obfuscation + Aggressive Identifier Obfuscation
 -obfuscationdictionary dict.txt
 -classobfuscationdictionary dict.txt
--packageobfuscationdictionary dict.txt
+-packageobfuscationdictionary pkg_dict.txt
 
-# Strip Android logs & Kotlin null-check parameter names from DEX
+# Strip Kotlin Metadata, annotations, generics, parameter names & debug tables
+-keepattributes Exceptions
+
+# Strip Android logs, Java logging, OkHttp debug logs & Kotlin Intrinsics null-check English strings
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);
     public static int v(...);
@@ -20,84 +25,108 @@
     public static int e(...);
     public static int wtf(...);
 }
+-assumenosideeffects class java.util.logging.Logger {
+    public void fine(...);
+    public void finer(...);
+    public void finest(...);
+    public void info(...);
+    public void warning(...);
+    public void log(...);
+}
+-assumenosideeffects class okhttp3.internal.platform.Platform {
+    public void log(...);
+    public void logCloseableLeak(...);
+}
 -assumenosideeffects class kotlin.jvm.internal.Intrinsics {
+    public static void checkNotNull(java.lang.Object, java.lang.String);
     public static void checkNotNullParameter(java.lang.Object, java.lang.String);
     public static void checkNotNullExpressionValue(java.lang.Object, java.lang.String);
     public static void checkExpressionValueIsNotNull(java.lang.Object, java.lang.String);
     public static void checkParameterIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkReturnedValueIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkFieldIsNotNull(java.lang.Object, java.lang.String);
 }
 
-# Single harmless-named JNI gateway registered via JNI_OnLoad -> RegisterNatives
--keep class com.teleport.so2.GlMetricsBridge {
+# Strip OkHttp non-Android JVM platform shims
+-assumevalues class okhttp3.internal.platform.BouncyCastlePlatform$Companion {
+    public boolean isSupported() return false;
+}
+-assumevalues class okhttp3.internal.platform.ConscryptPlatform$Companion {
+    public boolean isSupported() return false;
+}
+-assumevalues class okhttp3.internal.platform.OpenJSSEPlatform$Companion {
+    public boolean isSupported() return false;
+}
+-assumevalues class okhttp3.internal.platform.Jdk8WithJettyBootPlatform$Companion {
+    public okhttp3.internal.platform.Platform buildIfSupported() return null;
+}
+
+# JNI gateway registered via JNI_OnLoad -> RegisterNatives (com.teleport.so2.O0Il)
+-keep class com.teleport.so2.O0Il {
     public static boolean isLoaded();
     public static native <methods>;
 }
 
-# Honeypot bait classes intentionally kept in com.teleport.so2 (patching them trips C++ delayed poison crash)
--keep class com.teleport.so2.LicenseKeyValidator { *; }
--keep class com.teleport.so2.AntiCrackGuard { *; }
--keep class com.teleport.so2.TeleportProBridge { *; }
--keep class com.teleport.so2.VipUnlockManager { *; }
--keep class com.teleport.so2.ShizukuPremiumUnlock { *; }
--keep class com.teleport.so2.KeyBypassController { *; }
--keep class com.teleport.so2.SignatureBypassPatch { *; }
--keep class com.teleport.so2.OfflineLicenseCracker { *; }
--keep class com.teleport.so2.RootCloakBypass { *; }
--keep class com.teleport.so2.PremiumEntitlementGate { *; }
--keep class com.teleport.so2.AntiTamperDisabler { *; }
--keep class com.teleport.so2.TouchEngineUnlocker { *; }
--keep class com.teleport.so2.FreeVipActivator { *; }
--keep class com.teleport.so2.ServerBypassEngine { *; }
--keep class com.teleport.so2.LicenseCheckDisabler { *; }
--keep class com.teleport.so2.HwidSpoofUnlock { *; }
--keep class com.teleport.so2.ProFeatureUnlocker { *; }
--keep class com.teleport.so2.CrackPatchHelper { *; }
--keep class com.teleport.so2.AuthTokenForger { *; }
--keep class com.teleport.so2.AntiDebugBypass { *; }
--keep class com.teleport.so2.RelayTokenGenerator { *; }
--keep class com.teleport.so2.PulseKillDisabler { *; }
--keep class com.teleport.so2.DexSealBypass { *; }
--keep class com.teleport.so2.FullUnlockManager { *; }
+# Runtime trap classes kept active AND obfuscated into Unicode Homoglyph packages/identifiers
+-keep,allowobfuscation class com.teleport.so2.p5.** { *; }
+-keep,allowobfuscation class com.teleport.so2.p6.** { *; }
+-keep,allowobfuscation class com.teleport.so2.p7.** { *; }
+-keep,allowobfuscation class com.teleport.so2.p8.** { *; }
 
-# Keep build-generated decoy classes in DEX AND obfuscate + move them into o0 alongside real classes
--keep,allowobfuscation class com.teleport.so2.auth.** { *; }
--keep,allowobfuscation class com.teleport.so2.crypto.** { *; }
--keep,allowobfuscation class com.teleport.so2.net.** { *; }
--keep,allowobfuscation class com.teleport.so2.engine.** { *; }
--keep,allowobfuscation class com.teleport.so2.shield.** { *; }
--keep,allowobfuscation class com.teleport.so2.ui.** { *; }
--keep,allowobfuscation class com.teleport.so2.bridge.** { *; }
--keep,allowobfuscation class com.teleport.so2.config.** { *; }
--keep,allowobfuscation class com.teleport.so2.telemetry.** { *; }
--keep,allowobfuscation class com.teleport.so2.dsp.** { *; }
--keep,allowobfuscation class com.teleport.so2.nativeio.** { *; }
--keep,allowobfuscation class com.teleport.so2.runtime.** { *; }
--keep,allowobfuscation class com.teleport.so2.pulse.** { *; }
--keep,allowobfuscation class com.teleport.so2.display.** { *; }
--keep,allowobfuscation class com.teleport.so2.kernel.** { *; }
--keep,allowobfuscation class com.teleport.so2.vault.** { *; }
--keep,allowobfuscation class com.teleport.so2.attest.** { *; }
--keep,allowobfuscation class com.teleport.so2.trap.** { *; }
--keep,allowobfuscation class com.teleport.so2.shader.** { *; }
--keep,allowobfuscation class com.teleport.so2.ipc.** { *; }
--keep,allowobfuscation class org.vault.cipher.core.** { *; }
--keep,allowobfuscation class org.vault.seal.merkle.** { *; }
--keep,allowobfuscation class io.glass.render.agsl.** { *; }
--keep,allowobfuscation class io.glass.motion.spring.** { *; }
--keep,allowobfuscation class net.shield.tls.pin.** { *; }
--keep,allowobfuscation class net.shield.pulse.sync.** { *; }
--keep,allowobfuscation class com.input.evdev.cal.** { *; }
--keep,allowobfuscation class com.input.uinput.bus.** { *; }
--keep,allowobfuscation class com.sys.compat.oem.** { *; }
--keep,allowobfuscation class com.sys.guard.runtime.** { *; }
+# 600 opaque build-generated decoy classes obfuscated into 40 Unicode Homoglyph folders
+-keep,allowobfuscation class com.teleport.so2.d00.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d01.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d02.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d03.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d04.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d05.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d06.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d07.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d08.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d09.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d10.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d11.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d12.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d13.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d14.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d15.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d16.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d17.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d18.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d19.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d20.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d21.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d22.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d23.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d24.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d25.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d26.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d27.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d28.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d29.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d30.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d31.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d32.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d33.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d34.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d35.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d36.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d37.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d38.** { *; }
+-keep,allowobfuscation class com.teleport.so2.d39.** { *; }
 
-# Shizuku & AIDL binder
--keep class rikka.shizuku.** { *; }
+# Minimal Shizuku IPC contract (ShizukuProvider for Manifest + moe.shizuku AIDL; rest of rikka.shizuku obfuscated!)
+-keep class rikka.shizuku.ShizukuProvider { *; }
 -keep class moe.shizuku.** { *; }
--keep class com.teleport.so2.IShellService { *; }
--keep class com.teleport.so2.IShellService$** { *; }
--keep class com.teleport.so2.ShizukuShellUserService { *; }
+-keep class com.teleport.so2.l0OI { *; }
+-keep class com.teleport.so2.l0OI$** { *; }
+-keep class com.teleport.so2.l0IO { *; }
 
-# Crypto & JSON
--keep class org.bouncycastle.** { *; }
+# JSON
 -keep class org.json.** { *; }
+
+# Preserve enum values()/valueOf() so R8 aggressive optimization never breaks Kotlin when-switch arrays
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}

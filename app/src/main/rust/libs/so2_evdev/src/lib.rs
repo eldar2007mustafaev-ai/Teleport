@@ -2,32 +2,12 @@
 
 use so2_oem_compat::{classify_touch_device, DeviceTouchProfile};
 
-use std::ffi::{c_char, c_int, c_long, c_uint, CString};
-use std::mem::size_of;
-
-pub const O_RDONLY: c_int = 0;
-pub const O_WRONLY: c_int = 1;
-pub const O_RDWR: c_int = 2;
-pub const O_NONBLOCK: c_int = 0x800;
-
-pub const POLLIN: i16 = 0x0001;
-pub const POLLERR: i16 = 0x0008;
-pub const POLLHUP: i16 = 0x0010;
-pub const POLLNVAL: i16 = 0x0020;
-
-pub const EINTR: c_int = 4;
-pub const EAGAIN: c_int = 11;
-
-pub const SIGHUP: c_int = 1;
-pub const SIGINT: c_int = 2;
-pub const SIGUSR1: c_int = 10;
-pub const SIGPIPE: c_int = 13;
-pub const SIGTERM: c_int = 15;
-pub const SIG_IGN: usize = 1;
-
-pub const PRIO_PROCESS: c_int = 0;
-pub const SCHED_FIFO: c_int = 1;
-pub const CLOCK_MONOTONIC: c_int = 1;
+pub use libc::{
+    CLOCK_MONOTONIC, EAGAIN, EINTR, O_NONBLOCK, O_RDONLY, O_RDWR, O_WRONLY, POLLERR, POLLHUP,
+    POLLIN, POLLNVAL, POLLOUT, PRIO_PROCESS, SCHED_FIFO, SIGHUP, SIGINT, SIGPIPE, SIGTERM, SIGUSR1, SIG_IGN,
+};
+use std::ffi::{c_int, c_uint, CString};
+use std::mem::{size_of, zeroed};
 
 pub const EV_SYN: u16 = 0;
 pub const EV_KEY: u16 = 1;
@@ -59,6 +39,7 @@ pub const ABS_MT_PRESSURE: u16 = 0x3a;
 pub const ABS_MT_DISTANCE: u16 = 0x3b;
 
 pub const EVIOCGRAB: c_uint = 0x4004_4590;
+pub const EVIOCSCLOCKID: c_uint = 0x4004_45a0;
 
 #[inline]
 pub const fn eviocgid() -> c_uint {
@@ -100,27 +81,23 @@ pub const fn eviocgabs(abs: u8) -> c_uint {
     ioc(2, b'E', 0x40 + abs, size_of::<InputAbsInfo>() as u32)
 }
 
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-pub struct TimeVal {
-    pub tv_sec: c_long,
-    pub tv_usec: c_long,
-}
+pub type TimeVal = libc::timeval;
+pub type TimeSpec = libc::timespec;
 
 #[repr(C)]
-#[derive(Copy, Clone, Default)]
-pub struct TimeSpec {
-    pub tv_sec: c_long,
-    pub tv_nsec: c_long,
-}
-
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
+#[derive(Copy, Clone)]
 pub struct InputEvent {
     pub time: TimeVal,
     pub type_: u16,
     pub code: u16,
     pub value: i32,
+}
+
+impl Default for InputEvent {
+    #[inline]
+    fn default() -> Self {
+        unsafe { zeroed() }
+    }
 }
 
 #[repr(C)]
@@ -143,45 +120,18 @@ pub struct InputId {
     pub version: u16,
 }
 
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-pub struct PollFd {
-    pub fd: c_int,
-    pub events: i16,
-    pub revents: i16,
-}
-
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-pub struct SchedParam {
-    pub sched_priority: c_int,
-}
-
-extern "C" {
-    fn open(path: *const c_char, oflag: c_int, ...) -> c_int;
-    fn close(fd: c_int) -> c_int;
-    fn ioctl(fd: c_int, req: c_uint, ...) -> c_int;
-    fn usleep(usec: c_uint) -> c_int;
-    fn clock_gettime(clk_id: c_int, tp: *mut TimeSpec) -> c_int;
-    fn setpriority(which: c_int, who: c_uint, prio: c_int) -> c_int;
-    fn sched_setscheduler(pid: c_int, policy: c_int, param: *const SchedParam) -> c_int;
-
-    #[cfg(target_os = "android")]
-    fn __errno() -> *mut c_int;
-    #[cfg(not(target_os = "android"))]
-    fn __errno_location() -> *mut c_int;
-}
+pub type PollFd = libc::pollfd;
 
 #[inline]
 pub fn last_errno() -> c_int {
     unsafe {
         #[cfg(target_os = "android")]
         {
-            *__errno()
+            *libc::__errno()
         }
         #[cfg(not(target_os = "android"))]
         {
-            *__errno_location()
+            *libc::__errno_location()
         }
     }
 }
@@ -216,9 +166,19 @@ pub fn clamp_f(v: f32, lo: f32, hi: f32) -> f32 {
 
 #[inline]
 pub fn monotonic_ms() -> i64 {
-    let mut ts = TimeSpec::default();
-    if unsafe { clock_gettime(CLOCK_MONOTONIC, &mut ts) } == 0 {
+    let mut ts: TimeSpec = unsafe { zeroed() };
+    if unsafe { libc::clock_gettime(CLOCK_MONOTONIC, &mut ts) } == 0 {
         (ts.tv_sec as i64) * 1000 + (ts.tv_nsec as i64) / 1_000_000
+    } else {
+        0
+    }
+}
+
+#[inline]
+pub fn monotonic_us() -> i64 {
+    let mut ts: TimeSpec = unsafe { zeroed() };
+    if unsafe { libc::clock_gettime(CLOCK_MONOTONIC, &mut ts) } == 0 {
+        (ts.tv_sec as i64) * 1_000_000 + (ts.tv_nsec as i64) / 1_000
     } else {
         0
     }
@@ -226,9 +186,23 @@ pub fn monotonic_ms() -> i64 {
 
 pub fn boost_realtime_priority() {
     unsafe {
-        setpriority(PRIO_PROCESS, 0, -20);
-        let sp = SchedParam { sched_priority: 28 };
-        sched_setscheduler(0, SCHED_FIFO, &sp);
+        // High-priority normal nice (-19) + light SCHED_FIFO(1) prevents RT starvation stalls
+        libc::setpriority(PRIO_PROCESS as _, 0 as _, -19);
+        let mut sp: libc::sched_param = zeroed();
+        sp.sched_priority = 1;
+        libc::sched_setscheduler(0, SCHED_FIFO, &sp);
+    }
+}
+
+/// Drops a helper thread (and any forked shell/dumpsys child) back to low-priority SCHED_OTHER
+/// so background orientation checks NEVER inherit SCHED_FIFO and NEVER freeze touch or game frames!
+pub fn drop_background_priority() {
+    unsafe {
+        // Linux / Android kernel ABI: SCHED_NORMAL / SCHED_OTHER is always 0
+        const SCHED_NORMAL_ABI: c_int = 0;
+        let sp: libc::sched_param = zeroed();
+        libc::sched_setscheduler(0, SCHED_NORMAL_ABI, &sp);
+        libc::setpriority(PRIO_PROCESS as _, 0 as _, 10);
     }
 }
 
@@ -288,7 +262,7 @@ impl Default for TouchDevice {
             has_btn_tool_finger: false,
             is_protocol_a: false,
             coord_scale: 1.0,
-            oem_clone_name: "fts_ts",
+            oem_clone_name: "hwc_ts",
             min_pause_ms: 3.0,
             max_pause_ms: 6.0,
             palm_bezel_pct: 74,
@@ -390,6 +364,10 @@ pub struct SlotState {
     pub entropy_seed: u64,
     pub anti_rail_streak: u8,
     pub last_aux_breathe_ms: i64,
+    pub v_intent_accum: f32,
+    pub last_hw_move_us: i64,
+    pub last_spd_s: f32,
+    pub boost_ema: f32,
 }
 
 impl SlotState {
@@ -405,8 +383,8 @@ impl SlotState {
         self.need_pause_brake = false;
         self.pending_hard_brake = false;
         self.hard_brake_due_ms = 0;
-        self.last_touch_major = 0;
-        self.last_width_major = 0;
+        // v273 Bugfix: keep real kernel last_touch_major/last_width_major cache across pending_down
+        // so emit_down_aux sends authentic hardware contact size instead of falling back to 0!
         self.has_dirty_touch_major = false;
         self.has_dirty_pressure = false;
         self.accum_x = 0.0;
@@ -462,6 +440,10 @@ impl SlotState {
         self.inertia_vy = 0.0;
         self.anti_rail_streak = 0;
         self.last_aux_breathe_ms = 0;
+        self.v_intent_accum = 0.0;
+        self.last_hw_move_us = 0;
+        self.last_spd_s = 0.0;
+        self.boost_ema = 0.0;
     }
 }
 
@@ -469,94 +451,95 @@ fn is_excluded_device_name(name_lower: &str) -> bool {
     if name_lower.is_empty() {
         return false;
     }
-    name_lower.contains("uinput")
-        || name_lower.contains("so2-")
-        || name_lower.contains("touchrelay")
-        || name_lower.contains("virtual")
-        || name_lower.contains("fingerprint")
-        || name_lower.contains("goodix_fp")
-        || name_lower.contains("fpc1020")
-        || name_lower.contains("silead")
-        || name_lower.contains("stylus")
-        || name_lower.contains("wacom")
-        || name_lower.contains("mouse")
-        || name_lower.contains("trackpad")
-        || name_lower.contains("gamepad")
-        || name_lower.contains("keyboard")
-        || name_lower.contains("keypad")
-        || name_lower.contains("pwrkey")
-        || name_lower.contains("headset")
-        || name_lower.contains("hall")
-        || name_lower.contains("proximity")
-        || name_lower.contains("side_touch")
-        || name_lower.contains("airtrigger")
-        || name_lower.contains("scrcpy")
-        || name_lower.contains("uhid")
+    name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x23, 0xbe, 0x37, 0x39, 0x5e, 0xb3], 0x39, 0xfe))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xad, 0xc7, 0xf2, 0xc6], 0x76, 0x48))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x2b, 0x39, 0xd2, 0xb7, 0xfe, 0x16, 0xbf, 0x07, 0x7b, 0x75], 0x37, 0x5d))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x10, 0x42, 0xd9, 0x94, 0xcf, 0xf4, 0x29], 0x2a, 0x45))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x0f, 0x44, 0x4e, 0x4e, 0x3b, 0x24, 0x98, 0xab, 0x64, 0x42, 0x9b], 0x7a, 0x68))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x9b, 0x53, 0x21, 0x97, 0x4c, 0x8a, 0xd1, 0xb8, 0xa8], 0x82, 0xeb))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xb2, 0xf5, 0xe5, 0x17, 0x09, 0x56, 0x9b], 0xc8, 0x63))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x36, 0x19, 0xef, 0xf7, 0x23, 0xda], 0x81, 0x26))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xbd, 0xf9, 0x21, 0x8f, 0x57, 0x40], 0x67, 0x2b))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x24, 0x94, 0x91, 0x59, 0x1e], 0x40, 0x1a))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xe1, 0xa4, 0x62, 0x9c, 0xed], 0x2f, 0xad))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xdf, 0x04, 0x13, 0x69, 0xc9, 0xde, 0xb1, 0x3c], 0x6f, 0x39))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xf6, 0xcd, 0x5f, 0xbf, 0x2e, 0x78, 0xef], 0x89, 0xd8))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xc6, 0x69, 0x00, 0x9e, 0x74, 0xc9, 0x53, 0x89], 0x87, 0x38))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xb7, 0x23, 0xd8, 0x5a, 0xfd, 0x67], 0x8e, 0x9b))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x19, 0x6f, 0xb9, 0x5c, 0xa1, 0xef], 0xe3, 0x3c))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xd9, 0xf2, 0xc8, 0x8b, 0xcf, 0x34, 0x5c], 0x99, 0x02))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x9a, 0xf7, 0xb8, 0x73], 0x9e, 0xc7))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xa9, 0x22, 0x53, 0xc9, 0x1e, 0x80, 0x4a, 0x8d, 0x32], 0xd2, 0xac))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xdf, 0x44, 0x2f, 0x56, 0x71, 0xa1, 0x78, 0xc3, 0x10, 0x72], 0xf6, 0x5b))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x02, 0x0c, 0xf0, 0x60, 0x96, 0x2d, 0xca, 0x4b, 0x56, 0xdc], 0x65, 0xb5))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x1e, 0x64, 0xa8, 0xc4, 0x65, 0xb5], 0x09, 0xdf))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x42, 0x30, 0x83, 0x4e], 0x18, 0x8b))
 }
 
 fn is_known_touchscreen_hint(name_lower: &str) -> bool {
-    name_lower.contains("touch")
-        || name_lower.contains("fts")
-        || name_lower.contains("gt9")
-        || name_lower.contains("goodix")
-        || name_lower.contains("synaptics")
-        || name_lower.contains("syna")
-        || name_lower.contains("novatek")
-        || name_lower.contains("nvt")
-        || name_lower.contains("nt36")
-        || name_lower.contains("ilitek")
-        || name_lower.contains("ili")
-        || name_lower.contains("himax")
-        || name_lower.contains("hx83")
-        || name_lower.contains("focaltech")
-        || name_lower.contains("focal")
-        || name_lower.contains("sec_ts")
-        || name_lower.contains("samsung_ts")
-        || name_lower.contains("s3908")
-        || name_lower.contains("s3706")
-        || name_lower.contains("xiaomi")
-        || name_lower.contains("oplus")
-        || name_lower.contains("vivo_ts")
-        || name_lower.contains("mtk-tpd")
-        || name_lower.contains("tpd")
-        || name_lower.contains("atmel")
-        || name_lower.contains("mxt")
-        || name_lower.contains("elan")
-        || name_lower.contains("chipone")
-        || name_lower.contains("raydium")
-        || name_lower.contains("ts_input")
+    name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xa5, 0xba, 0x39, 0x9d, 0xb8], 0x22, 0xf5))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x7f, 0xe4, 0x1f], 0x17, 0x30))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x96, 0x35, 0xf8], 0x7b, 0x4f))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x27, 0xb3, 0x72, 0xf3, 0xd7, 0x30], 0xf9, 0xb0))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xf6, 0x73, 0xdc, 0xac, 0xf9, 0x2f, 0x5c, 0xdf, 0xf4], 0x43, 0xe8))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xa8, 0x16, 0xd8, 0x64], 0xef, 0x86))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xb7, 0xab, 0xdb, 0xae, 0x0a, 0xf6, 0x1d], 0xc8, 0x3c))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x41, 0xad, 0x3e], 0x8e, 0x2a))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xe5, 0xf7, 0xf2, 0x5c], 0xae, 0xf1))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xe0, 0x3a, 0xc3, 0x59, 0xbd, 0x81], 0xa8, 0x84))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x72, 0xe7, 0x5b], 0x3e, 0xd9))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x8e, 0xfe, 0x12, 0xef, 0x7d], 0x5a, 0x23))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x55, 0x5f, 0xe4, 0x72], 0xf0, 0xee))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x54, 0xcb, 0xa7, 0xe9, 0x71, 0x1b, 0x94, 0x4c, 0x51], 0x8c, 0x48))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x1a, 0xc3, 0x58, 0xdb, 0x41], 0xa6, 0x9f))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x41, 0xbf, 0x8e, 0xcb, 0xa6, 0x37], 0x6a, 0x9c))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x57, 0x7e, 0xa8, 0x70, 0xc6, 0x08, 0x66, 0xda, 0x19, 0xcf], 0xa0, 0x41))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x30, 0x8f, 0x0a, 0xce, 0x9a], 0xcd, 0x96))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xc9, 0xb1, 0xf7, 0x58, 0xab], 0x99, 0xe9))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x7a, 0x7d, 0x71, 0xe5, 0xf4, 0x36], 0xb7, 0xd7))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xb8, 0x87, 0x4a, 0x07, 0x2b], 0xc1, 0x6a))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x46, 0xe5, 0x54, 0x92, 0x9b, 0xc4, 0x46], 0xf8, 0xe7))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x48, 0xe3, 0x71, 0x49, 0x1a, 0x20, 0x59], 0x9d, 0x3b))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x97, 0x78, 0x0a], 0x70, 0xb2))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x70, 0x75, 0x69, 0x25, 0xcb], 0xc7, 0x13))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x52, 0xd5, 0x33], 0x46, 0xbd))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xe7, 0x1e, 0x5b, 0xfc], 0x9c, 0x01))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xff, 0xe1, 0xc6, 0xdd, 0xae, 0xcc, 0x79], 0x89, 0x8d))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0xec, 0x8e, 0x98, 0xe4, 0x84, 0xb5, 0xbd], 0xe1, 0x9e))
+        || name_lower.contains(&so2_fortress_rt::decode_rt_str2(&[0x25, 0x7f, 0x8e, 0xd0, 0x13, 0x97, 0x97, 0x6f], 0xdf, 0x77))
 }
 
-/// Discovers the real primary hardware touchscreen while filtering out clones, fingerprint sensors & styluses.
-pub fn discover_touchscreen() -> TouchDevice {
+fn discover_touchscreen_pass(allow_virtual_sysfs: bool) -> TouchDevice {
     let mut best = TouchDevice::default();
     let mut best_score: i64 = -1;
 
     for i in 0..128 {
-        if let Ok(link) = std::fs::read_link(format!("/sys/class/input/event{}", i)) {
-            if link.to_string_lossy().contains("/virtual/") {
-                continue;
+        if !allow_virtual_sysfs {
+            if let Ok(link) = std::fs::read_link(format!("/sys/class/input/event{}", i)) {
+                if link.to_string_lossy().contains("/virtual/") {
+                    continue;
+                }
             }
         }
         let path = format!("/dev/input/event{}", i);
         let Ok(cpath) = CString::new(path.as_str()) else {
             continue;
         };
-        let fd = unsafe { open(cpath.as_ptr(), O_RDONLY | O_NONBLOCK) };
+        let fd = unsafe { libc::open(cpath.as_ptr(), O_RDONLY | O_NONBLOCK) };
         if fd < 0 {
             continue;
         }
 
         let mut dev_name = [0u8; 128];
         unsafe {
-            ioctl(fd, eviocgname(127), dev_name.as_mut_ptr());
+            libc::ioctl(fd, (eviocgname(127)) as _, dev_name.as_mut_ptr());
         }
         let end = dev_name.iter().position(|&b| b == 0).unwrap_or(dev_name.len());
         let name_str = String::from_utf8_lossy(&dev_name[..end]).into_owned();
         let name_lower = name_str.to_ascii_lowercase();
 
         if is_excluded_device_name(&name_lower) {
-            unsafe { close(fd); }
+            unsafe { libc::close(fd); }
             continue;
         }
 
@@ -565,29 +548,29 @@ pub fn discover_touchscreen() -> TouchDevice {
         let mut abs_bits = [0u8; 8];
         let mut prop_bits = [0u8; 4];
 
-        let has_abs = unsafe { ioctl(fd, eviocgbit(0, ev_bits.len() as u32), ev_bits.as_mut_ptr()) } >= 0
+        let has_abs = unsafe { libc::ioctl(fd, (eviocgbit(0, ev_bits.len() as u32)) as _, ev_bits.as_mut_ptr()) } >= 0
             && test_bit(&ev_bits, EV_ABS as usize);
 
         if has_abs
-            && unsafe { ioctl(fd, eviocgbit(EV_ABS as u8, abs_bits.len() as u32), abs_bits.as_mut_ptr()) } >= 0
+            && unsafe { libc::ioctl(fd, (eviocgbit(EV_ABS as u8, abs_bits.len() as u32)) as _, abs_bits.as_mut_ptr()) } >= 0
             && test_bit(&abs_bits, ABS_MT_POSITION_X as usize)
             && test_bit(&abs_bits, ABS_MT_POSITION_Y as usize)
         {
-            let _ = unsafe { ioctl(fd, eviocgbit(EV_KEY as u8, key_bits.len() as u32), key_bits.as_mut_ptr()) };
+            let _ = unsafe { libc::ioctl(fd, (eviocgbit(EV_KEY as u8, key_bits.len() as u32)) as _, key_bits.as_mut_ptr()) };
             // Skip dedicated pen/stylus digitizers if they don't report BTN_TOOL_FINGER
             if test_bit(&key_bits, BTN_TOOL_PEN as usize) && !test_bit(&key_bits, BTN_TOOL_FINGER as usize) {
-                unsafe { close(fd); }
+                unsafe { libc::close(fd); }
                 continue;
             }
 
             let mut abs_x = InputAbsInfo::default();
             let mut abs_y = InputAbsInfo::default();
-            if unsafe { ioctl(fd, eviocgabs(ABS_MT_POSITION_X as u8), &mut abs_x) } >= 0
-                && unsafe { ioctl(fd, eviocgabs(ABS_MT_POSITION_Y as u8), &mut abs_y) } >= 0
+            if unsafe { libc::ioctl(fd, (eviocgabs(ABS_MT_POSITION_X as u8)) as _, &mut abs_x) } >= 0
+                && unsafe { libc::ioctl(fd, (eviocgabs(ABS_MT_POSITION_Y as u8)) as _, &mut abs_y) } >= 0
                 && abs_x.maximum > 200
                 && abs_y.maximum > 200
             {
-                let direct = unsafe { ioctl(fd, eviocgprop(prop_bits.len() as u32), prop_bits.as_mut_ptr()) } >= 0
+                let direct = unsafe { libc::ioctl(fd, (eviocgprop(prop_bits.len() as u32)) as _, prop_bits.as_mut_ptr()) } >= 0
                     && test_bit(&prop_bits, INPUT_PROP_DIRECT as usize);
                 let has_btn_touch = test_bit(&key_bits, BTN_TOUCH as usize);
                 let has_mt_slot = test_bit(&abs_bits, ABS_MT_SLOT as usize);
@@ -614,7 +597,7 @@ pub fn discover_touchscreen() -> TouchDevice {
                     best.path = path;
                     best.name = name_str;
                     let mut phys_buf = [0u8; 128];
-                    if unsafe { ioctl(fd, eviocgphys(127), phys_buf.as_mut_ptr()) } >= 0 {
+                    if unsafe { libc::ioctl(fd, (eviocgphys(127)) as _, phys_buf.as_mut_ptr()) } >= 0 {
                         let pend = phys_buf.iter().position(|&b| b == 0).unwrap_or(phys_buf.len());
                         best.phys = String::from_utf8_lossy(&phys_buf[..pend]).into_owned();
                     }
@@ -626,7 +609,7 @@ pub fn discover_touchscreen() -> TouchDevice {
                     best.init_y = clamp_i(abs_y.value, abs_y.minimum, abs_y.maximum);
 
                     let mut slot_info = InputAbsInfo::default();
-                    if unsafe { ioctl(fd, eviocgabs(ABS_MT_SLOT as u8), &mut slot_info) } >= 0 {
+                    if unsafe { libc::ioctl(fd, (eviocgabs(ABS_MT_SLOT as u8)) as _, &mut slot_info) } >= 0 {
                         best.init_slot = clamp_i(slot_info.value, 0, 15) as usize;
                     } else {
                         best.init_slot = 0;
@@ -638,7 +621,7 @@ pub fn discover_touchscreen() -> TouchDevice {
 
                     if best.has_touch_major {
                         let mut tm = InputAbsInfo::default();
-                        if unsafe { ioctl(fd, eviocgabs(ABS_MT_TOUCH_MAJOR as u8), &mut tm) } >= 0
+                        if unsafe { libc::ioctl(fd, (eviocgabs(ABS_MT_TOUCH_MAJOR as u8)) as _, &mut tm) } >= 0
                             && tm.maximum > tm.minimum
                         {
                             best.touch_major_min = tm.minimum;
@@ -647,7 +630,7 @@ pub fn discover_touchscreen() -> TouchDevice {
                     }
                     if best.has_width_major {
                         let mut wm = InputAbsInfo::default();
-                        if unsafe { ioctl(fd, eviocgabs(ABS_MT_WIDTH_MAJOR as u8), &mut wm) } >= 0
+                        if unsafe { libc::ioctl(fd, (eviocgabs(ABS_MT_WIDTH_MAJOR as u8)) as _, &mut wm) } >= 0
                             && wm.maximum > wm.minimum
                         {
                             best.width_major_min = wm.minimum;
@@ -656,7 +639,7 @@ pub fn discover_touchscreen() -> TouchDevice {
                     }
                     if best.has_pressure {
                         let mut pr = InputAbsInfo::default();
-                        if unsafe { ioctl(fd, eviocgabs(ABS_MT_PRESSURE as u8), &mut pr) } >= 0
+                        if unsafe { libc::ioctl(fd, (eviocgabs(ABS_MT_PRESSURE as u8)) as _, &mut pr) } >= 0
                             && pr.maximum > pr.minimum
                         {
                             best.pressure_min = pr.minimum;
@@ -683,9 +666,34 @@ pub fn discover_touchscreen() -> TouchDevice {
                 }
             }
         }
-        unsafe { close(fd); }
+        unsafe { libc::close(fd); }
     }
     best
+}
+
+/// Discovers the real primary hardware touchscreen while filtering out clones, fingerprint sensors & styluses.
+/// Falls back to a second pass if OEM sysfs layout marks the panel unexpectedly, preventing false CAL_E1 failures.
+/// Queries the active kernel MT slot index via EVIOCGABS(ABS_MT_SLOT).
+/// Essential after SYN_DROPPED or device reconnect so subsequent ABS_MT_POSITION_X/Y hit the right slot!
+#[inline]
+pub fn query_current_slot(fd: c_int, fallback: usize) -> usize {
+    if fd < 0 {
+        return fallback.min(15);
+    }
+    let mut slot_info = InputAbsInfo::default();
+    if unsafe { libc::ioctl(fd, (eviocgabs(ABS_MT_SLOT as u8)) as _, &mut slot_info) } >= 0 {
+        clamp_i(slot_info.value, 0, 15) as usize
+    } else {
+        fallback.min(15)
+    }
+}
+
+pub fn discover_touchscreen() -> TouchDevice {
+    let primary = discover_touchscreen_pass(false);
+    if primary.valid {
+        return primary;
+    }
+    discover_touchscreen_pass(true)
 }
 
 /// Waits briefly until no finger is touching the screen before EVIOCGRAB.
@@ -695,13 +703,13 @@ pub fn wait_until_fingers_released(src_fd: c_int, max_wait_ms: i64) {
     let mut key_state = [0u8; 96];
     while monotonic_ms() < deadline {
         key_state.fill(0);
-        if unsafe { ioctl(src_fd, eviocgkey(key_state.len() as u32), key_state.as_mut_ptr()) } < 0 {
+        if unsafe { libc::ioctl(src_fd, (eviocgkey(key_state.len() as u32)) as _, key_state.as_mut_ptr()) } < 0 {
             break;
         }
         if !test_bit(&key_state, BTN_TOUCH as usize) {
             break;
         }
-        unsafe { usleep(10_000); }
+        unsafe { libc::usleep(10_000); }
     }
 }
 
@@ -757,18 +765,11 @@ pub fn is_point_in_aim_zone(
     aim_zone_split: bool,
     aim_zone_mode: u8,
 ) -> bool {
-    if !aim_zone_split || aim_zone_mode == 0 {
-        return true;
-    }
-    let (u, v, is_landscape) = map_screen_uv(x, y, dev, surface_rot);
-    // CRITICAL SCROLL FIX: NEVER intercept portrait scrolling with Razor DSP!
-    // In portrait mode, 100% of screen passes through as clean RAW 1:1.
+    let _ = (aim_zone_split, aim_zone_mode);
+    let (u, _v, is_landscape) = map_screen_uv(x, y, dev, surface_rot);
+    // User standard: full right side of screen in horizontal mode (u >= 0.50), full screen in vertical mode.
     if !is_landscape {
-        return false;
-    }
-    if aim_zone_mode == 2 {
-        // Strictly landscape + ALWAYS right half + strictly 1/3 of total screen height!
-        return u >= 0.50 && v >= 0.40 && v <= 0.7334;
+        return true;
     }
     u >= 0.50
 }

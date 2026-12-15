@@ -1,187 +1,39 @@
+use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256};
 use so2_fortress_rt::{ct_eq_bytes, decode_rt_str};
-use std::ffi::{c_char, c_int, c_long, c_uint, CString};
+use std::ffi::CString;
 use std::fs;
+use std::mem::zeroed;
 use std::os::unix::fs::MetadataExt;
 use std::time::SystemTime;
+
+type HmacSha256 = Hmac<Sha256>;
 
 pub fn pid_path() -> String { decode_rt_str(&[0xe5, 0x75, 0x55, 0x2f, 0x1f, 0xaa, 0xc4, 0xa0, 0x71, 0x58, 0x30, 0x4c, 0xf2, 0xc0, 0x80, 0x38, 0x14, 0x29, 0x13, 0xd4, 0xca, 0x9c, 0x6b, 0x4f, 0x1d, 0x0a, 0xed, 0xbf, 0xd8, 0x6d], 0x91) }
 pub fn stat_path() -> String { decode_rt_str(&[0xe7, 0x77, 0x57, 0x2d, 0x1d, 0xa8, 0xc6, 0xa2, 0x73, 0x5a, 0x32, 0x4e, 0xf0, 0xc2, 0x82, 0x3a, 0x16, 0x2b, 0x11, 0xd6, 0xc8, 0x9e, 0x69, 0x4d, 0x1f, 0x08, 0xef, 0xbd, 0xda, 0x6c], 0x93) }
 pub fn cfg_path() -> String { decode_rt_str(&[0xe1, 0x71, 0x51, 0x2b, 0x1b, 0xae, 0xc0, 0xa4, 0x75, 0x5c, 0x34, 0x48, 0xf6, 0xc4, 0x84, 0x3c, 0x10, 0x2d, 0x17, 0xd0, 0xce, 0x98, 0x6f, 0x4b, 0x19, 0x0e, 0xe9, 0xbb, 0xdc, 0x7a], 0x95) }
-pub const CLONE_NAME: &str = "fts_ts";
+pub const CLONE_NAME: &str = "hwc_ts";
 pub const ENGINE_VER: u32 = 141;
-
-const CLOCK_REALTIME: c_int = 0;
-
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-struct RealTimeSpec {
-    tv_sec: c_long,
-    tv_nsec: c_long,
-}
-
-extern "C" {
-    fn chmod(path: *const c_char, mode: c_uint) -> c_int;
-    fn unlink(path: *const c_char) -> c_int;
-    fn getpid() -> c_int;
-    fn clock_gettime(clk_id: c_int, tp: *mut RealTimeSpec) -> c_int;
-}
 
 #[inline]
 pub fn realtime_sec() -> i64 {
-    let mut ts = RealTimeSpec::default();
-    if unsafe { clock_gettime(CLOCK_REALTIME, &mut ts) } == 0 {
+    let mut ts: libc::timespec = unsafe { zeroed() };
+    if unsafe { libc::clock_gettime(libc::CLOCK_REALTIME, &mut ts) } == 0 {
         ts.tv_sec as i64
     } else {
         0
     }
 }
 
-// ============================================================================
-// Pure-Rust zero-dependency SHA-256, HMAC-SHA256 & Authenticated Stream Cipher
-// ============================================================================
-const K256: [u32; 64] = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-];
-
-struct Sha256 {
-    state: [u32; 8],
-    buf: [u8; 64],
-    buf_len: usize,
-    bit_len: u64,
-}
-
-impl Sha256 {
-    fn new() -> Self {
-        Self {
-            state: [
-                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-            ],
-            buf: [0u8; 64],
-            buf_len: 0,
-            bit_len: 0,
-        }
-    }
-
-    fn transform(&mut self, block: &[u8; 64]) {
-        let mut w = [0u32; 64];
-        for i in 0..16 {
-            w[i] = u32::from_be_bytes([
-                block[i * 4],
-                block[i * 4 + 1],
-                block[i * 4 + 2],
-                block[i * 4 + 3],
-            ]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
-        }
-
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = self.state;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(K256[i]).wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-
-            h = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-
-        self.state[0] = self.state[0].wrapping_add(a);
-        self.state[1] = self.state[1].wrapping_add(b);
-        self.state[2] = self.state[2].wrapping_add(c);
-        self.state[3] = self.state[3].wrapping_add(d);
-        self.state[4] = self.state[4].wrapping_add(e);
-        self.state[5] = self.state[5].wrapping_add(f);
-        self.state[6] = self.state[6].wrapping_add(g);
-        self.state[7] = self.state[7].wrapping_add(h);
-    }
-
-    fn update(&mut self, data: &[u8]) {
-        for &b in data {
-            self.buf[self.buf_len] = b;
-            self.buf_len += 1;
-            if self.buf_len == 64 {
-                let blk = self.buf;
-                self.transform(&blk);
-                self.bit_len = self.bit_len.wrapping_add(512);
-                self.buf_len = 0;
-            }
-        }
-    }
-
-    fn finalize(mut self) -> [u8; 32] {
-        let total_bits = self.bit_len.wrapping_add((self.buf_len as u64) * 8);
-        self.buf[self.buf_len] = 0x80;
-        self.buf_len += 1;
-        if self.buf_len > 56 {
-            for i in self.buf_len..64 {
-                self.buf[i] = 0;
-            }
-            let blk = self.buf;
-            self.transform(&blk);
-            self.buf_len = 0;
-        }
-        for i in self.buf_len..56 {
-            self.buf[i] = 0;
-        }
-        self.buf[56..64].copy_from_slice(&total_bits.to_be_bytes());
-        let blk = self.buf;
-        self.transform(&blk);
-
-        let mut out = [0u8; 32];
-        for (i, &w) in self.state.iter().enumerate() {
-            out[i * 4..i * 4 + 4].copy_from_slice(&w.to_be_bytes());
-        }
-        out
-    }
-}
-
+/// Audited RustCrypto HMAC-SHA256 (replaces hand-rolled SHA-256/HMAC).
 fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
-    let mut k_pad = [0u8; 64];
-    if key.len() > 64 {
-        let mut h = Sha256::new();
-        h.update(key);
-        let d = h.finalize();
-        k_pad[..32].copy_from_slice(&d);
-    } else {
-        k_pad[..key.len()].copy_from_slice(key);
+    let mut out = [0u8; 32];
+    if let Ok(mut mac) = <HmacSha256 as Mac>::new_from_slice(key) {
+        mac.update(msg);
+        let bytes = mac.finalize().into_bytes();
+        out.copy_from_slice(&bytes);
     }
-
-    let mut ipad = [0x36u8; 64];
-    let mut opad = [0x5cu8; 64];
-    for i in 0..64 {
-        ipad[i] ^= k_pad[i];
-        opad[i] ^= k_pad[i];
-    }
-
-    let mut inner = Sha256::new();
-    inner.update(&ipad);
-    inner.update(msg);
-    let inner_hash = inner.finalize();
-
-    let mut outer = Sha256::new();
-    outer.update(&opad);
-    outer.update(&inner_hash);
-    outer.finalize()
+    out
 }
 
 fn to_hex_lower(bytes: &[u8]) -> String {
@@ -269,7 +121,7 @@ pub fn verify_launch_token(token_line: &str, mode_arg: &str) -> bool {
     let trimmed = token_line.trim();
     let mut parts = trimmed.split(':');
     let prefix = match parts.next() {
-        Some(p) if p == "TP84" || p == "TP75" => p,
+        Some(p) if p == so2_fortress_rt::decode_rt_str2(&[0x69, 0x0a, 0xf6, 0x06], 0x5f, 0x52) || p == so2_fortress_rt::decode_rt_str2(&[0xeb, 0x30, 0xa2, 0xf6], 0xf7, 0x3d) => p,
         _ => return false,
     };
     let ts_str = match parts.next() {
@@ -310,7 +162,7 @@ pub fn verify_launch_token(token_line: &str, mode_arg: &str) -> bool {
 /// Verifies HMAC-SHA256 and decrypts "TP76CFG:<nonce_hex>:<cipher_hex>:<hmac_hex>" live config.
 pub fn decrypt_and_verify_config(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if !trimmed.starts_with("TP76CFG:") {
+    if !trimmed.starts_with(&so2_fortress_rt::decode_rt_str2(&[0xdf, 0xc6, 0xb0, 0xc5, 0xf5, 0xdc, 0x57, 0xc1], 0x1b, 0x6f)) {
         return None;
     }
     let mut parts = trimmed.split(':');
@@ -417,6 +269,10 @@ pub struct RelayTuningConfig {
     pub chunk_px: f32,
     pub predict_frames: f32,
     pub inertia_comp: f32,
+    // v240 crispness essentials: snap radius gate, lateral snap cap, high-speed flick chunking threshold
+    pub snap_r_px: f32,
+    pub snap_cap_px: f32,
+    pub chunk_spd_px_s: f32,
     pub dep_chain_ok: bool,
 }
 
@@ -479,6 +335,9 @@ impl Default for RelayTuningConfig {
             chunk_px: 10.0,
             predict_frames: 3.0,
             inertia_comp: 0.0,
+            snap_r_px: 1.40,
+            snap_cap_px: 3.15,
+            chunk_spd_px_s: 1650.0,
             dep_chain_ok: true,
         }
     }
@@ -489,7 +348,7 @@ impl RelayTuningConfig {
         self.deadzone_px = self.deadzone_px.clamp(0.0, 4.0);
         self.axis_lock_factor = self.axis_lock_factor.clamp(0.0, 1.00);
         self.axis_cone_ratio = self.axis_cone_ratio.clamp(0.15, 0.55);
-        self.phase_lead_gain = self.phase_lead_gain.clamp(0.0, 1.95);
+        self.phase_lead_gain = self.phase_lead_gain.clamp(0.0, 2.00);
         self.rebound_clamp_ms = self.rebound_clamp_ms.clamp(0, 45);
         self.rebound_clamp_px = self.rebound_clamp_px.clamp(0.5, 6.0);
         self.chunk_divisor = self.chunk_divisor.clamp(32, 120);
@@ -507,22 +366,25 @@ impl RelayTuningConfig {
         self.aim_zone_mode = self.aim_zone_mode.min(2);
         // Max-safety bounds for v115 DSP mechanics (organic, zero robotic rails, strict 1.00x!)
         self.noise_zone_px = self.noise_zone_px.clamp(0.0, 8.0);
-        self.predict_gain = self.predict_gain.clamp(0.0, 1.15);
+        self.predict_gain = self.predict_gain.clamp(0.0, 0.90);
         self.settle_ms = self.settle_ms.clamp(0, 35);
         self.settle_damp = self.settle_damp.clamp(0.0, 0.90);
         self.snap_deg = self.snap_deg.clamp(0.0, 15.0);
         self.straighten_gain = self.straighten_gain.clamp(0.0, 0.55);
         self.kdec_gain = self.kdec_gain.clamp(0.0, 0.28);
-        self.tremor_th_px = self.tremor_th_px.clamp(0.0, 2.2);
+        self.tremor_th_px = self.tremor_th_px.clamp(0.0, 3.5);
         self.tremor_hold_ms = self.tremor_hold_ms.clamp(0, 45);
         self.tremor_damp = self.tremor_damp.clamp(0.0, 0.85);
-        self.micro_boost_gain = self.micro_boost_gain.clamp(0.0, 0.45);
+        self.micro_boost_gain = self.micro_boost_gain.clamp(0.0, 0.36);
         self.gain = self.gain.clamp(0.50, 1.90);
-        self.gain_x = self.gain_x.clamp(0.75, 1.35);
-        self.gain_y = self.gain_y.clamp(0.75, 1.35);
+        self.gain_x = self.gain_x.clamp(0.70, 1.50);
+        self.gain_y = self.gain_y.clamp(0.70, 1.50);
         self.chunk_px = self.chunk_px.clamp(0.0, 20.0);
         self.predict_frames = self.predict_frames.clamp(0.0, 5.0);
-        self.inertia_comp = self.inertia_comp.clamp(0.0, 0.60);
+        self.inertia_comp = self.inertia_comp.clamp(0.0, 0.25);
+        self.snap_r_px = self.snap_r_px.clamp(0.4, 4.0);
+        self.snap_cap_px = self.snap_cap_px.clamp(0.5, 5.0);
+        self.chunk_spd_px_s = self.chunk_spd_px_s.clamp(800.0, 4000.0);
     }
 
     pub fn parse_kv(text: &str) -> Self {
@@ -535,66 +397,127 @@ impl RelayTuningConfig {
             if let Some((k, v)) = line.split_once('=') {
                 let key = k.trim();
                 let val = v.trim();
-                let as_bool = val != "0" && val != "false";
-                match key {
-                    "deadzone_px" => if let Ok(n) = val.parse::<f32>() { cfg.deadzone_px = n; },
-                    "axis_lock" => if let Ok(n) = val.parse::<f32>() { cfg.axis_lock_factor = n; },
-                    "axis_cone" => if let Ok(n) = val.parse::<f32>() { cfg.axis_cone_ratio = n; },
-                    "strict_1x" => cfg.strict_1x_distance = as_bool,
-                    "phase_lead_jerk" => cfg.phase_lead_jerk = as_bool,
-                    "phase_lead_gain" => if let Ok(n) = val.parse::<f32>() { cfg.phase_lead_gain = n; },
-                    "launch_breakaway" => cfg.launch_breakaway = as_bool,
-                    "hard_brake" => cfg.hard_brake = as_bool,
-                    "rebound_ms" => if let Ok(n) = val.parse::<i64>() { cfg.rebound_clamp_ms = n; },
-                    "rebound_px" => if let Ok(n) = val.parse::<f32>() { cfg.rebound_clamp_px = n; },
-                    "micro_snap" => cfg.micro_snap = as_bool,
-                    "recoil_grip" => cfg.recoil_grip = as_bool,
-                    "edge_reach" => cfg.edge_reach = as_bool,
-                    "chunk_div" => if let Ok(n) = val.parse::<i32>() { cfg.chunk_divisor = n; },
-                    "max_hold_ms" => if let Ok(n) = val.parse::<i64>() { cfg.max_hold_ms = n; },
-                    "flick_overdrive" => if let Ok(n) = val.parse::<f32>() { cfg.flick_overdrive = n; },
-                    "aim_zone_split" => cfg.aim_zone_split = as_bool,
-                    "tap_lock_ms" => if let Ok(n) = val.parse::<i64>() { cfg.tap_lock_ms = n; },
-                    "tap_lock_px" => if let Ok(n) = val.parse::<f32>() { cfg.tap_lock_px = n; },
-                    "game_aware" => cfg.game_aware = as_bool,
-                    "axis_scale_x" => if let Ok(n) = val.parse::<f32>() { cfg.axis_scale_x = n; },
-                    "axis_scale_y" => if let Ok(n) = val.parse::<f32>() { cfg.axis_scale_y = n; },
-                    "palm_reject" => cfg.palm_reject = as_bool,
-                    "adaptive_dz" => cfg.adaptive_dz = as_bool,
-                    "spike_filter" => cfg.spike_filter = as_bool,
-                    "multi_finger_lock" => cfg.multi_finger_lock = as_bool,
-                    "axis_release_ramp" => cfg.axis_release_ramp = as_bool,
-                    "server_pulse_ok" => cfg.server_pulse_ok = as_bool,
-                    "degrade_trap" => cfg.degrade_trap = as_bool,
-                    "preset_id" => if let Ok(n) = val.parse::<u8>() { cfg.preset_id = n; },
-                    "kalman_strength" => if let Ok(n) = val.parse::<f32>() { cfg.kalman_strength = n; },
-                    "anti_drift_px" => if let Ok(n) = val.parse::<f32>() { cfg.anti_drift_px = n; },
-                    "median_filter" => cfg.median_filter = as_bool,
-                    "quant_px" => if let Ok(n) = val.parse::<f32>() { cfg.quant_px = n; },
-                    "crisp_chunk_mode" => cfg.crisp_chunk_mode = as_bool,
-                    "virtual_idle_lift_ms" => if let Ok(n) = val.parse::<i64>() { cfg.virtual_idle_lift_ms = n; },
-                    "aim_zone_mode" => if let Ok(n) = val.parse::<u8>() { cfg.aim_zone_mode = n; },
-                    "noise_zone_px" => if let Ok(n) = val.parse::<f32>() { cfg.noise_zone_px = n; },
-                    "predict_gain" => if let Ok(n) = val.parse::<f32>() { cfg.predict_gain = n; },
-                    "settle_ms" => if let Ok(n) = val.parse::<i64>() { cfg.settle_ms = n; },
-                    "settle_damp" => if let Ok(n) = val.parse::<f32>() { cfg.settle_damp = n; },
-                    "snap_deg" => if let Ok(n) = val.parse::<f32>() { cfg.snap_deg = n; },
-                    "straighten_gain" => if let Ok(n) = val.parse::<f32>() { cfg.straighten_gain = n; },
-                    "kdec_gain" => if let Ok(n) = val.parse::<f32>() { cfg.kdec_gain = n; },
-                    "tremor_th_px" => if let Ok(n) = val.parse::<f32>() { cfg.tremor_th_px = n; },
-                    "tremor_hold_ms" => if let Ok(n) = val.parse::<i64>() { cfg.tremor_hold_ms = n; },
-                    "tremor_damp" => if let Ok(n) = val.parse::<f32>() { cfg.tremor_damp = n; },
-                    "micro_boost_gain" => if let Ok(n) = val.parse::<f32>() { cfg.micro_boost_gain = n; },
-                    "gain" => if let Ok(n) = val.parse::<f32>() { cfg.gain = n; },
-                    "gain_x" => if let Ok(n) = val.parse::<f32>() { cfg.gain_x = n; },
-                    "gain_y" => if let Ok(n) = val.parse::<f32>() { cfg.gain_y = n; },
-                    "linear_mode" => cfg.linear_mode = as_bool,
-                    "anchor_lock" => cfg.anchor_lock = as_bool,
-                    "chunk_px" => if let Ok(n) = val.parse::<f32>() { cfg.chunk_px = n; },
-                    "predict_frames" => if let Ok(n) = val.parse::<f32>() { cfg.predict_frames = n; },
-                    "inertia_comp" => if let Ok(n) = val.parse::<f32>() { cfg.inertia_comp = n; },
-                    "dep_chain" => {
-                        if let Ok(got) = u32::from_str_radix(val, 16) {
+                let as_bool = val != so2_fortress_rt::decode_rt_str2(&[0x20], 0x3a, 0xec).as_str() && val != so2_fortress_rt::decode_rt_str2(&[0x67, 0xf5, 0x24, 0x96, 0x7d], 0x5a, 0x52).as_str();
+                if key == so2_fortress_rt::decode_rt_str2(&[0xe1, 0xa5, 0xde, 0x43, 0x48, 0x13, 0x63, 0xfe, 0xba, 0xc8, 0x2a], 0x5e, 0xcb) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.deadzone_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x4a, 0xba, 0xd8, 0x5b, 0x05, 0x6a, 0xd1, 0x64, 0x20], 0xb6, 0xb8) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.axis_lock_factor = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xd8, 0x8f, 0x64, 0xd3, 0x91, 0xf2, 0xf2, 0x75, 0x08], 0x82, 0x30) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.axis_cone_ratio = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x20, 0x00, 0xfa, 0xc8, 0xb9, 0x4a, 0x3e, 0x6f, 0x39], 0x44, 0x84) {
+                    cfg.strict_1x_distance = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xa6, 0x52, 0x85, 0x14, 0x3c, 0x66, 0x12, 0x33, 0xfb, 0xe9, 0xc0, 0x53, 0xa9, 0xe4, 0xb3], 0xda, 0xf0) {
+                    cfg.phase_lead_jerk = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x55, 0x4e, 0xb9, 0x86, 0x42, 0xe4, 0x94, 0xf0, 0x8d, 0x1a, 0xde, 0x7f, 0x78, 0x0a, 0x1b], 0xf1, 0x94) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.phase_lead_gain = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x24, 0x83, 0x06, 0x6f, 0x9f, 0x53, 0xf9, 0x9b, 0x53, 0xda, 0x69, 0xc1, 0x69, 0xfb, 0x76, 0xf2], 0xc3, 0xbf) {
+                    cfg.launch_breakaway = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xd8, 0xd8, 0x26, 0xdc, 0x60, 0x54, 0x92, 0xfb, 0x60, 0xed], 0x13, 0xfc) {
+                    cfg.hard_brake = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x92, 0xb7, 0x43, 0x63, 0x7c, 0xbd, 0x35, 0xbf, 0x59, 0x6e], 0x7a, 0x03) {
+                    if let Ok(n) = val.parse::<i64>() { cfg.rebound_clamp_ms = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xb9, 0x08, 0x5f, 0xd2, 0xab, 0x23, 0xa6, 0x97, 0x26, 0xd2], 0x36, 0x26) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.rebound_clamp_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xa0, 0xc6, 0x77, 0xa3, 0x2e, 0x01, 0x65, 0x58, 0x9d, 0x00], 0xd1, 0x4a) {
+                    cfg.micro_snap = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x26, 0x92, 0xf8, 0xa0, 0xb9, 0x38, 0x3a, 0x83, 0x9a, 0x69, 0x4d], 0x2f, 0xcd) {
+                    cfg.recoil_grip = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xc4, 0x5c, 0x17, 0x67, 0x74, 0xfd, 0xfd, 0x54, 0x2d, 0xae], 0x02, 0x43) {
+                    cfg.edge_reach = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x8a, 0x03, 0x2b, 0x36, 0x8e, 0x96, 0x41, 0x7d, 0xe5], 0xd9, 0x08) {
+                    if let Ok(n) = val.parse::<i32>() { cfg.chunk_divisor = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x2b, 0x85, 0x52, 0x57, 0x57, 0xa0, 0xca, 0x97, 0x3c, 0x9f, 0xe3], 0xc2, 0x54) {
+                    if let Ok(n) = val.parse::<i64>() { cfg.max_hold_ms = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x91, 0x7d, 0xc9, 0x52, 0x98, 0x74, 0xc5, 0x06, 0xbc, 0x04, 0xe9, 0x7f, 0x11, 0x14, 0x0c], 0x6a, 0x75) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.flick_overdrive = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xdb, 0xb6, 0x72, 0x72, 0xff, 0x48, 0x3b, 0x3e, 0x0d, 0xff, 0x5d, 0x36, 0xfd, 0x47], 0x6f, 0x32) {
+                    cfg.aim_zone_split = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x95, 0x6e, 0xa3, 0x7b, 0x44, 0x20, 0x3a, 0x01, 0x29, 0x6c, 0x25], 0xa2, 0x07) {
+                    if let Ok(n) = val.parse::<i64>() { cfg.tap_lock_ms = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xbb, 0x23, 0xbb, 0x8d, 0x4a, 0x37, 0x9f, 0x1c, 0x73, 0x20, 0xc6], 0x85, 0xfd) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.tap_lock_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x96, 0xbc, 0x9a, 0xa6, 0x0f, 0x5e, 0xa8, 0xf8, 0x8b, 0x97], 0x7e, 0x1d) {
+                    cfg.game_aware = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xd9, 0x3e, 0x86, 0x4c, 0x22, 0x00, 0x5f, 0x0d, 0x6b, 0x9d, 0x89, 0xc3], 0x57, 0x78) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.axis_scale_x = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x7f, 0x45, 0x7a, 0x3a, 0x06, 0x5b, 0x08, 0xf2, 0xdf, 0xf7, 0xa4, 0xf2], 0xa0, 0x37) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.axis_scale_y = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x01, 0xbe, 0x79, 0x8e, 0xeb, 0x0b, 0x19, 0xd8, 0x86, 0xb2, 0xb3], 0x99, 0x12) {
+                    cfg.palm_reject = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x66, 0x1b, 0x27, 0x6c, 0x5e, 0x8e, 0x0c, 0x06, 0x59, 0x08, 0xef], 0x5b, 0xd6) {
+                    cfg.adaptive_dz = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xbb, 0x2a, 0xa5, 0xec, 0x64, 0xf1, 0xde, 0x24, 0x73, 0xce, 0x4d, 0x46], 0x72, 0x71) {
+                    cfg.spike_filter = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xc0, 0xbb, 0x54, 0x6d, 0x4a, 0x78, 0x26, 0x08, 0x7e, 0x5d, 0x6c, 0x6a, 0x0e, 0x8f, 0x72, 0x7e, 0xb8], 0xf1, 0xe8) {
+                    cfg.multi_finger_lock = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xdd, 0xc4, 0xdd, 0xe9, 0xeb, 0x96, 0x0b, 0x00, 0x89, 0x0f, 0xb6, 0xb9, 0xbf, 0x46, 0xdc, 0xab, 0xb1], 0xb8, 0x6d) {
+                    cfg.axis_release_ramp = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x0b, 0xd4, 0x20, 0xda, 0x19, 0xb5, 0xf7, 0x5f, 0x57, 0x17, 0x04, 0x3a, 0x2e, 0xd3, 0x49], 0x19, 0x09) {
+                    cfg.server_pulse_ok = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xd1, 0x4b, 0xea, 0x88, 0xac, 0x60, 0xab, 0x69, 0x1a, 0xcc, 0xf7, 0x2c], 0x67, 0x48) {
+                    cfg.degrade_trap = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xf8, 0x37, 0x2d, 0x71, 0x66, 0xc8, 0x6c, 0xb8, 0xc4], 0x9a, 0x77) {
+                    if let Ok(n) = val.parse::<u8>() { cfg.preset_id = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x50, 0xa8, 0x8f, 0xef, 0xde, 0xa0, 0x53, 0x97, 0x2b, 0x60, 0x6c, 0x27, 0x89, 0x91, 0xc3], 0x94, 0x9c) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.kalman_strength = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xcc, 0x5b, 0x41, 0xaf, 0xa7, 0x66, 0x8b, 0x85, 0xbe, 0xec, 0xcb, 0xcd, 0x6a], 0x53, 0x96) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.anti_drift_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xdc, 0x55, 0x81, 0xa8, 0x2a, 0x70, 0x65, 0xe8, 0xab, 0xc1, 0xe2, 0x24, 0x05], 0xa3, 0x4a) {
+                    cfg.median_filter = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x3b, 0xac, 0x1b, 0x9f, 0x0f, 0xf2, 0x97, 0x0c], 0x9f, 0x43) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.quant_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xa5, 0x0f, 0x1d, 0x33, 0x18, 0xa3, 0x6e, 0x31, 0x69, 0xe4, 0xe5, 0x75, 0x44, 0xa9, 0x77, 0xa4], 0xb9, 0x8b) {
+                    cfg.crisp_chunk_mode = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x4d, 0xea, 0x40, 0xde, 0xec, 0x0e, 0xa9, 0x83, 0x69, 0x7f, 0xcb, 0x4d, 0x4a, 0xee, 0xef, 0x12, 0x48, 0xff, 0x77, 0x54], 0xc7, 0xf5) {
+                    if let Ok(n) = val.parse::<i64>() { cfg.virtual_idle_lift_ms = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x78, 0x54, 0x2e, 0xb8, 0xd4, 0xdb, 0x31, 0x43, 0x99, 0xce, 0xaa, 0x4e, 0xe7], 0xc2, 0x13) {
+                    if let Ok(n) = val.parse::<u8>() { cfg.aim_zone_mode = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x26, 0x2d, 0xfc, 0x2a, 0xda, 0xf9, 0x87, 0xa3, 0x6d, 0x26, 0x5f, 0xee, 0xa8], 0x5b, 0xf1) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.noise_zone_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x3f, 0x50, 0x62, 0x95, 0xb5, 0x6b, 0x92, 0x5e, 0x48, 0x00, 0x22, 0xd8], 0xad, 0xf2) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.predict_gain = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x91, 0x50, 0x50, 0x35, 0x5f, 0x66, 0x78, 0xaf, 0x93], 0x55, 0x61) {
+                    if let Ok(n) = val.parse::<i64>() { cfg.settle_ms = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x90, 0x71, 0xa2, 0x3f, 0x04, 0x92, 0x9b, 0x42, 0xc4, 0x09, 0xe9], 0x48, 0x05) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.settle_damp = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xdd, 0x30, 0xa8, 0xd4, 0x36, 0xcc, 0x42, 0x7e], 0x45, 0x2b) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.snap_deg = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xdb, 0x30, 0x8e, 0x06, 0x9f, 0xe6, 0xc2, 0x7e, 0x9b, 0xe5, 0xe9, 0xba, 0xba, 0x72, 0xbc], 0x66, 0x51) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.straighten_gain = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xa3, 0xaa, 0x07, 0x1b, 0xaa, 0xcc, 0xa4, 0xda, 0x99], 0x4e, 0xf1) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.kdec_gain = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x3d, 0xbf, 0x59, 0xba, 0x22, 0x94, 0x34, 0x8a, 0xbf, 0x93, 0xa1, 0x1a], 0x8e, 0xcc) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.tremor_th_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x68, 0xa9, 0x1e, 0xe8, 0xfb, 0x91, 0x0f, 0x14, 0x72, 0x82, 0x3b, 0x13, 0xec, 0x26], 0x5f, 0x33) {
+                    if let Ok(n) = val.parse::<i64>() { cfg.tremor_hold_ms = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xf8, 0x58, 0x7a, 0xf1, 0x80, 0xb1, 0x8a, 0x81, 0xcc, 0x9d, 0x1f], 0xc4, 0xce) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.tremor_damp = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x10, 0x1a, 0x32, 0x0a, 0x42, 0x77, 0xe0, 0x39, 0xba, 0x23, 0x7f, 0x54, 0xff, 0x06, 0x68, 0xb8], 0x94, 0x5a) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.micro_boost_gain = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xe7, 0x32, 0xa0, 0x9e], 0x48, 0x6a) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.gain = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x93, 0xba, 0xda, 0x31, 0xd7, 0xb0], 0x2f, 0x59) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.gain_x = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xd7, 0x28, 0x6c, 0x15, 0xa9, 0x23], 0xab, 0x75) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.gain_y = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xd9, 0xc2, 0x66, 0x0a, 0x82, 0x6f, 0xa3, 0xff, 0x76, 0x1d, 0x4c], 0x98, 0x1f) {
+                    cfg.linear_mode = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x8d, 0x5e, 0x60, 0x0c, 0x74, 0x0a, 0xf9, 0xc0, 0xd2, 0x20, 0x45], 0x61, 0x7b) {
+                    cfg.anchor_lock = as_bool
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xa5, 0x84, 0xa7, 0x9b, 0x47, 0xea, 0xde, 0x06], 0xac, 0x6b) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.chunk_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xc0, 0x6e, 0x62, 0x97, 0x38, 0x86, 0x82, 0x3e, 0x44, 0xba, 0xaf, 0x72, 0x5f, 0x36], 0x9d, 0x68) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.predict_frames = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0xa4, 0xd8, 0xad, 0x45, 0xac, 0x41, 0xea, 0x05, 0x87, 0xae, 0xc2, 0x67], 0x70, 0x50) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.inertia_comp = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x63, 0x53, 0xa2, 0x28, 0x30, 0xa0, 0x76, 0x29, 0xa5], 0x62, 0x1f) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.snap_r_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x23, 0xc0, 0xcb, 0xcc, 0x9d, 0xe9, 0xd3, 0x52, 0x39, 0x2f, 0x5c], 0x8a, 0xbe) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.snap_cap_px = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x04, 0x08, 0x08, 0xe4, 0x11, 0xb8, 0xd1, 0xd9, 0x21, 0x3e, 0x48, 0xab, 0xef, 0x38], 0x4c, 0x8e) {
+                    if let Ok(n) = val.parse::<f32>() { cfg.chunk_spd_px_s = n; }
+                } else if key == so2_fortress_rt::decode_rt_str2(&[0x74, 0xfa, 0xda, 0x29, 0xcd, 0x3d, 0x39, 0x1a, 0xb0], 0xbf, 0x94) {
+                    if let Ok(got) = u32::from_str_radix(val, 16) {
                             let mut h: u32 = 0x811C9DC5u32;
                             let mix = |st: &mut u32, v: u32| {
                                 *st ^= v;
@@ -607,7 +530,7 @@ impl RelayTuningConfig {
                             mix(&mut h, if cfg.server_pulse_ok { 0xA5A5u32 } else { 0x5A5Au32 });
                             mix(&mut h, if cfg.degrade_trap { 0xDEADu32 } else { 0x1337u32 });
                             mix(&mut h, 0x7777u32);
-                            cfg.dep_chain_ok = (got == h);
+                            cfg.dep_chain_ok = got == h;
                             if !cfg.dep_chain_ok {
                                 cfg.degrade_trap = true;
                             }
@@ -615,8 +538,6 @@ impl RelayTuningConfig {
                             cfg.dep_chain_ok = false;
                             cfg.degrade_trap = true;
                         }
-                    }
-                    _ => {}
                 }
             }
         }
@@ -663,19 +584,19 @@ impl LiveConfigWatcher {
 
 pub fn chmod_file(path: &str, mode: u32) {
     if let Ok(cpath) = CString::new(path) {
-        unsafe { chmod(cpath.as_ptr(), mode as c_uint); }
+        unsafe { libc::chmod(cpath.as_ptr(), mode as libc::mode_t); }
     }
 }
 
 pub fn unlink_file(path: &str) {
     if let Ok(cpath) = CString::new(path) {
-        unsafe { unlink(cpath.as_ptr()); }
+        unsafe { libc::unlink(cpath.as_ptr()); }
     }
 }
 
 pub fn write_pid_file() {
     let p = pid_path();
-    let pid_str = format!("{}\n", unsafe { getpid() });
+    let pid_str = format!("{}\n", unsafe { libc::getpid() });
     if fs::write(&p, pid_str.as_bytes()).is_ok() {
         chmod_file(&p, 0o600);
     }
@@ -713,7 +634,7 @@ pub struct TelemetrySnapshot<'a> {
 }
 
 pub fn build_stat_json(s: &TelemetrySnapshot<'_>) -> String {
-    let pid = unsafe { getpid() };
+    let pid = unsafe { libc::getpid() };
     format!(
         "{{\"ok\":{},\"pid\":{},\"status\":\"{}\",\"relay_live\":{},\"engine\":\"hw_cal\",\"ver\":{},\"node\":\"{}\",\"clone\":\"{}\",\"mode\":\"{}\",\"preset_id\":{},\"events\":{},\"chunks_sent\":{},\"jerks\":{},\"brakes\":{},\"spikes_blocked\":{},\"palms_blocked\":{},\"reconnects\":{},\"hw_hz\":{},\"rot\":{},\"game_active\":{},\"strict_1x\":{},\"degraded\":{},\"cfg_reloads\":{},\"error\":\"{}\"}}",
         if s.ok { "true" } else { "false" },
@@ -807,5 +728,5 @@ pub fn verify_host_libso2(lib_path: &str) -> bool {
     let mut h = Sha256::new();
     h.update(&lib_bytes);
     let actual_sha = h.finalize();
-    ct_eq_bytes(&actual_sha, &expected_sha)
+    ct_eq_bytes(actual_sha.as_slice(), &expected_sha)
 }

@@ -51,32 +51,9 @@ pub fn apply_organic_envelope(
         }
     }
 
-    // 2. Anti-Rail Sub-Pixel Micro-Entropy
-    let ax = out_dx.abs();
-    let ay = out_dy.abs();
-    let flat_y = ax >= (2.2 * cs) && ay <= (0.04 * cs);
-    let flat_x = ay >= (2.2 * cs) && ax <= (0.04 * cs);
-
-    if flat_y || flat_x {
-        if sl.anti_rail_streak < 250 {
-            sl.anti_rail_streak += 1;
-        }
-        if sl.anti_rail_streak >= 4 {
-            let salt = (now_ms as u64)
-                .wrapping_add((sl.virt_x as u64).wrapping_shl(16))
-                .wrapping_add(sl.virt_y as u64);
-            let r = next_prng(&mut sl.entropy_seed, salt);
-            let jitter = unit_signed(r) * (0.12 * cs);
-            if flat_y {
-                out_dy += jitter;
-            } else {
-                out_dx += jitter;
-            }
-            sl.anti_rail_streak = 1;
-        }
-    } else {
-        sl.anti_rail_streak = 0;
-    }
+    // 2. v241 Zero-Drift Fix: NEVER inject synthetic orthogonal jitter on flat swipes!
+    //    (Previously, random sub-pixel jitter on flat_x/flat_y accumulated into phantom upward crosshair drift.)
+    let _ = (now_ms, &mut sl.anti_rail_streak);
 
     (out_dx, out_dy)
 }

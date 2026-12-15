@@ -4,4 +4,6 @@ version = "141.0.0"
 edition = "2021"
 
 [dependencies]
+libc = "0.2"
+so2_fortress_rt = { path = "../so2_fortress_rt" }
 so2_oem_compat = { path = "../so2_oem_compat" }

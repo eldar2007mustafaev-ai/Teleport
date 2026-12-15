@@ -2,3 +2,6 @@
 
 # Private Android signing material
 app/keystore.jks
+app/keystore.pass
+app/keystore.alias
+app/keystore.keypass

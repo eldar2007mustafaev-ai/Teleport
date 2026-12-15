@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <jni.h>
+#include <string>
 
 namespace so2_shield {
 
@@ -23,5 +24,12 @@ bool verify_multifn_code_seal();
 
 // Layer 23: Verify libso2.so on disk via raw syscalls (anti-DT_NEEDED injection & path redirect)
 bool verify_self_elf_on_disk(const void *symbolInSelf);
+
+// Layer 24 (v242): Direct C++ JNI APK SigningInfo + FLAG_DEBUGGABLE Audit (100% SO2_OBF obfuscated)
+bool verify_runtime_app_cert_and_flags(
+        JNIEnv *env,
+        const std::string &expectedPkg,
+        const std::string &expectedCertSha256Hex,
+        void (*sha256_fn)(const uint8_t *, size_t, uint8_t[32]));
 
 } // namespace so2_shield

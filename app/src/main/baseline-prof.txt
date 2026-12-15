@@ -1,0 +1,16 @@
+# ART Baseline Profile for Teleport PRO (AGP 8.2+ auto-rewritten through R8 mapping)
+HSPLcom/teleport/so2/TeleportApp;->onCreate()V
+HSPLcom/teleport/so2/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/teleport/so2/MainActivity;->onResume()V
+Lcom/teleport/so2/TeleportApp;
+Lcom/teleport/so2/MainActivity;
+Lcom/teleport/so2/NativeTeleportUi;
+Lcom/teleport/so2/LiquidGlassDrawable;
+Lcom/teleport/so2/LiquidGlassCatalog;
+Lcom/teleport/so2/AutoGraphicsProfile;
+Lcom/teleport/so2/SafeDiagLogger;
+Lcom/teleport/so2/FramePacerMonitor;
+Lcom/teleport/so2/DeviceFormFactor;
+Landroidx/dynamicanimation/animation/**;
+Landroidx/metrics/performance/**;
+Landroidx/window/layout/**;

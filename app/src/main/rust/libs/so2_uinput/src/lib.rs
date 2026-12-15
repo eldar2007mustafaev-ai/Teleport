@@ -1,14 +1,14 @@
 #![allow(non_camel_case_types)]
 
 use so2_evdev::{
-    clamp_i, eviocgabs, eviocgbit, eviocgprop, ioc, test_bit, InputAbsInfo, InputEvent, InputId, SlotState,
-    TimeVal, TouchDevice, ABS_MT_DISTANCE, ABS_MT_ORIENTATION, ABS_MT_POSITION_X,
-    ABS_MT_POSITION_Y, ABS_MT_PRESSURE, ABS_MT_SLOT, ABS_MT_TOUCH_MAJOR, ABS_MT_TOUCH_MINOR,
-    ABS_MT_TRACKING_ID, ABS_MT_WIDTH_MAJOR, ABS_MT_WIDTH_MINOR, BTN_TOOL_FINGER, BTN_TOUCH,
-    eviocgid, BUS_I2C, EV_ABS, EV_KEY, EV_SYN, INPUT_PROP_DIRECT, O_NONBLOCK, O_WRONLY, SYN_REPORT,
-    UINPUT_MAX_NAME_SIZE,
+    clamp_i, eviocgabs, eviocgbit, eviocgprop, eviocgid, ioc, last_errno, test_bit, InputAbsInfo,
+    InputEvent, InputId, PollFd, SlotState, TouchDevice, ABS_MT_DISTANCE, ABS_MT_ORIENTATION,
+    ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_PRESSURE, ABS_MT_SLOT, ABS_MT_TOUCH_MAJOR,
+    ABS_MT_TOUCH_MINOR, ABS_MT_TRACKING_ID, ABS_MT_WIDTH_MAJOR, ABS_MT_WIDTH_MINOR,
+    BTN_TOOL_FINGER, BTN_TOUCH, BUS_I2C, EAGAIN, EINTR, EV_ABS, EV_KEY, EV_SYN, INPUT_PROP_DIRECT,
+    O_NONBLOCK, O_WRONLY, POLLOUT, SYN_REPORT, UINPUT_MAX_NAME_SIZE,
 };
-use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+use std::ffi::{c_char, c_int, c_uint, CString};
 use std::mem::{size_of, zeroed};
 
 pub const UI_DEV_CREATE: c_uint = 0x5501;
@@ -51,21 +51,16 @@ struct UinputUserDev {
     absflat: [i32; 64],
 }
 
-extern "C" {
-    fn open(path: *const c_char, oflag: c_int, ...) -> c_int;
-    fn close(fd: c_int) -> c_int;
-    fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
-    fn ioctl(fd: c_int, req: c_uint, ...) -> c_int;
-}
+// POSIX syscalls provided directly via audited `libc` crate.
 
 fn open_uinput_node() -> c_int {
-    let p1 = CString::new("/dev/uinput").unwrap();
-    let fd = unsafe { open(p1.as_ptr(), O_WRONLY | O_NONBLOCK) };
+    let p1 = CString::new(so2_fortress_rt::decode_rt_str2(&[0x8d, 0xf2, 0xf0, 0x03, 0x3c, 0xee, 0x4d, 0xc9, 0xb8, 0xcb, 0x24], 0x9d, 0x3e)).unwrap();
+    let fd = unsafe { libc::open(p1.as_ptr(), O_WRONLY | O_NONBLOCK) };
     if fd >= 0 {
         return fd;
     }
-    let p2 = CString::new("/dev/input/uinput").unwrap();
-    unsafe { open(p2.as_ptr(), O_WRONLY | O_NONBLOCK) }
+    let p2 = CString::new(so2_fortress_rt::decode_rt_str2(&[0xda, 0x16, 0xce, 0x17, 0x2f, 0xaf, 0x67, 0x0f, 0x47, 0x6d, 0x47, 0x1c, 0x3a, 0x62, 0x24, 0xc1, 0xeb], 0xfc, 0x46)).unwrap();
+    unsafe { libc::open(p2.as_ptr(), O_WRONLY | O_NONBLOCK) }
 }
 
 fn copy_clone_name(clone_name: &str, dst: &mut [u8; UINPUT_MAX_NAME_SIZE]) {
@@ -84,19 +79,19 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
     let mut src_abs_bits = [0u8; 8];
     let mut src_prop_bits = [0u8; 4];
     unsafe {
-        ioctl(
+        libc::ioctl(
             src_fd,
-            eviocgbit(EV_KEY as u8, src_key_bits.len() as u32),
+            (eviocgbit(EV_KEY as u8, src_key_bits.len() as u32)) as _,
             src_key_bits.as_mut_ptr(),
         );
-        ioctl(
+        libc::ioctl(
             src_fd,
-            eviocgbit(EV_ABS as u8, src_abs_bits.len() as u32),
+            (eviocgbit(EV_ABS as u8, src_abs_bits.len() as u32)) as _,
             src_abs_bits.as_mut_ptr(),
         );
-        ioctl(
+        libc::ioctl(
             src_fd,
-            eviocgprop(src_prop_bits.len() as u32),
+            (eviocgprop(src_prop_bits.len() as u32)) as _,
             src_prop_bits.as_mut_ptr(),
         );
     }
@@ -104,22 +99,22 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
     let src_phys = dev.phys.clone();
     let setup_common = |fd: c_int| -> bool {
         unsafe {
-            let mut ok = ioctl(fd, UI_SET_EVBIT, EV_SYN as c_int) >= 0;
-            ok = ok && ioctl(fd, UI_SET_EVBIT, EV_KEY as c_int) >= 0;
-            ok = ok && ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH as c_int) >= 0;
+            let mut ok = libc::ioctl(fd, (UI_SET_EVBIT) as _, EV_SYN as c_int) >= 0;
+            ok = ok && libc::ioctl(fd, (UI_SET_EVBIT) as _, EV_KEY as c_int) >= 0;
+            ok = ok && libc::ioctl(fd, (UI_SET_KEYBIT) as _, BTN_TOUCH as c_int) >= 0;
             if test_bit(&src_key_bits, BTN_TOOL_FINGER as usize) {
-                ioctl(fd, UI_SET_KEYBIT, BTN_TOOL_FINGER as c_int);
+                libc::ioctl(fd, (UI_SET_KEYBIT) as _, BTN_TOOL_FINGER as c_int);
             }
-            ok = ok && ioctl(fd, UI_SET_EVBIT, EV_ABS as c_int) >= 0;
-            ok = ok && ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_DIRECT as c_int) >= 0;
+            ok = ok && libc::ioctl(fd, (UI_SET_EVBIT) as _, EV_ABS as c_int) >= 0;
+            ok = ok && libc::ioctl(fd, (UI_SET_PROPBIT) as _, INPUT_PROP_DIRECT as c_int) >= 0;
             for bit in 0..32usize {
                 if bit != INPUT_PROP_DIRECT as usize && test_bit(&src_prop_bits, bit) {
-                    let _ = ioctl(fd, UI_SET_PROPBIT, bit as c_int);
+                    let _ = libc::ioctl(fd, (UI_SET_PROPBIT) as _, bit as c_int);
                 }
             }
             if !src_phys.is_empty() {
                 if let Ok(cphys) = CString::new(src_phys.as_str()) {
-                    let _ = ioctl(fd, ui_set_phys_ioctl(), cphys.as_ptr());
+                    let _ = libc::ioctl(fd, (ui_set_phys_ioctl()) as _, cphys.as_ptr());
                 }
             }
             ok
@@ -143,15 +138,16 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
     let mut modern_ok = setup_common(ufd);
     if modern_ok {
         for &code in &ABS_CODES {
+            // v242 Exact Hardware Clone: only expose ABS_MT_TOUCH_MAJOR if the real panel declares it!
+            // Preserves native `touch.size.calibration: none` on Novatek & similar panels (beats trelay!).
             let required = code == ABS_MT_SLOT
                 || code == ABS_MT_TRACKING_ID
                 || code == ABS_MT_POSITION_X
-                || code == ABS_MT_POSITION_Y
-                || code == ABS_MT_TOUCH_MAJOR;
+                || code == ABS_MT_POSITION_Y;
             if !required && !test_bit(&src_abs_bits, code as usize) {
                 continue;
             }
-            if unsafe { ioctl(ufd, UI_SET_ABSBIT, code as c_int) } < 0 {
+            if unsafe { libc::ioctl(ufd, (UI_SET_ABSBIT) as _, code as c_int) } < 0 {
                 if code == ABS_MT_TOUCH_MAJOR {
                     continue;
                 }
@@ -162,7 +158,7 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
                 continue;
             }
             let mut ai = InputAbsInfo::default();
-            if unsafe { ioctl(src_fd, eviocgabs(code as u8), &mut ai) } >= 0 {
+            if unsafe { libc::ioctl(src_fd, (eviocgabs(code as u8)) as _, &mut ai) } >= 0 {
                 ai.fuzz = 0;
                 ai.flat = 0;
             } else {
@@ -198,7 +194,7 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
                 }
             }
             let abs_setup = UinputAbsSetup { code, absinfo: ai };
-            if unsafe { ioctl(ufd, UI_ABS_SETUP, &abs_setup) } < 0 {
+            if unsafe { libc::ioctl(ufd, (UI_ABS_SETUP) as _, &abs_setup) } < 0 {
                 modern_ok = false;
                 break;
             }
@@ -213,7 +209,7 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
             version: 0x0100,
         };
         unsafe {
-            ioctl(src_fd, eviocgid(), &mut hw_id);
+            libc::ioctl(src_fd, (eviocgid()) as _, &mut hw_id);
         }
         if hw_id.bustype == 0 {
             hw_id.bustype = BUS_I2C;
@@ -224,15 +220,15 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
             ff_effects_max: 0,
         };
         copy_clone_name(clone_name, &mut usetup.name);
-        if unsafe { ioctl(ufd, UI_DEV_SETUP, &usetup) } >= 0
-            && unsafe { ioctl(ufd, UI_DEV_CREATE) } >= 0
+        if unsafe { libc::ioctl(ufd, (UI_DEV_SETUP) as _, &usetup) } >= 0
+            && unsafe { libc::ioctl(ufd, (UI_DEV_CREATE) as _) } >= 0
         {
             return ufd;
         }
     }
 
     // Legacy kernel fallback (uinput_user_dev)
-    unsafe { close(ufd); }
+    unsafe { libc::close(ufd); }
     ufd = open_uinput_node();
     if ufd < 0 {
         return -1;
@@ -248,7 +244,7 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
         version: 0x0100,
     };
     unsafe {
-        ioctl(src_fd, eviocgid(), &mut hw_id);
+        libc::ioctl(src_fd, (eviocgid()) as _, &mut hw_id);
     }
     if hw_id.bustype == 0 {
         hw_id.bustype = BUS_I2C;
@@ -263,7 +259,7 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
         if !required && !test_bit(&src_abs_bits, code as usize) {
             continue;
         }
-        if unsafe { ioctl(ufd, UI_SET_ABSBIT, code as c_int) } < 0 {
+        if unsafe { libc::ioctl(ufd, (UI_SET_ABSBIT) as _, code as c_int) } < 0 {
             if required {
                 ok = false;
                 break;
@@ -271,7 +267,7 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
             continue;
         }
         let mut ai = InputAbsInfo::default();
-        if unsafe { ioctl(src_fd, eviocgabs(code as u8), &mut ai) } >= 0 {
+        if unsafe { libc::ioctl(src_fd, (eviocgabs(code as u8)) as _, &mut ai) } >= 0 {
             let idx = code as usize;
             udev.absmin[idx] = ai.minimum;
             udev.absmax[idx] = ai.maximum;
@@ -296,9 +292,9 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
     }
 
     let udev_size = size_of::<UinputUserDev>();
-    let written = unsafe { write(ufd, (&udev as *const UinputUserDev).cast(), udev_size) };
-    if !ok || written != udev_size as isize || unsafe { ioctl(ufd, UI_DEV_CREATE) } < 0 {
-        unsafe { close(ufd); }
+    let written = unsafe { libc::write(ufd, (&udev as *const UinputUserDev).cast(), udev_size) };
+    if !ok || written != udev_size as isize || unsafe { libc::ioctl(ufd, (UI_DEV_CREATE) as _) } < 0 {
+        unsafe { libc::close(ufd); }
         return -1;
     }
     ufd
@@ -307,8 +303,8 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
 pub fn destroy_uinput_clone(ufd: c_int) {
     if ufd >= 0 {
         unsafe {
-            ioctl(ufd, UI_DEV_DESTROY);
-            close(ufd);
+            libc::ioctl(ufd, (UI_DEV_DESTROY) as _);
+            libc::close(ufd);
         }
     }
 }
@@ -332,10 +328,7 @@ impl FrameBatch {
             self.flush(ufd, false);
         }
         self.buf[self.count] = InputEvent {
-            time: TimeVal {
-                tv_sec: 0,
-                tv_usec: 0,
-            },
+            time: unsafe { zeroed() },
             type_,
             code,
             value,
@@ -347,10 +340,7 @@ impl FrameBatch {
     pub fn flush(&mut self, ufd: c_int, add_syn: bool) {
         if add_syn && self.count > 0 {
             self.buf[self.count] = InputEvent {
-                time: TimeVal {
-                    tv_sec: 0,
-                    tv_usec: 0,
-                },
+                time: unsafe { zeroed() },
                 type_: EV_SYN,
                 code: SYN_REPORT,
                 value: 0,
@@ -361,16 +351,33 @@ impl FrameBatch {
             let total = self.count * size_of::<InputEvent>();
             let base_ptr = self.buf.as_ptr() as *const u8;
             let mut offset: usize = 0;
-            let mut retries: u8 = 0;
-            while offset < total && retries < 16 {
+            let mut eagain_waits: u8 = 0;
+            let mut eintr_retries: u8 = 0;
+            while offset < total {
                 let w = unsafe {
-                    write(ufd, base_ptr.add(offset).cast(), total - offset)
+                    libc::write(ufd, base_ptr.add(offset).cast(), total - offset)
                 };
                 if w > 0 {
                     offset += w as usize;
-                } else {
-                    retries += 1;
+                    eagain_waits = 0;
+                    continue;
                 }
+                let err = last_errno();
+                if err == EINTR && eintr_retries < 16 {
+                    eintr_retries += 1;
+                    continue;
+                }
+                if err == EAGAIN && eagain_waits < 10 {
+                    eagain_waits += 1;
+                    let mut pfd = PollFd {
+                        fd: ufd,
+                        events: POLLOUT,
+                        revents: 0,
+                    };
+                    let _ = unsafe { libc::poll(&mut pfd, 1 as _, 2) };
+                    continue;
+                }
+                break;
             }
             self.count = 0;
         }
