@@ -664,6 +664,141 @@ class NativeTeleportUi(
 
     // Hub & dynamic views
     private var heroStateWord: TextView? = null
+    private var injectStatusDot: View? = null
+    private var injectLiveBanner: TextView? = null
+    private val profileActivePillViews = HashMap<String, TextView>()
+    private var injectTelemetryPosted: Boolean = false
+    private val injectTelemetryRunnable = object : Runnable {
+        override fun run() {
+            injectTelemetryPosted = false
+            if (destroyed) return
+            if (!isUiPaused) {
+                refreshInjectTelemetryNow(showFeedback = false)
+            }
+            if (!destroyed && !injectTelemetryPosted) {
+                injectTelemetryPosted = true
+                mainHandler.postDelayed(this, 3000L)
+            }
+        }
+    }
+
+    private fun scheduleInjectTelemetryLoop(delayMs: Long = 500L) {
+        if (destroyed) return
+        mainHandler.removeCallbacks(injectTelemetryRunnable)
+        injectTelemetryPosted = true
+        mainHandler.postDelayed(injectTelemetryRunnable, delayMs)
+    }
+
+    private fun presetNameByNum(num: Int): String = when (num) {
+        5 -> "Автоподбор"
+        1 -> "Бритва • Телепорт"
+        3 -> "Липкий Хедшот"
+        4 -> "Киберспорт • ROG"
+        6 -> getCustomProfileDisplayName()
+        else -> shortProfileLabel(currentPresetId)
+    }
+
+    private fun refreshInjectTelemetryNow(showFeedback: Boolean) {
+        if (destroyed) return
+        runBg {
+            val shReady = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+            val raw = if (shReady) try { bridge.getRelayStatusJson() } catch (_: Throwable) { "" } else ""
+            var isLive = false
+            var hwHz = 0
+            var pid = 0
+            var rot = 0
+            var gameActive = false
+            var presetNum = 0
+            try {
+                if (raw.startsWith("{")) {
+                    val j = JSONObject(raw)
+                    isLive = j.optBoolean("relay_live", false) || j.optBoolean("ok", false)
+                    hwHz = j.optInt("hw_hz", 0)
+                    pid = j.optInt("pid", 0)
+                    rot = j.optInt("rot", 0)
+                    gameActive = j.optBoolean("game_active", false)
+                    presetNum = j.optInt("preset_id", 0)
+                }
+            } catch (_: Throwable) {}
+
+            mainHandler.post {
+                if (destroyed) return@post
+                val dotColor: Int
+                val wordTxt: String
+                val bannerTxt: String
+                val bannerColor: Int
+                val inGameNow = isLive && gameActive && ((rot and 1) == 1)
+                val hzTag = if (hwHz in 50..480) " • ${hwHz} Hz" else ""
+                val pidTag = if (pid > 0) " • PID $pid" else ""
+
+                when {
+                    !shReady -> {
+                        dotColor = Color.parseColor("#EF4444")
+                        wordTxt = "НЕТ SHIZUKU"
+                        bannerTxt = "✕ Выдай доступ Shizuku — без него инжект не запустится"
+                        bannerColor = Color.parseColor("#FCA5A5")
+                    }
+                    isLive -> {
+                        if (!isMainTeleportOn && !bridge.isExplicitStopRequested()) {
+                            isMainTeleportOn = true
+                            refreshPowerStateUi(animate = false)
+                        }
+                        val activeCfg = if (presetNum > 0) presetNameByNum(presetNum) else shortProfileLabel(currentPresetId)
+                        if (inGameNow) {
+                            dotColor = Color.parseColor("#22C55E")
+                            wordTxt = "ИНЖЕКТ LIVE"
+                            bannerTxt = "● АКТИВЕН В ИГРЕ ($activeCfg$hzTag$pidTag)"
+                            bannerColor = Color.parseColor("#86EFAC")
+                        } else {
+                            dotColor = Color.parseColor("#38BDF8")
+                            wordTxt = "ИНЖЕКТ ГОТОВ"
+                            bannerTxt = "● ДЕМОН LIVE • Ждёт вход в игру ($activeCfg$hzTag • UI 1:1)"
+                            bannerColor = Color.parseColor("#7DD3FC")
+                        }
+                    }
+                    isMainTeleportOn -> {
+                        dotColor = Color.parseColor("#F59E0B")
+                        wordTxt = "ЗАПУСК..."
+                        bannerTxt = "◌ Поднимаем релей... Нажми «Проверить статус» если не стал LIVE"
+                        bannerColor = Color.parseColor("#FCD34D")
+                    }
+                    else -> {
+                        dotColor = Color.parseColor("#94A3B8")
+                        wordTxt = "ВЫКЛЮЧЕН"
+                        bannerTxt = "○ Инжект остановлен • Тачскрин работает в стоковом режиме"
+                        bannerColor = Color.argb(190, 215, 228, 248)
+                    }
+                }
+
+                injectStatusDot?.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(dotColor)
+                }
+                heroStateWord?.apply {
+                    text = wordTxt
+                    setTextColor(dotColor)
+                }
+                injectLiveBanner?.apply {
+                    text = bannerTxt
+                    setTextColor(bannerColor)
+                }
+
+                if (showFeedback) {
+                    if (!shReady) {
+                        showToast("Сначала запусти Shizuku и выдай доступ Teleport PRO")
+                    } else if (isLive) {
+                        showToast("Инжект работает (LIVE$hzTag$pidTag)")
+                    } else if (isMainTeleportOn) {
+                        pushStartAndParamsToBridge()
+                        showToast("Демон перезапущен — проверяем статус...")
+                        scheduleInjectTelemetryLoop(900L)
+                    } else {
+                        showToast("Инжект выключен — нажми «Включить инжект»")
+                    }
+                }
+            }
+        }
+    }
     private var liveScaleChip: TextView? = null
     private var heroPresetTitle: TextView? = null
     private var heroPowerBtn: TextView? = null
@@ -3235,7 +3370,7 @@ class NativeTeleportUi(
     private fun buildSensTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-        // .cyber-hub-card
+        // .cyber-hub-card (Redesigned clear Live Inject Hub)
         val hub = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -3251,15 +3386,23 @@ class NativeTeleportUi(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val sDot = View(activity).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#94A3B8"))
+            }
+        }
+        injectStatusDot = sDot
+        titleRow.addView(sDot, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
         titleRow.addView(TextView(activity).apply {
-            text = StrVault.x(41002, byteArrayOf(-64,62,22,-40,-2,-47,-101,-54), byteArrayOf(106,75,109,2,43,-84,24,16,64))
+            text = "ИНЖЕКТ: "
             setTextColor(Color.WHITE)
             textSize = 15f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         })
         val stWord = TextView(activity).apply {
-            text = StrVault.d(26976, byteArrayOf(-41,27,-107,-52,-86,34,60,78,-84,100,105,-14,82,-66,26,89))
-            setTextColor(Color.parseColor(StrVault.m(1322212667, byteArrayOf(36,-63,-33,-99,-106,44,-20))))
+            text = "ВЫКЛЮЧЕН"
+            setTextColor(Color.parseColor("#94A3B8"))
             textSize = 15f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         }
@@ -3268,7 +3411,7 @@ class NativeTeleportUi(
         textCol.addView(titleRow)
 
         val chip = TextView(activity).apply {
-            text = StrVault.d(27013, byteArrayOf(115,119,-113,6,-30,-60,88,-83,80,-126,10,-31,85,60,69,59,-28,-46))
+            text = shortProfileLabel(currentPresetId)
             setTextColor(Color.WHITE)
             textSize = 10.5f
             tag = StrVault.k(601246913, 841040502, byteArrayOf(34,-27,46,36,-10,-15,52,17,38))
@@ -3281,16 +3424,6 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6) })
 
-        val presetTv = TextView(activity).apply {
-            text = StrVault.d(27050, byteArrayOf(61,10,127,102,104,-111,11,-115,-94,-53,-58,-47,-53,68,-64,-123,-72,119,1,68,-61,-118,37,81,-2,126,-86,-97,93,107,-83,60,44,107,-42,-123,31,-45,78,-105,81,-42,109,-88,-73,-9,76,25,-3,115,-58,-86,78,-82,-24,74,127,-65,-91,-18,26,-18,-78,32,-18,115,63,-17,15,-54,-115,-85,-102,-126,4,15,22,86,-102,-36,-61,65,82,-71,-77,-34,-98,110,78))
-            setTextColor(Color.argb(199, 232, 242, 255))
-            textSize = 12f
-        }
-        heroPresetTitle = presetTv
-        textCol.addView(presetTv, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(5) })
-
         topBar.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(10)
         })
@@ -3301,15 +3434,39 @@ class NativeTeleportUi(
         topBar.addView(masterTrack, LinearLayout.LayoutParams(dp(54), dp(32)))
         hub.addView(topBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(14) })
+        ).apply { bottomMargin = dp(10) })
+
+        val liveBanner = TextView(activity).apply {
+            text = "○ Проверяем состояние демона инжекта..."
+            setTextColor(Color.argb(210, 215, 228, 248))
+            textSize = 11.5f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            applyGlass(this, GlassKind.CARD, 14, 1f)
+        }
+        injectLiveBanner = liveBanner
+        hub.addView(liveBanner, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+
+        val presetTv = TextView(activity).apply {
+            text = ""
+            setTextColor(Color.argb(195, 232, 242, 255))
+            textSize = 11.5f
+        }
+        heroPresetTitle = presetTv
+        hub.addView(presetTv, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
 
         val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val pBtn = createPrimaryButton(StrVault.d(27087, byteArrayOf(-108,-33,-105,-120,43,74,-118,-79,-94,77,13,-1,11,-93,4,90,-128,-86,105,51,-108,-34,-107,49,1,112,-68,-125,-89))) { toggleMainEnginePowerBtn() }
+        val pBtn = createPrimaryButton("⚡ Включить инжект") { toggleMainEnginePowerBtn() }
         heroPowerBtn = pBtn
-        btnRow.addView(pBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(10) })
-        btnRow.addView(createSecondaryButton(StrVault.d(27124, byteArrayOf(-103,39,-64,-79,-19,-2,39,-121,55,-75,67,-54,-46,-8,-117,73,-85,39,111,122,102,-128,117,-43,-82,74,-81,41,-44,40,1,-125,-52))) { activateMaxRazorTeleport() },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        btnRow.addView(pBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.35f).apply { marginEnd = dp(8) })
+        btnRow.addView(createSecondaryButton("↻ Статус") { refreshInjectTelemetryNow(showFeedback = true) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.85f))
         hub.addView(btnRow)
+        scheduleInjectTelemetryLoop(350L)
 
         col.addView(registerMovableCard(StrVault.k(1195736105, 1160244838, byteArrayOf(62,-59,1,94,60,45,-116,-66,102,123,104,77,-109,64,27)), StrVault.m(2051985885, byteArrayOf(-15,-126,49,-82,1,22,-6,-28,85,16,94,63,20,-85,30,3,48,68,49,102,-124)), hub), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3350,7 +3507,7 @@ class NativeTeleportUi(
             title = StrVault.k(1821388209, 253845044, byteArrayOf(61,-124,-39,-74,62,103,60,-105,36,-127,2,-36,-5,-68,-102,5,-1,-124,81,17,6,83,-95,98,1,-64,-50,123,-95,90,-48,1,70,-64,-62,-59,27,-33,-117,-48,32,18,45,-56,-95,-52,-75,83,22,16,95,64,111,-115,123,119)),
             subtitle = StrVault.x(49362, byteArrayOf(61,-95,-83,-2,95,105,67,28,-86,11,-109,-99,122,-115,82,47,33,106,-15,99,105,40,54,-108,-31,-113,23,28,2,-126,-50,70,-70,-126,9,-48,17,-90,122,-78,122,-64,88,65,40,-50,118,-21,1,-81,1,-2,53,116,94), byteArrayOf(-125,39,64,-30,-126,56,-1,88,-38,39,-47,-21,101,16,-24,-106,55,-60,31,12,56,-117,-54,-76,-63,-101,-82,-120,92,75,-104,115,13,-27,106,110,113,52,84,-33,27,-107,-80,-6,-41,-85,44,47,127,80,63,92,-45,67,-123)),
             badgeText = shortProfileLabel(currentPresetId),
-            defaultOpen = true,
+            defaultOpen = false,
             onBadgeCreated = { activeConfigEditorBadge = it },
             onExpandControllerReady = { opener -> openCustomAccordionAction = opener }
         ) { body ->
@@ -6239,102 +6396,174 @@ class NativeTeleportUi(
     private fun populateProfileCards(container: LinearLayout, profiles: List<AimProfile>, animate: Boolean = true) {
         container.removeAllViews()
         profileCardViews.clear()
+        profileActivePillViews.clear()
 
-        profiles.forEach { prof ->
-            val isAdaptive = prof.id == StrVault.x(49348, byteArrayOf(38,-94,-4,84,15,73), byteArrayOf(-28,122,-82,-34,117,118,13))
-            val isCustom = prof.id == StrVault.m(1277253451, byteArrayOf(119,123,94,95,-86,-99,116,127,-24,75,-54))
-            val isImported = prof.id.startsWith(StrVault.k(237918014, 338441353, byteArrayOf(-82,65,-29,-40)))
+        val adaptiveId = defaultProfiles.getOrNull(0)?.id ?: ""
+        val razorId = defaultProfiles.getOrNull(1)?.id ?: ""
+        val stickyId = defaultProfiles.getOrNull(2)?.id ?: ""
+        val esportId = defaultProfiles.getOrNull(3)?.id ?: ""
+        val customId = defaultProfiles.getOrNull(4)?.id ?: ""
+
+        val adaptiveProf = profiles.firstOrNull { it.id == adaptiveId }
+        val otherProfs = profiles.filter { it.id != adaptiveId }
+        val ordered = ArrayList<AimProfile>()
+        if (adaptiveProf != null) ordered.add(adaptiveProf)
+        ordered.addAll(otherProfs)
+
+        var otherHeaderAdded = false
+
+        ordered.forEach { prof ->
+            val isAdaptive = prof.id == adaptiveId
+            val isRazor = prof.id == razorId
+            val isSticky = prof.id == stickyId
+            val isEsport = prof.id == esportId
+            val isCustom = prof.id == customId
             val isCalibrated = prefs.getBoolean(StrVault.k(461448044, 1480703728, byteArrayOf(44,104,114,27,14,-83,8,-96,39,111,-24,-107,-29,-128,24,81,41,47,25)), false)
-            val displayTitle = if (isCustom) (StrVault.d(60009, byteArrayOf(46,-107,105,-3,114)) + ((getCustomProfileDisplayName()).toString())) else prof.label
-            val displayDesc = if (isAdaptive && isCalibrated) {
-                val at = readProfileTuning(StrVault.x(40672, byteArrayOf(27,52,19,7,57,112), byteArrayOf(73,4,-107,81,65,-68,126)))
-                val sharpPct = readPersistedInt(StrVault.m(1533845711, byteArrayOf(-127,91,-97,-80,18,-111,84,-33,117,38,6,-119,-13,-99,-77,9,5,-75,54,112,3,63,-1)), 100).coerceIn(0, 200)
-                val modeTag = when {
-                    sharpPct == 0 -> StrVault.k(1003747399, 486528445, byteArrayOf(-105,-29,95,82,-20,-100,-124,-119,76,14,98,21,-81,-6,117,88,0,-9,14,74))
-                    sharpPct >= 180 -> StrVault.x(55982, byteArrayOf(-125,11,21,12,-92,-116,38,-1,34,-19,-91,72), byteArrayOf(-99,0,9,-79,-52,-11,-34,-39,-91,12,-41,69))
-                    sharpPct >= 100 -> StrVault.m(2057586413, byteArrayOf(-127,-98,107,76,47,-48,126,-34,-125,117,-38,-14,1,-77))
-                    else -> StrVault.k(632539356, 1065064467, byteArrayOf(-101,54,15,126,-31,118,68,-92,56,-96,34,108,71,-17,78,-44,-5,-46,1,108,-122,76,-2,-12,-101,60,25,-76,-24,102,-105))
+
+            if (isAdaptive) {
+                container.addView(createSectionEyebrow("★ ГЛАВНЫЙ КОНФИГ • АВТОПОДБОР"), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) })
+            } else if (!otherHeaderAdded) {
+                otherHeaderAdded = true
+                container.addView(createSectionEyebrow("ДРУГИЕ КОНФИГИ • СВОЙ ИНЖЕКТ"), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10); bottomMargin = dp(6) })
+            }
+
+            val sharpPct = readPersistedInt(StrVault.m(1533845711, byteArrayOf(-127,91,-97,-80,18,-111,84,-33,117,38,6,-119,-13,-99,-77,9,5,-75,54,112,3,63,-1)), 140).coerceIn(0, 200)
+
+            val displayTitle: String
+            val displayBadge: String
+            val displayDesc: String
+            when {
+                isAdaptive -> {
+                    displayTitle = "АВТОПОДБОР"
+                    displayBadge = "ИНЖЕКТ: АДАПТИВНЫЙ • ${sharpPct}%"
+                    displayDesc = if (isCalibrated) {
+                        "Откалиброван (${sharpPct}%) • 0мс 1:1 рывок + удержание горизонтали по ползунку"
+                    } else {
+                        "Настройка под твой экран и хват • Нажми «Настроить» для калибровки и резкости"
+                    }
                 }
-                (StrVault.x(44358, byteArrayOf(-10,11,77,-55), byteArrayOf(-41,-126,-75,-54,44)) + ((modeTag).toString()) + StrVault.m(233312412, byteArrayOf(-51,62,-17,-88,98,-92,-6,-50,73,-56,56,115,82,-82,30,-90,-92,-57,-127,59,-68,-100,13)) + ((sharpPct).toString()) + StrVault.x(31937, byteArrayOf(26,-62,-55,-35,42,19,-126,80), byteArrayOf(-51,79,-54,116,28,63,115,-85,-11)) + ((at.chunk).toString()) + StrVault.d(11380, byteArrayOf(92,-31,48,110,25,2,-8,-11,115,51,-113,67,-52,12,94,-61,-63,71,-113,-7,31,119,-24,34)) + ((at.predict).toString())) 
-            } else if (isCustom && readPersistedBool(StrVault.x(51110, byteArrayOf(78,-112,-4,-35,-83,-97,12,-15,74,90,105), byteArrayOf(54,123,-53,-94,-43,18,76,72,-42,-93,-52)), false)) {
-                val ct = readProfileTuning(StrVault.m(323786221, byteArrayOf(9,85,-119,85,-94,-48,-70,-119,-125,-36,-78)))
-                val gStr = String.format(Locale.US, StrVault.k(345107204, 1106533556, byteArrayOf(126,-3,-70,-89)), ct.gain / 100.0)
-                (StrVault.k(1731901241, 71965578, byteArrayOf(-91,23,81,-95,-48,-45,89,-76,-104,-68,116,-103,-30,59,38,-3,118,127,81,85,27,-66,124,88,-78,70,-31,-111,-90,115,-22,-89,16,-36,114,29,51,3,-76,-112,58,63,56,124)) + ((gStr).toString()) + StrVault.x(5413, byteArrayOf(37,-19,110,-11,-63,47,-93,-106), byteArrayOf(-2,-128,31,-9,15,-35,-9,-119)) + ((ct.chunk).toString()) + StrVault.k(2061040435, 1053977197, byteArrayOf(-20,-72,-14,-102,118,80,-118,59,17,-25,103,21,112)) + ((ct.predict).toString()) + StrVault.d(23927, byteArrayOf(-7,98,7,-58,8,11,-15,123,-56,78,-23,-80,70,36)) + ((ct.phaseLead).toString()) + "%")
-            } else {
-                prof.desc
+                isRazor -> {
+                    displayTitle = "БРИТВА • ТЕЛЕПОРТ"
+                    displayBadge = "ИНЖЕКТ: МАКС. РЕЗКОСТЬ 1:1"
+                    displayDesc = "Максимально резкий старт флика и мгновенный стоп на голове без ускорения"
+                }
+                isSticky -> {
+                    displayTitle = "ЛИПКИЙ ХЕДШОТ"
+                    displayBadge = "ИНЖЕКТ: ЛИПКОСТЬ + ГОРИЗОНТ"
+                    displayDesc = "Плотная ровная линия по голове и цепкий тормоз на цели (топ под 0.26–0.50)"
+                }
+                isEsport -> {
+                    displayTitle = "КИБЕРСПОРТ • ROG"
+                    displayBadge = "ИНЖЕКТ: ЧИСТЫЙ 0мс СНЭП"
+                    displayDesc = "Лёгкий турнирный отклик 1:1 с минимальным вмешательством в оси"
+                }
+                isCustom -> {
+                    val ct = readProfileTuning(customId)
+                    val gStr = String.format(Locale.US, "%.2f", ct.gain / 100.0)
+                    displayTitle = "СВОЙ КОНФИГ • ${getCustomProfileDisplayName()}"
+                    displayBadge = "ИНЖЕКТ: РУЧНЫЕ ПОЛЗУНКИ"
+                    displayDesc = "Усиление ${gStr}x • Резкость ${ct.phaseLead}% • Горизонт ${ct.snap}° (редактор ниже)"
+                }
+                else -> {
+                    displayTitle = prof.label
+                    displayBadge = prof.badge.ifBlank { "ИМПОРТ" }
+                    displayDesc = prof.desc
+                }
             }
 
             val card = GleamConfigCardLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(13), dp(14), dp(13))
+                setPadding(dp(14), dp(if (isAdaptive) 15 else 12), dp(14), dp(if (isAdaptive) 15 else 12))
                 setOnClickListener {
-                    if (isAdaptive) {
-                        if (!prefs.getBoolean(StrVault.x(27811, byteArrayOf(-9,118,50,119,113,84,19,49,12), byteArrayOf(123,-99,92,92,-91,-14,55,64,-126,36)), false)) {
-                            openAdaptiveOverlay()
-                        } else {
-                            selectTeleportPreset(StrVault.m(1289788389, byteArrayOf(80,-69,-41,88,122,-35,-121,-114,107,110,-18,-103,40)), silent = false)
-                        }
+                    if (isAdaptive && !isCalibrated) {
+                        openAdaptiveOverlay()
                     } else {
                         selectTeleportPreset(prof.id, silent = false)
                     }
                 }
             }
+
             val leftCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            val titleTv = TextView(activity).apply {
+            leftCol.addView(TextView(activity).apply {
                 text = displayTitle
                 setTextColor(Color.WHITE)
-                textSize = 14f
+                textSize = if (isAdaptive) 15f else 13.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            }
-            leftCol.addView(titleTv)
+            })
 
-            if (prof.badge.isNotEmpty()) {
-                val badgeTv = TextView(activity).apply {
-                    text = prof.badge
-                    setTextColor(Color.WHITE)
-                    textSize = 10f
-                    tag = StrVault.k(275415669, 1562261067, byteArrayOf(-38,-74,37,-13,-16,-11,-50,77,17))
-                    typeface = Typeface.create(monoFont(), Typeface.BOLD)
-                    setPadding(dp(10), dp(2), dp(10), dp(2))
-                    applyGlass(this, GlassKind.CHIP, 999, 1f)
-                }
-                leftCol.addView(badgeTv, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) })
+            val badgeRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
+            badgeRow.addView(TextView(activity).apply {
+                text = displayBadge
+                setTextColor(Color.WHITE)
+                textSize = 9.5f
+                tag = StrVault.k(275415669, 1562261067, byteArrayOf(-38,-74,37,-13,-16,-11,-50,77,17))
+                typeface = Typeface.create(monoFont(), Typeface.BOLD)
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                applyGlass(this, GlassKind.CHIP, 999, 1f)
+            })
+
+            val activePill = TextView(activity).apply {
+                text = "● ВЫБРАН"
+                setTextColor(Color.parseColor("#86EFAC"))
+                textSize = 9.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                visibility = if (prof.id == currentPresetId) View.VISIBLE else View.GONE
+            }
+            profileActivePillViews[prof.id] = activePill
+            badgeRow.addView(activePill, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(6) })
+
+            leftCol.addView(badgeRow, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) })
+
             if (displayDesc.isNotEmpty()) {
-                val descTv = TextView(activity).apply {
+                leftCol.addView(TextView(activity).apply {
                     text = displayDesc
                     setTextColor(Color.argb(195, 232, 242, 255))
-                    textSize = 12f
-                }
-                leftCol.addView(descTv, LinearLayout.LayoutParams(
+                    textSize = 11.5f
+                }, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) })
+                ).apply { topMargin = dp(5) })
             }
-            card.addView(leftCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
 
-            if (!uiEditMode && isAdaptive && isCalibrated) {
-                val recalibBtn = TextView(activity).apply {
-                    text = StrVault.m(986883069, byteArrayOf(-52,-57,83))
-                    setTextColor(theme().accentBright)
-                    textSize = 15f
+            card.addView(leftCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+
+            if (!uiEditMode && isAdaptive) {
+                val tuneBtn = TextView(activity).apply {
+                    text = "⚙ Настроить"
+                    setTextColor(Color.WHITE)
+                    textSize = 11.5f
+                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    applyGlass(this, GlassKind.SPHERE, 999, 1f)
+                    setPadding(dp(11), dp(8), dp(11), dp(8))
+                    applyGlass(this, GlassKind.ACTIVE, 14, 1f)
                     setOnClickListener { openAdaptiveOverlay() }
                 }
-                attachSpringPress(recalibBtn, 0.92f)
-                card.addView(recalibBtn, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(6) })
+                attachSpringPress(tuneBtn, 0.93f)
+                card.addView(tuneBtn, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            } else {
+                val arrow = TextView(activity).apply {
+                    text = "›"
+                    setTextColor(Color.WHITE)
+                    textSize = 16f
+                    gravity = Gravity.CENTER
+                    applyGlass(this, GlassKind.SPHERE, 999, 1f)
+                }
+                card.addView(arrow, LinearLayout.LayoutParams(dp(30), dp(30)))
             }
-            val arrow = TextView(activity).apply {
-                text = if (isAdaptive && !isCalibrated) StrVault.m(1871919851, byteArrayOf(-82,35,-66)) else StrVault.k(466595971, 448581000, byteArrayOf(-78,83,-38))
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                gravity = Gravity.CENTER
-                applyGlass(this, GlassKind.SPHERE, 999, 1f)
-            }
-            card.addView(arrow, LinearLayout.LayoutParams(dp(30), dp(30)))
 
             if (uiEditMode) {
                 card.setOnClickListener(null)
@@ -6350,7 +6579,7 @@ class NativeTeleportUi(
             profileCardViews[prof.id] = card
             container.addView(card, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(5) })
+            ).apply { bottomMargin = dp(if (isAdaptive) 8 else 6) })
         }
         refreshPresetBadgesAndHighlights()
         if (animate) animateStaggeredEntrance(container)
@@ -6359,6 +6588,9 @@ class NativeTeleportUi(
     private fun refreshPresetBadgesAndHighlights() {
         profileCardViews.forEach { (id, view) ->
             applyGlass(view, if (id == currentPresetId) GlassKind.ACTIVE else GlassKind.CARD, 24, 1f)
+        }
+        profileActivePillViews.forEach { (id, pill) ->
+            pill.visibility = if (id == currentPresetId) View.VISIBLE else View.GONE
         }
         shelfCardViews.forEach { (k, view) ->
             val pid = k.substringBeforeLast(StrVault.m(579665412, byteArrayOf(23)))
@@ -6422,10 +6654,24 @@ class NativeTeleportUi(
                 StrVault.x(40474, byteArrayOf(-5,-65,67,97,50,52,-34,-77), byteArrayOf(-104,-9,33,20,-25,34,-77,-127))
             )
         }
-        liveScaleChip?.text = chipTxt
-        // headerLiveCoreBadge now acts as the global CHAT button
-        heroPresetTitle?.text = subTxt
-        profDeviceModeText?.text = profTxt
+        val cleanPair = when (currentPresetId) {
+            defaultProfiles.getOrNull(0)?.id -> {
+                val sp = readPersistedInt(StrVault.x(43082, byteArrayOf(85,37,-86,-105,97,120,77,26,-98,124,-120), byteArrayOf(-127,101,-126,-121,-1,-19,97,82,102,-52,-10,6)), 140).coerceIn(0, 200)
+                "АВТОПОДБОР • ${sp}%" to "Адаптивный 0мс инжект (${sp}%) • Только в игре, правый экран"
+            }
+            defaultProfiles.getOrNull(1)?.id ->
+                "БРИТВА • ТЕЛЕПОРТ" to "Макс. резкость 1:1 на старте флика + жёсткий стоп на голове"
+            defaultProfiles.getOrNull(2)?.id ->
+                "ЛИПКИЙ ХЕДШОТ" to "Плотная горизонталь по уровню головы + липкий тормоз (0.26–0.50)"
+            defaultProfiles.getOrNull(3)?.id ->
+                "КИБЕРСПОРТ • ROG" to "Чистый турнирный 0мс отклик 1:1 с минимальным вмешательством"
+            defaultProfiles.getOrNull(4)?.id ->
+                getCustomProfileDisplayName() to "Свой конфиг • Работают параметры из ручного редактора ниже"
+            else -> chipTxt to subTxt
+        }
+        liveScaleChip?.text = cleanPair.first
+        heroPresetTitle?.text = cleanPair.second
+        profDeviceModeText?.text = cleanPair.first
     }
 
     private fun selectTeleportPreset(presetId: String, silent: Boolean) {
@@ -6443,6 +6689,7 @@ class NativeTeleportUi(
             } else {
                 pushStartAndParamsToBridge()
                 TeleportNotifControl.showActive(activity, resolved)
+                scheduleInjectTelemetryLoop(650L)
             }
             showToast((StrVault.k(1185449654, 1194431605, byteArrayOf(52,-126,88,-50,78,-124,-82,41,-127,35,-74,-59,117,21,-53,109,-30,102,-2,69,-100,41,-8,48,101,63,-117,50,47)) + ((profDeviceModeText?.text).toString()) + StrVault.d(20914, byteArrayOf(-106,10,76,-11,118,-72,-119,18,67,121,-45,76,54,-9,-44,-39,-104,-24,22,75,122,55,92,80,47,40,123,3,21,111,-20,-6,18,-127,101,-108,-13,118,-69,24,-64,-40,-57))))
         }
@@ -6505,14 +6752,15 @@ class NativeTeleportUi(
 
     private fun refreshPowerStateUi(animate: Boolean = true) {
         heroStateWord?.apply {
-            text = if (isMainTeleportOn) StrVault.d(36485, byteArrayOf(-6,1,-92,-49,33,-118,-55,108,99,-90,43,69,-20,103)) else StrVault.d(36522, byteArrayOf(-103,83,112,-59,-15,34,85,53,27,-76,97,25,58,-62,-91,119))
-            setTextColor(Color.parseColor(if (isMainTeleportOn) StrVault.x(51570, byteArrayOf(-29,-20,72), byteArrayOf(92,28,-90,28)) else StrVault.m(1330082971, byteArrayOf(101,-119,-42,-89,54,104,-111))))
+            text = if (isMainTeleportOn) "ЗАПУСК..." else "ВЫКЛЮЧЕН"
+            setTextColor(Color.parseColor(if (isMainTeleportOn) "#F59E0B" else "#94A3B8"))
         }
         heroMasterSwitchRender?.invoke(isMainTeleportOn, animate)
         heroPowerBtn?.apply {
-            text = if (isMainTeleportOn) StrVault.d(36559, byteArrayOf(111,89,-122,79,34,-81,-26,-95,-79,-27,-63,107,-84,3,8,-22,52,-63,0,116,58,-117,21,12,110,-79,-19,-24,-51,8,-72)) else StrVault.d(36596, byteArrayOf(-30,-30,-7,-110,46,-3,6,24,-60,94,-128,-41,117,101,10,-50,42,-110,-116,15,15,-105,-38,105,54,-47,-79,119,127))
+            text = if (isMainTeleportOn) "⏹ Выключить инжект" else "⚡ Включить инжект"
             applyGlass(this, if (isMainTeleportOn) GlassKind.DANGER else GlassKind.ACTIVE, 999, 1f)
         }
+        scheduleInjectTelemetryLoop(if (isMainTeleportOn) 750L else 350L)
     }
 
     private fun pushStartAndParamsToBridge() {

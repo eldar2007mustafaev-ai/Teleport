@@ -499,6 +499,10 @@ public class TeleportEngine {
         return sEngineEnabled.get();
     }
 
+    public static String getRelayStatusJson() {
+        return TouchRelayController.readRelayStatusJson();
+    }
+
     public static boolean isTouchRelayDaemonAlive() {
         boolean alive = TouchRelayController.isRelayDaemonAlive();
         if (alive) sEngineEnabled.set(true);

@@ -563,6 +563,29 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
                     G_MONITOR_NEEDED.store(is_razor_mode, Ordering::Relaxed);
                     G_GAME_AWARE_ENABLED.store(cfg.game_aware, Ordering::Relaxed);
+                    // cfg_reload_stat_sync
+                    let est_hz_r = if hw_interval_ms > 0.5 { (1000.0 / hw_interval_ms).round() as u32 } else { 120 };
+                    write_status_json(&build_stat_json(&TelemetrySnapshot {
+                        ok: true,
+                        status: &so2_fortress_rt::decode_rt_str2(&[0xe1, 0x2e, 0x82, 0x95], 0xbd, 0x5e),
+                        mode_name: &mode_name,
+                        preset_id: cfg.preset_id,
+                        node: &dev.path,
+                        events: total_events,
+                        chunks_sent,
+                        jerks_fired,
+                        brakes_fired,
+                        spikes_blocked,
+                        palms_blocked,
+                        reconnects,
+                        hw_hz: est_hz_r,
+                        surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
+                        game_active: G_GAME_ACTIVE.load(Ordering::Relaxed),
+                        strict_1x: cfg.strict_1x_distance,
+                        degraded: cfg.degrade_trap,
+                        cfg_reloads: cfg_watcher.reload_count,
+                        err_msg: "",
+                    }));
                 }
             }
 

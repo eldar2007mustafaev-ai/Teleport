@@ -244,6 +244,26 @@ public final class TouchRelayController {
         }
     }
 
+    static String readRelayStatusJson() {
+        if (!ShizukuManager.isPermissionGranted()) {
+            return "{\"ok\":false,\"relay_live\":false,\"state\":\"NO_SHIZUKU\"}";
+        }
+        synchronized (relayLock) {
+            String cmd = "if [ -f " + TMP_PID + " ]; then P=$(cat " + TMP_PID + " 2>/dev/null); "
+                    + "if [ -n \"$P\" ] && kill -0 \"$P\" 2>/dev/null; then "
+                    + "if [ -f " + TMP_STAT + " ]; then cat " + TMP_STAT + " 2>/dev/null; "
+                    + "else echo '{\"ok\":true,\"relay_live\":true,\"status\":\"LIVE\"}'; fi; "
+                    + "else echo '{\"ok\":false,\"relay_live\":false,\"status\":\"STOPPED\"}'; fi; "
+                    + "else echo '{\"ok\":false,\"relay_live\":false,\"status\":\"STOPPED\"}'; fi";
+            String out = ShizukuManager.execCommandOutput(cmd);
+            if (out != null) {
+                int idx = out.indexOf('{');
+                if (idx >= 0) return out.substring(idx).trim();
+            }
+            return "{\"ok\":false,\"relay_live\":false,\"status\":\"STOPPED\"}";
+        }
+    }
+
     static boolean isRelayDaemonAlive() {
         if (explicitStopRequested) return false;
         if (!ShizukuManager.isPermissionGranted()) return false;

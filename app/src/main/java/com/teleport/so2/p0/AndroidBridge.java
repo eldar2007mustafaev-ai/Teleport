@@ -1626,6 +1626,8 @@ public class AndroidBridge {
 
     public boolean isTouchRelayDaemonAlive() { return TeleportEngine.isTouchRelayDaemonAlive(); }
 
+    public String getRelayStatusJson() { return TeleportEngine.getRelayStatusJson(); }
+
     public boolean isExplicitStopRequested() { return TouchRelayController.isExplicitStopRequested(); }
 
 
