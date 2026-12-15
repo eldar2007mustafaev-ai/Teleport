@@ -14,10 +14,9 @@ pub fn median3(a: f32, b: f32, c: f32) -> f32 {
     }
 }
 
-/// Zero-lag micro-jitter guard:
-/// - Never buffers residual coordinates (zero float / zero overshoot on stop)
-/// - Only softly attenuates sub-pixel ADC buzz on abrupt 1px sign-flips
-/// - Preserves 100% instantaneous 120-240Hz finger tracking and flicks
+/// Zero-lag micro-jitter cleaner:
+/// - Never holds residual coordinates (zero float / zero overshoot on stop)
+/// - Attenuates tiny 1px digitizer oscillation on micro-aim holds
 #[inline]
 pub fn stabilize_delta_1x(
     sl: &mut SlotState,
@@ -30,7 +29,6 @@ pub fn stabilize_delta_1x(
     let _ = dt_sec;
     let cs = coord_scale.max(0.5);
 
-    // Guarantee zero residual lag / drift accumulation
     sl.kalman_res_x = 0.0;
     sl.kalman_res_y = 0.0;
     sl.drift_accum_x = 0.0;
@@ -44,18 +42,16 @@ pub fn stabilize_delta_1x(
 
     let mut dx = raw_dx;
     let mut dy = raw_dy;
-    let strength = clamp_f(cfg.kalman_strength, 0.0, 1.0);
+    let mag = (dx * dx + dy * dy).sqrt();
+    let prev_mag = (sl.kalman_vx * sl.kalman_vx + sl.kalman_vy * sl.kalman_vy).sqrt();
 
-    if strength > 0.01 {
-        let mag = (dx * dx + dy * dy).sqrt();
-        let prev_mag = (sl.kalman_vx * sl.kalman_vx + sl.kalman_vy * sl.kalman_vy).sqrt();
-        if mag > 1e-4 && mag < (0.75 * cs) && prev_mag > 1e-4 && prev_mag < (1.25 * cs) {
-            let dot = (dx * sl.kalman_vx + dy * sl.kalman_vy) / (mag * prev_mag);
-            if dot < -0.55 {
-                let damp = 1.0 - (0.22 * strength);
-                dx *= damp;
-                dy *= damp;
-            }
+    if mag > 1e-4 && mag <= (1.15 * cs) && prev_mag > 1e-4 && prev_mag <= (1.60 * cs) {
+        let dot = (dx * sl.kalman_vx + dy * sl.kalman_vy) / (mag * prev_mag);
+        if dot < -0.45 {
+            let extra = clamp_f(cfg.kalman_strength, 0.0, 1.0) * 0.15;
+            let damp = 1.0 - (0.42 + extra);
+            dx *= damp;
+            dy *= damp;
         }
     }
 
