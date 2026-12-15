@@ -633,7 +633,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         continue;
                     }
 
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 8
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 14
                         && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
                     {
                         let sx = sl.accum_x.round() as i32;

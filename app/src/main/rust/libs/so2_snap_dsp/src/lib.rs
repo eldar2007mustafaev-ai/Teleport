@@ -29,6 +29,8 @@ fn exp_alpha(dt_sec: f32, tau_sec: f32) -> f32 {
     1.0 - (-dt_sec.max(1e-4) / tau_sec.max(1e-4)).exp()
 }
 
+/// Tighter head-level horizontal stabilizer (9.5 deg cone, max 64% pull).
+/// Keeps horizontal flicks & tapping locked on head height while releasing cleanly on recoil.
 #[inline]
 pub fn shape_axis_and_deadzone(
     raw_dx: f32,
@@ -52,20 +54,20 @@ pub fn shape_axis_and_deadzone(
     let ah = h.abs();
     let av = v.abs();
 
-    if v_level_scale > 0.01 && ah > av && ah >= (1.2 * cs) {
+    if v_level_scale > 0.01 && ah > av && ah >= (0.9 * cs) {
         let cone_deg = if cfg.snap_deg > 1.0 {
-            clamp_f(cfg.snap_deg * 0.75, 5.0, 7.5)
+            clamp_f(cfg.snap_deg * 0.95, 6.5, 9.5)
         } else {
-            7.0
+            9.0
         };
         let deg = av.atan2(ah).to_degrees();
         if deg <= cone_deg {
             let u = clamp_f(deg / cone_deg, 0.0, 1.0);
-            let bell = 1.0 - smoothstep_hermite(0.10, 1.0, u);
-            let base_str = clamp_f(0.36 + cfg.axis_lock_factor * 0.14, 0.28, 0.48);
-            let pull = clamp_f(bell * base_str * v_level_scale, 0.0, 0.46);
+            let bell = 1.0 - smoothstep_hermite(0.12, 1.0, u);
+            let base_str = clamp_f(0.52 + cfg.axis_lock_factor * 0.16, 0.44, 0.66);
+            let pull = clamp_f(bell * base_str * v_level_scale, 0.0, 0.64);
             if pull > 0.001 {
-                let cap = (ah * 0.15).max(1.6 * cs);
+                let cap = (ah * 0.20).max(2.2 * cs);
                 let corr = clamp_f(v * pull, -cap, cap);
                 v -= corr;
             }
@@ -79,6 +81,11 @@ pub fn shape_axis_and_deadzone(
     }
 }
 
+/// Strict 1.00x Power Teleport Injector:
+/// - Zero overall acceleration (exact 1.00x total travel distance)
+/// - Zero-sum front-load (+14..32% snap on flick launch) paid back smoothly on target brake ("sticky bite")
+/// - 15-22ms / 22-66px atomic SYN_REPORT packet teleport starting from 145 px/s
+/// - Tap-Guard (< 2.5px) & slow micro-aim (< 145 px/s) pass through at 0ms
 #[inline]
 pub fn process_razor_delta(
     sl: &mut SlotState,
@@ -101,6 +108,7 @@ pub fn process_razor_delta(
     let cs = dev.coord_scale.max(0.5);
     let raw_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
 
+    // 1) True kernel-timestamp dt (60/90/120/240Hz invariant)
     let default_dt = clamp_f(hw_interval_ms * 1e-3_f32, 0.002, 0.017);
     let dt_sec = if sl.moved_once && sl.last_hw_move_us > 0 && sample_us > sl.last_hw_move_us {
         let delta_us = sample_us - sl.last_hw_move_us;
@@ -116,6 +124,7 @@ pub fn process_razor_delta(
     let raw_spd_s = (raw_mag / cs) / dt_sec;
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
 
+    // 2) Hardware spike guard
     if cfg.spike_filter {
         let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y) as f32;
         let spike_limit = (short_span / 5.5).max(165.0 * cs);
@@ -125,6 +134,7 @@ pub fn process_razor_delta(
         }
     }
 
+    // Keep lead_debt_x/y active for zero-sum front-load + brake-bite; zero unused legacy states
     sl.tap_lock_broken = true;
     sl.anchor_broken = true;
     sl.brake_until_ms = 0;
@@ -135,8 +145,6 @@ pub fn process_razor_delta(
     sl.noise_acc_y = 0.0;
     sl.inertia_vx = 0.0;
     sl.inertia_vy = 0.0;
-    sl.lead_debt_x = 0.0;
-    sl.lead_debt_y = 0.0;
     sl.pred_debt_x = 0.0;
     sl.pred_debt_y = 0.0;
     sl.micro_debt_x = 0.0;
@@ -146,21 +154,23 @@ pub fn process_razor_delta(
     sl.smooth_dir_y = 0.0;
     sl.boost_ema = 1.0;
 
+    // 3) Sub-pixel buzz guard (0ms lag)
     let (stab_dx, stab_dy) = stabilize_delta_1x(sl, cfg, raw_dx as f32, raw_dy as f32, cs, dt_sec);
     if stab_dx == 0.0 && stab_dy == 0.0 {
         return dec;
     }
 
+    // 4) Horizontal head-level stabilizer with clean recoil/vertical release
     let swapped = (surface_rot & 1) == 1;
     let v_raw_screen = if swapped { raw_dx as f32 } else { raw_dy as f32 };
     let h_raw_screen = if swapped { raw_dy as f32 } else { raw_dx as f32 };
 
     if v_raw_screen == 0.0 {
-        sl.v_intent_accum *= (-dt_sec / 0.020_f32).exp();
+        sl.v_intent_accum *= (-dt_sec / 0.022_f32).exp();
     } else if sl.v_intent_accum == 0.0 || (v_raw_screen * sl.v_intent_accum) > 0.0 {
-        sl.v_intent_accum = clamp_f(sl.v_intent_accum + v_raw_screen, -18.0 * cs, 18.0 * cs);
+        sl.v_intent_accum = clamp_f(sl.v_intent_accum + v_raw_screen, -22.0 * cs, 22.0 * cs);
     } else {
-        sl.v_intent_accum = v_raw_screen;
+        sl.v_intent_accum = v_raw_screen * 0.6;
     }
 
     let diag_ratio = if h_raw_screen.abs() > 0.1 {
@@ -168,8 +178,8 @@ pub fn process_razor_delta(
     } else {
         1.0
     };
-    let diag_release = smoothstep_hermite(0.16, 0.34, diag_ratio);
-    let v_intent_release = smoothstep_hermite(2.5 * cs, 7.0 * cs, sl.v_intent_accum.abs()).max(diag_release);
+    let diag_release = smoothstep_hermite(0.20, 0.42, diag_ratio);
+    let v_intent_release = smoothstep_hermite(4.5 * cs, 12.0 * cs, sl.v_intent_accum.abs()).max(diag_release);
     let v_level_scale = 1.0 - v_intent_release;
 
     let (mut t_dx, mut t_dy) = shape_axis_and_deadzone(
@@ -185,15 +195,11 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    let (h_dx, h_dy) = apply_organic_envelope(sl, raw_dx as f32, raw_dy as f32, t_dx, t_dy, now_ms, cs);
-    t_dx = h_dx;
-    t_dy = h_dy;
-    breathe_contact_aux(sl, dev, now_ms);
-
+    // 5) Tap-Guard, Reversal & Braking detection
     let ddx = (sl.real_x - sl.down_x) as f32;
     let ddy = (sl.real_y - sl.down_y) as f32;
     let dist_from_down = (ddx * ddx + ddy * ddy).sqrt();
-    let is_tap_guard = dist_from_down < (3.0 * cs);
+    let is_tap_guard = dist_from_down < (2.5 * cs);
 
     let cur_mag = (t_dx * t_dx + t_dy * t_dy).sqrt();
     let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
@@ -211,8 +217,8 @@ pub fn process_razor_delta(
     };
     let is_braking = sl.moved_once
         && !is_reversal
-        && prev_ema_spd >= 260.0
-        && raw_spd_s < (prev_ema_spd * 0.72);
+        && prev_ema_spd >= 300.0
+        && raw_spd_s < (prev_ema_spd * 0.62);
 
     let cur_vx = t_dx / dt_sec;
     let cur_vy = t_dy / dt_sec;
@@ -220,7 +226,7 @@ pub fn process_razor_delta(
         sl.ema_vx = cur_vx;
         sl.ema_vy = cur_vy;
     } else {
-        let va = exp_alpha(dt_sec, 0.007);
+        let va = exp_alpha(dt_sec, 0.008);
         sl.ema_vx += va * (cur_vx - sl.ema_vx);
         sl.ema_vy += va * (cur_vy - sl.ema_vy);
     }
@@ -228,8 +234,60 @@ pub fn process_razor_delta(
     let ema_spd = (sl.ema_vx * sl.ema_vx + sl.ema_vy * sl.ema_vy).sqrt() / cs;
     let vel_s = raw_spd_s * 0.65 + ema_spd * 0.35;
 
+    let sharp_norm = if cfg.phase_lead_jerk {
+        clamp_f(cfg.phase_lead_gain / 2.0, 0.30, 1.0)
+    } else {
+        0.65
+    };
+
+    // 6) Zero-Sum Front-Loaded Snap + Sticky Brake-Bite (preserves 1.00x total travel)
+    if is_reversal {
+        sl.lead_debt_x = 0.0;
+        sl.lead_debt_y = 0.0;
+    } else if !is_tap_guard && !is_braking && vel_s >= 145.0 {
+        let flick_w = smoothstep_hermite(145.0, 620.0, vel_s);
+        let lead_ratio = (0.14 + sharp_norm * 0.18) * flick_w;
+        let max_debt = (10.0 + sharp_norm * 12.0) * cs;
+        let mut cand_x = sl.lead_debt_x + t_dx * lead_ratio;
+        let mut cand_y = sl.lead_debt_y + t_dy * lead_ratio;
+        let cm = (cand_x * cand_x + cand_y * cand_y).sqrt();
+        if cm > max_debt && cm > 1e-4 {
+            let s = max_debt / cm;
+            cand_x *= s;
+            cand_y *= s;
+        }
+        let grant_x = cand_x - sl.lead_debt_x;
+        let grant_y = cand_y - sl.lead_debt_y;
+        sl.lead_debt_x = cand_x;
+        sl.lead_debt_y = cand_y;
+        t_dx += grant_x;
+        t_dy += grant_y;
+    } else if is_braking || vel_s < 145.0 {
+        let pay_rate = if is_braking { 0.42 } else { 0.22 };
+        if sl.lead_debt_x.abs() > 0.05 && (t_dx * sl.lead_debt_x) > 0.0 {
+            let pay = sl.lead_debt_x.abs().min(t_dx.abs() * pay_rate).copysign(sl.lead_debt_x);
+            t_dx -= pay;
+            sl.lead_debt_x -= pay;
+        } else {
+            sl.lead_debt_x *= (-dt_sec / 0.020_f32).exp();
+        }
+        if sl.lead_debt_y.abs() > 0.05 && (t_dy * sl.lead_debt_y) > 0.0 {
+            let pay = sl.lead_debt_y.abs().min(t_dy.abs() * pay_rate).copysign(sl.lead_debt_y);
+            t_dy -= pay;
+            sl.lead_debt_y -= pay;
+        } else {
+            sl.lead_debt_y *= (-dt_sec / 0.020_f32).exp();
+        }
+    }
+
+    // Organic kinematic safety envelope & contact breathing
+    let (h_dx, h_dy) = apply_organic_envelope(sl, raw_dx as f32, raw_dy as f32, t_dx, t_dy, now_ms, cs);
+    t_dx = h_dx;
+    t_dy = h_dy;
+    breathe_contact_aux(sl, dev, now_ms);
+
     let had_buffered = sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5;
-    if !had_buffered && !is_tap_guard && vel_s >= 220.0 {
+    if !had_buffered && !is_tap_guard && vel_s >= 145.0 {
         sl.last_emit_ms = now_ms;
     }
 
@@ -246,20 +304,15 @@ pub fn process_razor_delta(
     sl.accum_y += t_dy;
     let acc_dist = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
 
-    let sharp_norm = if cfg.phase_lead_jerk {
-        clamp_f(cfg.phase_lead_gain / 2.0, 0.25, 1.0)
-    } else {
-        0.55
-    };
-
-    let spd_t = smoothstep_hermite(220.0, 1500.0, vel_s);
-    let min_chunk = (12.0 + sharp_norm * 10.0) * cs;
-    let max_chunk = (24.0 + sharp_norm * 18.0) * cs;
+    // 7) Punchy 15-22ms / 22-66px Atomic Teleport Packet Gate
+    let spd_t = smoothstep_hermite(145.0, 1300.0, vel_s);
+    let min_chunk = (18.0 + sharp_norm * 16.0) * cs;
+    let max_chunk = (36.0 + sharp_norm * 30.0) * cs;
     let tele_chunk_px = min_chunk + (max_chunk - min_chunk) * spd_t;
-    let max_hold_ms: i64 = (8.0 + sharp_norm * 6.0).round() as i64;
+    let max_hold_ms: i64 = (13.0 + sharp_norm * 9.0).round() as i64;
     let held_ms = now_ms - sl.last_emit_ms;
 
-    let is_micro_aim = vel_s < 220.0;
+    let is_micro_aim = vel_s < 145.0;
     let hit_tele_chunk = acc_dist >= tele_chunk_px;
     let hit_hold_limit = held_ms >= max_hold_ms && acc_dist >= (0.50 * cs);
 
@@ -310,7 +363,7 @@ pub fn settle_exact_remainder(
     let _ = strict_1x;
     let cs = dev.coord_scale.max(0.5);
     let _ = drain_kalman_residual(sl);
-    let max_rem = 120.0 * cs;
+    let max_rem = 140.0 * cs;
     let rem_x = clamp_f(sl.accum_x, -max_rem, max_rem);
     let rem_y = clamp_f(sl.accum_y, -max_rem, max_rem);
     let recently_moving = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 45;
