@@ -1,4 +1,4 @@
-use so2_evdev::{clamp_f, SlotState};
+use so2_evdev::SlotState;
 use so2_ipc_cfg::RelayTuningConfig;
 
 #[inline]
@@ -14,9 +14,6 @@ pub fn median3(a: f32, b: f32, c: f32) -> f32 {
     }
 }
 
-/// Ultra-clean zero-lag ADC buzz filter:
-/// - Zero residual coordinate buffering (no float, no mud)
-/// - Only softens tiny sub-pixel (<0.70px) opposite-sign jitter when holding still
 #[inline]
 pub fn stabilize_delta_1x(
     sl: &mut SlotState,
@@ -45,11 +42,11 @@ pub fn stabilize_delta_1x(
     let mag = (dx * dx + dy * dy).sqrt();
     let prev_mag = (sl.kalman_vx * sl.kalman_vx + sl.kalman_vy * sl.kalman_vy).sqrt();
 
-    if mag > 1e-4 && mag <= (0.70 * cs) && prev_mag > 1e-4 && prev_mag <= (1.00 * cs) {
+    if mag > 1e-4 && mag <= (0.65 * cs) && prev_mag > 1e-4 && prev_mag <= (0.95 * cs) {
         let dot = (dx * sl.kalman_vx + dy * sl.kalman_vy) / (mag * prev_mag);
         if dot < -0.55 {
-            dx *= 0.78;
-            dy *= 0.78;
+            dx *= 0.80;
+            dy *= 0.80;
         }
     }
 

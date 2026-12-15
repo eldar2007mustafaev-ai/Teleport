@@ -34,7 +34,8 @@ use std::time::Duration;
 static G_STOP: AtomicBool = AtomicBool::new(false);
 static G_RELOAD_CFG: AtomicBool = AtomicBool::new(false);
 static G_SURFACE_ROT: AtomicU8 = AtomicU8::new(1); // Default ROTATION_90 (standard landscape shooter hold)
-static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(true);
+static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
+static G_SRC_FD: AtomicI32 = AtomicI32::new(-1);
 static G_GAME_AWARE_ENABLED: AtomicBool = AtomicBool::new(false);
 static G_FINGERS_DOWN: AtomicI32 = AtomicI32::new(0);
 static G_TOUCH_EPOCH: AtomicU32 = AtomicU32::new(0);
@@ -55,6 +56,21 @@ fn notify_parent(pipe_fd: c_int, js: &str) {
             libc::close(pipe_fd);
         }
     }
+}
+
+fn is_target_game_window(line_lower: &str) -> bool {
+    let b = line_lower.as_bytes();
+    let has_ax = b.windows(8).any(|w| w == [b'a', b'x', b'l', b'e', b'b', b'o', b'l', b't']);
+    let has_s2 = b.windows(8).any(|w| w == [b's', b't', b'a', b'n', b'd', b'o', b'f', b'f']);
+    has_ax || has_s2
+}
+
+fn is_away_from_system_edges(x: i32, y: i32, min_x: i32, max_x: i32, min_y: i32, max_y: i32) -> bool {
+    let sx = (max_x - min_x).max(1);
+    let sy = (max_y - min_y).max(1);
+    let mx = sx / 16;
+    let my = sy / 20;
+    x >= (min_x + mx) && x <= (max_x - mx) && y >= (min_y + my) && y <= (max_y - my)
 }
 
 fn is_non_game_window(line_lower: &str) -> bool {
@@ -138,8 +154,8 @@ fn spawn_display_and_game_monitor() {
                         6  // 1.2s fast rotation pickup when launching game from portrait UI
                     } else {
                         match idle_streak {
-                            0 => 25,  // 5.0s
-                            _ => 50,  // 10.0s
+                            0 => 10,  // 2.0s
+                            _ => 15,  // 3.0s
                         }
                     };
                     for tick in 0..target_ticks {
@@ -170,12 +186,8 @@ fn spawn_display_and_game_monitor() {
                 let had_touch = cur_epoch != last_epoch;
                 last_epoch = cur_epoch;
                 // v296: Fast rotation query with dumpsys input SurfaceOrientation fallback (MIUI/Android 12 reliable!)
-                let need_focus = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
-                let mon_cmd = if need_focus {
-                    r#"R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi; dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp'"#
-                } else {
-                    r#"R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi"#
-                };
+                let _ = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
+                let mon_cmd = r#"R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi; F=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp'); if [ -n "$F" ]; then echo "$F"; else dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity'; fi"#;
                 let out = Command::new("sh")
                     .args(["-c", mon_cmd])
                     .output();
@@ -183,6 +195,7 @@ fn spawn_display_and_game_monitor() {
                 if let Ok(o) = out {
                     let text = String::from_utf8_lossy(&o.stdout);
                     let mut found_non_game = false;
+                    let mut found_target_game = false;
                     let mut saw_focus = false;
                     let mut rot_set = false;
                     for raw_line in text.lines() {
@@ -197,16 +210,21 @@ fn spawn_display_and_game_monitor() {
                                 rot_set = true;
                             }
                         }
-                        if line.contains("mCurrentFocus") || line.contains("mFocusedApp") {
+                        if line.contains("mCurrentFocus") || line.contains("mFocusedApp") || line.contains("ResumedActivity") {
                             saw_focus = true;
                             let low = line.to_ascii_lowercase();
                             if is_non_game_window(&low) {
                                 found_non_game = true;
                             }
+                            if is_target_game_window(&low) {
+                                found_target_game = true;
+                            }
                         }
                     }
                     if saw_focus {
-                        G_GAME_ACTIVE.store(!found_non_game, Ordering::Relaxed);
+                        G_GAME_ACTIVE.store(!found_non_game && found_target_game, Ordering::Relaxed);
+                    } else {
+                        G_GAME_ACTIVE.store((last_rot & 1) == 1, Ordering::Relaxed);
                     }
                 }
                 if rot_changed {
@@ -259,6 +277,15 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let is_miui_panel = host_lib_path.to_ascii_lowercase().contains("xiaomi") || std::path::Path::new("/system/etc/device_features").exists();
     set_worker_comm_name(is_miui_panel);
     harden_process_anti_dump();
+    std::panic::set_hook(Box::new(|_| {
+        let fd = G_SRC_FD.swap(-1, Ordering::SeqCst);
+        if fd >= 0 {
+            unsafe {
+                libc::ioctl(fd, (EVIOCGRAB) as _, 0 as c_int);
+                libc::close(fd);
+            }
+        }
+    }));
     boost_realtime_priority();
 
     let mode_name = if is_razor_mode {
@@ -397,6 +424,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         return 5;
     }
 
+    G_SRC_FD.store(src_fd, Ordering::SeqCst);
     write_pid_file();
     if is_razor_mode {
         spawn_display_and_game_monitor();
@@ -499,10 +527,12 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         || st.last_speed > 0.0
                         || st.lead_debt_x.abs() > 0.03
                         || st.lead_debt_y.abs() > 0.03
+                        || st.accum_x.abs() >= 0.5
+                        || st.accum_y.abs() >= 0.5
                 )
             });
             let timeout_ms = if need_fast_timer {
-                8
+                3
             } else if active_finger_count > 0 {
                 120
             } else {
@@ -527,8 +557,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             }
 
             let cur_rot = G_SURFACE_ROT.load(Ordering::Relaxed);
-            let game_active = !cfg.game_aware || G_GAME_ACTIVE.load(Ordering::Relaxed);
-            let effective_razor = is_razor_mode && game_active;
+            let in_landscape = (cur_rot & 1) == 1;
+            let game_active = G_GAME_ACTIVE.load(Ordering::Relaxed);
+            let effective_razor = is_razor_mode && in_landscape && game_active;
 
             // CRITICAL LONG-SWIPE FIX: Defer disk I/O & ELF integrity hashing until fingers are lifted!
             // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!
@@ -600,6 +631,28 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                     if sl.virtually_lifted {
                         continue;
+                    }
+
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 8
+                        && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
+                    {
+                        let sx = sl.accum_x.round() as i32;
+                        let sy = sl.accum_y.round() as i32;
+                        let nx = clamp_i(sl.virt_x + sx, dev.min_x + 1, dev.max_x - 1);
+                        let ny = clamp_i(sl.virt_y + sy, dev.min_y + 1, dev.max_y - 1);
+                        sl.accum_x -= sx as f32;
+                        sl.accum_y -= sy as f32;
+                        if nx != sl.virt_x || ny != sl.virt_y {
+                            sl.virt_x = nx;
+                            sl.virt_y = ny;
+                            sl.last_emit_ms = now_ms;
+                            ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                            emit_cached_aux(&mut batch, ufd, sl);
+                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                            chunks_sent += 1;
+                            did_timer_emit = true;
+                        }
                     }
 
                     if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {
@@ -1001,14 +1054,16 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.tap_lock_broken = cfg.tap_lock_ms <= 0;
                             // v122 Zero-Lockout Touch Guarantee: NEVER swallow finger movement via palm cache!
                             sl.is_palm = false;
-                            let in_aim = !sl.is_palm && is_point_in_aim_zone(
-                                sl.real_x,
-                                sl.real_y,
-                                &dev,
-                                cur_rot,
-                                cfg.aim_zone_split,
-                                cfg.aim_zone_mode,
-                            );
+                            let in_aim = !sl.is_palm
+                                && is_away_from_system_edges(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y)
+                                && is_point_in_aim_zone(
+                                    sl.real_x,
+                                    sl.real_y,
+                                    &dev,
+                                    cur_rot,
+                                    true,
+                                    1,
+                                );
                             // v255: Every finger in the active right half (landscape) / full screen (portrait) gets DSP cleanly!
                             // Static fire/scope/crouch buttons never generate MOVE drift, so camera finger is NEVER blocked by claw holds!
                             if in_aim {
@@ -1046,14 +1101,15 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_x = sl.real_x;
                             sl.down_y = sl.real_y;
                             sl.down_ms = now_ms;
-                            sl.is_aim_slot = is_point_in_aim_zone(
-                                sl.real_x,
-                                sl.real_y,
-                                &dev,
-                                cur_rot,
-                                cfg.aim_zone_split,
-                                cfg.aim_zone_mode,
-                            );
+                            sl.is_aim_slot = is_away_from_system_edges(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y)
+                                && is_point_in_aim_zone(
+                                    sl.real_x,
+                                    sl.real_y,
+                                    &dev,
+                                    cur_rot,
+                                    true,
+                                    1,
+                                );
                             sl.has_down = true;
                             sl.last_emit_ms = now_ms;
                             ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
@@ -1244,6 +1300,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         active_finger_count = 0;
         primary_aim_slot = None;
         G_FINGERS_DOWN.store(0, Ordering::Relaxed);
+        G_SRC_FD.store(-1, Ordering::SeqCst);
         unsafe {
             libc::ioctl(src_fd, (EVIOCGRAB) as _, 0 as c_int);
             libc::close(src_fd);
@@ -1278,6 +1335,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             let (direct_fd, direct_mono) = if !prev_hw_path.is_empty() { open_and_grab_source(&prev_hw_path) } else { (-1, false) };
             if direct_fd >= 0 {
                 src_fd = direct_fd;
+                G_SRC_FD.store(src_fd, Ordering::SeqCst);
                 ev_uses_monotonic = direct_mono;
                 last_touch_mono_ms = 0;
                 cur_slot = query_current_slot(src_fd, dev.init_slot);
@@ -1295,6 +1353,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             if new_fd >= 0 {
                 dev = candidate;
                 src_fd = new_fd;
+                G_SRC_FD.store(src_fd, Ordering::SeqCst);
                 ev_uses_monotonic = new_mono;
                 last_touch_mono_ms = 0;
                 cur_slot = query_current_slot(src_fd, dev.init_slot);
@@ -1311,6 +1370,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     }
 
     release_all_slots(ufd, &mut slots, &mut last_emitted_slot);
+    G_SRC_FD.store(-1, Ordering::SeqCst);
     if src_fd >= 0 {
         unsafe {
             libc::ioctl(src_fd, (EVIOCGRAB) as _, 0 as c_int);
