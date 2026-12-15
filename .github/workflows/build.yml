@@ -212,7 +212,7 @@ jobs:
 
       - name: Build Debug APK (Pass 1 + Pin DEX SHA-256 into libso2.so + Pass 2)
         run: |
-          gradle wrapper --gradle-version 8.5
+          WDIR=$(mktemp -d) && touch "$WDIR/settings.gradle" && (cd "$WDIR" && gradle wrapper --gradle-version 8.5 --no-daemon) && cp -a "$WDIR/gradlew" "$WDIR/gradle" . && rm -rf "$WDIR"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
