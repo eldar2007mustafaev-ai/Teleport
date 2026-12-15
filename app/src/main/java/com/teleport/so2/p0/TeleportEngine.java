@@ -361,7 +361,12 @@ public class TeleportEngine {
                 final String liveBody = buildLiveRelayConfigBody();
                 relayExecutor.execute(() -> {
                     if (TouchRelayController.isRelayDaemonAlive()) {
-                        sEngineEnabled.set(true);
+                        // HARD_SHIZUKU_GATE_ENG
+        if (!ShizukuManager.isPermissionGranted()) {
+            sEngineEnabled.set(false);
+            return;
+        }
+        sEngineEnabled.set(true);
                         TouchRelayController.pushLiveConfig(liveBody);
                     } else if (sEngineEnabled.get()) {
                         TouchRelayController.pushLiveConfig(liveBody);

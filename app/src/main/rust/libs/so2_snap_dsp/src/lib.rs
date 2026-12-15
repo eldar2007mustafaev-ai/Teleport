@@ -37,10 +37,8 @@ struct PresetInjectSpec {
     diag_lo: f32,
     diag_hi: f32,
     micro_grip_mult: f32,
-    tele_start_spd: f32,
-    min_chunk_px: f32,
-    max_chunk_px: f32,
-    max_hold_ms: i64,
+    snap_start_spd: f32,
+    snap_peak_spd: f32,
     lead_base: f32,
     lead_cap: f32,
     max_debt_px: f32,
@@ -54,114 +52,100 @@ fn resolve_preset_spec(cfg: &RelayTuningConfig) -> PresetInjectSpec {
     let sharp = if cfg.phase_lead_jerk {
         clamp_f(cfg.phase_lead_gain / 2.0, 0.25, 1.0)
     } else {
-        0.70
+        0.75
     };
 
     match cfg.preset_id {
-        // 1: БРИТВА • ТЕЛЕПОРТ — максимальная резкость и телепорт на ближних и дальних фликах
+        // 1: БРИТВА • ТЕЛЕПОРТ — максимальный 0мс рывок за доли секунды (+110..135%, 110px бюджет)
         1 => PresetInjectSpec {
-            cone_deg: 13.5,
-            axis_max_pull: 0.86,
+            cone_deg: 14.0,
+            axis_max_pull: 0.88,
             recoil_rel_lo: 5.5,
             recoil_rel_hi: 14.0,
             diag_lo: 0.30,
             diag_hi: 0.56,
-            micro_grip_mult: 0.92,
-            tele_start_spd: 70.0,
-            min_chunk_px: 12.0 + sharp * 6.0,
-            max_chunk_px: 54.0 + sharp * 20.0,
-            max_hold_ms: 18,
-            lead_base: 0.60 + sharp * 0.18,
-            lead_cap: 0.78,
-            max_debt_px: 44.0 + sharp * 18.0,
-            brake_pay: 0.76,
+            micro_grip_mult: 0.90,
+            snap_start_spd: 60.0,
+            snap_peak_spd: 240.0,
+            lead_base: 1.05 + sharp * 0.30,
+            lead_cap: 1.38,
+            max_debt_px: 80.0 + sharp * 32.0,
+            brake_pay: 0.88,
             use_user_gain: false,
             deadzone_px: 0.0,
         },
-        // 3: ЛИПКИЙ ХЕДШОТ — лазерная горизонталь 15° + липкий микроаим + резкий ближний/дальний телепорт
+        // 3: ЛИПКИЙ ХЕДШОТ — лазерная горизонталь 15° + липкий микроаим + мгновенный флик-телепорт
         3 => PresetInjectSpec {
             cone_deg: 15.0,
-            axis_max_pull: 0.88,
+            axis_max_pull: 0.90,
             recoil_rel_lo: 6.5,
             recoil_rel_hi: 16.0,
             diag_lo: 0.34,
             diag_hi: 0.60,
-            micro_grip_mult: 0.78,
-            tele_start_spd: 85.0,
-            min_chunk_px: 12.0,
-            max_chunk_px: 58.0,
-            max_hold_ms: 16,
-            lead_base: 0.56,
-            lead_cap: 0.68,
-            max_debt_px: 44.0,
-            brake_pay: 0.78,
+            micro_grip_mult: 0.74,
+            snap_start_spd: 75.0,
+            snap_peak_spd: 260.0,
+            lead_base: 0.96,
+            lead_cap: 1.15,
+            max_debt_px: 82.0,
+            brake_pay: 0.92,
             use_user_gain: false,
             deadzone_px: 0.0,
         },
-        // 4: КИБЕРСПОРТ • ROG — быстрый турнирный снэп с ближних фликов
+        // 4: КИБЕРСПОРТ • ROG — резкий турнирный 0мс снэп с контролем
         4 => PresetInjectSpec {
-            cone_deg: 9.0,
-            axis_max_pull: 0.60,
+            cone_deg: 9.5,
+            axis_max_pull: 0.64,
             recoil_rel_lo: 4.0,
             recoil_rel_hi: 10.0,
             diag_lo: 0.22,
             diag_hi: 0.44,
             micro_grip_mult: 1.00,
-            tele_start_spd: 95.0,
-            min_chunk_px: 10.0,
-            max_chunk_px: 42.0,
-            max_hold_ms: 13,
-            lead_base: 0.38,
-            lead_cap: 0.48,
-            max_debt_px: 28.0,
-            brake_pay: 0.60,
+            snap_start_spd: 85.0,
+            snap_peak_spd: 300.0,
+            lead_base: 0.68,
+            lead_cap: 0.82,
+            max_debt_px: 54.0,
+            brake_pay: 0.74,
             use_user_gain: false,
             deadzone_px: 0.0,
         },
-        // 5: АВТОПОДБОР — резкий уже на 100%, на 150-200% выходит на максимальный телепорт
+        // 5: АВТОПОДБОР — резкий уже на 100%, на 150-200% выходит на максимальный мгновенный телепорт
         5 => PresetInjectSpec {
-            cone_deg: 9.5 + sharp * 5.0,
-            axis_max_pull: 0.70 + sharp * 0.18,
+            cone_deg: 10.0 + sharp * 5.0,
+            axis_max_pull: 0.72 + sharp * 0.18,
             recoil_rel_lo: 4.5 + sharp * 2.0,
             recoil_rel_hi: 11.5 + sharp * 4.0,
             diag_lo: 0.25 + sharp * 0.08,
             diag_hi: 0.48 + sharp * 0.10,
-            micro_grip_mult: 0.95 - sharp * 0.12,
-            tele_start_spd: 95.0 - sharp * 25.0,
-            min_chunk_px: 10.0 + sharp * 8.0,
-            max_chunk_px: 42.0 + sharp * 30.0,
-            max_hold_ms: (13.0 + sharp * 5.0).round() as i64,
-            lead_base: 0.42 + sharp * 0.34,
-            lead_cap: 0.48 + sharp * 0.30,
-            max_debt_px: 28.0 + sharp * 32.0,
-            brake_pay: 0.62 + sharp * 0.16,
+            micro_grip_mult: 0.94 - sharp * 0.14,
+            snap_start_spd: 85.0 - sharp * 25.0,
+            snap_peak_spd: 300.0 - sharp * 60.0,
+            lead_base: 0.68 + sharp * 0.64,
+            lead_cap: 0.78 + sharp * 0.58,
+            max_debt_px: 52.0 + sharp * 58.0,
+            brake_pay: 0.76 + sharp * 0.16,
             use_user_gain: false,
             deadzone_px: 0.0,
         },
-        // 6: СВОЙ КОНФИГ — полностью управляется ползунками редактора
-        _ => {
-            let cpx = clamp_f(cfg.chunk_px, 0.0, 20.0);
-            let hold = if cpx >= 2.0 { (10.0 + (cpx / 20.0) * 8.0).round() as i64 } else { 0 };
-            PresetInjectSpec {
-                cone_deg: clamp_f(cfg.snap_deg, 0.0, 15.0),
-                axis_max_pull: clamp_f(cfg.axis_lock_factor * 1.8, 0.0, 0.88),
-                recoil_rel_lo: 5.0,
-                recoil_rel_hi: 13.0,
-                diag_lo: 0.26,
-                diag_hi: 0.50,
-                micro_grip_mult: 1.00,
-                tele_start_spd: 80.0,
-                min_chunk_px: (cpx * 1.2).max(10.0),
-                max_chunk_px: (cpx * 3.6).max(32.0),
-                max_hold_ms: hold,
-                lead_base: sharp * 0.70,
-                lead_cap: clamp_f(sharp * 0.78, 0.0, 0.78),
-                max_debt_px: 14.0 + sharp * 44.0,
-                brake_pay: 0.70,
-                use_user_gain: true,
-                deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
-            }
-        }
+        // 6: СВОЙ КОНФИГ — управляется ползунками редактора
+        _ => PresetInjectSpec {
+            cone_deg: clamp_f(cfg.snap_deg, 0.0, 15.0),
+            axis_max_pull: clamp_f(cfg.axis_lock_factor * 1.8, 0.0, 0.90),
+            recoil_rel_lo: 5.0,
+            recoil_rel_hi: 13.0,
+            diag_lo: 0.26,
+            diag_hi: 0.50,
+            micro_grip_mult: 1.00,
+            snap_start_spd: 70.0,
+            snap_peak_spd: 260.0,
+            lead_base: sharp * 1.25,
+            lead_cap: clamp_f(sharp * 1.35, 0.0, 1.38),
+            max_debt_px: 24.0 + sharp * 86.0,
+            brake_pay: 0.84,
+            use_user_gain: true,
+            deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
+        },
     }
 }
 
@@ -194,9 +178,9 @@ pub fn shape_axis_and_deadzone(
         if deg <= spec.cone_deg {
             let u = clamp_f(deg / spec.cone_deg, 0.0, 1.0);
             let bell = 1.0 - smoothstep_hermite(0.45, 1.0, u);
-            let pull = clamp_f(bell * spec.axis_max_pull * v_level_scale, 0.0, 0.88);
+            let pull = clamp_f(bell * spec.axis_max_pull * v_level_scale, 0.0, 0.90);
             if pull > 0.001 {
-                let cap = (ah * 0.34).max(4.5 * cs);
+                let cap = (ah * 0.36).max(5.0 * cs);
                 let corr = clamp_f(v * pull, -cap, cap);
                 v -= corr;
             }
@@ -210,6 +194,9 @@ pub fn shape_axis_and_deadzone(
     }
 }
 
+/// 0ms Instant Split-Second Teleport Snap:
+/// Fires on the VERY FIRST flick frame with massive front-loaded burst (+85..135%)
+/// and brakes dead on target deceleration without holding/delaying frames.
 #[inline]
 pub fn process_razor_delta(
     sl: &mut SlotState,
@@ -299,11 +286,10 @@ pub fn process_razor_delta(
     let v_intent_release = smoothstep_hermite(spec.recoil_rel_lo * cs, spec.recoil_rel_hi * cs, sl.v_intent_accum.abs()).max(diag_release);
     let v_level_scale = 1.0 - v_intent_release;
 
-    // Compact 4.5px Tap-Guard: protects taps inside lower-right box while letting short flicks fire instantly
     let ddx = (sl.real_x - sl.down_x) as f32;
     let ddy = (sl.real_y - sl.down_y) as f32;
     let dist_from_down = (ddx * ddx + ddy * ddy).sqrt();
-    let is_tap_guard = dist_from_down < (4.5 * cs);
+    let is_tap_guard = dist_from_down < (4.0 * cs);
 
     let (mut t_dx, mut t_dy) = if is_tap_guard {
         (stab_dx, stab_dy)
@@ -343,7 +329,7 @@ pub fn process_razor_delta(
 
     let cur_vx = t_dx / dt_sec;
     let cur_vy = t_dy / dt_sec;
-    let va = exp_alpha(dt_sec, 0.009);
+    let va = exp_alpha(dt_sec, 0.008);
     let cand_ema_vx = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal {
         cur_vx
     } else {
@@ -358,9 +344,9 @@ pub fn process_razor_delta(
 
     let is_braking = sl.moved_once
         && !is_reversal
-        && prev_ema_spd >= 240.0
-        && raw_spd_s < (prev_ema_spd * 0.52)
-        && cand_ema_spd < (prev_ema_spd * 0.84);
+        && prev_ema_spd >= 220.0
+        && raw_spd_s < (prev_ema_spd * 0.56)
+        && cand_ema_spd < (prev_ema_spd * 0.86);
 
     if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal || is_braking {
         sl.ema_vx = cur_vx;
@@ -371,23 +357,24 @@ pub fn process_razor_delta(
     }
 
     let ema_spd = (sl.ema_vx * sl.ema_vx + sl.ema_vy * sl.ema_vy).sqrt() / cs;
-    let vel_s = raw_spd_s * 0.65 + ema_spd * 0.35;
+    let vel_s = raw_spd_s * 0.70 + ema_spd * 0.30;
 
-    if !is_tap_guard && spec.micro_grip_mult < 0.995 && vel_s < 160.0 {
-        let u = smoothstep_hermite(55.0, 160.0, vel_s);
+    if !is_tap_guard && spec.micro_grip_mult < 0.995 && vel_s < 140.0 {
+        let u = smoothstep_hermite(45.0, 140.0, vel_s);
         let mg = spec.micro_grip_mult + (1.0 - spec.micro_grip_mult) * u;
         t_dx *= mg;
         t_dy *= mg;
     }
 
-    // High-Sharpness Short & Long Flick Front-Load (peaks fast at 300 px/s!)
+    // Split-Second Front-Load Burst (0ms delay!) + Hard Magnetic Brake on Target
+    let mut fired_jerk = false;
     if is_reversal || is_tap_guard {
         sl.lead_debt_x = 0.0;
         sl.lead_debt_y = 0.0;
         sl.boost_ema = 0.0;
-    } else if !is_braking && spec.lead_cap > 0.01 && vel_s >= spec.tele_start_spd {
-        let spd_w = smoothstep_hermite(spec.tele_start_spd, 300.0, vel_s);
-        let target_lead = clamp_f(spec.lead_base * (0.45 + 0.55 * spd_w), 0.0, spec.lead_cap);
+    } else if !is_braking && spec.lead_cap > 0.01 && vel_s >= spec.snap_start_spd {
+        let spd_w = smoothstep_hermite(spec.snap_start_spd, spec.snap_peak_spd, vel_s);
+        let target_lead = clamp_f(spec.lead_base * (0.55 + 0.45 * spd_w), 0.0, spec.lead_cap);
         sl.boost_ema = target_lead;
 
         let max_debt = spec.max_debt_px * cs;
@@ -405,22 +392,25 @@ pub fn process_razor_delta(
         sl.lead_debt_y = cand_y;
         t_dx += grant_x;
         t_dy += grant_y;
+        if (grant_x * grant_x + grant_y * grant_y).sqrt() >= (1.5 * cs) {
+            fired_jerk = true;
+        }
     } else {
         sl.boost_ema = 0.0;
-        let pay_cap = if is_braking { spec.brake_pay } else { 0.36 };
+        let pay_cap = if is_braking { spec.brake_pay } else { 0.42 };
         if sl.lead_debt_x.abs() > 0.04 && (t_dx * sl.lead_debt_x) > 0.0 {
             let pay = sl.lead_debt_x.abs().min(t_dx.abs() * pay_cap).copysign(sl.lead_debt_x);
             t_dx -= pay;
             sl.lead_debt_x -= pay;
         } else {
-            sl.lead_debt_x *= (-dt_sec / 0.014_f32).exp();
+            sl.lead_debt_x *= (-dt_sec / 0.012_f32).exp();
         }
         if sl.lead_debt_y.abs() > 0.04 && (t_dy * sl.lead_debt_y) > 0.0 {
             let pay = sl.lead_debt_y.abs().min(t_dy.abs() * pay_cap).copysign(sl.lead_debt_y);
             t_dy -= pay;
             sl.lead_debt_y -= pay;
         } else {
-            sl.lead_debt_y *= (-dt_sec / 0.014_f32).exp();
+            sl.lead_debt_y *= (-dt_sec / 0.012_f32).exp();
         }
     }
 
@@ -429,45 +419,17 @@ pub fn process_razor_delta(
     t_dy = h_dy;
     breathe_contact_aux(sl, dev, now_ms);
 
-    let had_buffered = sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5;
-    if !had_buffered && !is_tap_guard && spec.max_hold_ms > 0 && vel_s >= spec.tele_start_spd {
-        sl.last_emit_ms = now_ms;
-    }
-
-    sl.moved_once = true;
-    sl.prev_speed = sl.last_speed;
-    sl.last_speed = raw_mag;
-    sl.last_spd_s = raw_spd_s;
-    sl.last_dx = t_dx;
-    sl.last_dy = t_dy;
     sl.last_hw_move_ms = now_ms;
     sl.last_hw_move_us = sample_us;
 
+    // Immediate 0ms emit — zero frame holding so crosshair moves in a split second!
+    if is_reversal {
+        if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
+        if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
+    }
+
     sl.accum_x += t_dx;
     sl.accum_y += t_dy;
-    let acc_dist = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
-
-    // Short-flick & long-flick atomic teleport gate
-    let spd_t = smoothstep_hermite(spec.tele_start_spd, 1100.0, vel_s);
-    let tele_chunk_px = (spec.min_chunk_px + (spec.max_chunk_px - spec.min_chunk_px) * spd_t) * cs;
-    let held_ms = now_ms - sl.last_emit_ms;
-
-    let is_micro_aim = vel_s < spec.tele_start_spd;
-    let no_hold = spec.max_hold_ms <= 0;
-    let hit_tele_chunk = acc_dist >= tele_chunk_px;
-    let hit_hold_limit = held_ms >= spec.max_hold_ms && acc_dist >= (0.50 * cs);
-
-    let should_flush = no_hold
-        || is_tap_guard
-        || is_micro_aim
-        || is_reversal
-        || is_braking
-        || hit_tele_chunk
-        || hit_hold_limit;
-
-    if !should_flush {
-        return dec;
-    }
 
     let sx = sl.accum_x.round() as i32;
     let sy = sl.accum_y.round() as i32;
@@ -482,11 +444,18 @@ pub fn process_razor_delta(
     let ny = clamp_i(sl.virt_y + sy, dev.min_y + 1, dev.max_y - 1);
 
     if nx != sl.virt_x || ny != sl.virt_y {
+        sl.moved_once = true;
+        sl.prev_speed = sl.last_speed;
+        sl.last_speed = raw_mag;
+        sl.last_spd_s = raw_spd_s;
+        sl.last_dx = t_dx;
+        sl.last_dy = t_dy;
         sl.last_emit_ms = now_ms;
+
         dec.should_emit = true;
         dec.step_x = nx - sl.virt_x;
         dec.step_y = ny - sl.virt_y;
-        dec.fired_jerk = !is_tap_guard && !is_micro_aim && (hit_tele_chunk || acc_dist >= (spec.min_chunk_px * 0.70 * cs));
+        dec.fired_jerk = fired_jerk;
         dec.sub_chunks = 1;
         dec.arm_hard_brake = false;
         dec.arm_rebound_clamp = false;
@@ -505,10 +474,9 @@ pub fn settle_exact_remainder(
     let _ = strict_1x;
     let cs = dev.coord_scale.max(0.5);
     let _ = drain_kalman_residual(sl);
-    let max_rem = 150.0 * cs;
-    let rem_x = clamp_f(sl.accum_x, -max_rem, max_rem);
-    let rem_y = clamp_f(sl.accum_y, -max_rem, max_rem);
-    let recently_moving = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 45;
+    let rem_x = clamp_f(sl.accum_x, -1.5 * cs, 1.5 * cs);
+    let rem_y = clamp_f(sl.accum_y, -1.5 * cs, 1.5 * cs);
+    let recently_moving = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 25;
 
     sl.accum_x = 0.0;
     sl.accum_y = 0.0;

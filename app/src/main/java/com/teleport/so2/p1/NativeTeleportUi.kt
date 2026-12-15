@@ -6713,6 +6713,16 @@ class NativeTeleportUi(
     }
 
     private fun setMainEnginePower(turnOn: Boolean, silent: Boolean) {
+        // HARD_SHIZUKU_GATE: never allow UI toggle ON without active Shizuku
+        if (turnOn && !bridge.isShizukuReady()) {
+            isMainTeleportOn = false
+            refreshPowerStateUi(animate = false)
+            if (!silent) {
+                showToast("Инжект работает ТОЛЬКО через Shizuku — сначала запусти Shizuku")
+                animateModalShow(ensureShizukuModal())
+            }
+            return
+        }
         if (turnOn && !bridge.isNativeSessionVerifiedJs()) {
             if (!bridge.tryRestoreNativeSessionAfterRecovery()) {
                 val savedKey = bridge.getSavedKey()
