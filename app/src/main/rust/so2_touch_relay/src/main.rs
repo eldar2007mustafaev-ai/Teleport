@@ -34,7 +34,7 @@ use std::time::Duration;
 static G_STOP: AtomicBool = AtomicBool::new(false);
 static G_RELOAD_CFG: AtomicBool = AtomicBool::new(false);
 static G_SURFACE_ROT: AtomicU8 = AtomicU8::new(1); // Default ROTATION_90 (standard landscape shooter hold)
-static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
+static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(true);
 static G_SRC_FD: AtomicI32 = AtomicI32::new(-1);
 static G_GAME_AWARE_ENABLED: AtomicBool = AtomicBool::new(false);
 static G_FINGERS_DOWN: AtomicI32 = AtomicI32::new(0);
@@ -147,11 +147,11 @@ fn spawn_display_and_game_monitor() {
                     // - If finger was down during last check, recheck quickly in 400ms (2 ticks) once lifted
                     // - While in portrait (0 or 2), check every 1.2s (waking at 0.8s on new touch) so entering game syncs fast!
                     // - Once in landscape (1 or 3), stay calm (5s -> 10s) for zero gameplay stutter.
-                    let in_portrait = (last_rot & 1) == 0;
+                    let in_portrait = (last_rot & 1) == 0 || !G_GAME_ACTIVE.load(Ordering::Relaxed);
                     let target_ticks: u8 = if deferred_by_finger {
                         2  // 0.4s retry after finger lifts
                     } else if in_portrait {
-                        6  // 1.2s fast rotation pickup when launching game from portrait UI
+                        3  // 0.6s fast pickup when returning to Standoff 2
                     } else {
                         match idle_streak {
                             0 => 10,  // 2.0s
@@ -187,7 +187,7 @@ fn spawn_display_and_game_monitor() {
                 last_epoch = cur_epoch;
                 // v296: Fast rotation query with dumpsys input SurfaceOrientation fallback (MIUI/Android 12 reliable!)
                 let _ = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
-                let mon_cmd = r#"R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi; F=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp'); if [ -n "$F" ]; then echo "$F"; else dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity'; fi"#;
+                let mon_cmd = r#"R=$(dumpsys input 2>/dev/null | grep -m1 "SurfaceOrientation:"); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | grep -m1 -E "mCurrentRotation=|SurfaceOrientation:"); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E "mCurrentOrientation=|mCurrentRotation="; fi; dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity|ResumedActivity" | head -n 6; dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -n 6"#;
                 let out = Command::new("sh")
                     .args(["-c", mon_cmd])
                     .output();
@@ -196,7 +196,7 @@ fn spawn_display_and_game_monitor() {
                     let text = String::from_utf8_lossy(&o.stdout);
                     let mut found_non_game = false;
                     let mut found_target_game = false;
-                    let mut saw_focus = false;
+                    let mut saw_real_app = false;
                     let mut rot_set = false;
                     for raw_line in text.lines() {
                         let line = raw_line.trim();
@@ -211,18 +211,28 @@ fn spawn_display_and_game_monitor() {
                             }
                         }
                         if line.contains("mCurrentFocus") || line.contains("mFocusedApp") || line.contains("ResumedActivity") {
-                            saw_focus = true;
                             let low = line.to_ascii_lowercase();
-                            if is_non_game_window(&low) {
-                                found_non_game = true;
-                            }
                             if is_target_game_window(&low) {
                                 found_target_game = true;
                             }
+                            // Ignore null focus or transient overlays (status bar / heads-up notifications)
+                            let is_transient = low.contains("=null")
+                                || low.contains("notificationshade")
+                                || low.contains("statusbar")
+                                || low.contains("popupwindow")
+                                || low.contains("toast");
+                            if !is_transient && (line.contains("ResumedActivity") || line.contains("mFocusedApp")) {
+                                saw_real_app = true;
+                                if is_non_game_window(&low) {
+                                    found_non_game = true;
+                                }
+                            }
                         }
                     }
-                    if saw_focus {
-                        G_GAME_ACTIVE.store(!found_non_game && found_target_game, Ordering::Relaxed);
+                    if found_target_game {
+                        G_GAME_ACTIVE.store(true, Ordering::Relaxed);
+                    } else if saw_real_app && found_non_game {
+                        G_GAME_ACTIVE.store(false, Ordering::Relaxed);
                     } else {
                         G_GAME_ACTIVE.store((last_rot & 1) == 1, Ordering::Relaxed);
                     }
@@ -631,28 +641,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                     if sl.virtually_lifted {
                         continue;
-                    }
-
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 14
-                        && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
-                    {
-                        let sx = sl.accum_x.round() as i32;
-                        let sy = sl.accum_y.round() as i32;
-                        let nx = clamp_i(sl.virt_x + sx, dev.min_x + 1, dev.max_x - 1);
-                        let ny = clamp_i(sl.virt_y + sy, dev.min_y + 1, dev.max_y - 1);
-                        sl.accum_x -= sx as f32;
-                        sl.accum_y -= sy as f32;
-                        if nx != sl.virt_x || ny != sl.virt_y {
-                            sl.virt_x = nx;
-                            sl.virt_y = ny;
-                            sl.last_emit_ms = now_ms;
-                            ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                            emit_cached_aux(&mut batch, ufd, sl);
-                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-                            chunks_sent += 1;
-                            did_timer_emit = true;
-                        }
                     }
 
                     if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {
