@@ -596,7 +596,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
             // CRITICAL LONG-SWIPE FIX: Defer disk I/O & ELF integrity hashing until fingers are lifted!
             // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!
-            if active_finger_count == 0 && (now_ms - last_stat_write_ms >= 20_000) && (last_touch_mono_ms <= 0 || (now_ms - last_touch_mono_ms) >= 1500) {
+            if active_finger_count == 0 && (now_ms - last_stat_write_ms >= 2_000) && (last_touch_mono_ms <= 0 || (now_ms - last_touch_mono_ms) >= 400) {
                 if is_relay_being_traced() { host_lib_tampered = true; }
                 if should_halt_on_pulse_loss(cfg.server_pulse_ok) {
                     G_STOP.store(true, Ordering::Relaxed);
@@ -664,6 +664,29 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                     if sl.virtually_lifted {
                         continue;
+                    }
+
+                    // micro_tele_stop_flush: flush buffered micro-packet 9ms after finger stops on head
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 9
+                        && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
+                    {
+                        let sx = sl.accum_x.round() as i32;
+                        let sy = sl.accum_y.round() as i32;
+                        let nx = clamp_i(sl.virt_x + sx, dev.min_x + 1, dev.max_x - 1);
+                        let ny = clamp_i(sl.virt_y + sy, dev.min_y + 1, dev.max_y - 1);
+                        sl.accum_x -= sx as f32;
+                        sl.accum_y -= sy as f32;
+                        if nx != sl.virt_x || ny != sl.virt_y {
+                            sl.virt_x = nx;
+                            sl.virt_y = ny;
+                            sl.last_emit_ms = now_ms;
+                            ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                            emit_cached_aux(&mut batch, ufd, sl);
+                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                            chunks_sent += 1;
+                            did_timer_emit = true;
+                        }
                     }
 
                     if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {

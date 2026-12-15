@@ -709,6 +709,7 @@ class NativeTeleportUi(
             var rot = 0
             var gameActive = false
             var presetNum = 0
+            var jerksCnt = 0L
             try {
                 if (raw.startsWith("{")) {
                     val j = JSONObject(raw)
@@ -718,6 +719,7 @@ class NativeTeleportUi(
                     rot = j.optInt("rot", 0)
                     gameActive = j.optBoolean("game_active", false)
                     presetNum = j.optInt("preset_id", 0)
+                    jerksCnt = j.optLong("jerks", 0L)
                 }
             } catch (_: Throwable) {}
 
@@ -730,6 +732,7 @@ class NativeTeleportUi(
                 val inGameNow = isLive && gameActive && ((rot and 1) == 1)
                 val hzTag = if (hwHz in 50..480) " • ${hwHz} Hz" else ""
                 val pidTag = if (pid > 0) " • PID $pid" else ""
+                val jTag = if (jerksCnt > 0L) " • Снэпов: $jerksCnt" else ""
 
                 when {
                     !shReady -> {
@@ -747,12 +750,12 @@ class NativeTeleportUi(
                         if (inGameNow) {
                             dotColor = Color.parseColor("#22C55E")
                             wordTxt = "ИНЖЕКТ LIVE"
-                            bannerTxt = "● АКТИВЕН В ИГРЕ ($activeCfg$hzTag$pidTag)"
+                            bannerTxt = "● АКТИВЕН В ИГРЕ ($activeCfg$hzTag$jTag)"
                             bannerColor = Color.parseColor("#86EFAC")
                         } else {
                             dotColor = Color.parseColor("#38BDF8")
                             wordTxt = "ИНЖЕКТ ГОТОВ"
-                            bannerTxt = "● ДЕМОН LIVE • Ждёт вход в игру ($activeCfg$hzTag • UI 1:1)"
+                            bannerTxt = "● ДЕМОН LIVE • Ждёт игру ($activeCfg$hzTag$jTag)"
                             bannerColor = Color.parseColor("#7DD3FC")
                         }
                     }
