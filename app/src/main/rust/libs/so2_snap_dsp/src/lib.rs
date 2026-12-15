@@ -32,8 +32,8 @@ fn exp_alpha(dt_sec: f32, tau_sec: f32) -> f32 {
 struct PresetInjectSpec {
     cone_deg: f32,
     axis_max_pull: f32,
-    v_rel_lo: f32,
-    v_rel_hi: f32,
+    recoil_rel_lo: f32,
+    recoil_rel_hi: f32,
     diag_lo: f32,
     diag_hi: f32,
     micro_grip_mult: f32,
@@ -54,110 +54,110 @@ fn resolve_preset_spec(cfg: &RelayTuningConfig) -> PresetInjectSpec {
     let sharp = if cfg.phase_lead_jerk {
         clamp_f(cfg.phase_lead_gain / 2.0, 0.25, 1.0)
     } else {
-        0.60
+        0.65
     };
 
     match cfg.preset_id {
-        // 1: БРИТВА • ТЕЛЕПОРТ — самый чёткий 1:1 телепорт-рывок (12-13мс / 24-46px)
+        // 1: БРИТВА • ТЕЛЕПОРТ — максимальная мощь 1:1 (17мс / 31-70px + мощный front-load и жёсткий стоп)
         1 => PresetInjectSpec {
+            cone_deg: 13.0,
+            axis_max_pull: 0.86,
+            recoil_rel_lo: 5.5,
+            recoil_rel_hi: 14.0,
+            diag_lo: 0.30,
+            diag_hi: 0.56,
+            micro_grip_mult: 0.90,
+            tele_start_spd: 110.0,
+            min_chunk_px: 26.0 + sharp * 10.0,
+            max_chunk_px: 52.0 + sharp * 18.0,
+            max_hold_ms: 17,
+            lead_base: 0.48 + sharp * 0.16,
+            lead_cap: 0.66,
+            max_debt_px: 34.0 + sharp * 18.0,
+            brake_pay: 0.72,
+            use_user_gain: false,
+            deadzone_px: 0.0,
+        },
+        // 3: ЛИПКИЙ ХЕДШОТ — максимально близко к примеру video_2 (15° горизонт, липкий микроаим 0.76x, глубокий стоп)
+        3 => PresetInjectSpec {
+            cone_deg: 15.0,
+            axis_max_pull: 0.88,
+            recoil_rel_lo: 6.5,
+            recoil_rel_hi: 16.0,
+            diag_lo: 0.34,
+            diag_hi: 0.60,
+            micro_grip_mult: 0.76,
+            tele_start_spd: 130.0,
+            min_chunk_px: 24.0,
+            max_chunk_px: 54.0,
+            max_hold_ms: 15,
+            lead_base: 0.44,
+            lead_cap: 0.56,
+            max_debt_px: 34.0,
+            brake_pay: 0.76,
+            use_user_gain: false,
+            deadzone_px: 0.0,
+        },
+        // 4: КИБЕРСПОРТ • ROG — быстрый турнирный 11мс снэп 1:1 с умеренной горизонталью
+        4 => PresetInjectSpec {
             cone_deg: 8.5,
             axis_max_pull: 0.58,
-            v_rel_lo: 3.8,
-            v_rel_hi: 10.0,
-            diag_lo: 0.20,
-            diag_hi: 0.42,
+            recoil_rel_lo: 4.0,
+            recoil_rel_hi: 10.0,
+            diag_lo: 0.22,
+            diag_hi: 0.44,
             micro_grip_mult: 1.00,
-            tele_start_spd: 135.0,
-            min_chunk_px: 20.0 + sharp * 6.0,
-            max_chunk_px: 38.0 + sharp * 10.0,
-            max_hold_ms: 13,
-            lead_base: 0.30 + sharp * 0.10,
-            lead_cap: 0.42,
-            max_debt_px: 16.0 + sharp * 6.0,
-            brake_pay: 0.52,
+            tele_start_spd: 155.0,
+            min_chunk_px: 18.0,
+            max_chunk_px: 38.0,
+            max_hold_ms: 11,
+            lead_base: 0.28,
+            lead_cap: 0.38,
+            max_debt_px: 20.0,
+            brake_pay: 0.54,
             use_user_gain: false,
             deadzone_px: 0.0,
         },
-        // 3: ЛИПКИЙ ХЕДШОТ — ровная голова + липкий микроаим + 10мс флик-телепорт
-        3 => PresetInjectSpec {
-            cone_deg: 11.5,
-            axis_max_pull: 0.76,
-            v_rel_lo: 5.5,
-            v_rel_hi: 14.0,
-            diag_lo: 0.24,
-            diag_hi: 0.48,
-            micro_grip_mult: 0.82,
-            tele_start_spd: 180.0,
-            min_chunk_px: 16.0,
-            max_chunk_px: 36.0,
-            max_hold_ms: 10,
-            lead_base: 0.22,
-            lead_cap: 0.30,
-            max_debt_px: 12.0,
-            brake_pay: 0.58,
-            use_user_gain: false,
-            deadzone_px: 0.0,
-        },
-        // 4: КИБЕРСПОРТ • ROG — ультрабыстрый 8мс снэп 1:1, минимум вмешательства
-        4 => PresetInjectSpec {
-            cone_deg: 5.5,
-            axis_max_pull: 0.36,
-            v_rel_lo: 2.5,
-            v_rel_hi: 7.0,
-            diag_lo: 0.15,
-            diag_hi: 0.32,
-            micro_grip_mult: 1.00,
-            tele_start_spd: 190.0,
-            min_chunk_px: 14.0,
-            max_chunk_px: 28.0,
-            max_hold_ms: 8,
-            lead_base: 0.16,
-            lead_cap: 0.24,
-            max_debt_px: 9.0,
-            brake_pay: 0.40,
-            use_user_gain: false,
-            deadzone_px: 0.0,
-        },
-        // 5: АВТОПОДБОР — ощутим уже на 100% (11мс / 20-38px) и усиливается к 200%
+        // 5: АВТОПОДБОР — мощный уже на 100% (15мс / 27-53px / +45% рывок), на 200% выходит на уровень Бритвы
         5 => PresetInjectSpec {
-            cone_deg: 5.5 + sharp * 4.5,
-            axis_max_pull: 0.38 + sharp * 0.30,
-            v_rel_lo: 3.0 + sharp * 2.0,
-            v_rel_hi: 8.0 + sharp * 4.0,
-            diag_lo: 0.18 + sharp * 0.05,
-            diag_hi: 0.38 + sharp * 0.08,
-            micro_grip_mult: 1.00 - sharp * 0.04,
-            tele_start_spd: 170.0 - sharp * 40.0,
-            min_chunk_px: 13.0 + sharp * 12.0,
-            max_chunk_px: 24.0 + sharp * 22.0,
-            max_hold_ms: (8.0 + sharp * 5.0).round() as i64,
-            lead_base: 0.14 + sharp * 0.24,
-            lead_cap: 0.18 + sharp * 0.24,
-            max_debt_px: 8.0 + sharp * 14.0,
-            brake_pay: 0.38 + sharp * 0.18,
+            cone_deg: 9.0 + sharp * 5.0,
+            axis_max_pull: 0.68 + sharp * 0.20,
+            recoil_rel_lo: 4.5 + sharp * 2.0,
+            recoil_rel_hi: 11.5 + sharp * 4.0,
+            diag_lo: 0.25 + sharp * 0.08,
+            diag_hi: 0.48 + sharp * 0.10,
+            micro_grip_mult: 0.94 - sharp * 0.12,
+            tele_start_spd: 140.0 - sharp * 30.0,
+            min_chunk_px: 20.0 + sharp * 14.0,
+            max_chunk_px: 40.0 + sharp * 26.0,
+            max_hold_ms: (12.0 + sharp * 5.0).round() as i64,
+            lead_base: 0.30 + sharp * 0.30,
+            lead_cap: 0.36 + sharp * 0.28,
+            max_debt_px: 20.0 + sharp * 28.0,
+            brake_pay: 0.58 + sharp * 0.16,
             use_user_gain: false,
             deadzone_px: 0.0,
         },
         // 6 (и остальные): СВОЙ КОНФИГ — полностью управляется ползунками редактора
         _ => {
             let cpx = clamp_f(cfg.chunk_px, 0.0, 20.0);
-            let hold = if cpx >= 2.0 { (7.0 + (cpx / 20.0) * 6.0).round() as i64 } else { 0 };
+            let hold = if cpx >= 2.0 { (9.0 + (cpx / 20.0) * 9.0).round() as i64 } else { 0 };
             PresetInjectSpec {
-                cone_deg: clamp_f(cfg.snap_deg, 0.0, 12.0),
-                axis_max_pull: clamp_f(cfg.axis_lock_factor * 1.4, 0.0, 0.72),
-                v_rel_lo: 3.5,
-                v_rel_hi: 10.0,
-                diag_lo: 0.18,
-                diag_hi: 0.40,
+                cone_deg: clamp_f(cfg.snap_deg, 0.0, 15.0),
+                axis_max_pull: clamp_f(cfg.axis_lock_factor * 1.8, 0.0, 0.88),
+                recoil_rel_lo: 5.0,
+                recoil_rel_hi: 13.0,
+                diag_lo: 0.26,
+                diag_hi: 0.50,
                 micro_grip_mult: 1.00,
-                tele_start_spd: 155.0,
-                min_chunk_px: (cpx * 1.4).max(10.0),
-                max_chunk_px: (cpx * 2.4).max(18.0),
+                tele_start_spd: 130.0,
+                min_chunk_px: (cpx * 1.8).max(14.0),
+                max_chunk_px: (cpx * 3.4).max(28.0),
                 max_hold_ms: hold,
-                lead_base: sharp * 0.34,
-                lead_cap: clamp_f(sharp * 0.42, 0.0, 0.44),
-                max_debt_px: 6.0 + sharp * 16.0,
-                brake_pay: 0.46,
+                lead_base: sharp * 0.56,
+                lead_cap: clamp_f(sharp * 0.64, 0.0, 0.66),
+                max_debt_px: 10.0 + sharp * 38.0,
+                brake_pay: 0.66,
                 use_user_gain: true,
                 deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
             }
@@ -189,14 +189,15 @@ pub fn shape_axis_and_deadzone(
     let ah = h.abs();
     let av = v.abs();
 
-    if spec.cone_deg > 0.25 && spec.axis_max_pull > 0.01 && v_level_scale > 0.01 && ah > av && ah >= (0.8 * cs) {
+    if spec.cone_deg > 0.25 && spec.axis_max_pull > 0.01 && v_level_scale > 0.01 && ah > av && ah >= (0.65 * cs) {
         let deg = av.atan2(ah).to_degrees();
         if deg <= spec.cone_deg {
             let u = clamp_f(deg / spec.cone_deg, 0.0, 1.0);
-            let bell = 1.0 - smoothstep_hermite(0.12, 1.0, u);
-            let pull = clamp_f(bell * spec.axis_max_pull * v_level_scale, 0.0, 0.78);
+            // Flat plateau inside 0..45% of cone so thumb arc never breaks the head-level band
+            let bell = 1.0 - smoothstep_hermite(0.45, 1.0, u);
+            let pull = clamp_f(bell * spec.axis_max_pull * v_level_scale, 0.0, 0.88);
             if pull > 0.001 {
-                let cap = (ah * 0.24).max(2.4 * cs);
+                let cap = (ah * 0.34).max(4.5 * cs);
                 let corr = clamp_f(v * pull, -cap, cap);
                 v -= corr;
             }
@@ -233,7 +234,7 @@ pub fn process_razor_delta(
     let raw_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
     let spec = resolve_preset_spec(cfg);
 
-    // 1) True kernel-timestamp dt (immune to 60..250Hz differences)
+    // 1) True kernel-timestamp dt (immune to 60..251Hz differences)
     let default_dt = clamp_f(hw_interval_ms * 1e-3_f32, 0.002, 0.017);
     let dt_sec = if sl.moved_once && sl.last_hw_move_us > 0 && sample_us > sl.last_hw_move_us {
         let delta_us = sample_us - sl.last_hw_move_us;
@@ -283,26 +284,25 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // 4) Per-preset horizontal head-level alignment
+    // 4) Angle-gated head-level horizontal stabilizer (never drops mid-swipe from natural thumb arc!)
     let swapped = (surface_rot & 1) == 1;
     let v_raw_screen = if swapped { raw_dx as f32 } else { raw_dy as f32 };
     let h_raw_screen = if swapped { raw_dy as f32 } else { raw_dx as f32 };
+    let av_s = v_raw_screen.abs();
+    let ah_s = h_raw_screen.abs();
 
-    if v_raw_screen == 0.0 {
-        sl.v_intent_accum *= (-dt_sec / 0.022_f32).exp();
+    let diag_ratio = if ah_s > 0.1 { av_s / ah_s } else { 1.0 };
+    // Only accumulate recoil/vertical intent on genuinely vertical-leaning movement (not flat horizontal sweeps!)
+    if av_s == 0.0 || (ah_s >= (1.5 * cs) && diag_ratio <= 0.36) {
+        sl.v_intent_accum *= (-dt_sec / 0.015_f32).exp();
     } else if sl.v_intent_accum == 0.0 || (v_raw_screen * sl.v_intent_accum) > 0.0 {
-        sl.v_intent_accum = clamp_f(sl.v_intent_accum + v_raw_screen, -24.0 * cs, 24.0 * cs);
+        sl.v_intent_accum = clamp_f(sl.v_intent_accum + v_raw_screen, -28.0 * cs, 28.0 * cs);
     } else {
-        sl.v_intent_accum = v_raw_screen * 0.5;
+        sl.v_intent_accum = v_raw_screen * 0.4;
     }
 
-    let diag_ratio = if h_raw_screen.abs() > 0.1 {
-        v_raw_screen.abs() / h_raw_screen.abs()
-    } else {
-        1.0
-    };
     let diag_release = smoothstep_hermite(spec.diag_lo, spec.diag_hi, diag_ratio);
-    let v_intent_release = smoothstep_hermite(spec.v_rel_lo * cs, spec.v_rel_hi * cs, sl.v_intent_accum.abs()).max(diag_release);
+    let v_intent_release = smoothstep_hermite(spec.recoil_rel_lo * cs, spec.recoil_rel_hi * cs, sl.v_intent_accum.abs()).max(diag_release);
     let v_level_scale = 1.0 - v_intent_release;
 
     let ddx = (sl.real_x - sl.down_x) as f32;
@@ -332,10 +332,10 @@ pub fn process_razor_delta(
         }
     }
 
-    // 5) Reversal & braking detection
+    // 5) Jitter-resistant reversal & braking detection (immune to 251Hz single-frame variance)
     let cur_mag = (t_dx * t_dx + t_dy * t_dy).sqrt();
     let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
-    let is_reversal = if sl.moved_once && cur_mag > (0.35 * cs) && prev_mag > (0.35 * cs) {
+    let is_reversal = if sl.moved_once && cur_mag > (0.40 * cs) && prev_mag > (0.40 * cs) {
         let dot = (t_dx * sl.last_dx + t_dy * sl.last_dy) / (cur_mag * prev_mag);
         dot < -0.25
     } else {
@@ -347,40 +347,54 @@ pub fn process_razor_delta(
     } else {
         raw_spd_s
     };
-    let is_braking = sl.moved_once
-        && !is_reversal
-        && prev_ema_spd >= 240.0
-        && raw_spd_s < (prev_ema_spd * 0.70);
 
     let cur_vx = t_dx / dt_sec;
     let cur_vy = t_dy / dt_sec;
+    let va = exp_alpha(dt_sec, 0.009);
+    let cand_ema_vx = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal {
+        cur_vx
+    } else {
+        sl.ema_vx + va * (cur_vx - sl.ema_vx)
+    };
+    let cand_ema_vy = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal {
+        cur_vy
+    } else {
+        sl.ema_vy + va * (cur_vy - sl.ema_vy)
+    };
+    let cand_ema_spd = (cand_ema_vx * cand_ema_vx + cand_ema_vy * cand_ema_vy).sqrt() / cs;
+
+    let is_braking = sl.moved_once
+        && !is_reversal
+        && prev_ema_spd >= 280.0
+        && raw_spd_s < (prev_ema_spd * 0.54)
+        && cand_ema_spd < (prev_ema_spd * 0.85);
+
     if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal || is_braking {
         sl.ema_vx = cur_vx;
         sl.ema_vy = cur_vy;
     } else {
-        let va = exp_alpha(dt_sec, 0.008);
-        sl.ema_vx += va * (cur_vx - sl.ema_vx);
-        sl.ema_vy += va * (cur_vy - sl.ema_vy);
+        sl.ema_vx = cand_ema_vx;
+        sl.ema_vy = cand_ema_vy;
     }
 
     let ema_spd = (sl.ema_vx * sl.ema_vx + sl.ema_vy * sl.ema_vy).sqrt() / cs;
-    let vel_s = raw_spd_s * 0.65 + ema_spd * 0.35;
+    let vel_s = raw_spd_s * 0.60 + ema_spd * 0.40;
 
-    // Sticky micro-grip on Sticky Headshot (preset 3) / subtle on high Adaptation
-    if !is_tap_guard && spec.micro_grip_mult < 0.995 && vel_s < 220.0 {
-        let u = smoothstep_hermite(90.0, 220.0, vel_s);
+    // Sticky micro-grip on slow fine-aim (especially felt on Липкий Хедшот & high Автоподбор)
+    if !is_tap_guard && spec.micro_grip_mult < 0.995 && vel_s < 230.0 {
+        let u = smoothstep_hermite(85.0, 230.0, vel_s);
         let mg = spec.micro_grip_mult + (1.0 - spec.micro_grip_mult) * u;
         t_dx *= mg;
         t_dy *= mg;
     }
 
-    // 6) Zero-Sum Front-Load Launch + Magnetic Head-Stop Brake (keeps strict 1:1 total travel)
+    // 6) High-Power Zero-Sum Front-Load Launch + Magnetic Head-Stop Brake (keeps 1:1 total travel)
     if is_reversal {
         sl.lead_debt_x = 0.0;
         sl.lead_debt_y = 0.0;
         sl.boost_ema = 0.0;
     } else if !is_tap_guard && !is_braking && spec.lead_cap > 0.01 && vel_s >= spec.tele_start_spd {
-        let spd_w = smoothstep_hermite(spec.tele_start_spd, 620.0, vel_s);
+        let spd_w = smoothstep_hermite(spec.tele_start_spd, 540.0, vel_s);
         let target_lead = clamp_f(spec.lead_base * spd_w, 0.0, spec.lead_cap);
         sl.boost_ema = target_lead;
 
@@ -401,20 +415,20 @@ pub fn process_razor_delta(
         t_dy += grant_y;
     } else {
         sl.boost_ema = 0.0;
-        let pay_cap = if is_braking { spec.brake_pay } else { 0.25 };
+        let pay_cap = if is_braking { spec.brake_pay } else { 0.34 };
         if sl.lead_debt_x.abs() > 0.04 && (t_dx * sl.lead_debt_x) > 0.0 {
             let pay = sl.lead_debt_x.abs().min(t_dx.abs() * pay_cap).copysign(sl.lead_debt_x);
             t_dx -= pay;
             sl.lead_debt_x -= pay;
         } else {
-            sl.lead_debt_x *= (-dt_sec / 0.016_f32).exp();
+            sl.lead_debt_x *= (-dt_sec / 0.014_f32).exp();
         }
         if sl.lead_debt_y.abs() > 0.04 && (t_dy * sl.lead_debt_y) > 0.0 {
             let pay = sl.lead_debt_y.abs().min(t_dy.abs() * pay_cap).copysign(sl.lead_debt_y);
             t_dy -= pay;
             sl.lead_debt_y -= pay;
         } else {
-            sl.lead_debt_y *= (-dt_sec / 0.016_f32).exp();
+            sl.lead_debt_y *= (-dt_sec / 0.014_f32).exp();
         }
     }
 
@@ -423,7 +437,6 @@ pub fn process_razor_delta(
     t_dy = h_dy;
     breathe_contact_aux(sl, dev, now_ms);
 
-    // Track start timestamp of buffered micro-teleport packet
     let had_buffered = sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5;
     if !had_buffered && !is_tap_guard && spec.max_hold_ms > 0 && vel_s >= spec.tele_start_spd {
         sl.last_emit_ms = now_ms;
@@ -442,8 +455,8 @@ pub fn process_razor_delta(
     sl.accum_y += t_dy;
     let acc_dist = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
 
-    // 7) Sweet-Spot 8-13ms Micro-Packet Teleport Gate (2-3 frames at 250Hz -> crisp snap, zero choppiness!)
-    let spd_t = smoothstep_hermite(spec.tele_start_spd, 1400.0, vel_s);
+    // 7) Power Atomic Teleport Packet Gate (11-17ms / 18-70px depending on preset)
+    let spd_t = smoothstep_hermite(spec.tele_start_spd, 1300.0, vel_s);
     let tele_chunk_px = (spec.min_chunk_px + (spec.max_chunk_px - spec.min_chunk_px) * spd_t) * cs;
     let held_ms = now_ms - sl.last_emit_ms;
 
@@ -481,7 +494,7 @@ pub fn process_razor_delta(
         dec.should_emit = true;
         dec.step_x = nx - sl.virt_x;
         dec.step_y = ny - sl.virt_y;
-        dec.fired_jerk = !is_tap_guard && !is_micro_aim && (hit_tele_chunk || acc_dist >= (spec.min_chunk_px * 0.75 * cs));
+        dec.fired_jerk = !is_tap_guard && !is_micro_aim && (hit_tele_chunk || acc_dist >= (spec.min_chunk_px * 0.70 * cs));
         dec.sub_chunks = 1;
         dec.arm_hard_brake = false;
         dec.arm_rebound_clamp = false;
@@ -490,7 +503,6 @@ pub fn process_razor_delta(
     dec
 }
 
-/// Flush 100% of any buffered 1:1 micro-teleport chunk cleanly on finger lift.
 #[inline]
 pub fn settle_exact_remainder(
     sl: &mut SlotState,
@@ -501,7 +513,7 @@ pub fn settle_exact_remainder(
     let _ = strict_1x;
     let cs = dev.coord_scale.max(0.5);
     let _ = drain_kalman_residual(sl);
-    let max_rem = 120.0 * cs;
+    let max_rem = 140.0 * cs;
     let rem_x = clamp_f(sl.accum_x, -max_rem, max_rem);
     let rem_y = clamp_f(sl.accum_y, -max_rem, max_rem);
     let recently_moving = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 45;

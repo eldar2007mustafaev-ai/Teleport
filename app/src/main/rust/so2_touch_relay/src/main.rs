@@ -667,7 +667,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // micro_tele_stop_flush: flush buffered micro-packet 9ms after finger stops on head
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 9
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 11
                         && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
                     {
                         let sx = sl.accum_x.round() as i32;
