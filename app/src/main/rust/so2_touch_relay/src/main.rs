@@ -65,15 +65,36 @@ fn is_target_game_window(line_lower: &str) -> bool {
     has_ax || has_s2
 }
 
-fn is_away_from_system_edges(x: i32, y: i32, min_x: i32, max_x: i32, min_y: i32, max_y: i32) -> bool {
-    let sx = (max_x - min_x).max(1);
-    let sy = (max_y - min_y).max(1);
-    let (mx, my) = if sx <= sy {
-        (sx / 10, sy / 16)
+fn is_in_lower_right_aim_box(
+    x: i32,
+    y: i32,
+    min_x: i32,
+    max_x: i32,
+    min_y: i32,
+    max_y: i32,
+    rot: u8,
+) -> bool {
+    let sx = (max_x - min_x).max(1) as f32;
+    let sy = (max_y - min_y).max(1) as f32;
+    let nx = ((x - min_x) as f32 / sx).clamp(0.0, 1.0);
+    let ny = ((y - min_y) as f32 / sy).clamp(0.0, 1.0);
+
+    // Map raw touch coordinates to normalized landscape screen (0..1 left->right, 0..1 top->bottom)
+    let (screen_x, screen_y) = if sx <= sy {
+        match rot & 3 {
+            1 => (ny, 1.0 - nx), // ROTATION_90
+            3 => (1.0 - ny, nx), // ROTATION_270
+            _ => return false,   // Portrait: never intercept
+        }
     } else {
-        (sx / 16, sy / 10)
+        match rot & 3 {
+            2 => (1.0 - nx, 1.0 - ny),
+            _ => (nx, ny),
+        }
     };
-    x >= (min_x + mx) && x <= (max_x - mx) && y >= (min_y + my) && y <= (max_y - my)
+
+    // Right half (48%..96% width) + lower half up to middle (48%..95% height)
+    screen_x >= 0.48 && screen_x <= 0.96 && screen_y >= 0.48 && screen_y <= 0.95
 }
 
 fn is_non_game_window(line_lower: &str) -> bool {
@@ -1092,15 +1113,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             // v122 Zero-Lockout Touch Guarantee: NEVER swallow finger movement via palm cache!
                             sl.is_palm = false;
                             let in_aim = effective_razor && !sl.is_palm
-                                && is_away_from_system_edges(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y)
-                                && is_point_in_aim_zone(
-                                    sl.real_x,
-                                    sl.real_y,
-                                    &dev,
-                                    cur_rot,
-                                    true,
-                                    1,
-                                );
+                                && is_in_lower_right_aim_box(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y, cur_rot);
                             // v255: Every finger in the active right half (landscape) / full screen (portrait) gets DSP cleanly!
                             // Static fire/scope/crouch buttons never generate MOVE drift, so camera finger is NEVER blocked by claw holds!
                             if in_aim {
@@ -1138,15 +1151,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_x = sl.real_x;
                             sl.down_y = sl.real_y;
                             sl.down_ms = now_ms;
-                            sl.is_aim_slot = effective_razor && is_away_from_system_edges(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y)
-                                && is_point_in_aim_zone(
-                                    sl.real_x,
-                                    sl.real_y,
-                                    &dev,
-                                    cur_rot,
-                                    true,
-                                    1,
-                                );
+                            sl.is_aim_slot = effective_razor
+                                && is_in_lower_right_aim_box(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y, cur_rot);
                             sl.has_down = true;
                             sl.last_emit_ms = now_ms;
                             ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
