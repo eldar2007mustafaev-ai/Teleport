@@ -33,8 +33,8 @@ use std::time::Duration;
 
 static G_STOP: AtomicBool = AtomicBool::new(false);
 static G_RELOAD_CFG: AtomicBool = AtomicBool::new(false);
-static G_SURFACE_ROT: AtomicU8 = AtomicU8::new(1); // Default ROTATION_90 (standard landscape shooter hold)
-static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(true);
+static G_SURFACE_ROT: AtomicU8 = AtomicU8::new(0); // Default ROTATION_90 (standard landscape shooter hold)
+static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
 static G_SRC_FD: AtomicI32 = AtomicI32::new(-1);
 static G_GAME_AWARE_ENABLED: AtomicBool = AtomicBool::new(false);
 static G_FINGERS_DOWN: AtomicI32 = AtomicI32::new(0);
@@ -68,8 +68,11 @@ fn is_target_game_window(line_lower: &str) -> bool {
 fn is_away_from_system_edges(x: i32, y: i32, min_x: i32, max_x: i32, min_y: i32, max_y: i32) -> bool {
     let sx = (max_x - min_x).max(1);
     let sy = (max_y - min_y).max(1);
-    let mx = sx / 16;
-    let my = sy / 20;
+    let (mx, my) = if sx <= sy {
+        (sx / 10, sy / 16)
+    } else {
+        (sx / 16, sy / 10)
+    };
     x >= (min_x + mx) && x <= (max_x - mx) && y >= (min_y + my) && y <= (max_y - my)
 }
 
@@ -106,15 +109,14 @@ fn parse_rotation_token(line: &str) -> Option<u8> {
     if line.contains("ROTATION_0") {
         return Some(0);
     }
-    if let Some(pos) = line.find("SurfaceOrientation:") {
-        let rest = line[pos + "SurfaceOrientation:".len()..].trim();
-        if let Some(ch) = rest.chars().next() {
-            if let Some(d) = ch.to_digit(10) {
-                return Some((d & 3) as u8);
-            }
-        }
-    }
-    for key in ["mCurrentRotation=", "mCurrentOrientation=", "currentRotation="] {
+    for key in [
+        "SurfaceOrientation:",
+        "mCurrentRotation=",
+        "mCurrentOrientation=",
+        "currentRotation=",
+        "mRotation=",
+        "rotation=",
+    ] {
         if let Some(pos) = line.find(key) {
             let rest = line[pos + key.len()..].trim();
             if let Some(ch) = rest.chars().next() {
@@ -127,45 +129,44 @@ fn parse_rotation_token(line: &str) -> Option<u8> {
     None
 }
 
-/// Low-priority background monitor for Display Rotation (Android 10-16) & Game-Aware Mode.
-/// Runs immediately at startup (0ms delay), then polls every 500ms only when fingers are lifted.
+fn parse_landscape_from_cur_size(line: &str) -> Option<bool> {
+    let pos = line.find("cur=")?;
+    let rest = &line[pos + 4..];
+    let tok = rest.split_whitespace().next()?;
+    let (ws, hs) = tok.split_once('x')?;
+    let w = ws.parse::<i32>().ok()?;
+    let h = hs.parse::<i32>().ok()?;
+    if w > 0 && h > 0 && w != h {
+        Some(w > h)
+    } else {
+        None
+    }
+}
+
 fn spawn_display_and_game_monitor() {
     let _ = thread::Builder::new()
         .name("hwc-vsync".to_string())
         .spawn(|| {
-            // v288 CRITICAL ANTI-FREEZE FIX: Drop monitor thread (and all forked sh/dumpsys children)
-            // back to SCHED_OTHER nice +10 so dumpsys NEVER inherits RT priority or freezes touch!
             drop_background_priority();
             let mut first_run = true;
-            let mut idle_streak: u8 = 0;
             let mut deferred_by_finger = false;
-            let mut last_epoch: u32 = G_TOUCH_EPOCH.load(Ordering::Relaxed);
             let mut last_rot: u8 = G_SURFACE_ROT.load(Ordering::Relaxed);
+            let mut last_landscape_rot: u8 = 1;
             while !G_STOP.load(Ordering::Relaxed) {
                 if !first_run {
-                    // v296 Fast Portrait->Landscape Detection + Calm Landscape Polling:
-                    // - If finger was down during last check, recheck quickly in 400ms (2 ticks) once lifted
-                    // - While in portrait (0 or 2), check every 1.2s (waking at 0.8s on new touch) so entering game syncs fast!
-                    // - Once in landscape (1 or 3), stay calm (5s -> 10s) for zero gameplay stutter.
-                    let in_portrait = (last_rot & 1) == 0 || !G_GAME_ACTIVE.load(Ordering::Relaxed);
+                    let is_active = G_GAME_ACTIVE.load(Ordering::Relaxed) && ((last_rot & 1) == 1);
                     let target_ticks: u8 = if deferred_by_finger {
-                        2  // 0.4s retry after finger lifts
-                    } else if in_portrait {
-                        3  // 0.6s fast pickup when returning to Standoff 2
+                        2  // 0.4s retry once fingers lift
+                    } else if is_active {
+                        8  // 1.6s calm check while playing
                     } else {
-                        match idle_streak {
-                            0 => 10,  // 2.0s
-                            _ => 15,  // 3.0s
-                        }
+                        4  // 0.8s fast pickup when entering/leaving game or keyboard
                     };
-                    for tick in 0..target_ticks {
+                    for _ in 0..target_ticks {
                         if G_STOP.load(Ordering::Relaxed) {
                             return;
                         }
                         thread::sleep(Duration::from_millis(200));
-                        if in_portrait && !deferred_by_finger && tick >= 3 && G_FINGERS_DOWN.load(Ordering::Relaxed) == 0 && G_TOUCH_EPOCH.load(Ordering::Relaxed) != last_epoch {
-                            break;
-                        }
                     }
                 }
                 first_run = false;
@@ -174,7 +175,6 @@ fn spawn_display_and_game_monitor() {
                 }
                 if !G_MONITOR_NEEDED.load(Ordering::Relaxed) {
                     deferred_by_finger = false;
-                    idle_streak = 0;
                     continue;
                 }
                 if G_FINGERS_DOWN.load(Ordering::Relaxed) > 0 {
@@ -182,68 +182,70 @@ fn spawn_display_and_game_monitor() {
                     continue;
                 }
                 deferred_by_finger = false;
-                let cur_epoch = G_TOUCH_EPOCH.load(Ordering::Relaxed);
-                let had_touch = cur_epoch != last_epoch;
-                last_epoch = cur_epoch;
-                // v296: Fast rotation query with dumpsys input SurfaceOrientation fallback (MIUI/Android 12 reliable!)
+
                 let _ = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
-                let mon_cmd = r#"R=$(dumpsys input 2>/dev/null | grep -m1 "SurfaceOrientation:"); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | grep -m1 -E "mCurrentRotation=|SurfaceOrientation:"); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E "mCurrentOrientation=|mCurrentRotation="; fi; dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity|ResumedActivity" | head -n 6; dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -n 6"#;
-                let out = Command::new("sh")
-                    .args(["-c", mon_cmd])
-                    .output();
-                let mut rot_changed = false;
+                let mon_cmd = r#"dumpsys window displays 2>/dev/null | grep -E "mCurrentRotation=|mRotation=|SurfaceOrientation:|cur=[0-9]+x[0-9]+" | head -n 6; dumpsys input_method 2>/dev/null | grep -m1 "mInputShown="; dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -n 6"#;
+                let out = Command::new("sh").args(["-c", mon_cmd]).output();
                 if let Ok(o) = out {
                     let text = String::from_utf8_lossy(&o.stdout);
-                    let mut found_non_game = false;
-                    let mut found_target_game = false;
-                    let mut saw_real_app = false;
-                    let mut rot_set = false;
+                    let mut ime_shown = false;
+                    let mut current_focus_game = false;
+                    let mut current_focus_non_game = false;
+                    let mut focused_app_game = false;
+                    let mut rot_from_token: Option<u8> = None;
+                    let mut cur_is_landscape: Option<bool> = None;
+
                     for raw_line in text.lines() {
                         let line = raw_line.trim();
-                        if !rot_set {
-                            if let Some(r) = parse_rotation_token(line) {
-                                if r != last_rot {
-                                    last_rot = r;
-                                    rot_changed = true;
-                                }
-                                G_SURFACE_ROT.store(r, Ordering::Relaxed);
-                                rot_set = true;
+                        if line.contains("mInputShown=true") {
+                            ime_shown = true;
+                        }
+                        if cur_is_landscape.is_none() {
+                            if let Some(ls) = parse_landscape_from_cur_size(line) {
+                                cur_is_landscape = Some(ls);
                             }
                         }
-                        if line.contains("mCurrentFocus") || line.contains("mFocusedApp") || line.contains("ResumedActivity") {
-                            let low = line.to_ascii_lowercase();
-                            if is_target_game_window(&low) {
-                                found_target_game = true;
+                        if rot_from_token.is_none() {
+                            if let Some(r) = parse_rotation_token(line) {
+                                rot_from_token = Some(r);
                             }
-                            // Ignore null focus or transient overlays (status bar / heads-up notifications)
+                        }
+                        if line.contains("mCurrentFocus") {
+                            let low = line.to_ascii_lowercase();
                             let is_transient = low.contains("=null")
                                 || low.contains("notificationshade")
                                 || low.contains("statusbar")
-                                || low.contains("popupwindow")
                                 || low.contains("toast");
-                            if !is_transient && (line.contains("ResumedActivity") || line.contains("mFocusedApp")) {
-                                saw_real_app = true;
-                                if is_non_game_window(&low) {
-                                    found_non_game = true;
-                                }
+                            if is_target_game_window(&low) {
+                                current_focus_game = true;
+                            } else if !is_transient || is_non_game_window(&low) {
+                                current_focus_non_game = true;
+                            }
+                        } else if line.contains("mFocusedApp") {
+                            let low = line.to_ascii_lowercase();
+                            if is_target_game_window(&low) {
+                                focused_app_game = true;
                             }
                         }
                     }
-                    if found_target_game {
-                        G_GAME_ACTIVE.store(true, Ordering::Relaxed);
-                    } else if saw_real_app && found_non_game {
-                        G_GAME_ACTIVE.store(false, Ordering::Relaxed);
-                    } else {
-                        G_GAME_ACTIVE.store((last_rot & 1) == 1, Ordering::Relaxed);
+
+                    let resolved_rot = match (cur_is_landscape, rot_from_token) {
+                        (Some(false), _) => 0u8,
+                        (Some(true), Some(r)) if (r & 1) == 1 => r,
+                        (Some(true), _) => if (last_landscape_rot & 1) == 1 { last_landscape_rot } else { 1u8 },
+                        (None, Some(r)) => r,
+                        (None, None) => last_rot,
+                    };
+                    if (resolved_rot & 1) == 1 {
+                        last_landscape_rot = resolved_rot;
                     }
-                }
-                if rot_changed {
-                    idle_streak = 0;
-                } else if had_touch {
-                    // During sustained gameplay, stay at calm 8s poll instead of hammering every 1.6s!
-                    idle_streak = 1;
-                } else {
-                    idle_streak = idle_streak.saturating_add(1).min(2);
+                    last_rot = resolved_rot;
+                    G_SURFACE_ROT.store(resolved_rot, Ordering::Relaxed);
+
+                    let active_now = !ime_shown
+                        && ((resolved_rot & 1) == 1)
+                        && (current_focus_game || (!current_focus_non_game && focused_app_game));
+                    G_GAME_ACTIVE.store(active_now, Ordering::Relaxed);
                 }
             }
         });
@@ -530,7 +532,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             // Hardware touches (POLLIN) ALWAYS wake poll() in <0.01ms regardless of timeout_ms!
             // Only use 14ms timeout when an aim-zone finger actively has pending brake/kinetic state.
             // Static movement joystick holds use 120ms, idle uses 350ms -> cuts CPU wakeups by 95%+!
-            let need_fast_timer = is_razor_mode && active_finger_count > 0 && slots.iter().any(|st| {
+            let fast_allowed = is_razor_mode && ((G_SURFACE_ROT.load(Ordering::Relaxed) & 1) == 1) && G_GAME_ACTIVE.load(Ordering::Relaxed);
+            let need_fast_timer = fast_allowed && active_finger_count > 0 && slots.iter().any(|st| {
                 st.active && st.is_aim_slot && !st.virtually_lifted && (
                     st.pending_hard_brake
                         || st.need_pause_brake
@@ -1088,7 +1091,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.tap_lock_broken = cfg.tap_lock_ms <= 0;
                             // v122 Zero-Lockout Touch Guarantee: NEVER swallow finger movement via palm cache!
                             sl.is_palm = false;
-                            let in_aim = !sl.is_palm
+                            let in_aim = effective_razor && !sl.is_palm
                                 && is_away_from_system_edges(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y)
                                 && is_point_in_aim_zone(
                                     sl.real_x,
@@ -1135,7 +1138,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_x = sl.real_x;
                             sl.down_y = sl.real_y;
                             sl.down_ms = now_ms;
-                            sl.is_aim_slot = is_away_from_system_edges(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y)
+                            sl.is_aim_slot = effective_razor && is_away_from_system_edges(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y)
                                 && is_point_in_aim_zone(
                                     sl.real_x,
                                     sl.real_y,

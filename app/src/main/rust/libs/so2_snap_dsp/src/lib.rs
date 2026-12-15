@@ -308,7 +308,7 @@ pub fn process_razor_delta(
     let ddx = (sl.real_x - sl.down_x) as f32;
     let ddy = (sl.real_y - sl.down_y) as f32;
     let dist_from_down = (ddx * ddx + ddy * ddy).sqrt();
-    let is_tap_guard = dist_from_down < (2.5 * cs);
+    let is_tap_guard = dist_from_down < (12.0 * cs);
 
     let (mut t_dx, mut t_dy) = if is_tap_guard {
         (stab_dx, stab_dy)
@@ -389,7 +389,7 @@ pub fn process_razor_delta(
     }
 
     // 6) High-Power Zero-Sum Front-Load Launch + Magnetic Head-Stop Brake (keeps 1:1 total travel)
-    if is_reversal {
+    if is_reversal || is_tap_guard {
         sl.lead_debt_x = 0.0;
         sl.lead_debt_y = 0.0;
         sl.boost_ema = 0.0;
