@@ -29,10 +29,9 @@ fn exp_alpha(dt_sec: f32, tau_sec: f32) -> f32 {
     1.0 - (-dt_sec.max(1e-4) / tau_sec.max(1e-4)).exp()
 }
 
-/// Head-level horizontal stabilizer:
-/// Keeps horizontal swipes tightly locked on head height (up to 14 deg thumb arc)
-/// while preserving organic micro-variance (capped at 80%) and releasing cleanly
-/// on intentional spray recoil pull-down or vertical flicks.
+/// Clean horizontal head-level stabilizer:
+/// Keeps strafing/tapping flat on head level inside a tight 8.5 deg cone (max 48% pull)
+/// while releasing immediately on vertical flicks and recoil pull-down.
 #[inline]
 pub fn shape_axis_and_deadzone(
     raw_dx: f32,
@@ -56,20 +55,20 @@ pub fn shape_axis_and_deadzone(
     let ah = h.abs();
     let av = v.abs();
 
-    if v_level_scale > 0.01 && ah > av && ah >= (0.75 * cs) {
+    if v_level_scale > 0.01 && ah > av && ah >= (1.0 * cs) {
         let cone_deg = if cfg.snap_deg > 1.0 {
-            clamp_f(cfg.snap_deg + 4.0, 10.0, 15.0)
+            clamp_f(cfg.snap_deg * 0.85, 5.5, 9.0)
         } else {
-            13.5
+            8.0
         };
         let deg = av.atan2(ah).to_degrees();
         if deg <= cone_deg {
             let u = clamp_f(deg / cone_deg, 0.0, 1.0);
-            let bell = 1.0 - smoothstep_hermite(0.18, 1.0, u);
-            let base_str = clamp_f(0.76 + cfg.axis_lock_factor * 0.14, 0.72, 0.86);
-            let pull = clamp_f(bell * base_str * v_level_scale, 0.0, 0.80);
+            let bell = 1.0 - smoothstep_hermite(0.12, 1.0, u);
+            let base_str = clamp_f(0.42 + cfg.axis_lock_factor * 0.14, 0.35, 0.52);
+            let pull = clamp_f(bell * base_str * v_level_scale, 0.0, 0.48);
             if pull > 0.001 {
-                let cap = (ah * 0.24).max(3.0 * cs);
+                let cap = (ah * 0.16).max(1.8 * cs);
                 let corr = clamp_f(v * pull, -cap, cap);
                 v -= corr;
             }
@@ -121,7 +120,7 @@ pub fn process_razor_delta(
     let raw_spd_s = (raw_mag / cs) / dt_sec;
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
 
-    // 2) Digitizer spike guard
+    // 2) Hardware teleport-spike guard
     if cfg.spike_filter {
         let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y) as f32;
         let spike_limit = (short_span / 5.5).max(165.0 * cs);
@@ -131,7 +130,7 @@ pub fn process_razor_delta(
         }
     }
 
-    // Zero start-lockout, zero rebound freeze, zero float debt
+    // Zero start lockout, zero rebound freeze, zero float debt
     sl.tap_lock_broken = true;
     sl.anchor_broken = true;
     sl.brake_until_ms = 0;
@@ -152,24 +151,23 @@ pub fn process_razor_delta(
     sl.smooth_dir_x = 0.0;
     sl.smooth_dir_y = 0.0;
 
-    // 3) Zero-lag 1px tremor polish
+    // 3) Zero-lag sub-pixel buzz guard
     let (stab_dx, stab_dy) = stabilize_delta_1x(sl, cfg, raw_dx as f32, raw_dy as f32, cs, dt_sec);
     if stab_dx == 0.0 && stab_dy == 0.0 {
         return dec;
     }
 
-    // 4) Head-level horizontal stabilizer with true recoil-intent release
+    // 4) Head-level horizontal stabilizer with rapid vertical/diagonal release
     let swapped = (surface_rot & 1) == 1;
     let v_raw_screen = if swapped { raw_dx as f32 } else { raw_dy as f32 };
     let h_raw_screen = if swapped { raw_dy as f32 } else { raw_dx as f32 };
 
     if v_raw_screen == 0.0 {
-        sl.v_intent_accum *= (-dt_sec / 0.024_f32).exp();
+        sl.v_intent_accum *= (-dt_sec / 0.020_f32).exp();
     } else if sl.v_intent_accum == 0.0 || (v_raw_screen * sl.v_intent_accum) > 0.0 {
-        sl.v_intent_accum = clamp_f(sl.v_intent_accum + v_raw_screen, -28.0 * cs, 28.0 * cs);
+        sl.v_intent_accum = clamp_f(sl.v_intent_accum + v_raw_screen, -20.0 * cs, 20.0 * cs);
     } else {
-        // Vertical direction flipped (thumb wobble) -> reset vertical intent immediately
-        sl.v_intent_accum = v_raw_screen * 0.5;
+        sl.v_intent_accum = v_raw_screen;
     }
 
     let diag_ratio = if h_raw_screen.abs() > 0.1 {
@@ -177,16 +175,15 @@ pub fn process_razor_delta(
     } else {
         1.0
     };
-    // Releases only on deliberate diagonal (>15 deg) or sustained pull-down recoil (>8px one way)
-    let diag_release = smoothstep_hermite(0.26, 0.52, diag_ratio);
-    let v_intent_release = smoothstep_hermite(8.5 * cs, 20.0 * cs, sl.v_intent_accum.abs()).max(diag_release);
+    let diag_release = smoothstep_hermite(0.18, 0.36, diag_ratio);
+    let v_intent_release = smoothstep_hermite(2.8 * cs, 8.0 * cs, sl.v_intent_accum.abs()).max(diag_release);
     let v_level_scale = 1.0 - v_intent_release;
 
-    let min_dz = (cfg.deadzone_px.min(0.12)) * cs;
+    // Zero deadzone drag: every 1px hardware move passes cleanly
     let (mut t_dx, mut t_dy) = shape_axis_and_deadzone(
         stab_dx,
         stab_dy,
-        min_dz,
+        0.0,
         cfg,
         cs,
         swapped,
@@ -196,7 +193,7 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // 5) Reversal & instant target-acquisition braking detection
+    // 5) Reversal, acceleration impulse & dead-stop target braking
     let cur_mag = (t_dx * t_dx + t_dy * t_dy).sqrt();
     let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
     let is_reversal = if sl.moved_once && cur_mag > (0.45 * cs) && prev_mag > (0.45 * cs) {
@@ -211,10 +208,11 @@ pub fn process_razor_delta(
     } else {
         raw_spd_s
     };
+    let accel_s = (raw_spd_s - prev_ema_spd).max(0.0);
     let is_braking = sl.moved_once
         && !is_reversal
-        && prev_ema_spd >= 680.0
-        && raw_spd_s < (prev_ema_spd * 0.76);
+        && prev_ema_spd >= 280.0
+        && raw_spd_s < (prev_ema_spd * 0.78);
 
     let cur_vx = t_dx / dt_sec;
     let cur_vy = t_dy / dt_sec;
@@ -222,60 +220,74 @@ pub fn process_razor_delta(
         sl.ema_vx = cur_vx;
         sl.ema_vy = cur_vy;
     } else {
-        let va = exp_alpha(dt_sec, 0.008);
+        let va = exp_alpha(dt_sec, 0.006);
         sl.ema_vx += va * (cur_vx - sl.ema_vx);
         sl.ema_vy += va * (cur_vy - sl.ema_vy);
     }
 
     let ema_spd = (sl.ema_vx * sl.ema_vx + sl.ema_vy * sl.ema_vy).sqrt() / cs;
-    let vel_s = raw_spd_s * 0.55 + ema_spd * 0.45;
+    let vel_s = raw_spd_s * 0.70 + ema_spd * 0.30;
 
-    // 6) Real 1080p Tactile Sticky-Head + Crisp-Flick Curve:
-    //    - Micro-aim (0..520 px/s): heavy & sticky (0.46..0.54x) so crosshair glues to heads
-    //    - Mid tracking (520..1600 px/s): smooth S-curve ramp up to 1.00x
-    //    - Fast flick (1600..4600 px/s): crisp capped snap up to 1.32..1.44x
-    //    - Braking onto target: instant drop to 0.44x grip so aim bites dead on head
+    // 6) Crisp-Short-Flick + Dead-Stop-Grip Curve (NEVER viscous/muddy on micro-moves!):
+    //    - Micro-aim (0..180 px/s): crisp 1.02..1.08x (dense & instant, zero drag!)
+    //    - Short/Mid Flick (180..950 px/s): punchy rise up to 1.32..1.66x + instant accel impulse
+    //    - Long Flick (950..2200 px/s): capped plateau 1.50..1.92x (consistent muscle memory)
+    //    - Braking onto head: instant 0ms drop to 0.90x magnetic stop-grip (zero overshoot!)
     let sharp_norm = if cfg.phase_lead_jerk {
-        clamp_f(cfg.phase_lead_gain / 2.0, 0.0, 1.0)
+        clamp_f(cfg.phase_lead_gain / 2.0, 0.35, 1.0)
     } else {
-        0.45
+        0.50
     };
 
-    let sticky_mult = 0.54 - sharp_norm * 0.08;   // 0.54 -> 0.46 (heavier stickiness)
-    let grip_brake = sticky_mult * 0.88;          // ~0.41..0.47 instant stop-grip
-    let flick_mult = 1.32 + sharp_norm * 0.12;    // 1.32 -> 1.44 crisp capped flick
+    let micro_mult = 1.02 + sharp_norm * 0.06;        // 1.04..1.08 (never slower than stock!)
+    let short_flick_mult = 1.32 + sharp_norm * 0.34;  // 1.44..1.66 (fast short flicks!)
+    let long_flick_mult = 1.50 + sharp_norm * 0.42;   // 1.65..1.92 (clean capped 180s)
+    let brake_grip_mult = 0.90;                       // crisp bite when stopping on head
 
     let mut fired_jerk = false;
-    let target_mult = if is_braking {
-        grip_brake
-    } else if is_reversal || vel_s <= 520.0 {
-        sticky_mult
-    } else if vel_s <= 1600.0 {
-        let t = smoothstep_hermite(520.0, 1600.0, vel_s);
-        sticky_mult + (1.00 - sticky_mult) * t
-    } else {
-        let t = smoothstep_hermite(1600.0, 4600.0, vel_s);
-        if t >= 0.30 {
+    let mut target_mult = if is_braking {
+        brake_grip_mult
+    } else if is_reversal {
+        micro_mult
+    } else if vel_s <= 180.0 {
+        micro_mult
+    } else if vel_s <= 950.0 {
+        let t = smoothstep_hermite(180.0, 950.0, vel_s);
+        if t >= 0.25 {
             fired_jerk = true;
         }
-        1.00 + (flick_mult - 1.00) * t
+        micro_mult + (short_flick_mult - micro_mult) * t
+    } else {
+        let t = smoothstep_hermite(950.0, 2200.0, vel_s);
+        fired_jerk = true;
+        short_flick_mult + (long_flick_mult - short_flick_mult) * t
     };
 
-    // Instant drop into sticky/grip zone on slowdown; smooth 7ms ramp upward on flick
-    if !sl.moved_once || sl.last_hw_move_us == 0 || sl.boost_ema < 0.25 || target_mult <= sl.boost_ema {
+    // Instant zero-debt short-flick impulse on thumb snap initiation (makes tiny flicks feel razor sharp!)
+    if !is_braking && !is_reversal && raw_spd_s >= 180.0 && accel_s >= 140.0 {
+        let imp_w = smoothstep_hermite(140.0, 680.0, accel_s);
+        let impulse = (0.08 + sharp_norm * 0.12) * imp_w;
+        target_mult += impulse;
+        fired_jerk = true;
+    }
+    target_mult = clamp_f(target_mult, 0.88, 2.08);
+
+    // Instant 0ms drop into brake grip on stop; ultra-fast 3ms rise on flick initiation
+    if !sl.moved_once || sl.last_hw_move_us == 0 || sl.boost_ema < 0.50 || target_mult <= sl.boost_ema {
         sl.boost_ema = target_mult;
     } else {
-        let ba = exp_alpha(dt_sec, 0.007);
+        let ba = exp_alpha(dt_sec, 0.003);
         sl.boost_ema += ba * (target_mult - sl.boost_ema);
     }
-    let vel_mult = clamp_f(sl.boost_ema, 0.40, 1.46);
+    let vel_mult = clamp_f(sl.boost_ema, 0.88, 2.08);
 
-    // Anisotropic head-height vertical control (0.74x on micro/tracking -> 0.94x on fast vertical flick)
+    // Keep vertical crisp & free (0.93x micro -> 1.00x flick, zero vertical mud)
     let v_spd_s = (v_raw_screen.abs() / cs) / dt_sec;
-    let v_control_ratio = 0.74 + 0.20 * smoothstep_hermite(700.0, 1800.0, v_spd_s);
+    let v_ratio = 0.93 + 0.07 * smoothstep_hermite(300.0, 900.0, v_spd_s);
 
-    let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 1.95) * vel_mult;
-    let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 1.95) * vel_mult * v_control_ratio;
+    let base_gain = clamp_f(cfg.gain, 1.00, 1.95);
+    let gx = clamp_f(base_gain * cfg.gain_x * cfg.axis_scale_x, 0.90, 2.00) * vel_mult;
+    let gy = clamp_f(base_gain * cfg.gain_y * cfg.axis_scale_y, 0.90, 2.00) * vel_mult * v_ratio;
     if swapped {
         t_dy *= gx;
         t_dx *= gy;
@@ -293,7 +305,7 @@ pub fn process_razor_delta(
     sl.last_hw_move_ms = now_ms;
     sl.last_hw_move_us = sample_us;
 
-    // 8) Monotonic sub-pixel accumulator (zero drift, zero backwards oscillation)
+    // 8) Monotonic sub-pixel accumulator (zero drift, instant 1px micro-aim)
     if is_reversal {
         if (t_dx * sl.accum_x) < 0.0 {
             sl.accum_x = 0.0;
@@ -316,9 +328,9 @@ pub fn process_razor_delta(
     }
 
     if !sl.moved_once && sx == 0 && sy == 0 {
-        if sl.accum_x.abs() >= sl.accum_y.abs() && t_dx != 0.0 && sl.accum_x.abs() >= 0.35 {
+        if sl.accum_x.abs() >= sl.accum_y.abs() && t_dx != 0.0 && sl.accum_x.abs() >= 0.30 {
             sx = if t_dx > 0.0 { 1 } else { -1 };
-        } else if t_dy != 0.0 && sl.accum_y.abs() >= 0.35 {
+        } else if t_dy != 0.0 && sl.accum_y.abs() >= 0.30 {
             sy = if t_dy > 0.0 { 1 } else { -1 };
         }
     }

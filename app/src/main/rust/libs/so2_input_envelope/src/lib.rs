@@ -43,7 +43,7 @@ pub fn apply_organic_envelope(
 
     // 1. Human Kinematic Velocity Envelope
     if raw_mag >= (1.5 * cs) {
-        let max_human_mag = raw_mag * 1.48 + (4.5 * cs);
+        let max_human_mag = raw_mag * 2.45 + (8.0 * cs);
         if out_mag > max_human_mag && out_mag > 1e-4 {
             let scale = max_human_mag / out_mag;
             out_dx *= scale;

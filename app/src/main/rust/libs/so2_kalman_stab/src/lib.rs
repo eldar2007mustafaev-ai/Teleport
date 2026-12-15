@@ -14,9 +14,9 @@ pub fn median3(a: f32, b: f32, c: f32) -> f32 {
     }
 }
 
-/// Zero-lag micro-jitter cleaner:
-/// - Never holds residual coordinates (zero float / zero overshoot on stop)
-/// - Attenuates tiny 1px digitizer oscillation on micro-aim holds
+/// Ultra-clean zero-lag ADC buzz filter:
+/// - Zero residual coordinate buffering (no float, no mud)
+/// - Only softens tiny sub-pixel (<0.70px) opposite-sign jitter when holding still
 #[inline]
 pub fn stabilize_delta_1x(
     sl: &mut SlotState,
@@ -26,7 +26,7 @@ pub fn stabilize_delta_1x(
     coord_scale: f32,
     dt_sec: f32,
 ) -> (f32, f32) {
-    let _ = dt_sec;
+    let _ = (dt_sec, cfg);
     let cs = coord_scale.max(0.5);
 
     sl.kalman_res_x = 0.0;
@@ -45,13 +45,11 @@ pub fn stabilize_delta_1x(
     let mag = (dx * dx + dy * dy).sqrt();
     let prev_mag = (sl.kalman_vx * sl.kalman_vx + sl.kalman_vy * sl.kalman_vy).sqrt();
 
-    if mag > 1e-4 && mag <= (1.15 * cs) && prev_mag > 1e-4 && prev_mag <= (1.60 * cs) {
+    if mag > 1e-4 && mag <= (0.70 * cs) && prev_mag > 1e-4 && prev_mag <= (1.00 * cs) {
         let dot = (dx * sl.kalman_vx + dy * sl.kalman_vy) / (mag * prev_mag);
-        if dot < -0.45 {
-            let extra = clamp_f(cfg.kalman_strength, 0.0, 1.0) * 0.15;
-            let damp = 1.0 - (0.42 + extra);
-            dx *= damp;
-            dy *= damp;
+        if dot < -0.55 {
+            dx *= 0.78;
+            dy *= 0.78;
         }
     }
 
