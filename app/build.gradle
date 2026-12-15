@@ -34,9 +34,9 @@ def readKsMeta = { String fileName, String fallback ->
     return fallback
 }
 
-def resolvedStorePass = { -> System.getenv("KEYSTORE_PASSWORD") ?: readKsMeta("keystore.pass", "android") }
-def resolvedKeyAlias  = { -> System.getenv("KEY_ALIAS") ?: readKsMeta("keystore.alias", "androiddebugkey") }
-def resolvedKeyPass   = { -> System.getenv("KEY_PASSWORD") ?: readKsMeta("keystore.keypass", resolvedStorePass()) }
+def resolvedStorePass = { -> readKsMeta("keystore.pass", System.getenv("KEYSTORE_PASSWORD") ?: "android") }
+def resolvedKeyAlias  = { -> readKsMeta("keystore.alias", System.getenv("KEY_ALIAS") ?: "androiddebugkey") }
+def resolvedKeyPass   = { -> readKsMeta("keystore.keypass", System.getenv("KEY_PASSWORD") ?: resolvedStorePass()) }
 
 def computeRawKeystoreFileSha256 = { File ksFile ->
     if (ksFile == null || !ksFile.exists() || ksFile.length() <= 0) return ""

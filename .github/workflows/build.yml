@@ -127,7 +127,7 @@ jobs:
           if [[ -n "$matched_alias" ]]; then
             install -m 600 "$tmp_keystore" app/keystore.jks
             final_store_pass="$matched_pass"
-            final_alias="${KEY_ALIAS:-$matched_alias}"
+            final_alias="$matched_alias"
             final_key_pass="$matched_pass"
             echo "Unlocked existing keystore with matched password & alias '${final_alias}' (type: ${matched_type:-auto})."
           else
