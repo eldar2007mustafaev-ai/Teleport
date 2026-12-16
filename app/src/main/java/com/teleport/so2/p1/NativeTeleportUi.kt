@@ -1894,14 +1894,14 @@ class NativeTeleportUi(
         val scrollCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val topPad = if (insetTopPx > 0) insetTopPx + dp(10) else dp(14)
-            setPadding(dp(11), topPad, dp(11), dp(104) + insetBottomPx)
+            setPadding(dp(14), topPad, dp(14), dp(108) + insetBottomPx)
         }
         mainScrollColumn = scrollCol
 
         // Exact .top-brand-header (inside scroll flow — never blocks scrolling content!)
         scrollCol.addView(buildTopBrandHeader(), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(6) })
+        ).apply { bottomMargin = dp(12) })
 
         // Exact .tab-viewport holding all 5 pages synced 1:1 with bottom nav drag!
         val vp = FrameLayout(activity).apply {
@@ -1969,9 +1969,9 @@ class NativeTeleportUi(
         bottomNavBar = nav
         centeredShell.addView(nav, FrameLayout.LayoutParams(
             (containerW - dp(44)).coerceAtMost(dp(372)),
-            dp(62),
+            dp(64),
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply { bottomMargin = dp(11) + insetBottomPx })
+        ).apply { bottomMargin = dp(14) + insetBottomPx })
 
         contentLayer.addView(centeredShell, FrameLayout.LayoutParams(
             containerW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL
@@ -2151,7 +2151,7 @@ class NativeTeleportUi(
             setPadding(dp(16), dp(15), dp(16), dp(14))
             clipChildren = false
             elevation = dpf(8f)
-            applyGlass(this, GlassKind.SURFACE, 28, 1.05f, extraTopGreenery = false)
+            applyGlass(this, GlassKind.SURFACE, 30, 1.15f, extraTopGreenery = false)
         }
 
         // Row 1: Avatar + Brand Title + Shizuku Clear Glass Pill
@@ -2267,7 +2267,7 @@ class NativeTeleportUi(
         }
 
         val switcherThumb = View(activity).apply {
-            applyGlass(this, GlassKind.ACTIVE, 999, 1.05f)
+            applyGlass(this, GlassKind.BTN_DARK, 999, 1.25f)
         }
         switcherTrack.addView(switcherThumb, FrameLayout.LayoutParams(
             dp(86), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL
@@ -2856,6 +2856,41 @@ class NativeTeleportUi(
         LiveCardBackdropBlurEngine.invalidateVisibleHosts()
     }
 
+    private fun scrollMainToTopNow() {
+        savedMainScrollY = 0
+        val sv = mainScrollView ?: return
+        (sv as? SpringOverscrollScrollView)?.snapToTopImmediate() ?: sv.scrollTo(0, 0)
+        sv.post {
+            if (!destroyed && activeCardDragSession == null) {
+                (sv as? SpringOverscrollScrollView)?.snapToTopImmediate() ?: sv.scrollTo(0, 0)
+            }
+        }
+    }
+
+    private fun resetPageCardAnim(page: View?) {
+        val col = page as? ViewGroup ?: return
+        for (i in 0 until col.childCount) {
+            val ch = col.getChildAt(i) ?: continue
+            ch.animate().cancel(); ch.alpha = 1f; ch.translationY = 0f; ch.scaleX = 1f; ch.scaleY = 1f
+        }
+    }
+
+    private fun animateLiquidTabReveal(page: View?) {
+        val col = page as? ViewGroup ?: return
+        if (IosSpringPhysics.isReducedMotion(activity)) return
+        for (i in 0 until minOf(col.childCount, 6)) {
+            val ch = col.getChildAt(i) ?: continue
+            if (ch.visibility != View.VISIBLE) continue
+            ch.animate().cancel()
+            ch.alpha = 0.18f; ch.translationY = dpf(14f); ch.scaleX = 0.975f; ch.scaleY = 0.975f
+            ch.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setStartDelay((i * 24).toLong()).setDuration(230L)
+                .setInterpolator(IosSpringPhysics.iosEaseOutFast())
+                .withEndAction { ch.alpha = 1f; ch.translationY = 0f; ch.scaleX = 1f; ch.scaleY = 1f }
+                .start()
+        }
+    }
+
     private fun snapToTab(
         targetIdx: Int,
         animate: Boolean,
@@ -2869,6 +2904,11 @@ class NativeTeleportUi(
         prefs.edit().putInt(StrVault.m(1486388141, byteArrayOf(127,-61,109,-93,-108,127,33,109)), idx).apply()
         savePersistedStr(StrVault.k(299071600, 23992669, byteArrayOf(-32,-21,60,26,102,71,-48,126,-18,-2,-17,3,-33,-68,-1)), tabNames[idx])
 
+        if (prevTab != idx) {
+            resetPageCardAnim(tabPages.getOrNull(prevTab))
+            if (activeCardDragSession == null) scrollMainToTopNow()
+        }
+
         navSyncSpring?.cancel()
         val reduced = IosSpringPhysics.isReducedMotion(activity)
         if (animate && !reduced && abs(currentFloatTab - idx) > 0.005f) {
@@ -2876,27 +2916,21 @@ class NativeTeleportUi(
             val holder = FloatValueHolder(currentFloatTab * 1000f)
             navSyncSpring = SpringAnimation(holder).apply {
                 spring = SpringForce(idx * 1000f).apply {
-                    stiffness = IosSpringPhysics.stiffnessForResponse(if (hasImpulse) 0.34f else 0.36f)
-                    dampingRatio = if (hasImpulse) 0.82f else SpringForce.DAMPING_RATIO_NO_BOUNCY
+                    stiffness = IosSpringPhysics.stiffnessForResponse(if (hasImpulse) 0.27f else 0.29f)
+                    dampingRatio = if (hasImpulse) 0.84f else SpringForce.DAMPING_RATIO_NO_BOUNCY
                 }
-                if (startVelocityTabsPerSec != 0f) {
-                    setStartVelocity(startVelocityTabsPerSec * 1000f)
-                }
-                addUpdateListener { _, value, _ ->
-                    applySynchronizedPosition(value / 1000f, isDragging = true)
-                }
+                if (startVelocityTabsPerSec != 0f) setStartVelocity(startVelocityTabsPerSec * 1000f)
+                addUpdateListener { _, value, _ -> applySynchronizedPosition(value / 1000f, isDragging = true) }
                 addEndListener { _, canceled, _, _ ->
                     if (!canceled) {
                         applySynchronizedPosition(idx.toFloat(), isDragging = false)
                         if (uiEditMode) syncEditModeHardwareLayers(true)
                         if (prevTab != idx) {
-                            val activeDrag = activeCardDragSession
-                            if (activeDrag == null) {
-                                mainScrollView?.smoothScrollTo(0, 0)
+                            if (activeCardDragSession == null) {
+                                scrollMainToTopNow()
+                                animateLiquidTabReveal(tabPages.getOrNull(idx))
                             } else {
-                                tabPages.getOrNull(idx)?.post {
-                                    activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) }
-                                }
+                                tabPages.getOrNull(idx)?.post { activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) } }
                             }
                         }
                     }
@@ -2908,11 +2942,10 @@ class NativeTeleportUi(
             if (uiEditMode) syncEditModeHardwareLayers(true)
             if (prevTab != idx) {
                 if (activeCardDragSession == null) {
-                    mainScrollView?.scrollTo(0, 0)
+                    scrollMainToTopNow()
+                    animateLiquidTabReveal(tabPages.getOrNull(idx))
                 } else {
-                    tabPages.getOrNull(idx)?.post {
-                        activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) }
-                    }
+                    tabPages.getOrNull(idx)?.post { activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) } }
                 }
             }
         }
@@ -2954,7 +2987,7 @@ class NativeTeleportUi(
     ): LinearLayout {
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            applyGlass(this, GlassKind.SURFACE, 28, 1f)
+            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
             clipChildren = true
             clipToPadding = true
         }
@@ -3059,73 +3092,55 @@ class NativeTeleportUi(
     private fun animateAccordionSpring(body: LinearLayout, chevron: View, expand: Boolean) {
         activeAccordionAnimators.remove(body)?.cancel()
         cancelImmuneTween(body)
-        body.animate().cancel()
-        chevron.animate().cancel()
-
-        // Always rotate chevron smoothly using SpringAnimation (immune to animator_duration_scale=0!)
+        body.animate().cancel(); chevron.animate().cancel()
         SpringAnimation(chevron, DynamicAnimation.ROTATION, if (expand) 180f else 0f).apply {
-            spring.stiffness = IosSpringPhysics.stiffnessForResponse(0.30f)
-            spring.dampingRatio = 0.78f
-            start()
+            spring.stiffness = IosSpringPhysics.stiffnessForResponse(0.26f); spring.dampingRatio = 0.78f; start()
         }
-
         if (expand) {
             val startH = if (body.visibility == View.VISIBLE && body.height > 1) body.height else 1
             body.visibility = View.VISIBLE
-            body.alpha = 0f
-            body.translationY = -dpf(14f)
-            body.scaleY = 0.94f
-
-            val parentW = (body.parent as? View)?.width?.takeIf { it > 0 }
-                ?: activity.resources.displayMetrics.widthPixels
-            body.measure(
-                View.MeasureSpec.makeMeasureSpec(parentW, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
+            body.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            body.alpha = 0f; body.translationY = -dpf(10f); body.scaleY = 0.96f
+            val pw = (body.parent as? View)?.width?.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
+            body.measure(View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             val targetH = body.measuredHeight.coerceAtLeast(dp(44))
-            body.layoutParams.height = startH
-            body.requestLayout()
-
+            body.layoutParams.height = startH; body.requestLayout()
+            if (!IosSpringPhysics.isReducedMotion(activity)) {
+                for (i in 1 until minOf(body.childCount, 7)) {
+                    val ch = body.getChildAt(i) ?: continue
+                    ch.animate().cancel(); ch.alpha = 0f; ch.translationY = dpf(10f)
+                    ch.animate().alpha(1f).translationY(0f).setStartDelay((i * 22).toLong()).setDuration(210L)
+                        .setInterpolator(IosSpringPhysics.iosEaseOutFast())
+                        .withEndAction { ch.alpha = 1f; ch.translationY = 0f }.start()
+                }
+            }
             runImmuneTween(
-                key = body,
-                durationMs = if (uiStyleMode == UiStyleMode.MATERIAL3) 300L else 310L,
-                interpolator = if (uiStyleMode == UiStyleMode.MATERIAL3) M3DesignSystem.emphasizedDecelerate() else IosSpringPhysics.iosSheetCurve(),
+                key = body, durationMs = 280L, interpolator = IosSpringPhysics.iosEaseOutFast(),
                 onUpdate = { p ->
-                    val hNow = (startH + (targetH - startH) * p).roundToInt().coerceAtLeast(1)
-                    body.layoutParams.height = hNow
-                    body.alpha = (p * 1.35f).coerceIn(0f, 1f)
-                    body.translationY = -dpf(14f) * (1f - p)
-                    body.scaleY = 0.94f + 0.06f * p
+                    body.layoutParams.height = (startH + (targetH - startH) * p).roundToInt().coerceAtLeast(1)
+                    body.alpha = (p * 1.45f).coerceIn(0f, 1f); body.translationY = -dpf(10f) * (1f - p); body.scaleY = 0.96f + 0.04f * p
                     body.requestLayout()
                 },
                 onEnd = {
+                    body.setLayerType(View.LAYER_TYPE_NONE, null)
                     body.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                    body.alpha = 1f
-                    body.translationY = 0f
-                    body.scaleY = 1f
-                    body.requestLayout()
+                    body.alpha = 1f; body.translationY = 0f; body.scaleY = 1f; body.requestLayout()
                 }
             )
         } else {
             val startH = body.height.coerceAtLeast(1)
+            body.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             runImmuneTween(
-                key = body,
-                durationMs = if (uiStyleMode == UiStyleMode.MATERIAL3) 200L else 240L,
-                interpolator = if (uiStyleMode == UiStyleMode.MATERIAL3) M3DesignSystem.standardEasing() else IosSpringPhysics.iosSheetCurve(),
+                key = body, durationMs = 195L, interpolator = IosSpringPhysics.iosSheetCurve(),
                 onUpdate = { p ->
-                    val hNow = (startH * (1f - p)).roundToInt().coerceAtLeast(0)
-                    body.layoutParams.height = hNow
-                    body.alpha = (1f - p * 1.35f).coerceIn(0f, 1f)
-                    body.translationY = -dpf(12f) * p
-                    body.scaleY = 1f - 0.05f * p
+                    body.layoutParams.height = (startH * (1f - p)).roundToInt().coerceAtLeast(0)
+                    body.alpha = (1f - p * 1.45f).coerceIn(0f, 1f); body.translationY = -dpf(8f) * p; body.scaleY = 1f - 0.04f * p
                     body.requestLayout()
                 },
                 onEnd = {
-                    body.visibility = View.GONE
+                    body.setLayerType(View.LAYER_TYPE_NONE, null); body.visibility = View.GONE
                     body.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                    body.alpha = 1f
-                    body.translationY = 0f
-                    body.scaleY = 1f
+                    body.alpha = 1f; body.translationY = 0f; body.scaleY = 1f
                 }
             )
         }
@@ -3138,7 +3153,7 @@ class NativeTeleportUi(
             textSize = 13.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             gravity = Gravity.CENTER
-            minimumHeight = dp(48)
+            minimumHeight = dp(50)
             setPadding(dp(18), dp(13), dp(18), dp(13))
             applyGlass(this, GlassKind.ACTIVE, 999, 1f)
             setOnClickListener { onClick() }
@@ -3153,7 +3168,7 @@ class NativeTeleportUi(
             textSize = 12.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             gravity = Gravity.CENTER
-            minimumHeight = dp(46)
+            minimumHeight = dp(48)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
             setOnClickListener { onClick() }
@@ -3168,7 +3183,7 @@ class NativeTeleportUi(
             textSize = 12.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             gravity = Gravity.CENTER
-            minimumHeight = dp(46)
+            minimumHeight = dp(48)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             applyGlass(this, GlassKind.DANGER, 999, 1f)
             setOnClickListener { onClick() }
@@ -3484,7 +3499,7 @@ class NativeTeleportUi(
         val hub = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            applyGlass(this, GlassKind.SURFACE, 28, 1f)
+            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
         }
 
         val topBar = LinearLayout(activity).apply {
@@ -5362,7 +5377,7 @@ class NativeTeleportUi(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            applyGlass(this, GlassKind.SURFACE, 28, 1f)
+            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
         }
 
         val headCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -5534,7 +5549,7 @@ class NativeTeleportUi(
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            applyGlass(this, GlassKind.SURFACE, 28, 1f)
+            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
         }
 
         val nick = bridge.getSavedNickname().ifEmpty { StrVault.k(1628579862, 690279434, byteArrayOf(-64,-42,-65,123,108)) }
@@ -9148,7 +9163,7 @@ class NativeTeleportUi(
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
-            applyGlass(this, GlassKind.SURFACE, 28, 1f)
+            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
         }
 
         // Top header
