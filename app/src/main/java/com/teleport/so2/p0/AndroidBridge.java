@@ -1620,9 +1620,40 @@ public class AndroidBridge {
         if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return;
         if (!NetGate.requireOnline(context)) return;
         TeleportEngine.startTeleport(presetId);
+        if (bigMatSensAuto) {
+            new Thread(() -> {
+                try { SafeShProfileManager.applyCleanBigMatSens(5); } catch (Throwable ignored) {}
+            }, "tp-bm-sens").start();
+        }
     }
 
-    public void stopTeleport() { TeleportEngine.stopTeleport(); }
+    private volatile boolean bigMatSensAuto = true;
+
+    public void stopTeleport() {
+        TeleportEngine.stopTeleport();
+        new Thread(() -> {
+            try { SafeShProfileManager.rollbackSens(); } catch (Throwable ignored) {}
+        }, "tp-bm-rb").start();
+    }
+
+    public boolean setGamingDnsMode(String mode) {
+        try { return SafeShProfileManager.applyGamingDns(mode); } catch (Throwable ignored) { return false; }
+    }
+
+    public String getGamingDnsMode() {
+        try { return SafeShProfileManager.getActiveDnsMode(); } catch (Throwable ignored) { return "stock"; }
+    }
+
+    public boolean setBigMatSensAuto(boolean enabled) {
+        bigMatSensAuto = enabled;
+        try {
+            if (!enabled) SafeShProfileManager.rollbackSens();
+            else if (isTouchRelayDaemonAlive()) SafeShProfileManager.applyCleanBigMatSens(5);
+            return true;
+        } catch (Throwable ignored) { return false; }
+    }
+
+    public boolean isBigMatSensAuto() { return bigMatSensAuto; }
 
     public boolean isTouchRelayDaemonAlive() { return TeleportEngine.isTouchRelayDaemonAlive(); }
 

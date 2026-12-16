@@ -181,9 +181,9 @@ object LiquidGlassCatalog {
         // 1: Дефолтный Liquid Glass (Crystal clear iOS 26 glass over vibrant sky-azure-cyan depth)
         LiquidTheme(
             name = "Дефолтный Liquid Glass",
-            bgBase = Color.parseColor("#1874D2"),
-            bgDeep1 = Color.parseColor("#2B95EB"),
-            bgDeep2 = Color.parseColor("#1C5BB8"),
+            bgBase = Color.parseColor("#153C6E"),
+            bgDeep1 = Color.parseColor("#1E5088"),
+            bgDeep2 = Color.parseColor("#163766"),
             accent = Color.parseColor("#0A84FF"),
             accentBright = Color.parseColor("#BCE6FF"),
             sec = Color.parseColor("#38BDF8"),
@@ -1345,7 +1345,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
         val lt = theme.isLight
         frostTintPaint.shader = LinearGradient(
             0f, 0f, 0f, h.toFloat(),
-            if (lt) intArrayOf(Color.argb(72, 255, 255, 255), Color.argb(22, 255, 255, 255), Color.argb(56, 255, 255, 255))
+            if (lt) intArrayOf(Color.argb(46, 220, 230, 244), Color.argb(22, 255, 255, 255), Color.argb(56, 255, 255, 255))
             else intArrayOf(Color.argb(46, 255, 255, 255), Color.argb(64, 8, 12, 26), Color.argb(38, 180, 225, 255)),
             floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
         )
@@ -1354,8 +1354,8 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
             intArrayOf(
                 Color.argb(if (lt) 64 else 52, 185, 232, 255), Color.argb(if (lt) 238 else 228, 255, 255, 255),
                 Color.argb(90, 255, 255, 255), Color.argb(if (lt) 48 else 36, 255, 255, 255),
-                Color.argb(if (lt) 74 else 60, 185, 232, 255), Color.argb(252, 255, 255, 255),
-                Color.argb(115, 255, 255, 255), Color.argb(if (lt) 54 else 42, 255, 255, 255),
+                Color.argb(if (lt) 74 else 60, 185, 232, 255), Color.argb(192, 236, 244, 255),
+                Color.argb(50, 200, 228, 255), Color.argb(if (lt) 54 else 42, 255, 255, 255),
                 Color.argb(if (lt) 64 else 52, 185, 232, 255)
             ),
             floatArrayOf(0f, 0.125f, 0.25f, 0.375f, 0.50f, 0.625f, 0.75f, 0.875f, 1f)
@@ -2541,13 +2541,13 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
             }
 
             if (theme.isLight) {
-                drawSoftBlob(w * 0.16f, h * 0.12f, dim * 0.48f, Color.rgb(56, 210, 255), 0.72f, 0.28f)
+                drawSoftBlob(w * 0.16f, h * 0.12f, dim * 0.48f, Color.rgb(42, 130, 185), 0.72f, 0.28f)
                 drawSoftBlob(w * 0.86f, h * 0.22f, dim * 0.44f, Color.rgb(99, 102, 241), 0.52f, 0.18f)
                 drawSoftBlob(w * 0.22f, h * 0.52f, dim * 0.46f, Color.rgb(34, 211, 238), 0.62f, 0.22f)
                 drawSoftBlob(w * 0.80f, h * 0.68f, dim * 0.48f, Color.rgb(14, 116, 234), 0.65f, 0.24f)
-                drawSoftBlob(w * 0.45f, h * 0.92f, dim * 0.45f, Color.rgb(125, 211, 252), 0.58f, 0.20f)
-                drawGlassArc(h * 0.16f, h * 0.06f, w * 0.13f, Color.argb(120, 255, 255, 255), Color.argb(95, 56, 189, 248))
-                drawGlassArc(h * 0.46f, -h * 0.07f, w * 0.15f, Color.argb(110, 14, 165, 233), Color.argb(115, 255, 255, 255))
+                drawSoftBlob(w * 0.45f, h * 0.92f, dim * 0.45f, Color.rgb(72, 148, 200), 0.58f, 0.20f)
+                drawGlassArc(h * 0.16f, h * 0.06f, w * 0.13f, Color.argb(54, 200, 228, 255), Color.argb(95, 56, 189, 248))
+                drawGlassArc(h * 0.46f, -h * 0.07f, w * 0.15f, Color.argb(110, 14, 165, 233), Color.argb(50, 200, 228, 255))
                 drawGlassArc(h * 0.78f, h * 0.06f, w * 0.14f, Color.argb(110, 99, 102, 241), Color.argb(120, 125, 211, 252))
             } else {
                 drawSoftBlob(w * 0.18f, h * 0.10f, dim * 0.46f, Color.rgb(14, 165, 233), 0.48f, 0.18f)

@@ -5001,6 +5001,104 @@ class NativeTeleportUi(
     private fun buildBoostTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
+        // === CLEAN BIGMAT: ANTI-PING DNS (DoT) + SAFE AOSP TOUCH ===
+        run {
+            var curDns = prefs.getString("bigmat_dns_mode", bridge.getGamingDnsMode()) ?: "stock"
+            var sensAuto = prefs.getBoolean("bigmat_sens_auto", bridge.isBigMatSensAuto())
+            if (!sensAuto) runBg { bridge.setBigMatSensAuto(false) }
+
+            val dCard = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                applyGlass(this, GlassKind.SURFACE, 26, 1.05f)
+            }
+            val topRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val ic = TextView(activity).apply {
+                text = "🌐"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(Color.WHITE)
+                applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
+            }
+            topRow.addView(ic, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
+            val tCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            tCol.addView(TextView(activity).apply {
+                text = "Anti-Ping DNS • BIGMAT"; setTextColor(Color.WHITE); textSize = 15f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            })
+            fun dnsLabel(m: String) = when (m) {
+                "cloudflare" -> "Cloudflare 1.1.1.1 (DoT) • Keepalive 20s"
+                "google" -> "Google 8.8.8.8 (DoT) • Keepalive 20s"
+                else -> "Режим: Сток (системный DNS)"
+            }
+            val stTv = TextView(activity).apply {
+                text = dnsLabel(curDns); setTextColor(theme().accentBright); textSize = 11f
+                typeface = Typeface.create(monoFont(), Typeface.BOLD)
+            }
+            tCol.addView(stTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+            topRow.addView(tCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            dCard.addView(topRow)
+
+            val btnRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            val pills = ArrayList<Pair<String, TextView>>()
+            fun refreshPills() {
+                stTv.text = dnsLabel(curDns)
+                pills.forEach { (m, tv) ->
+                    val on = (m == curDns)
+                    tv.setTextColor(if (on) Color.WHITE else Color.argb(205, 224, 238, 255))
+                    applyGlass(tv, if (on) GlassKind.ACTIVE else GlassKind.CHIP, 999, 1f)
+                }
+            }
+            listOf("stock" to "Сток", "cloudflare" to "Cloudflare 1.1", "google" to "Google 8.8").forEachIndexed { idx, (mk, lbl) ->
+                val pill = TextView(activity).apply {
+                    text = lbl; textSize = 11.5f; gravity = Gravity.CENTER
+                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    setPadding(dp(8), dp(9), dp(8), dp(9))
+                    setOnClickListener {
+                        if (!bridge.isShizukuReady()) { showToast("Выдай доступ Shizuku для DNS"); return@setOnClickListener }
+                        curDns = mk; prefs.edit().putString("bigmat_dns_mode", mk).apply(); refreshPills()
+                        runBg {
+                            val ok = bridge.setGamingDnsMode(mk)
+                            mainHandler.post { if (!destroyed) showToast(if (ok) dnsLabel(mk) else "Ошибка применения DNS") }
+                        }
+                    }
+                }
+                attachSpringPress(pill, 0.95f)
+                pills.add(mk to pill)
+                btnRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 2) marginEnd = dp(6) })
+            }
+            refreshPills()
+            dCard.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+
+            val sensRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(12), dp(2), 0)
+            }
+            val sensCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            sensCol.addView(TextView(activity).apply {
+                text = "AOSP-сенса BIGMAT при инжекте"; setTextColor(Color.WHITE); textSize = 13f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            })
+            sensCol.addView(TextView(activity).apply {
+                text = "No-resampling + impulse VT • без sysfs, анимаций и жора батареи"
+                setTextColor(Color.argb(190, 224, 236, 250)); textSize = 10.5f
+            })
+            sensRow.addView(sensCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            val (sSw, sRender) = createGlassSwitchPill(sensAuto, 48, 28)
+            sensRow.addView(sSw, LinearLayout.LayoutParams(dp(48), dp(28)))
+            sensRow.setOnClickListener {
+                sensAuto = !sensAuto
+                prefs.edit().putBoolean("bigmat_sens_auto", sensAuto).apply()
+                sRender(sensAuto, true)
+                runBg { bridge.setBigMatSensAuto(sensAuto) }
+                showToast(if (sensAuto) "AOSP-сенса BIGMAT: ВКЛ" else "AOSP-сенса BIGMAT: ВЫКЛ (откат)")
+            }
+            dCard.addView(sensRow)
+            col.addView(dCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+        }
+
         // === RELEASE v154 MASTER ONE-CLICK FULL DEVICE OPTIMIZER (GPU + CPU + ZERO-KILL RAM + COOLING) ===
         run {
             var isMasterOptOn = readPersistedBool(StrVault.k(729186378, 1184912133, byteArrayOf(71,-24,-71,99,67,28,66,-105,-90,-81,79,19,-71,113,26,-123,-27)), false)
