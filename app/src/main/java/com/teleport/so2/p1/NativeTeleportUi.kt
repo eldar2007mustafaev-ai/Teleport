@@ -773,7 +773,6 @@ class NativeTeleportUi(
                         bannerColor = Color.parseColor(if (light) "#5E4D41" else "#CBBCAE")
                     }
                 }
-                }
 
                 injectStatusDot?.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
