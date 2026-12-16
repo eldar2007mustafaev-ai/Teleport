@@ -734,13 +734,12 @@ class NativeTeleportUi(
                 val pidTag = if (pid > 0) " • PID $pid" else ""
                 val jTag = if (jerksCnt > 0L) " • Снэпов: $jerksCnt" else ""
 
-                val light = isLightTheme()
                 when {
                     !shReady -> {
-                        dotColor = Color.parseColor(if (light) "#DC2626" else "#F87171")
+                        dotColor = Color.parseColor("#FCA5A5")
                         wordTxt = "НЕТ SHIZUKU"
                         bannerTxt = "✕ Выдай доступ Shizuku — без него инжект не запустится"
-                        bannerColor = Color.parseColor(if (light) "#B91C1C" else "#FCA5A5")
+                        bannerColor = Color.parseColor("#FECACA")
                     }
                     isLive -> {
                         if (!isMainTeleportOn && !bridge.isExplicitStopRequested()) {
@@ -749,28 +748,28 @@ class NativeTeleportUi(
                         }
                         val activeCfg = if (presetNum > 0) presetNameByNum(presetNum) else shortProfileLabel(currentPresetId)
                         if (inGameNow) {
-                            dotColor = Color.parseColor(if (light) "#059669" else "#34D399")
+                            dotColor = Color.parseColor("#6EE7B7")
                             wordTxt = "ИНЖЕКТ LIVE"
                             bannerTxt = "● АКТИВЕН В ИГРЕ ($activeCfg$hzTag$jTag)"
-                            bannerColor = Color.parseColor(if (light) "#047857" else "#6EE7B7")
+                            bannerColor = Color.parseColor("#A7F3D0")
                         } else {
-                            dotColor = Color.parseColor(if (light) "#0284C7" else "#38BDF8")
+                            dotColor = Color.parseColor("#7DD3FC")
                             wordTxt = "ИНЖЕКТ ГОТОВ"
                             bannerTxt = "● ДЕМОН LIVE • Ждёт игру ($activeCfg$hzTag$jTag)"
-                            bannerColor = Color.parseColor(if (light) "#0369A1" else "#7DD3FC")
+                            bannerColor = Color.parseColor("#BAE6FD")
                         }
                     }
                     isMainTeleportOn -> {
-                        dotColor = Color.parseColor(if (light) "#D97706" else "#FBBF24")
+                        dotColor = Color.parseColor("#FDE047")
                         wordTxt = "ЗАПУСК..."
                         bannerTxt = "◌ Поднимаем релей... Нажми «Статус» если не стал LIVE"
-                        bannerColor = Color.parseColor(if (light) "#B45309" else "#FCD34D")
+                        bannerColor = Color.parseColor("#FEF08A")
                     }
                     else -> {
-                        dotColor = Color.parseColor(if (light) "#64748B" else "#94A3B8")
+                        dotColor = Color.argb(200, 226, 236, 250)
                         wordTxt = "ВЫКЛЮЧЕН"
                         bannerTxt = "○ Инжект остановлен • Тачскрин работает в стоковом режиме"
-                        bannerColor = Color.parseColor(if (light) "#475569" else "#CBD5E1")
+                        bannerColor = Color.argb(230, 238, 246, 255)
                     }
                 }
 
@@ -1604,9 +1603,9 @@ class NativeTeleportUi(
     }
 
     private fun readInitialThemeIdx(): Int {
-        if (!prefs.getBoolean("liquid_glass_ios26_v3_init", false)) {
+        if (!prefs.getBoolean("liquid_glass_optical_v4_init", false)) {
             prefs.edit()
-                .putBoolean("liquid_glass_ios26_v3_init", true)
+                .putBoolean("liquid_glass_optical_v4_init", true)
                 .apply()
             savePersistedStr(StrVault.x(35203, byteArrayOf(-44,49,14,42), byteArrayOf(18,-5,33,-116,-65)), "0")
             savePersistedBool(StrVault.k(99616490, 1522467224, byteArrayOf(-13,-55,66,42,-22,-83,65,-29,107,-51,-105,-95,21,-87,86,103,-103,-76,-67,-118)), false)
@@ -1817,7 +1816,7 @@ class NativeTeleportUi(
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = UiStyleMode.IOS
         uiStyleMode = UiStyleMode.IOS
-        updateSystemBarsForTheme(curTheme.isLight)
+        updateSystemBarsLightIcons()
 
         // Background Layer 1: #animatedBgLayer
         val animBg = AnimatedBgView(activity, curTheme)
@@ -2127,7 +2126,7 @@ class NativeTeleportUi(
         ).apply { topMargin = (if (insetTopPx > 0) insetTopPx else dp(32)) + dp(10) })
 
         applyFontRecursive(rootLayout, activeFont())
-        applyLiquidGlassThemeRecursive(rootLayout)
+        applyOpticalGlassPolishRecursive(rootLayout)
         refreshPresetBadgesAndHighlights()
         refreshPowerStateUi()
         refreshShizukuIndicator()
@@ -2155,7 +2154,7 @@ class NativeTeleportUi(
             applyGlass(this, GlassKind.SURFACE, 28, 1.05f, extraTopGreenery = false)
         }
 
-        // Row 1: Avatar + Brand Title + Shizuku Glass Pill
+        // Row 1: Avatar + Brand Title + Shizuku Clear Glass Pill
         val topRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2182,7 +2181,7 @@ class NativeTeleportUi(
         }
         titleCol.addView(TextView(activity).apply {
             text = titleSpan
-            setTextColor(if (light) Color.parseColor("#0F172A") else Color.WHITE)
+            setTextColor(Color.WHITE)
             textSize = 17f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
@@ -2195,7 +2194,7 @@ class NativeTeleportUi(
         }
         val nickTv = TextView(activity).apply {
             text = (StrVault.d(31436, byteArrayOf(-111,31,7,113,16,63,-76,-48,40,31,-81,-48)) + ((nick).toString()) + StrVault.m(430140276, byteArrayOf(127,-128,-33,-41,43)))
-            setTextColor(if (light) Color.argb(195, 51, 65, 85) else Color.argb(195, 255, 255, 255))
+            setTextColor(Color.argb(215, 240, 248, 255))
             textSize = 12f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -2203,7 +2202,7 @@ class NativeTeleportUi(
         topPlayerNick = nickTv
         val subTv = TextView(activity).apply {
             text = StrVault.d(25940, byteArrayOf(43,-105,49,-63,15,25,74,65,63,121,-13,-101,50,-62))
-            setTextColor(if (light) Color.parseColor("#059669") else Color.parseColor("#34D399"))
+            setTextColor(Color.parseColor("#6EE7B7"))
             textSize = 12f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
@@ -2219,25 +2218,25 @@ class NativeTeleportUi(
             marginEnd = dp(8)
         })
 
-        // Shizuku Crystal Pill
+        // Clear Glass Shizuku Pill
         val shizukuPill = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(36)
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
+            applyGlass(this, GlassKind.BTN_DARK, 999, 1.05f)
             setOnClickListener { requestAndRecheckShizuku() }
         }
         val dot = View(activity).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (light) Color.parseColor("#0284C7") else Color.parseColor("#38BDF8"))
+                setColor(Color.parseColor("#6EE7B7"))
             }
         }
         shizukuDot = dot
         val stTxt = TextView(activity).apply {
             text = StrVault.d(25977, byteArrayOf(-42,33,-106,8,-58,-37,1,39,72,-128,41,-61,-68,-125,126,-104))
-            setTextColor(if (light) Color.parseColor("#0F172A") else Color.WHITE)
+            setTextColor(Color.WHITE)
             textSize = 11.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
@@ -2249,14 +2248,14 @@ class NativeTeleportUi(
         topRow.addView(shizukuPill)
         header.addView(topRow)
 
-        // Subtle glass hairline divider
+        // Ultra-thin crystal glass hairline
         header.addView(View(activity).apply {
-            setBackgroundColor(if (light) Color.argb(26, 15, 23, 42) else Color.argb(34, 255, 255, 255))
+            setBackgroundColor(Color.argb(38, 255, 255, 255))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
             topMargin = dp(12); bottomMargin = dp(10)
         })
 
-        // Row 2: Animated Liquid Glass Mode Switcher (🌙 Тёмный ⇄ 💧 Дефолтный) + Chat + Font
+        // Row 2: Animated Optical Liquid Glass Mode Switcher (🌙 Тёмный ⇄ 💧 Дефолт) + Chat + Font
         val ctrlRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2264,11 +2263,11 @@ class NativeTeleportUi(
 
         val switcherTrack = FrameLayout(activity).apply {
             setPadding(dp(3), dp(3), dp(3), dp(3))
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
+            applyGlass(this, GlassKind.BTN_DARK, 999, 1.05f)
         }
 
         val switcherThumb = View(activity).apply {
-            applyGlass(this, GlassKind.ACTIVE, 999, 1f)
+            applyGlass(this, GlassKind.ACTIVE, 999, 1.05f)
         }
         switcherTrack.addView(switcherThumb, FrameLayout.LayoutParams(
             dp(86), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL
@@ -2284,7 +2283,7 @@ class NativeTeleportUi(
             textSize = 11.5f
             gravity = Gravity.CENTER
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            setTextColor(if (!light) Color.WHITE else Color.parseColor("#475569"))
+            setTextColor(if (!light) Color.WHITE else Color.argb(200, 255, 255, 255))
             maxLines = 1
         }
         val lightOpt = TextView(activity).apply {
@@ -2293,7 +2292,7 @@ class NativeTeleportUi(
             textSize = 11.5f
             gravity = Gravity.CENTER
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            setTextColor(if (light) Color.WHITE else Color.argb(190, 255, 255, 255))
+            setTextColor(if (light) Color.WHITE else Color.argb(185, 255, 255, 255))
             maxLines = 1
         }
         segLabelsRow.addView(darkOpt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
@@ -2320,8 +2319,8 @@ class NativeTeleportUi(
             switchBusy = true
             val innerW = (switcherTrack.width - switcherTrack.paddingLeft - switcherTrack.paddingRight).coerceAtLeast(2)
             val targetX = if (wantLight) (innerW / 2f) else 0f
-            darkOpt.setTextColor(if (!wantLight) Color.WHITE else Color.parseColor("#475569"))
-            lightOpt.setTextColor(if (wantLight) Color.WHITE else Color.argb(190, 255, 255, 255))
+            darkOpt.setTextColor(if (!wantLight) Color.WHITE else Color.argb(200, 255, 255, 255))
+            lightOpt.setTextColor(if (wantLight) Color.WHITE else Color.argb(185, 255, 255, 255))
             if (!IosSpringPhysics.isReducedMotion(activity)) {
                 SpringAnimation(switcherThumb, DynamicAnimation.TRANSLATION_X, targetX).apply {
                     spring.stiffness = 390f
@@ -2342,16 +2341,16 @@ class NativeTeleportUi(
         attachSpringPress(switcherTrack, 0.97f)
         ctrlRow.addView(switcherTrack, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(8) })
 
-        // Chat Glass Pill
+        // Clear Glass Chat Pill
         val coreTv = TextView(activity).apply {
             text = StrVault.m(192002365, byteArrayOf(-122,90,-36,18,35,48,-70,56,-16,48,106))
-            setTextColor(if (light) Color.parseColor("#0F172A") else Color.WHITE)
+            setTextColor(Color.WHITE)
             textSize = 11.5f
             gravity = Gravity.CENTER
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
             setPadding(dp(13), 0, dp(13), 0)
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
+            applyGlass(this, GlassKind.BTN_DARK, 999, 1.05f)
             setOnClickListener { openChatOverlay() }
             attachSpringPress(this, 0.94f)
         }
@@ -2360,15 +2359,15 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
         ).apply { marginEnd = dp(6) })
 
-        // Font Switcher Pill
+        // Clear Glass Font Pill
         val fnBtn = TextView(activity).apply {
             text = "Aa"
-            setTextColor(if (light) Color.parseColor("#0F172A") else Color.WHITE)
+            setTextColor(Color.WHITE)
             textSize = 12f
             gravity = Gravity.CENTER
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             setPadding(dp(11), 0, dp(11), 0)
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
+            applyGlass(this, GlassKind.BTN_DARK, 999, 1.05f)
             setOnClickListener { cycleLocalFont() }
             attachSpringPress(this, 0.93f)
         }
@@ -2449,100 +2448,59 @@ class NativeTeleportUi(
     private fun isLightTheme(): Boolean = theme().isLight
 
     private fun modalBackdropColor(): Int =
-        if (isLightTheme()) Color.argb(108, 15, 23, 42) else Color.argb(165, 3, 7, 18)
+        if (isLightTheme()) Color.argb(122, 6, 20, 46) else Color.argb(165, 3, 6, 14)
 
-    private fun updateSystemBarsForTheme(light: Boolean) {
+    private fun updateSystemBarsLightIcons() {
         try {
             val w = activity.window ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                     android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                w.insetsController?.setSystemBarsAppearance(if (light) mask else 0, mask)
+                w.insetsController?.setSystemBarsAppearance(0, mask)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 @Suppress("DEPRECATION")
                 val dv = w.decorView
                 @Suppress("DEPRECATION")
-                var vis = dv.systemUiVisibility
-                @Suppress("DEPRECATION")
-                vis = if (light) {
-                    vis or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                } else {
-                    vis and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
-                }
-                @Suppress("DEPRECATION")
-                dv.systemUiVisibility = vis
+                dv.systemUiVisibility = dv.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
             }
         } catch (_: Throwable) {}
     }
 
-    private fun applyLiquidGlassThemeRecursive(v: View?, inheritedDarkSurface: Boolean = !isLightTheme()) {
+    private fun applyOpticalGlassPolishRecursive(v: View?) {
         if (v == null) return
-        if (v.tag == "skip_theme") return
 
         val light = isLightTheme()
         val bgKind = (v.background as? LiquidGlassDrawable)?.getKind()
-        val onDarkSurface = when (bgKind) {
-            GlassKind.ACTIVE, GlassKind.DANGER, GlassKind.PREVIEW_BOX -> true
-            GlassKind.SURFACE, GlassKind.CARD, GlassKind.BTN_DARK, GlassKind.CHIP, GlassKind.M3_CHIP, GlassKind.SPHERE -> !light
-            else -> inheritedDarkSurface
-        }
 
-        // Property 5 of Liquid Glass: soft depth shadow (shadow-xl) on floating surfaces, zero harsh black edges
         if (bgKind == GlassKind.SURFACE && v.elevation < dpf(6f)) {
             v.elevation = dpf(8f)
         } else if (bgKind == GlassKind.ACTIVE && v.elevation < dpf(4f)) {
             v.elevation = dpf(5f)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && v.elevation > 0f) {
-            val softShadow = if (light) Color.argb(56, 30, 58, 120) else Color.argb(115, 2, 6, 20)
+            val softShadow = if (light) Color.argb(72, 6, 36, 92) else Color.argb(135, 0, 2, 8)
             v.outlineAmbientShadowColor = softShadow
             v.outlineSpotShadowColor = softShadow
         }
 
-        // Crisp 1dp hairline dividers (border-white/15 dark, border-black/10 light)
-        val bgDr = v.background
-        if (v !is ViewGroup && v !is TextView && bgDr is android.graphics.drawable.ColorDrawable) {
-            val lpH = v.layoutParams?.height ?: 0
-            if (lpH in 1..dp(2)) {
-                v.setBackgroundColor(if (onDarkSurface) Color.argb(34, 255, 255, 255) else Color.argb(26, 15, 23, 42))
-            }
-        }
-
-        // Apple-blue SeekBars with frosted tracks
         if (v is SeekBar) {
-            v.progressTintList = ColorStateList.valueOf(theme().accent)
+            v.progressTintList = ColorStateList.valueOf(if (light) Color.WHITE else theme().accent)
             v.thumbTintList = ColorStateList.valueOf(Color.WHITE)
-            v.progressBackgroundTintList = ColorStateList.valueOf(
-                if (onDarkSurface) Color.argb(62, 255, 255, 255) else Color.argb(42, 15, 23, 42)
-            )
+            v.progressBackgroundTintList = ColorStateList.valueOf(Color.argb(68, 255, 255, 255))
         }
 
-        // High-contrast iOS 26 typography: text-white / text-white/75 on dark; text-slate-900 / text-slate-600 on light
-        if (v is TextView && v !== heroStateWord && v !== injectLiveBanner && v !== topSubMini && v !== shizukuStateText) {
-            val curCol = v.currentTextColor
-            val a = Color.alpha(curCol)
-            val r = Color.red(curCol)
-            val g = Color.green(curCol)
-            val b = Color.blue(curCol)
-            val spread = maxOf(r, g, b) - minOf(r, g, b)
-            if (spread <= 52 && a > 0) {
-                val isSecondary = a < 228
-                val targetCol = if (onDarkSurface) {
-                    if (isSecondary) Color.argb(192, 255, 255, 255) else Color.WHITE
-                } else {
-                    if (isSecondary) Color.parseColor("#475569") else Color.parseColor("#0F172A")
-                }
-                if (curCol != targetCol) v.setTextColor(targetCol)
-            }
-            if (v is EditText) {
-                v.setHintTextColor(if (onDarkSurface) Color.argb(140, 226, 232, 240) else Color.argb(145, 71, 85, 105))
+        if (v is TextView && v !is EditText) {
+            if (light) {
+                v.setShadowLayer(dpf(2.4f), 0f, dpf(0.9f), Color.argb(88, 6, 28, 68))
+            } else {
+                v.setShadowLayer(dpf(1.6f), 0f, dpf(0.6f), Color.argb(72, 0, 0, 0))
             }
         }
 
         if (v is ViewGroup) {
             for (i in 0 until v.childCount) {
                 val child = v.getChildAt(i) ?: continue
-                applyLiquidGlassThemeRecursive(child, onDarkSurface)
+                applyOpticalGlassPolishRecursive(child)
             }
         }
     }
@@ -2595,7 +2553,7 @@ class NativeTeleportUi(
         }
         rootLayout.addView(overlay, insertIdx, lp)
         applyFontRecursive(overlay, activeFont())
-        applyLiquidGlassThemeRecursive(overlay)
+        applyOpticalGlassPolishRecursive(overlay)
         return overlay
     }
 
@@ -2961,21 +2919,20 @@ class NativeTeleportUi(
     }
 
     private fun updateNavVisualState(floatIdx: Float, isDragging: Boolean) {
-        val th = theme()
-        val light = th.isLight
+        val light = isLightTheme()
         val nearest = floatIdx.roundToInt().coerceIn(0, 4)
         for (i in 0 until navIcons.size) {
             val dist = abs(i - floatIdx).coerceAtMost(1.5f)
             val closeness = (1f - dist).coerceIn(0f, 1f)
             val active = (i == nearest)
             val col = if (light) {
-                if (active) th.accent else Color.argb((170 + closeness * 65).toInt(), 30, 41, 59)
+                if (active) Color.WHITE else Color.argb((185 + closeness * 60).toInt(), 255, 255, 255)
             } else {
-                if (active) th.accentBright else Color.argb((175 + closeness * 60).toInt(), 255, 255, 255)
+                if (active) Color.parseColor("#38BDF8") else Color.argb((190 + closeness * 65).toInt(), 255, 255, 255)
             }
             navIcons[i].iconColor = col
             navLabels[i].setTextColor(col)
-            val sc = 1f + closeness * (if (isDragging) 0.13f else 0.10f)
+            val sc = 1f + closeness * (if (isDragging) 0.14f else 0.11f)
             navIcons[i].scaleX = sc
             navIcons[i].scaleY = sc
         }
@@ -3272,26 +3229,25 @@ class NativeTeleportUi(
 
         val travelPx = dpf((widthDp - heightDp).toFloat())
         val render: (Boolean, Boolean) -> Unit = { on, animate ->
-            val light = isLightTheme()
             track.background = GradientDrawable().apply {
                 cornerRadius = dpf(999f)
                 if (on) {
-                    setColor(if (light) Color.argb(195, 0, 122, 255) else Color.argb(115, 59, 130, 246))
-                    setStroke(dp(1), if (light) Color.argb(150, 147, 197, 253) else Color.argb(135, 96, 165, 250))
+                    setColor(Color.argb(175, 10, 132, 255))
+                    setStroke(dp(1), Color.argb(185, 147, 210, 255))
                 } else {
-                    setColor(if (light) Color.argb(38, 15, 23, 42) else Color.argb(30, 255, 255, 255))
-                    setStroke(dp(1), if (light) Color.argb(56, 15, 23, 42) else Color.argb(62, 255, 255, 255))
+                    setColor(Color.argb(38, 255, 255, 255))
+                    setStroke(dp(1), Color.argb(95, 255, 255, 255))
                 }
             }
             thumb.background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
-                    Color.argb(245, 255, 255, 255),
-                    Color.argb(215, 226, 238, 255)
+                    Color.argb(252, 255, 255, 255),
+                    Color.argb(228, 232, 244, 255)
                 )
             ).apply {
                 shape = GradientDrawable.OVAL
-                setStroke(dp(1), Color.argb(225, 255, 255, 255))
+                setStroke(dp(1), Color.WHITE)
             }
             val tx = if (on) travelPx else 0f
             if (animate) {
@@ -6666,8 +6622,7 @@ class NativeTeleportUi(
 
             val activePill = TextView(activity).apply {
                 text = "● ВЫБРАН"
-                tag = "skip_theme"
-                    setTextColor(Color.WHITE)
+                setTextColor(Color.parseColor("#86EFAC"))
                 textSize = 9.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 setPadding(dp(8), dp(2), dp(8), dp(2))
@@ -6743,7 +6698,6 @@ class NativeTeleportUi(
     private fun refreshPresetBadgesAndHighlights() {
         profileCardViews.forEach { (id, view) ->
             applyGlass(view, if (id == currentPresetId) GlassKind.ACTIVE else GlassKind.CARD, 24, 1f)
-            applyLiquidGlassThemeRecursive(view)
         }
         profileActivePillViews.forEach { (id, pill) ->
             pill.visibility = if (id == currentPresetId) View.VISIBLE else View.GONE
@@ -6751,7 +6705,6 @@ class NativeTeleportUi(
         shelfCardViews.forEach { (k, view) ->
             val pid = k.substringBeforeLast(StrVault.m(579665412, byteArrayOf(23)))
             applyGlass(view, if (pid == currentPresetId) GlassKind.ACTIVE else GlassKind.CARD, 22, 1f)
-            applyLiquidGlassThemeRecursive(view)
         }
 
         val (chipTxt, _, subTxt, profTxt) = when (currentPresetId) {
@@ -6918,19 +6871,18 @@ class NativeTeleportUi(
     }
 
     private fun refreshPowerStateUi(animate: Boolean = true) {
-        val light = isLightTheme()
         heroStateWord?.apply {
             text = if (isMainTeleportOn) "ЗАПУСК..." else "ВЫКЛЮЧЕН"
             setTextColor(
-                if (isMainTeleportOn) Color.parseColor(if (light) "#D97706" else "#FBBF24")
-                else Color.parseColor(if (light) "#64748B" else "#94A3B8")
+                if (isMainTeleportOn) Color.parseColor("#FDE047")
+                else Color.argb(210, 230, 240, 255)
             )
         }
         heroMasterSwitchRender?.invoke(isMainTeleportOn, animate)
         heroPowerBtn?.apply {
             text = if (isMainTeleportOn) "⏹ Выключить инжект" else "⚡ Включить инжект"
             setTextColor(Color.WHITE)
-            applyGlass(this, if (isMainTeleportOn) GlassKind.DANGER else GlassKind.ACTIVE, 999, 1f)
+            applyGlass(this, if (isMainTeleportOn) GlassKind.DANGER else GlassKind.ACTIVE, 999, 1.05f)
         }
         scheduleInjectTelemetryLoop(if (isMainTeleportOn) 750L else 350L)
     }

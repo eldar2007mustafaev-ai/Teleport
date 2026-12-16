@@ -130,49 +130,29 @@ object M3DesignSystem {
     fun schemeFor(theme: LiquidTheme): M3ColorScheme {
         val acc = theme.accent
         val bright = theme.accentBright
-        if (theme.isLight) {
-            return M3ColorScheme(
-                primary = acc,
-                onPrimary = Color.WHITE,
-                primaryContainer = blendRgb(Color.rgb(228, 240, 255), acc, 0.22f, 255),
-                onPrimaryContainer = Color.rgb(12, 36, 74),
-                secondaryContainer = blendRgb(Color.rgb(236, 243, 254), acc, 0.14f, 255),
-                onSecondaryContainer = bright,
-                surface = Color.rgb(238, 244, 255),
-                surfaceContainerLowest = Color.rgb(255, 255, 255),
-                surfaceContainerLow = Color.rgb(245, 249, 255),
-                surfaceContainer = Color.rgb(237, 243, 252),
-                surfaceContainerHigh = Color.rgb(227, 236, 249),
-                surfaceContainerHighest = Color.rgb(214, 226, 244),
-                onSurface = Color.rgb(15, 23, 42),
-                onSurfaceVariant = Color.rgb(71, 85, 105),
-                outline = Color.argb(42, 15, 23, 42),
-                outlineVariant = Color.argb(24, 15, 23, 42),
-                error = Color.rgb(220, 38, 38),
-                errorContainer = Color.rgb(254, 226, 226),
-                onErrorContainer = Color.rgb(127, 29, 29)
-            )
-        }
+        val darkInk = if (relativeLuma(acc) >= 0.52f) Color.rgb(18, 17, 22) else Color.WHITE
+        // v285: 100% OPAQUE (alpha=255) Material 3 tonal surfaces with a clean mini-tint of the chosen color,
+        // and ultra-subtle neutral hairline borders (NOT bright accent-colored outlines!).
         return M3ColorScheme(
             primary = acc,
-            onPrimary = Color.WHITE,
-            primaryContainer = blendRgb(Color.rgb(16, 24, 48), acc, 0.30f, 255),
+            onPrimary = darkInk,
+            primaryContainer = blendRgb(Color.rgb(24, 24, 29), acc, 0.28f, 255),
             onPrimaryContainer = bright,
-            secondaryContainer = blendRgb(Color.rgb(18, 26, 46), acc, 0.22f, 255),
+            secondaryContainer = blendRgb(Color.rgb(25, 25, 30), acc, 0.22f, 255),
             onSecondaryContainer = bright,
-            surface = Color.rgb(7, 10, 22),
-            surfaceContainerLowest = Color.rgb(5, 7, 16),
-            surfaceContainerLow = Color.rgb(12, 17, 34),
-            surfaceContainer = Color.rgb(18, 24, 46),
-            surfaceContainerHigh = Color.rgb(24, 33, 60),
-            surfaceContainerHighest = Color.rgb(34, 45, 78),
-            onSurface = Color.rgb(248, 250, 252),
-            onSurfaceVariant = Color.rgb(186, 198, 220),
-            outline = Color.argb(56, 255, 255, 255),
-            outlineVariant = Color.argb(32, 255, 255, 255),
-            error = Color.rgb(248, 113, 113),
-            errorContainer = Color.rgb(112, 24, 32),
-            onErrorContainer = Color.rgb(254, 226, 226)
+            surface = blendRgb(Color.rgb(18, 18, 21), acc, 0.08f, 255),
+            surfaceContainerLowest = blendRgb(Color.rgb(12, 12, 15), acc, 0.06f, 255),
+            surfaceContainerLow = blendRgb(Color.rgb(21, 21, 25), acc, 0.11f, 255),
+            surfaceContainer = blendRgb(Color.rgb(27, 27, 32), acc, 0.14f, 255),
+            surfaceContainerHigh = blendRgb(Color.rgb(33, 33, 39), acc, 0.16f, 255),
+            surfaceContainerHighest = blendRgb(Color.rgb(43, 43, 50), acc, 0.18f, 255),
+            onSurface = Color.rgb(232, 229, 234),
+            onSurfaceVariant = Color.rgb(198, 194, 204),
+            outline = Color.argb(46, 255, 255, 255),
+            outlineVariant = Color.argb(26, 255, 255, 255),
+            error = Color.rgb(242, 184, 181),
+            errorContainer = Color.rgb(112, 24, 22),
+            onErrorContainer = Color.rgb(249, 222, 220)
         )
     }
 }
@@ -185,30 +165,30 @@ object LiquidGlassCatalog {
 
     // Exact 7 IOS27_LIQUID_THEMES from index.html
     val THEMES = listOf(
-        // 0: Тёмный Liquid Glass (Deep indigo-obsidian-violet mesh + Apple crystal blue accents)
+        // 0: Тёмный Liquid Glass (Smoked crystal dark glass over deep obsidian-sapphire-emerald depth)
         LiquidTheme(
             name = "Тёмный Liquid Glass",
-            bgBase = Color.parseColor("#050816"),
-            bgDeep1 = Color.parseColor("#0E1535"),
-            bgDeep2 = Color.parseColor("#1A103D"),
+            bgBase = Color.parseColor("#05080F"),
+            bgDeep1 = Color.parseColor("#0B1320"),
+            bgDeep2 = Color.parseColor("#0E1A1F"),
             accent = Color.parseColor("#0A84FF"),
             accentBright = Color.parseColor("#64D2FF"),
-            sec = Color.parseColor("#6E56CF"),
+            sec = Color.parseColor("#38BDF8"),
             dotStart = Color.parseColor("#38BDF8"),
-            dotEnd = Color.parseColor("#6366F1"),
+            dotEnd = Color.parseColor("#0A84FF"),
             isLight = false
         ),
-        // 1: Дефолтный Liquid Glass (Authentic iOS 26 daylight sky-pearl-lavender crystal mesh)
+        // 1: Дефолтный Liquid Glass (Crystal clear iOS 26 glass over vibrant sky-azure-cyan depth)
         LiquidTheme(
             name = "Дефолтный Liquid Glass",
-            bgBase = Color.parseColor("#D8EAFF"),
-            bgDeep1 = Color.parseColor("#EAF2FF"),
-            bgDeep2 = Color.parseColor("#E3DBFF"),
-            accent = Color.parseColor("#007AFF"),
-            accentBright = Color.parseColor("#005FCC"),
-            sec = Color.parseColor("#5E5CE6"),
-            dotStart = Color.parseColor("#EAF5FF"),
-            dotEnd = Color.parseColor("#60A5FA"),
+            bgBase = Color.parseColor("#1874D2"),
+            bgDeep1 = Color.parseColor("#2B95EB"),
+            bgDeep2 = Color.parseColor("#1C5BB8"),
+            accent = Color.parseColor("#0A84FF"),
+            accentBright = Color.parseColor("#BCE6FF"),
+            sec = Color.parseColor("#38BDF8"),
+            dotStart = Color.parseColor("#7DD3FC"),
+            dotEnd = Color.parseColor("#2563EB"),
             isLight = true
         )
     )
@@ -846,6 +826,119 @@ private class HardwareBackdropBlurNode(name: String, private val blurRadiusPx: F
 // - Android 8-11 (API 26-30): 1 shared 1/7-scale zero-GC 2-pass Gaussian box blur
 // - Pixel-perfect window alignment during ScrollView scroll, tab swipes & card drag!
 // =========================================================================
+@TargetApi(Build.VERSION_CODES.TIRAMISU)
+private class AgslLiquidLensNode(name: String, private val lightBlurPx: Float) {
+    private val node = RenderNode(name)
+    private val pad = 18
+    private var lastW = -1
+    private var lastH = -1
+    private var lastHeld = false
+    private var shader: RuntimeShader? = null
+
+    init {
+        val agsl = listOf(
+            "uniform shader content;",
+            "uniform float2 uRes;",
+            "uniform float2 uPad;",
+            "uniform float2 uBox;",
+            "uniform float uRad;",
+            "uniform float uDistort;",
+            "uniform float uChroma;",
+            "half4 main(float2 fragCoord) {",
+            "    float2 c = uPad + uBox * 0.5;",
+            "    float2 b = uBox * 0.5;",
+            "    float2 p = fragCoord - c;",
+            "    float r = min(uRad, min(b.x, b.y));",
+            "    float2 q = abs(p) - (b - float2(r));",
+            "    float2 qPos = max(q, float2(0.0));",
+            "    float qLen = length(qPos);",
+            "    float d = qLen + min(max(q.x, q.y), 0.0) - r;",
+            "    float bevel = max(min(b.x, b.y) * 0.46, 8.0);",
+            "    float edgeT = clamp(-d / bevel, 0.0, 1.0);",
+            "    float rim = (1.0 - edgeT) * (1.0 - edgeT);",
+            "    float2 nrm = (qLen > 0.001)",
+            "        ? float2(p.x >= 0.0 ? qPos.x : -qPos.x, p.y >= 0.0 ? qPos.y : -qPos.y) / qLen",
+            "        : ((q.x > q.y) ? float2(p.x >= 0.0 ? 1.0 : -1.0, 0.0) : float2(0.0, p.y >= 0.0 ? 1.0 : -1.0));",
+            "    float2 mag = -p * 0.06;",
+            "    float2 dispG = -nrm * (rim * uDistort) + mag;",
+            "    float2 dispR = -nrm * (rim * uDistort * (1.0 - uChroma)) + mag;",
+            "    float2 dispB = -nrm * (rim * uDistort * (1.0 + uChroma)) + mag;",
+            "    float2 hi = uRes - float2(1.0);",
+            "    float2 uvR = clamp(fragCoord + dispR, float2(1.0), hi);",
+            "    float2 uvG = clamp(fragCoord + dispG, float2(1.0), hi);",
+            "    float2 uvB = clamp(fragCoord + dispB, float2(1.0), hi);",
+            "    half4 sR = content.eval(uvR);",
+            "    half4 sG = content.eval(uvG);",
+            "    half4 sB = content.eval(uvB);",
+            "    half3 rgb = half3(sR.r, sG.g, sB.b);",
+            "    float diag = abs(dot(nrm, float2(-0.7071, -0.7071)));",
+            "    float spec = rim * rim * (0.14 + 0.28 * diag);",
+            "    rgb = clamp(rgb + half3(spec), half3(0.0), half3(1.0));",
+            "    return half4(rgb, 1.0);",
+            "}"
+        ).joinToString("\n")
+        shader = try { RuntimeShader(agsl) } catch (_: Throwable) { null }
+    }
+
+    private fun updateEffect(nw: Int, nh: Int, w: Int, h: Int, held: Boolean) {
+        val sh = shader
+        val br = (lightBlurPx * AutoGraphicsProfile.blurScale()).coerceIn(1.5f, 6.0f)
+        val blurEf = RenderEffect.createBlurEffect(br, br, Shader.TileMode.CLAMP)
+        if (sh != null) {
+            try {
+                sh.setFloatUniform("uRes", nw.toFloat(), nh.toFloat())
+                sh.setFloatUniform("uPad", pad.toFloat(), pad.toFloat())
+                sh.setFloatUniform("uBox", w.toFloat(), h.toFloat())
+                sh.setFloatUniform("uRad", min(w, h) * 0.5f)
+                sh.setFloatUniform("uDistort", if (held) 16.5f else 11.5f)
+                sh.setFloatUniform("uChroma", if (held) 0.34f else 0.24f)
+                val lensEf = RenderEffect.createRuntimeShaderEffect(sh, "content")
+                node.setRenderEffect(RenderEffect.createChainEffect(lensEf, blurEf))
+                return
+            } catch (_: Throwable) {}
+        }
+        node.setRenderEffect(blurEf)
+    }
+
+    fun recordAndDraw(
+        targetCanvas: Canvas,
+        w: Int,
+        h: Int,
+        bgColor: Int,
+        held: Boolean,
+        drawContent: (Canvas) -> Unit
+    ) {
+        if (w <= 0 || h <= 0) return
+        val nw = w + pad * 2
+        val nh = h + pad * 2
+        if (nw != lastW || nh != lastH || held != lastHeld) {
+            lastW = nw
+            lastH = nh
+            lastHeld = held
+            node.setPosition(0, 0, nw, nh)
+            updateEffect(nw, nh, w, h, held)
+        }
+        val rc = node.beginRecording(nw, nh)
+        try {
+            rc.drawColor(bgColor)
+            rc.save()
+            rc.translate(pad.toFloat(), pad.toFloat())
+            drawContent(rc)
+            rc.restore()
+        } finally {
+            node.endRecording()
+        }
+        targetCanvas.save()
+        targetCanvas.translate(-pad.toFloat(), -pad.toFloat())
+        targetCanvas.drawRenderNode(node)
+        targetCanvas.restore()
+    }
+
+    fun discard() {
+        try { node.discardDisplayList() } catch (_: Throwable) {}
+    }
+}
+
 object LiveCardBackdropBlurEngine {
     private var bgRef: WeakReference<View>? = null
     private var hdBgRef: WeakReference<View>? = null
@@ -1001,7 +1094,7 @@ object LiveCardBackdropBlurEngine {
         if (w <= 0 || h <= 0) return null
         val density = bgV.resources.displayMetrics.density.coerceAtLeast(1f)
         // v288: Crisp iOS frosted-glass blur radius (10..19px) so background grid/titanium lines stay visibly frosted instead of vanishing!
-        val desiredR = (10.5f * density * AutoGraphicsProfile.blurScale()).coerceIn(16f, 26f)
+        val desiredR = (4.6f * density * AutoGraphicsProfile.blurScale()).coerceIn(10f, 16f)
         var node = gpuNodeHolder as? RenderNode
         if (node == null) {
             node = RenderNode(StrVault.m(1363062667, byteArrayOf(-90,10,-61,109,93,-65,-31,124,121,33,35,104,13,101,17,-23)))
@@ -1021,7 +1114,7 @@ object LiveCardBackdropBlurEngine {
             backdropDirty = true
         }
         val now = android.os.SystemClock.uptimeMillis()
-        val needRecord = sizeChanged || !node.hasDisplayList() || (backdropDirty && (now - lastRecordMs >= 110L || lastRecordMs == 0L))
+        val needRecord = sizeChanged || !node.hasDisplayList() || (backdropDirty && (now - lastRecordMs >= 95L || lastRecordMs == 0L))
         if (needRecord && !isRecordingBg) {
             isRecordingBg = true
             backdropDirty = false
@@ -1175,7 +1268,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
     fun requestBlurRefresh() {
         dirtyBlur = true
         val now = android.os.SystemClock.uptimeMillis()
-        val minGap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 28L else 50L
+        val minGap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 24L else 48L
         if (now - lastCaptureMs >= minGap) {
             lastCaptureMs = now
             invalidate()
@@ -1256,52 +1349,60 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
             borderPaint.shader = null
             borderPaint.color = m3.outline
         } else if (theme.isLight) {
-            // Default iOS 26 Light Liquid Glass Dock
-            borderPaint.strokeWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1.15f, context.resources.displayMetrics)
+            borderPaint.strokeWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1.05f, context.resources.displayMetrics)
             frostTintPaint.color = Color.WHITE
             frostTintPaint.shader = LinearGradient(
                 0f, 0f, w.toFloat(), h.toFloat(),
                 intArrayOf(
-                    Color.argb(176, 255, 255, 255),
-                    Color.argb(128, 245, 250, 255),
-                    Color.argb(156, 255, 255, 255)
+                    Color.argb(66, 255, 255, 255),
+                    Color.argb(30, 255, 255, 255),
+                    Color.argb(52, 255, 255, 255)
                 ),
                 floatArrayOf(0f, 0.50f, 1f),
                 Shader.TileMode.CLAMP
             )
-            borderPaint.shader = LinearGradient(
-                0f, 0f, w.toFloat(), h.toFloat(),
+            borderPaint.shader = SweepGradient(
+                w * 0.5f, h * 0.5f,
                 intArrayOf(
-                    Color.argb(240, 255, 255, 255),
-                    Color.argb(54, 15, 23, 42),
-                    Color.argb(190, 255, 255, 255)
+                    Color.argb(54, 255, 255, 255),
+                    Color.argb(215, 255, 255, 255),
+                    Color.argb(72, 255, 255, 255),
+                    Color.argb(38, 255, 255, 255),
+                    Color.argb(64, 255, 255, 255),
+                    Color.argb(242, 255, 255, 255),
+                    Color.argb(95, 255, 255, 255),
+                    Color.argb(46, 255, 255, 255),
+                    Color.argb(54, 255, 255, 255)
                 ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
+                floatArrayOf(0f, 0.125f, 0.25f, 0.375f, 0.50f, 0.625f, 0.75f, 0.875f, 1f)
             )
         } else {
-            // Dark iOS 26 Liquid Glass Dock (bg-white/10 + crisp diagonal specular)
-            borderPaint.strokeWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1.15f, context.resources.displayMetrics)
+            borderPaint.strokeWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1.05f, context.resources.displayMetrics)
             frostTintPaint.color = Color.WHITE
             frostTintPaint.shader = LinearGradient(
-                0f, 0f, w.toFloat(), h.toFloat(),
+                0f, 0f, 0f, h.toFloat(),
                 intArrayOf(
-                    Color.argb(48, 255, 255, 255),
-                    Color.argb(92, 10, 14, 30),
-                    Color.argb(30, 255, 255, 255)
+                    Color.argb(148, 16, 20, 28),
+                    Color.argb(166, 10, 13, 20),
+                    Color.argb(148, 18, 22, 30)
                 ),
                 floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
             )
-            borderPaint.shader = LinearGradient(
-                0f, 0f, w.toFloat(), h.toFloat(),
+            borderPaint.shader = SweepGradient(
+                w * 0.5f, h * 0.5f,
                 intArrayOf(
-                    Color.argb(155, 255, 255, 255),
                     Color.argb(42, 255, 255, 255),
-                    Color.argb(86, 255, 255, 255)
+                    Color.argb(185, 255, 255, 255),
+                    Color.argb(62, 255, 255, 255),
+                    Color.argb(28, 255, 255, 255),
+                    Color.argb(48, 255, 255, 255),
+                    Color.argb(215, 255, 255, 255),
+                    Color.argb(78, 255, 255, 255),
+                    Color.argb(34, 255, 255, 255),
+                    Color.argb(42, 255, 255, 255)
                 ),
-                floatArrayOf(0f, 0.50f, 1f),
-                Shader.TileMode.CLAMP
+                floatArrayOf(0f, 0.125f, 0.25f, 0.375f, 0.50f, 0.625f, 0.75f, 0.875f, 1f)
             )
         }
         dirtyBlur = true
@@ -1391,6 +1492,9 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
     }
 
     override fun onDetachedFromWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (hwBlurHolder as? AgslLiquidLensNode)?.discard()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (hwBlurHolder as? HardwareBackdropBlurNode)?.discard()
         }
@@ -1453,9 +1557,10 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
     init {
         isClickable = false
         isFocusable = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Noticeably lighter GPU blur radius than the nav bar -> crystal-clear droplet lens!
-            hwBlurHolder = HardwareBackdropBlurNode(StrVault.m(1431864192, byteArrayOf(-57,-9,87,99,-59,44,-69,125,-103,-93,40,12,94,77,88)), (4.5f * density).coerceIn(6f, 14f))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            hwBlurHolder = AgslLiquidLensNode("agsl_droplet_lens", (2.2f * density).coerceIn(2.0f, 5.0f))
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            hwBlurHolder = HardwareBackdropBlurNode(StrVault.m(1431864192, byteArrayOf(-57,-9,87,99,-59,44,-69,125,-103,-93,40,12,94,77,88)), (3.2f * density).coerceIn(4f, 9f))
         }
     }
 
@@ -1614,10 +1719,16 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
                 bar.getLocationInWindow(barLoc)
                 val winX = barLoc[0].toFloat() + left.toFloat() + translationX
                 val winY = barLoc[1].toFloat() + top.toFloat() + translationY
-                val node = hwBlurHolder as? HardwareBackdropBlurNode
-                val lensZoom = if (isHeld) 1.12f else 1.04f
-                node?.recordAndDraw(canvas, width, height, theme.bgDeep1, zoom = lensZoom) { rc ->
-                    bar.drawLiveBackdropAligned(rc, winX, winY, 1f, 1f, fastMode = false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hwBlurHolder is AgslLiquidLensNode) {
+                    (hwBlurHolder as AgslLiquidLensNode).recordAndDraw(canvas, width, height, theme.bgDeep1, held = isHeld) { rc ->
+                        bar.drawLiveBackdropAligned(rc, winX, winY, 1f, 1f, fastMode = false)
+                    }
+                } else {
+                    val node = hwBlurHolder as? HardwareBackdropBlurNode
+                    val lensZoom = if (isHeld) 1.16f else 1.08f
+                    node?.recordAndDraw(canvas, width, height, theme.bgDeep1, zoom = lensZoom) { rc ->
+                        bar.drawLiveBackdropAligned(rc, winX, winY, 1f, 1f, fastMode = false)
+                    }
                 }
             } catch (_: Throwable) {
             } finally {
@@ -1638,58 +1749,38 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
             }
         }
 
-        // 2. Optical crystal droplet specular glaze (Dark / Default iOS 26)
+        // 2. Ultra-clear optical water droplet glaze (zero milky fog, pure glass sparkle!)
         glassTintPaint.isDither = true
-        glassTintPaint.shader = if (theme.isLight) {
-            LinearGradient(
-                0f, 0f, w, h,
-                intArrayOf(
-                    Color.argb(if (isHeld) 190 else 160, 255, 255, 255),
-                    LiquidGlassCatalog.withAlpha(theme.accent, if (isHeld) 0.14f else 0.10f),
-                    Color.argb(if (isHeld) 135 else 110, 255, 255, 255)
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        } else {
-            LinearGradient(
-                0f, 0f, w, h,
-                intArrayOf(
-                    Color.argb(if (isHeld) 92 else 68, 255, 255, 255),
-                    LiquidGlassCatalog.withAlpha(theme.accent, if (isHeld) 0.22f else 0.16f),
-                    Color.argb(if (isHeld) 38 else 26, 255, 255, 255)
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
+        glassTintPaint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(
+                Color.argb(if (isHeld) 68 else 48, 255, 255, 255),
+                Color.argb(8, 255, 255, 255),
+                Color.argb(if (isHeld) 44 else 30, 165, 224, 255)
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP
+        )
         canvas.drawPath(dropPath, glassTintPaint)
         canvas.restore()
 
-        // 3. Sharp optical Fresnel specular border
-        borderPaint.shader = if (theme.isLight) {
-            LinearGradient(
-                0f, 0f, w, h,
-                intArrayOf(
-                    Color.argb(250, 255, 255, 255),
-                    LiquidGlassCatalog.withAlpha(theme.accent, if (isHeld) 0.38f else 0.24f),
-                    Color.argb(215, 255, 255, 255)
-                ),
-                floatArrayOf(0f, 0.50f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        } else {
-            LinearGradient(
-                0f, 0f, w, h,
-                intArrayOf(
-                    Color.argb(if (isHeld) 235 else 195, 255, 255, 255),
-                    Color.argb(if (isHeld) 78 else 52, 255, 255, 255),
-                    Color.argb(if (isHeld) 165 else 115, 255, 255, 255)
-                ),
-                floatArrayOf(0f, 0.50f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
+        // 3. Prismatic optical Fresnel rim (bright top-left & bottom-right corners + subtle cyan/rose dispersion)
+        borderPaint.strokeWidth = (if (isHeld) 1.45f else 1.20f) * density
+        borderPaint.shader = SweepGradient(
+            w * 0.5f, h * 0.5f,
+            intArrayOf(
+                Color.argb(120, 110, 215, 255),
+                Color.argb(245, 255, 255, 255),
+                Color.argb(135, 165, 232, 255),
+                Color.argb(88, 255, 196, 225),
+                Color.argb(110, 125, 211, 252),
+                Color.argb(255, 255, 255, 255),
+                Color.argb(165, 224, 245, 255),
+                Color.argb(95, 255, 210, 230),
+                Color.argb(120, 110, 215, 255)
+            ),
+            floatArrayOf(0f, 0.125f, 0.25f, 0.375f, 0.50f, 0.625f, 0.75f, 0.875f, 1f)
+        )
         val half = borderPaint.strokeWidth * 0.5f
         canvas.drawRoundRect(
             boundsRect.left + half, boundsRect.top + half,
@@ -1732,7 +1823,6 @@ class LiquidGlassDrawable(
     private val instanceSnowSeed: Int = nextSnowInstanceSeed()
     private val rect = RectF()
     private val borderRect = RectF()
-    private val insetRect = RectF()
     private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1789,8 +1879,8 @@ class LiquidGlassDrawable(
 
     fun attachHostView(v: View) {
         hostViewRef = WeakReference(v)
-        // v294 Fix: Only register top-level SURFACE hosts (prevents 200+ nested dropdown cards leaking into hostViews!)
-        if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS && kind == GlassKind.SURFACE && (v.parent == null || !hasGlassSurfaceAncestor(v))) {
+        val topEligible = (kind == GlassKind.SURFACE || kind == GlassKind.ACTIVE || kind == GlassKind.BTN_DARK || kind == GlassKind.DANGER)
+        if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS && topEligible && (v.parent == null || !hasGlassSurfaceAncestor(v))) {
             LiveCardBackdropBlurEngine.registerHost(v)
         }
     }
@@ -2273,7 +2363,6 @@ class LiquidGlassDrawable(
         sheenPaint.isDither = true
         borderPaint.isDither = true
         rimPaint.isDither = true
-        rimPaint.shader = null
 
         val accent = theme.accent
         val sec = theme.sec
@@ -2336,513 +2425,303 @@ class LiquidGlassDrawable(
             return
         }
 
+        fun buildGlassBevelSweep(
+            hiCornerA: Int,
+            midCornerA: Int,
+            sideA: Int,
+            prismaticTint: Boolean = false
+        ): SweepGradient {
+            val cSide = if (prismaticTint) Color.argb(sideA, 175, 228, 255) else Color.argb(sideA, 255, 255, 255)
+            val cWarm = if (prismaticTint) Color.argb((sideA * 1.15f).toInt().coerceAtMost(255), 255, 205, 228) else Color.argb(sideA, 255, 255, 255)
+            return SweepGradient(
+                w * 0.5f, h * 0.5f,
+                intArrayOf(
+                    cSide,
+                    Color.argb(midCornerA, 255, 255, 255),
+                    Color.argb((sideA * 1.25f).toInt().coerceAtMost(255), 255, 255, 255),
+                    cWarm,
+                    cSide,
+                    Color.argb(hiCornerA, 255, 255, 255),
+                    Color.argb((midCornerA * 0.58f).toInt(), 255, 255, 255),
+                    cWarm,
+                    cSide
+                ),
+                floatArrayOf(0f, 0.125f, 0.25f, 0.375f, 0.50f, 0.625f, 0.75f, 0.875f, 1f)
+            )
+        }
+
         if (theme.isLight) {
-            // =========================================================================
-            // DEFAULT iOS 26 LIQUID GLASS (Light Daylight Crystal)
-            // 5-Property Formula:
-            //   1. GPU backdrop-blur-xl  2. Translucent bg-white/48 + bg-black/4 tint
-            //   3. Crisp border-white/80 + subtle contrast outline
-            //   4. Diagonal specular highlight (from-white/55 via-transparent to-white/22)
-            //   5. Full inner inset ring (ring-1 ring-inset ring-white/75)
-            // =========================================================================
+            // DEFAULT iOS 26 LIQUID GLASS: pure crystal-clear water glass (NOT milky opaque white!)
             when (kind) {
                 GlassKind.SURFACE -> {
-                    basePaint.color = Color.argb(122, 255, 255, 255)
+                    basePaint.color = Color.argb(38, 255, 255, 255)
                     tintPaint.shader = LinearGradient(
                         0f, 0f, w, h,
                         intArrayOf(
-                            Color.argb(135, 255, 255, 255),
-                            Color.argb(18, 255, 255, 255),
-                            Color.argb(64, 255, 255, 255)
-                        ),
-                        floatArrayOf(0f, 0.46f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    sheenPaint.shader = LinearGradient(
-                        0f, 0f, 0f, h * 0.34f,
-                        intArrayOf(Color.argb(110, 255, 255, 255), Color.TRANSPARENT),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(
-                            Color.argb(235, 255, 255, 255),
-                            Color.argb(38, 15, 23, 42),
-                            Color.argb(175, 255, 255, 255)
-                        ),
-                        floatArrayOf(0f, 0.52f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    rimPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(
-                            Color.argb(210, 255, 255, 255),
-                            Color.argb(15, 255, 255, 255),
-                            Color.argb(120, 255, 255, 255)
+                            Color.argb(56, 255, 255, 255),
+                            Color.argb(12, 255, 255, 255),
+                            Color.argb(34, 255, 255, 255)
                         ),
                         floatArrayOf(0f, 0.48f, 1f),
                         Shader.TileMode.CLAMP
                     )
+                    sheenPaint.shader = LinearGradient(
+                        0f, 0f, 0f, h * 0.24f,
+                        intArrayOf(Color.argb(42, 255, 255, 255), Color.TRANSPARENT),
+                        null,
+                        Shader.TileMode.CLAMP
+                    )
+                    borderPaint.shader = buildGlassBevelSweep(238, 195, 48, prismaticTint = true)
                 }
                 GlassKind.CARD -> {
-                    basePaint.color = Color.argb(96, 255, 255, 255)
+                    basePaint.color = Color.argb(30, 255, 255, 255)
                     tintPaint.shader = LinearGradient(
                         0f, 0f, w, h,
                         intArrayOf(
-                            Color.argb(115, 255, 255, 255),
-                            Color.argb(12, 15, 23, 42),
-                            Color.argb(54, 255, 255, 255)
+                            Color.argb(44, 255, 255, 255),
+                            Color.argb(8, 255, 255, 255),
+                            Color.argb(26, 255, 255, 255)
                         ),
                         floatArrayOf(0f, 0.50f, 1f),
                         Shader.TileMode.CLAMP
                     )
                     sheenPaint.shader = LinearGradient(
-                        0f, 0f, 0f, h * 0.28f,
-                        intArrayOf(Color.argb(85, 255, 255, 255), Color.TRANSPARENT),
+                        0f, 0f, 0f, h * 0.22f,
+                        intArrayOf(Color.argb(32, 255, 255, 255), Color.TRANSPARENT),
                         null,
                         Shader.TileMode.CLAMP
                     )
-                    borderPaint.shader = LinearGradient(
+                    borderPaint.shader = buildGlassBevelSweep(220, 175, 42, prismaticTint = false)
+                }
+                GlassKind.ACTIVE -> {
+                    basePaint.color = Color.argb(172, 10, 132, 255)
+                    tintPaint.shader = RadialGradient(
+                        w * 0.28f, h * 0.16f, maxOf(w, h).coerceAtLeast(1f) * 1.05f,
+                        intArrayOf(
+                            Color.argb(128, 116, 214, 255),
+                            Color.argb(82, 10, 132, 255),
+                            Color.argb(135, 0, 102, 235)
+                        ),
+                        floatArrayOf(0f, 0.52f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    sheenPaint.shader = LinearGradient(
+                        0f, 0f, 0f, h * 0.36f,
+                        intArrayOf(Color.argb(72, 255, 255, 255), Color.TRANSPARENT),
+                        null,
+                        Shader.TileMode.CLAMP
+                    )
+                    borderPaint.shader = buildGlassBevelSweep(245, 198, 72, prismaticTint = false)
+                }
+                GlassKind.BTN_DARK -> {
+                    basePaint.color = Color.argb(40, 255, 255, 255)
+                    tintPaint.shader = LinearGradient(
                         0f, 0f, w, h,
                         intArrayOf(
-                            Color.argb(225, 255, 255, 255),
-                            Color.argb(34, 15, 23, 42),
-                            Color.argb(155, 255, 255, 255)
+                            Color.argb(56, 255, 255, 255),
+                            Color.argb(10, 255, 255, 255),
+                            Color.argb(34, 255, 255, 255)
                         ),
                         floatArrayOf(0f, 0.50f, 1f),
                         Shader.TileMode.CLAMP
                     )
-                    rimPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(
-                            Color.argb(185, 255, 255, 255),
-                            Color.TRANSPARENT,
-                            Color.argb(95, 255, 255, 255)
-                        ),
-                        floatArrayOf(0f, 0.46f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                GlassKind.ACTIVE -> {
-                    // Authentic iOS 26 Translucent Apple-Blue Liquid Glass Button/Active Card
-                    basePaint.color = Color.argb(210, 0, 122, 255)
-                    tintPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(
-                            Color.argb(120, 125, 211, 252),
-                            Color.argb(60, 0, 122, 255),
-                            Color.argb(155, 59, 130, 246)
-                        ),
-                        floatArrayOf(0f, 0.48f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
                     sheenPaint.shader = LinearGradient(
-                        0f, 0f, w * 0.7f, h * 0.55f,
-                        intArrayOf(Color.argb(115, 255, 255, 255), Color.argb(18, 255, 255, 255), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.42f, 1f),
+                        0f, 0f, 0f, h * 0.30f,
+                        intArrayOf(Color.argb(46, 255, 255, 255), Color.TRANSPARENT),
+                        null,
                         Shader.TileMode.CLAMP
                     )
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(220, 255, 255, 255), Color.argb(95, 147, 197, 253), Color.argb(160, 255, 255, 255)),
-                        floatArrayOf(0f, 0.52f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    rimPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(165, 255, 255, 255), Color.TRANSPARENT, Color.argb(85, 255, 255, 255)),
-                        floatArrayOf(0f, 0.45f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
+                    borderPaint.shader = buildGlassBevelSweep(238, 192, 54, prismaticTint = true)
                 }
-                GlassKind.BTN_DARK -> {
-                    basePaint.color = Color.argb(115, 255, 255, 255)
+                GlassKind.DANGER -> {
+                    basePaint.color = Color.argb(176, 235, 58, 66)
                     tintPaint.shader = LinearGradient(
                         0f, 0f, w, h,
-                        intArrayOf(
-                            Color.argb(96, 255, 255, 255),
-                            Color.argb(18, 15, 23, 42),
-                            Color.argb(46, 255, 255, 255)
-                        ),
+                        intArrayOf(Color.argb(105, 255, 152, 156), Color.argb(45, 220, 38, 38), Color.argb(110, 175, 24, 34)),
                         floatArrayOf(0f, 0.50f, 1f),
                         Shader.TileMode.CLAMP
                     )
                     sheenPaint.shader = LinearGradient(
                         0f, 0f, 0f, h * 0.34f,
-                        intArrayOf(Color.argb(95, 255, 255, 255), Color.TRANSPARENT),
+                        intArrayOf(Color.argb(66, 255, 255, 255), Color.TRANSPARENT),
                         null,
                         Shader.TileMode.CLAMP
                     )
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(225, 255, 255, 255), Color.argb(38, 15, 23, 42), Color.argb(145, 255, 255, 255)),
-                        floatArrayOf(0f, 0.50f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    rimPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(165, 255, 255, 255), Color.TRANSPARENT, Color.argb(72, 255, 255, 255)),
-                        floatArrayOf(0f, 0.48f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                GlassKind.DANGER -> {
-                    basePaint.color = Color.argb(208, 225, 45, 57)
-                    tintPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(105, 255, 160, 165), Color.TRANSPARENT, Color.argb(120, 185, 28, 28)),
-                        floatArrayOf(0f, 0.50f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    sheenPaint.shader = LinearGradient(
-                        0f, 0f, 0f, h * 0.38f,
-                        intArrayOf(Color.argb(90, 255, 255, 255), Color.TRANSPARENT),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(215, 255, 220, 224), Color.argb(115, 248, 113, 113)),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
-                    rimPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(140, 255, 255, 255), Color.TRANSPARENT, Color.argb(60, 255, 255, 255)),
-                        floatArrayOf(0f, 0.50f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
+                    borderPaint.shader = buildGlassBevelSweep(235, 185, 68, prismaticTint = false)
                 }
                 GlassKind.SPHERE -> {
-                    basePaint.color = Color.argb(138, 255, 255, 255)
+                    basePaint.color = Color.argb(46, 255, 255, 255)
                     tintPaint.shader = RadialGradient(
-                        w * 0.32f, h * 0.24f, (w.coerceAtLeast(h) * 0.95f).coerceAtLeast(1f),
+                        w * 0.30f, h * 0.22f, maxOf(w, h).coerceAtLeast(1f) * 0.95f,
                         intArrayOf(
-                            Color.argb(185, 255, 255, 255),
-                            LiquidGlassCatalog.withAlpha(accent, 0.14f),
-                            Color.argb(28, 15, 23, 42)
+                            Color.argb(115, 255, 255, 255),
+                            Color.argb(24, 255, 255, 255),
+                            Color.argb(38, 160, 225, 255)
                         ),
                         floatArrayOf(0f, 0.55f, 1f),
                         Shader.TileMode.CLAMP
                     )
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(235, 255, 255, 255), Color.argb(44, 15, 23, 42)),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
+                    borderPaint.shader = buildGlassBevelSweep(242, 195, 56, prismaticTint = true)
                 }
                 GlassKind.NAV_BAR -> {
-                    basePaint.color = Color.argb(156, 255, 255, 255)
-                    tintPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(110, 255, 255, 255), Color.TRANSPARENT, Color.argb(65, 255, 255, 255)),
-                        floatArrayOf(0f, 0.5f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(235, 255, 255, 255), Color.argb(44, 15, 23, 42)),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
+                    basePaint.color = Color.argb(44, 255, 255, 255)
+                    borderPaint.shader = buildGlassBevelSweep(235, 185, 50, prismaticTint = true)
                 }
                 GlassKind.NAV_LENS -> {
-                    basePaint.color = Color.argb(148, 255, 255, 255)
-                    tintPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(155, 255, 255, 255), LiquidGlassCatalog.withAlpha(accent, 0.14f), Color.argb(95, 255, 255, 255)),
-                        floatArrayOf(0f, 0.52f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(245, 255, 255, 255), LiquidGlassCatalog.withAlpha(accent, 0.30f)),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
+                    basePaint.color = Color.argb(48, 255, 255, 255)
+                    borderPaint.shader = buildGlassBevelSweep(245, 200, 70, prismaticTint = true)
                 }
                 GlassKind.CHIP, GlassKind.M3_CHIP -> {
-                    basePaint.color = Color.argb(122, 255, 255, 255)
+                    basePaint.color = Color.argb(36, 255, 255, 255)
                     tintPaint.shader = LinearGradient(
                         0f, 0f, w, h,
-                        intArrayOf(Color.argb(92, 255, 255, 255), LiquidGlassCatalog.withAlpha(accent, 0.10f)),
+                        intArrayOf(Color.argb(48, 255, 255, 255), Color.argb(16, 255, 255, 255)),
                         null,
                         Shader.TileMode.CLAMP
                     )
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(220, 255, 255, 255), Color.argb(38, 15, 23, 42)),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
+                    borderPaint.shader = buildGlassBevelSweep(215, 165, 42, prismaticTint = false)
                 }
                 GlassKind.PREVIEW_BOX -> {
-                    basePaint.color = Color.argb(215, 10, 15, 30)
-                    borderPaint.shader = LinearGradient(
-                        0f, 0f, w, h,
-                        intArrayOf(Color.argb(180, 255, 255, 255), Color.argb(55, 15, 23, 42)),
-                        null,
-                        Shader.TileMode.CLAMP
-                    )
+                    basePaint.color = Color.argb(145, 8, 18, 36)
+                    borderPaint.shader = buildGlassBevelSweep(195, 145, 42, prismaticTint = false)
                 }
             }
             return
         }
 
-        // =========================================================================
-        // DARK iOS 26 LIQUID GLASS (Midnight Crystal — exact 5-property recipe!)
-        //   1. GPU backdrop-blur-xl  2. bg-white/10 translucent fill (zero opaque mud!)
-        //   3. border-white/22 crisp edge
-        //   4. Diagonal specular highlight (from-white/22 via-transparent to-white/6)
-        //   5. Full inner inset specular ring (ring-1 ring-inset ring-white/16)
-        // =========================================================================
+        // DARK iOS 26 LIQUID GLASS: smoked transparent glass + razor-sharp corner-lit SweepGradient bevels!
         when (kind) {
             GlassKind.SURFACE -> {
-                basePaint.color = Color.argb(22, 255, 255, 255) // ~8.5% white crystal fill
+                basePaint.color = Color.argb(82, 8, 12, 18)
                 tintPaint.shader = LinearGradient(
                     0f, 0f, w, h,
                     intArrayOf(
-                        Color.argb(46, 255, 255, 255), // from-white/18 specular corner
-                        Color.argb(10, 255, 255, 255), // via-transparent crystal center
-                        Color.argb(24, 255, 255, 255)  // to-white/9 subtle bottom-right bounce
-                    ),
-                    floatArrayOf(0f, 0.44f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                sheenPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h * 0.28f,
-                    intArrayOf(Color.argb(28, 255, 255, 255), Color.TRANSPARENT),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(
-                        Color.argb(128, 255, 255, 255), // bright light-catching top-left edge
-                        Color.argb(42, 255, 255, 255),  // subtle mid edge
-                        Color.argb(72, 255, 255, 255)   // crisp bottom-right refraction edge
-                    ),
-                    floatArrayOf(0f, 0.48f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                rimPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(
-                        Color.argb(88, 255, 255, 255),
-                        Color.argb(8, 255, 255, 255),
-                        Color.argb(42, 255, 255, 255)
+                        Color.argb(32, 255, 255, 255),
+                        Color.argb(6, 255, 255, 255),
+                        Color.argb(18, 255, 255, 255)
                     ),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP
                 )
+                sheenPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h * 0.22f,
+                    intArrayOf(Color.argb(20, 255, 255, 255), Color.TRANSPARENT),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+                borderPaint.shader = buildGlassBevelSweep(215, 165, 24, prismaticTint = true)
             }
             GlassKind.CARD -> {
-                basePaint.color = Color.argb(20, 255, 255, 255) // ~8% white fill
+                basePaint.color = Color.argb(48, 10, 15, 22)
                 tintPaint.shader = LinearGradient(
                     0f, 0f, w, h,
                     intArrayOf(
-                        Color.argb(38, 255, 255, 255),
-                        Color.argb(6, 255, 255, 255),
-                        Color.argb(20, 255, 255, 255)
-                    ),
-                    floatArrayOf(0f, 0.46f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                sheenPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h * 0.24f,
-                    intArrayOf(Color.argb(22, 255, 255, 255), Color.TRANSPARENT),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(
-                        Color.argb(104, 255, 255, 255),
-                        Color.argb(34, 255, 255, 255),
-                        Color.argb(58, 255, 255, 255)
+                        Color.argb(26, 255, 255, 255),
+                        Color.argb(4, 255, 255, 255),
+                        Color.argb(16, 255, 255, 255)
                     ),
                     floatArrayOf(0f, 0.48f, 1f),
                     Shader.TileMode.CLAMP
                 )
-                rimPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(
-                        Color.argb(68, 255, 255, 255),
-                        Color.TRANSPARENT,
-                        Color.argb(32, 255, 255, 255)
-                    ),
-                    floatArrayOf(0f, 0.45f, 1f),
+                sheenPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h * 0.20f,
+                    intArrayOf(Color.argb(16, 255, 255, 255), Color.TRANSPARENT),
+                    null,
                     Shader.TileMode.CLAMP
                 )
+                borderPaint.shader = buildGlassBevelSweep(190, 142, 22, prismaticTint = false)
             }
             GlassKind.ACTIVE -> {
-                // Luminous iOS 26 Blue Liquid Glass (translucent sapphire crystal + strong specular edge)
-                basePaint.color = Color.argb(128, 10, 132, 255)
-                tintPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
+                basePaint.color = Color.argb(158, 10, 132, 255)
+                tintPaint.shader = RadialGradient(
+                    w * 0.28f, h * 0.16f, maxOf(w, h).coerceAtLeast(1f) * 1.05f,
                     intArrayOf(
                         Color.argb(115, 100, 210, 255),
-                        Color.argb(68, 10, 132, 255),
-                        Color.argb(118, 99, 102, 241)
-                    ),
-                    floatArrayOf(0f, 0.48f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                sheenPaint.shader = LinearGradient(
-                    0f, 0f, w * 0.72f, h * 0.56f,
-                    intArrayOf(Color.argb(92, 255, 255, 255), Color.argb(14, 255, 255, 255), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.42f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(
-                        Color.argb(215, 255, 255, 255),
-                        Color.argb(112, 125, 211, 252),
-                        Color.argb(145, 255, 255, 255)
+                        Color.argb(72, 10, 132, 255),
+                        Color.argb(122, 0, 92, 218)
                     ),
                     floatArrayOf(0f, 0.52f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                rimPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(150, 255, 255, 255), Color.TRANSPARENT, Color.argb(72, 255, 255, 255)),
-                    floatArrayOf(0f, 0.46f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            GlassKind.BTN_DARK -> {
-                basePaint.color = Color.argb(28, 255, 255, 255) // crisp bg-white/11 pill
-                tintPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(
-                        Color.argb(42, 255, 255, 255),
-                        Color.argb(8, 255, 255, 255),
-                        Color.argb(22, 255, 255, 255)
-                    ),
-                    floatArrayOf(0f, 0.48f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                sheenPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h * 0.34f,
-                    intArrayOf(Color.argb(30, 255, 255, 255), Color.TRANSPARENT),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(122, 255, 255, 255), Color.argb(44, 255, 255, 255), Color.argb(76, 255, 255, 255)),
-                    floatArrayOf(0f, 0.50f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                rimPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(76, 255, 255, 255), Color.TRANSPARENT, Color.argb(38, 255, 255, 255)),
-                    floatArrayOf(0f, 0.48f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            GlassKind.DANGER -> {
-                basePaint.color = Color.argb(132, 239, 68, 68)
-                tintPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(95, 255, 148, 148), Color.argb(65, 220, 38, 38), Color.argb(115, 153, 27, 27)),
-                    floatArrayOf(0f, 0.50f, 1f),
                     Shader.TileMode.CLAMP
                 )
                 sheenPaint.shader = LinearGradient(
                     0f, 0f, 0f, h * 0.36f,
-                    intArrayOf(Color.argb(62, 255, 255, 255), Color.TRANSPARENT),
+                    intArrayOf(Color.argb(66, 255, 255, 255), Color.TRANSPARENT),
                     null,
                     Shader.TileMode.CLAMP
                 )
-                borderPaint.shader = LinearGradient(
+                borderPaint.shader = buildGlassBevelSweep(242, 192, 58, prismaticTint = false)
+            }
+            GlassKind.BTN_DARK -> {
+                basePaint.color = Color.argb(38, 14, 18, 26)
+                tintPaint.shader = LinearGradient(
                     0f, 0f, w, h,
-                    intArrayOf(Color.argb(205, 255, 198, 200), Color.argb(120, 248, 113, 113)),
+                    intArrayOf(
+                        Color.argb(34, 255, 255, 255),
+                        Color.argb(6, 255, 255, 255),
+                        Color.argb(22, 255, 255, 255)
+                    ),
+                    floatArrayOf(0f, 0.50f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                sheenPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h * 0.28f,
+                    intArrayOf(Color.argb(24, 255, 255, 255), Color.TRANSPARENT),
                     null,
                     Shader.TileMode.CLAMP
                 )
-                rimPaint.shader = LinearGradient(
+                borderPaint.shader = buildGlassBevelSweep(228, 178, 30, prismaticTint = true)
+            }
+            GlassKind.DANGER -> {
+                basePaint.color = Color.argb(152, 220, 38, 48)
+                tintPaint.shader = LinearGradient(
                     0f, 0f, w, h,
-                    intArrayOf(Color.argb(120, 255, 255, 255), Color.TRANSPARENT, Color.argb(56, 255, 255, 255)),
-                    floatArrayOf(0f, 0.48f, 1f),
+                    intArrayOf(Color.argb(95, 255, 145, 150), Color.argb(40, 220, 38, 38), Color.argb(115, 153, 27, 27)),
+                    floatArrayOf(0f, 0.50f, 1f),
                     Shader.TileMode.CLAMP
                 )
+                sheenPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h * 0.34f,
+                    intArrayOf(Color.argb(56, 255, 255, 255), Color.TRANSPARENT),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+                borderPaint.shader = buildGlassBevelSweep(225, 175, 52, prismaticTint = false)
             }
             GlassKind.SPHERE -> {
-                basePaint.color = Color.argb(32, 255, 255, 255)
+                basePaint.color = Color.argb(44, 14, 20, 28)
                 tintPaint.shader = RadialGradient(
-                    w * 0.34f, h * 0.22f, (w.coerceAtLeast(h) * 0.95f).coerceAtLeast(1f),
+                    w * 0.32f, h * 0.22f, maxOf(w, h).coerceAtLeast(1f) * 0.95f,
                     intArrayOf(
-                        Color.argb(95, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accent, 0.24f),
-                        Color.argb(22, 255, 255, 255)
+                        Color.argb(82, 255, 255, 255),
+                        Color.argb(16, 255, 255, 255),
+                        Color.argb(28, 100, 210, 255)
                     ),
                     floatArrayOf(0f, 0.54f, 1f),
                     Shader.TileMode.CLAMP
                 )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(165, 255, 255, 255), Color.argb(58, 255, 255, 255)),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
+                borderPaint.shader = buildGlassBevelSweep(225, 172, 34, prismaticTint = true)
             }
             GlassKind.NAV_BAR -> {
-                basePaint.color = Color.argb(46, 15, 23, 42)
-                tintPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(44, 255, 255, 255), Color.argb(14, 255, 255, 255), Color.argb(28, 255, 255, 255)),
-                    floatArrayOf(0f, 0.50f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(145, 255, 255, 255), Color.argb(46, 255, 255, 255), Color.argb(82, 255, 255, 255)),
-                    floatArrayOf(0f, 0.50f, 1f),
-                    Shader.TileMode.CLAMP
-                )
+                basePaint.color = Color.argb(148, 12, 16, 24)
+                borderPaint.shader = buildGlassBevelSweep(215, 170, 34, prismaticTint = true)
             }
             GlassKind.NAV_LENS -> {
-                basePaint.color = Color.argb(44, 255, 255, 255)
-                tintPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(86, 255, 255, 255), LiquidGlassCatalog.withAlpha(accent, 0.22f), Color.argb(38, 255, 255, 255)),
-                    floatArrayOf(0f, 0.52f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(215, 255, 255, 255), Color.argb(88, 255, 255, 255)),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
+                basePaint.color = Color.argb(38, 255, 255, 255)
+                borderPaint.shader = buildGlassBevelSweep(245, 198, 65, prismaticTint = true)
             }
             GlassKind.CHIP, GlassKind.M3_CHIP -> {
-                basePaint.color = Color.argb(28, 255, 255, 255)
+                basePaint.color = Color.argb(46, 12, 16, 24)
                 tintPaint.shader = LinearGradient(
                     0f, 0f, w, h,
-                    intArrayOf(Color.argb(44, 255, 255, 255), LiquidGlassCatalog.withAlpha(accent, 0.16f)),
+                    intArrayOf(Color.argb(32, 255, 255, 255), Color.argb(10, 255, 255, 255)),
                     null,
                     Shader.TileMode.CLAMP
                 )
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(115, 255, 255, 255), Color.argb(48, 255, 255, 255)),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
+                borderPaint.shader = buildGlassBevelSweep(195, 145, 26, prismaticTint = false)
             }
             GlassKind.PREVIEW_BOX -> {
-                basePaint.color = Color.argb(145, 6, 10, 24)
-                borderPaint.shader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(Color.argb(105, 255, 255, 255), Color.argb(45, 255, 255, 255)),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
+                basePaint.color = Color.argb(150, 6, 10, 18)
+                borderPaint.shader = buildGlassBevelSweep(165, 118, 26, prismaticTint = false)
             }
         }
     }
@@ -2888,14 +2767,7 @@ class LiquidGlassDrawable(
         val half = strokePx * 0.5f
         borderRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
         canvas.drawRoundRect(borderRect, (r - half).coerceAtLeast(0f), (r - half).coerceAtLeast(0f), borderPaint)
-        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.MATERIAL3 && rimPaint.shader != null) {
-            val inset = strokePx * 1.65f
-            if (rect.width() > inset * 3f && rect.height() > inset * 3f) {
-                insetRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset)
-                val ir = (r - inset).coerceAtLeast(0f)
-                canvas.drawRoundRect(insetRect, ir, ir, rimPaint)
-            }
-        }
+        // Single razor-sharp SweepGradient corner bevel — no double flat line!
 
         // 3. Single GPU blit for pre-baked snow + icicles + micro grey dots + procedural pine greenery (only when winter theme ON!)
         val decor = decorOverlayBmp
@@ -2945,7 +2817,7 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
         invalidate()
     }
 
-    private fun ensureLiquidMeshBitmap(fullW: Int, fullH: Int) {
+    private fun ensureOpticalWallpaper(fullW: Int, fullH: Int) {
         val key = theme.bgBase xor (theme.accent shl 1) xor (if (theme.isLight) 0x55AA else 0)
         if (cachedBmp != null && !cachedBmp!!.isRecycled && wCache == fullW && hCache == fullH && themeCacheKey == key) {
             return
@@ -2954,8 +2826,8 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
         hCache = fullH
         themeCacheKey = key
 
-        val bw = (fullW / 2).coerceIn(260, 620)
-        val bh = (fullH / 2).coerceIn(460, 1140)
+        val bw = (fullW / 2).coerceIn(280, 640)
+        val bh = (fullH / 2).coerceIn(500, 1200)
         try {
             val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
@@ -2963,7 +2835,6 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
             val h = bh.toFloat()
             val dim = maxOf(w, h)
 
-            // 1. Rich diagonal gradient base (indigo->violet dark, sky->pearl->lavender default)
             val baseP = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
                 shader = LinearGradient(
                     0f, 0f, w, h,
@@ -2974,60 +2845,52 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
             }
             c.drawRect(0f, 0f, w, h, baseP)
 
-            // 2. Layered colorful glowing mesh spheres so every glass panel visibly refracts color & light!
-            val orbP = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-            fun drawOrb(cx: Float, cy: Float, r: Float, col: Int, a0: Float, a1: Float) {
-                orbP.shader = RadialGradient(
+            val shapeP = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+            fun drawSoftBlob(cx: Float, cy: Float, r: Float, col: Int, a0: Float, a1: Float) {
+                shapeP.shader = RadialGradient(
                     cx, cy, r.coerceAtLeast(1f),
                     intArrayOf(
                         LiquidGlassCatalog.withAlpha(col, a0),
                         LiquidGlassCatalog.withAlpha(col, a1),
                         Color.TRANSPARENT
                     ),
-                    floatArrayOf(0f, 0.45f, 1f),
+                    floatArrayOf(0f, 0.55f, 1f),
                     Shader.TileMode.CLAMP
                 )
-                c.drawCircle(cx, cy, r, orbP)
+                c.drawCircle(cx, cy, r, shapeP)
+            }
+
+            fun drawGlassArc(yBase: Float, amp: Float, thick: Float, col1: Int, col2: Int) {
+                val p = Path().apply {
+                    moveTo(-w * 0.1f, yBase + amp)
+                    cubicTo(w * 0.28f, yBase - amp * 1.4f, w * 0.68f, yBase + amp * 1.3f, w * 1.1f, yBase - amp * 0.8f)
+                }
+                val arcP = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeCap = Paint.Cap.ROUND
+                    strokeWidth = thick
+                    shader = LinearGradient(0f, yBase - amp, w, yBase + amp, col1, col2, Shader.TileMode.CLAMP)
+                }
+                c.drawPath(p, arcP)
             }
 
             if (theme.isLight) {
-                // Default iOS 26 Daylight Wallpaper Mesh (vivid sky blue, aqua, lavender, pearl highlights)
-                drawOrb(w * 0.14f, h * 0.12f, dim * 0.54f, Color.rgb(56, 189, 248), 0.55f, 0.22f)
-                drawOrb(w * 0.88f, h * 0.24f, dim * 0.52f, Color.rgb(129, 140, 248), 0.50f, 0.20f)
-                drawOrb(w * 0.20f, h * 0.56f, dim * 0.50f, Color.rgb(96, 165, 250), 0.45f, 0.16f)
-                drawOrb(w * 0.82f, h * 0.72f, dim * 0.54f, Color.rgb(192, 132, 252), 0.42f, 0.15f)
-                drawOrb(w * 0.50f, h * 0.94f, dim * 0.48f, Color.rgb(56, 189, 248), 0.46f, 0.16f)
+                drawSoftBlob(w * 0.16f, h * 0.12f, dim * 0.48f, Color.rgb(56, 210, 255), 0.72f, 0.28f)
+                drawSoftBlob(w * 0.86f, h * 0.22f, dim * 0.44f, Color.rgb(99, 102, 241), 0.52f, 0.18f)
+                drawSoftBlob(w * 0.22f, h * 0.52f, dim * 0.46f, Color.rgb(34, 211, 238), 0.62f, 0.22f)
+                drawSoftBlob(w * 0.80f, h * 0.68f, dim * 0.48f, Color.rgb(14, 116, 234), 0.65f, 0.24f)
+                drawSoftBlob(w * 0.45f, h * 0.92f, dim * 0.45f, Color.rgb(125, 211, 252), 0.58f, 0.20f)
+                drawGlassArc(h * 0.16f, h * 0.06f, w * 0.13f, Color.argb(120, 255, 255, 255), Color.argb(95, 56, 189, 248))
+                drawGlassArc(h * 0.46f, -h * 0.07f, w * 0.15f, Color.argb(110, 14, 165, 233), Color.argb(115, 255, 255, 255))
+                drawGlassArc(h * 0.78f, h * 0.06f, w * 0.14f, Color.argb(110, 99, 102, 241), Color.argb(120, 125, 211, 252))
             } else {
-                // Dark iOS 26 Midnight Liquid Mesh (deep sapphire, indigo, electric violet, cyan highlights)
-                drawOrb(w * 0.15f, h * 0.10f, dim * 0.56f, Color.rgb(14, 165, 233), 0.52f, 0.20f)
-                drawOrb(w * 0.90f, h * 0.28f, dim * 0.54f, Color.rgb(124, 58, 237), 0.54f, 0.22f)
-                drawOrb(w * 0.14f, h * 0.62f, dim * 0.52f, Color.rgb(59, 130, 246), 0.44f, 0.16f)
-                drawOrb(w * 0.86f, h * 0.80f, dim * 0.54f, Color.rgb(168, 85, 247), 0.46f, 0.16f)
-                drawOrb(w * 0.48f, h * 0.40f, dim * 0.36f, Color.rgb(56, 189, 248), 0.24f, 0.08f)
-            }
-
-            // 3. Soft diagonal translucent wave ribbons for unmistakable frosted-glass refraction behind cards
-            val ribbonP = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeCap = Paint.Cap.ROUND
-            }
-            val wave = Path()
-            for (k in 0..2) {
-                wave.reset()
-                val y0 = h * (0.18f + k * 0.30f)
-                wave.moveTo(-w * 0.15f, y0 + h * 0.06f)
-                wave.cubicTo(
-                    w * 0.30f, y0 - h * 0.09f,
-                    w * 0.70f, y0 + h * 0.09f,
-                    w * 1.15f, y0 - h * 0.05f
-                )
-                ribbonP.strokeWidth = w * (0.16f - k * 0.02f)
-                ribbonP.color = if (theme.isLight) {
-                    if (k == 1) Color.argb(64, 255, 255, 255) else Color.argb(42, 59, 130, 246)
-                } else {
-                    if (k == 1) Color.argb(38, 125, 211, 252) else Color.argb(34, 139, 92, 246)
-                }
-                c.drawPath(wave, ribbonP)
+                drawSoftBlob(w * 0.18f, h * 0.10f, dim * 0.46f, Color.rgb(14, 165, 233), 0.48f, 0.18f)
+                drawSoftBlob(w * 0.88f, h * 0.26f, dim * 0.44f, Color.rgb(16, 185, 129), 0.36f, 0.12f)
+                drawSoftBlob(w * 0.14f, h * 0.56f, dim * 0.46f, Color.rgb(59, 130, 246), 0.44f, 0.16f)
+                drawSoftBlob(w * 0.84f, h * 0.78f, dim * 0.48f, Color.rgb(99, 102, 241), 0.46f, 0.16f)
+                drawGlassArc(h * 0.18f, h * 0.06f, w * 0.11f, Color.argb(95, 56, 189, 248), Color.argb(72, 16, 185, 129))
+                drawGlassArc(h * 0.48f, -h * 0.07f, w * 0.13f, Color.argb(82, 99, 102, 241), Color.argb(96, 56, 189, 248))
+                drawGlassArc(h * 0.80f, h * 0.06f, w * 0.12f, Color.argb(75, 16, 185, 129), Color.argb(92, 96, 165, 250))
             }
 
             val old = cachedBmp
@@ -3044,7 +2907,7 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
             canvas.drawColor(theme.bgBase)
             return
         }
-        ensureLiquidMeshBitmap(width, height)
+        ensureOpticalWallpaper(width, height)
         val bmp = cachedBmp
         if (bmp != null && !bmp.isRecycled) {
             dstRect.set(0f, 0f, width.toFloat(), height.toFloat())
@@ -3786,29 +3649,28 @@ class GyroRadarView(context: Context, private var theme: LiquidTheme) : View(con
                 floatArrayOf(0f, 0.70f, 1f),
                 Shader.TileMode.CLAMP
             )
-            outerRingPaint.color = if (theme.isLight) Color.argb(66, 15, 23, 42) else Color.argb(62, 255, 255, 255)
+            outerRingPaint.color = Color.argb(56, 255, 255, 255)
             outerRingPaint.strokeWidth = 1.5f * s
 
-            spinRingPaint.color = LiquidGlassCatalog.withAlpha(theme.accentBright, 0.88f)
+            spinRingPaint.color = LiquidGlassCatalog.withAlpha(theme.accentBright, 0.85f)
             spinRingPaint.strokeWidth = 1.8f * s
             spinRingPaint.pathEffect = DashPathEffect(floatArrayOf(22f * s, 14f * s, 6f * s, 14f * s), 0f)
 
-            midRingPaint.color = if (theme.isLight) Color.argb(52, 30, 41, 59) else Color.argb(48, 255, 255, 255)
+            midRingPaint.color = Color.argb(46, 255, 255, 255)
             midRingPaint.strokeWidth = 1.2f * s
             midRingPaint.pathEffect = DashPathEffect(floatArrayOf(4f * s, 5f * s), 0f)
 
-            innerRingPaint.color = LiquidGlassCatalog.withAlpha(theme.accent, 0.58f)
+            innerRingPaint.color = LiquidGlassCatalog.withAlpha(theme.accent, 0.55f)
             innerRingPaint.strokeWidth = 1.4f * s
 
-            axisPaint.color = if (theme.isLight) Color.argb(56, 15, 23, 42) else Color.argb(52, 255, 255, 255)
+            axisPaint.color = Color.argb(52, 255, 255, 255)
             axisPaint.strokeWidth = 1.1f * s
 
             horizonPaint.color = theme.accentBright
             horizonPaint.strokeWidth = 2.4f * s
 
             dotHaloPaint.color = LiquidGlassCatalog.withAlpha(theme.accent, 0.32f)
-            dotStrokePaint.color = if (theme.isLight) Color.rgb(15, 23, 42) else Color.WHITE
-            dotCorePaint.color = if (theme.isLight) theme.accent else Color.WHITE
+            dotStrokePaint.color = Color.WHITE
             dotStrokePaint.strokeWidth = 1.8f * s
         }
 
@@ -3986,9 +3848,6 @@ class StretchPreviewBoxView(context: Context, private var theme: LiquidTheme) : 
         val ow = (220f * density).coerceAtMost(width - 24f * density)
         val oh = (114f * density).coerceAtMost(height - 20f * density)
         outerRect.set(cx - ow * 0.5f, cy - oh * 0.5f, cx + ow * 0.5f, cy + oh * 0.5f)
-        outerPaint.color = if (theme.isLight) Color.argb(115, 15, 23, 42) else Color.argb(122, 255, 255, 255)
-        innerStrokePaint.color = if (theme.isLight) theme.accent else Color.WHITE
-        plusPaint.color = if (theme.isLight) Color.rgb(15, 23, 42) else Color.WHITE
         canvas.drawRoundRect(outerRect, 12f * density, 12f * density, outerPaint)
 
         var iw: Float
@@ -4088,7 +3947,6 @@ class CircularAvatarView(context: Context, private var theme: LiquidTheme) : Vie
             canvas.drawBitmap(bmp, drawMatrix, bmpPaint)
             return
         }
-        textPaint.color = if (theme.isLight) Color.rgb(15, 23, 42) else Color.WHITE
         textPaint.textSize = (min(width, height) * 0.42f).coerceAtLeast(24f)
         val fm = textPaint.fontMetrics
         val ty = height * 0.5f - (fm.ascent + fm.descent) * 0.5f
