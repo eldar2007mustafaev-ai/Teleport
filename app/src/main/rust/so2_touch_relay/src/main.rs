@@ -99,7 +99,7 @@ fn is_in_lower_right_aim_box(
     };
 
     // Full right-hand aim area (supports both thumb and 3/4-finger claw; left joystick stays 1:1)
-    screen_x >= 0.52 && screen_x <= 0.93 && screen_y >= 0.48 && screen_y <= 0.91
+    screen_x >= 0.50 && screen_x <= 0.90 && screen_y >= 0.24 && screen_y <= 0.88
 }
 
 fn is_non_game_window(line_lower: &str) -> bool {
@@ -210,7 +210,7 @@ fn spawn_display_and_game_monitor(natural_landscape: bool) {
                 deferred_by_finger = false;
 
                 let _ = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
-                let mon_cmd = r#"dumpsys window displays 2>/dev/null | grep -E "mCurrentRotation=|mRotation=|SurfaceOrientation:|cur=[0-9]+x[0-9]+" | head -n 6; dumpsys input_method 2>/dev/null | grep -m1 "mInputShown="; dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -n 6"#;
+                let mon_cmd = r#"dumpsys input 2>/dev/null | grep -m1 "SurfaceOrientation:"; dumpsys window displays 2>/dev/null | grep -E "mCurrentRotation=|cur=[0-9]+x[0-9]+" | head -n 10; dumpsys input_method 2>/dev/null | grep -m1 "mInputShown="; dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity" | head -n 4; dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -n 4"#;
                 let out = Command::new("sh").args(["-c", mon_cmd]).output();
                 if let Ok(o) = out {
                     let text = String::from_utf8_lossy(&o.stdout);
@@ -218,6 +218,9 @@ fn spawn_display_and_game_monitor(natural_landscape: bool) {
                     let mut current_focus_game = false;
                     let mut current_focus_non_game = false;
                     let mut focused_app_game = false;
+                    let mut top_resumed_game = false;
+                    let mut shade_open = false;
+                    let mut rot_from_input: Option<u8> = None;
                     let mut rot_from_token: Option<u8> = None;
                     let mut cur_is_landscape: Option<bool> = None;
 
@@ -226,29 +229,31 @@ fn spawn_display_and_game_monitor(natural_landscape: bool) {
                         if line.contains("mInputShown=true") {
                             ime_shown = true;
                         }
+                        if rot_from_input.is_none() && line.contains("SurfaceOrientation:") {
+                            rot_from_input = parse_rotation_token(line);
+                        }
                         if cur_is_landscape.is_none() {
                             if let Some(ls) = parse_landscape_from_cur_size(line) {
                                 cur_is_landscape = Some(ls);
                             }
                         }
-                        if rot_from_token.is_none() {
-                            if let Some(r) = parse_rotation_token(line) {
-                                rot_from_token = Some(r);
-                            }
+                        if rot_from_token.is_none() && line.contains("mCurrentRotation=") {
+                            rot_from_token = parse_rotation_token(line);
                         }
-                        if line.contains("mCurrentFocus") {
-                            let low = line.to_ascii_lowercase();
-                            let is_transient = low.contains("=null")
-                                || low.contains("notificationshade")
-                                || low.contains("statusbar")
-                                || low.contains("toast");
+                        let low = line.to_ascii_lowercase();
+                        if line.contains("topResumedActivity") || line.contains("mResumedActivity") {
                             if is_target_game_window(&low) {
+                                top_resumed_game = true;
+                            }
+                        } else if line.contains("mCurrentFocus") {
+                            if low.contains("notificationshade") || low.contains("statusbar") {
+                                shade_open = true;
+                            } else if is_target_game_window(&low) {
                                 current_focus_game = true;
-                            } else if !is_transient || is_non_game_window(&low) {
+                            } else if is_non_game_window(&low) {
                                 current_focus_non_game = true;
                             }
                         } else if line.contains("mFocusedApp") {
-                            let low = line.to_ascii_lowercase();
                             if is_target_game_window(&low) {
                                 focused_app_game = true;
                             }
@@ -258,7 +263,8 @@ fn spawn_display_and_game_monitor(natural_landscape: bool) {
                     let is_rot_land = |r: u8| -> bool {
                         if natural_landscape { (r & 1) == 0 } else { (r & 1) == 1 }
                     };
-                    let resolved_rot = match (cur_is_landscape, rot_from_token) {
+                    let best_rot_token = rot_from_input.or(rot_from_token);
+                    let resolved_rot = match (cur_is_landscape, best_rot_token) {
                         (Some(false), Some(r)) if !is_rot_land(r) => r,
                         (Some(false), _) => if natural_landscape { 1u8 } else { 0u8 },
                         (Some(true), Some(r)) if is_rot_land(r) => r,
@@ -272,10 +278,12 @@ fn spawn_display_and_game_monitor(natural_landscape: bool) {
                     last_rot = resolved_rot;
                     G_SURFACE_ROT.store(resolved_rot, Ordering::Relaxed);
 
-                    let saw_focus_info = current_focus_game || current_focus_non_game || focused_app_game;
+                    let saw_focus_info = current_focus_game || current_focus_non_game || focused_app_game || top_resumed_game;
                     let active_now = !ime_shown
+                        && !shade_open
                         && is_rot_land(resolved_rot)
-                        && (current_focus_game || (!current_focus_non_game && (focused_app_game || !saw_focus_info)));
+                        && !current_focus_non_game
+                        && (current_focus_game || top_resumed_game || focused_app_game || !saw_focus_info);
                     G_GAME_ACTIVE.store(active_now, Ordering::Relaxed);
                 }
             }
@@ -537,7 +545,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let mut short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
     let calc_chunk = |span: i32, c: &RelayTuningConfig, cs: f32| -> f32 {
         if c.chunk_px >= 1.0 {
-            return (c.chunk_px * cs).clamp(2.0 * cs, 60.0 * cs);
+            return (c.chunk_px * cs).clamp(2.0 * cs, 80.0 * cs);
         }
         let min_c = (12.0 * cs).round() as i32;
         let max_c = (34.0 * cs).round() as i32;
@@ -703,10 +711,11 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         continue;
                     }
 
-                    // micro_tele_stop_flush: smoothly flush any buffered pixels 14ms after finger pauses (zero post-flick stall!)
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 14
+                    // micro_tele_stop_flush: flush remaining chunk 26ms AFTER finger stops (never splits active swipes, zero post-flick stall!)
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 26
                         && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
                     {
+                        sl.last_spd_s = 0.0;
                         let sx = sl.accum_x.round() as i32;
                         let sy = sl.accum_y.round() as i32;
                         let nx = clamp_i(sl.virt_x + sx, dev.min_x + 1, dev.max_x - 1);
