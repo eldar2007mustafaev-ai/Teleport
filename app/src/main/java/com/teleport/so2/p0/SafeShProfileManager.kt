@@ -203,7 +203,6 @@ object SafeShProfileManager {
 
     @JvmStatic
     @JvmOverloads
-    @JvmStatic
     fun applyCleanAospInputPipeline(): Boolean {
         val cmds = listOf(
             "setprop debug.inputconsumer.resample 0",
