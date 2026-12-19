@@ -44,10 +44,10 @@ pub fn stabilize_delta_1x(
 
     if mag > 1e-4 && prev_mag > 1e-4 {
         let dot = (dx * sl.kalman_vx + dy * sl.kalman_vy) / (mag * prev_mag);
-        if mag <= (1.35 * cs) && prev_mag <= (2.40 * cs) && dot < -0.20 {
-            dx *= 0.15;
-            dy *= 0.15;
-        } else if mag <= (0.50 * cs) && dot < 0.50 {
+        if mag <= (1.15 * cs) && prev_mag <= (2.00 * cs) && dot < -0.35 {
+            dx *= 0.20;
+            dy *= 0.20;
+        } else if mag <= (0.40 * cs) && dot < 0.40 {
             dx *= 0.35;
             dy *= 0.35;
         }
