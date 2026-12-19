@@ -15,96 +15,77 @@ pub struct SnapDecision {
     pub sub_chunks: u8,
 }
 
-#[inline]
-fn smoothstep_hermite(edge0: f32, edge1: f32, x: f32) -> f32 {
-    if edge1 <= edge0 {
-        return if x >= edge1 { 1.0 } else { 0.0 };
-    }
-    let u = clamp_f((x - edge0) / (edge1 - edge0), 0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-struct TeleportChunkSpec {
-    chunk_px: f32,
-    chunk_v_px: f32,
-    micro_chunk_px: f32,
-    swipe_enter_spd: f32,
-    swipe_exit_spd: f32,
+struct FlickSpec {
+    max_flick_px: f32,
+    max_flick_ms: i64,
+    flick_enter_spd: f32,
+    flick_exit_spd: f32,
     cone_deg: f32,
-    axis_pull: f32,
     use_custom_gain: bool,
 }
 
 #[inline]
-fn resolve_spec(cfg: &RelayTuningConfig) -> TeleportChunkSpec {
+fn resolve_spec(cfg: &RelayTuningConfig) -> FlickSpec {
     match cfg.preset_id {
-        // 1: БРИТВА • ТЕЛЕПОРТ — жёсткий телепорт 112 px, микро-шаг 18 px, 0% ускорения
+        // 1: БРИТВА • ТЕЛЕПОРТ — цельный флик-телепорт в момент завершения флика (0% ускорения, 0 фиксации)
         1 => {
-            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 16.0, 220.0) } else { 112.0 };
-            TeleportChunkSpec {
-                chunk_px: c,
-                chunk_v_px: clamp_f(c * 0.50, 14.0, 96.0),
-                micro_chunk_px: clamp_f(c * 0.16, 12.0, 22.0),
-                swipe_enter_spd: 80.0,
-                swipe_exit_spd: 50.0,
-                cone_deg: cfg.snap_deg.max(10.0).min(13.0),
-                axis_pull: 0.68,
+            let max_px = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 40.0, 260.0) } else { 240.0 };
+            FlickSpec {
+                max_flick_px: max_px,
+                max_flick_ms: 46,
+                flick_enter_spd: 260.0,
+                flick_exit_spd: 175.0,
+                cone_deg: cfg.snap_deg.max(7.0).min(11.0),
                 use_custom_gain: false,
             }
         }
-        // 3: ЛИПКИЙ ХЕДШОТ — плотный телепорт 80 px, микро-шаг 14 px, ровная линия головы
+        // 3: ЛИПКИЙ ХЕДШОТ — чистый флик-телепорт + ровная горизонталь на флике, 0 фиксации после
         3 => {
-            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 14.0, 220.0) } else { 80.0 };
-            TeleportChunkSpec {
-                chunk_px: c,
-                chunk_v_px: clamp_f(c * 0.55, 14.0, 84.0),
-                micro_chunk_px: clamp_f(c * 0.17, 10.0, 18.0),
-                swipe_enter_spd: 85.0,
-                swipe_exit_spd: 55.0,
-                cone_deg: cfg.snap_deg.max(12.0).min(14.0),
-                axis_pull: 0.74,
+            let max_px = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 40.0, 260.0) } else { 160.0 };
+            FlickSpec {
+                max_flick_px: max_px,
+                max_flick_ms: 38,
+                flick_enter_spd: 300.0,
+                flick_exit_spd: 195.0,
+                cone_deg: cfg.snap_deg.max(9.0).min(12.0),
                 use_custom_gain: false,
             }
         }
-        // 4: КИБЕРСПОРТ • ROG — быстрые куски 68 px, микро-шаг 12 px
+        // 4: КИБЕРСПОРТ • ROG — срабатывает только на самых резких фликах, максимум свободы на переводках
         4 => {
-            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 12.0, 220.0) } else { 68.0 };
-            TeleportChunkSpec {
-                chunk_px: c,
-                chunk_v_px: clamp_f(c * 0.50, 12.0, 76.0),
-                micro_chunk_px: clamp_f(c * 0.18, 10.0, 16.0),
-                swipe_enter_spd: 90.0,
-                swipe_exit_spd: 55.0,
-                cone_deg: cfg.snap_deg.max(8.0).min(11.0),
-                axis_pull: 0.52,
+            let max_px = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 40.0, 260.0) } else { 140.0 };
+            FlickSpec {
+                max_flick_px: max_px,
+                max_flick_ms: 34,
+                flick_enter_spd: 350.0,
+                flick_exit_spd: 215.0,
+                cone_deg: cfg.snap_deg.max(5.0).min(9.0),
                 use_custom_gain: false,
             }
         }
-        // 5: АВТОПОДБОР — 96 px на 100% (40..160 px от ползунка), микро-шаг 16 px, 0% ускорения
+        // 5: АВТОПОДБОР — 180 px на 100% (ползунок 0..200% -> 80..260 px и чувствительность входа во флик)
         5 => {
-            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 16.0, 220.0) } else { 96.0 };
-            TeleportChunkSpec {
-                chunk_px: c,
-                chunk_v_px: clamp_f(c * 0.52, 14.0, 90.0),
-                micro_chunk_px: clamp_f(c * 0.16, 12.0, 20.0),
-                swipe_enter_spd: 85.0,
-                swipe_exit_spd: 52.0,
-                cone_deg: cfg.snap_deg.max(10.0).min(13.0),
-                axis_pull: 0.64,
+            let max_px = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 40.0, 260.0) } else { 180.0 };
+            let t = clamp_f((max_px - 80.0) / 180.0, 0.0, 1.0);
+            FlickSpec {
+                max_flick_px: max_px,
+                max_flick_ms: 36 + (t * 10.0) as i64,
+                flick_enter_spd: 360.0 - t * 110.0,
+                flick_exit_spd: 215.0 - t * 40.0,
+                cone_deg: cfg.snap_deg.max(7.0).min(10.0),
                 use_custom_gain: false,
             }
         }
-        // 6: СВОЙ КОНФИГ — точный размер кусков 0..220 px с ползунка, 0% ускорения
+        // 6: СВОЙ КОНФИГ — chunk_px = 0 выключает флик-куски (чистый 1:1), 2..260 = потолок цельного флика
         _ => {
-            let c = clamp_f(cfg.chunk_px, 0.0, 220.0);
-            TeleportChunkSpec {
-                chunk_px: c,
-                chunk_v_px: if c >= 2.0 { clamp_f(c * 0.52, 10.0, 100.0) } else { 0.0 },
-                micro_chunk_px: if c >= 10.0 { clamp_f(c * 0.16, 8.0, 22.0) } else { c },
-                swipe_enter_spd: 85.0,
-                swipe_exit_spd: 52.0,
-                cone_deg: clamp_f(cfg.snap_deg, 0.0, 14.0),
-                axis_pull: clamp_f(cfg.axis_lock_factor * 1.4, 0.0, 0.74),
+            let max_px = clamp_f(cfg.chunk_px, 0.0, 260.0);
+            let t = clamp_f((max_px - 40.0) / 220.0, 0.0, 1.0);
+            FlickSpec {
+                max_flick_px: max_px,
+                max_flick_ms: 34 + (t * 12.0) as i64,
+                flick_enter_spd: 360.0 - t * 110.0,
+                flick_exit_spd: 210.0 - t * 35.0,
+                cone_deg: clamp_f(cfg.snap_deg, 0.0, 12.0),
                 use_custom_gain: true,
             }
         }
@@ -116,38 +97,25 @@ pub fn shape_axis_and_deadzone(
     raw_dx: f32,
     raw_dy: f32,
     effective_dz: f32,
-    cfg: &RelayTuningConfig,
-    cs: f32,
-    swapped_hv_screen: bool,
-    v_level_scale: f32,
+    _cfg: &RelayTuningConfig,
+    _cs: f32,
+    _swapped_hv_screen: bool,
+    _v_level_scale: f32,
 ) -> (f32, f32) {
     let mag = (raw_dx * raw_dx + raw_dy * raw_dy).sqrt();
     if mag < effective_dz {
-        return (0.0, 0.0);
+        (0.0, 0.0)
+    } else {
+        (raw_dx, raw_dy)
     }
-    let spec = resolve_spec(cfg);
-    let (h, mut v) = if swapped_hv_screen { (raw_dy, raw_dx) } else { (raw_dx, raw_dy) };
-    let ah = h.abs();
-    let av = v.abs();
-
-    if spec.cone_deg > 0.5 && spec.axis_pull > 0.01 && v_level_scale > 0.05 && ah > av && ah >= (1.0 * cs) {
-        let deg = av.atan2(ah).to_degrees();
-        if deg <= spec.cone_deg {
-            let u = clamp_f(deg / spec.cone_deg, 0.0, 1.0);
-            let bell = 1.0 - smoothstep_hermite(0.35, 1.0, u);
-            let pull = clamp_f(bell * spec.axis_pull * v_level_scale, 0.0, 0.76);
-            v -= v * pull;
-        }
-    }
-
-    if swapped_hv_screen { (v, h) } else { (h, v) }
 }
 
-/// Pure Discrete Point-to-Point Teleport Chunks (Zero Smooth Leakage, Zero Accel, Zero Post-Flick Stall):
-/// - ZERO acceleration (strict 1.00x linear)
-/// - ZERO 1px smooth fallback inside the aim box
-/// - Latched swipe mode (hysteresis): emits ONLY full 68..112+ px atomic jumps in a single SYN_REPORT
-/// - Slow micro-aim mode (4+ slow packets): steps in crisp 12..18 px micro-teleports so head tracking never stalls
+/// End-of-Flick Atomic Teleport DSP for Standoff 2:
+/// - Normal tracking, micro-aim, spray control & smooth transfers: 0 ms pure 1:1 linear (0% accel, 0 chunk stutter)
+/// - Fast flicks (>= flick_enter_spd & >= 3px/pkt): silently captures the entire flick stroke
+/// - Flick completion (deceleration on target, direction change/transfer, 10-14ms stop timer, finger lift, or 180° cap):
+///   emits ONE single atomic SYN_REPORT teleport jump for the whole flick (exact 1.00x distance)
+///   and IMMEDIATELY returns to 0 ms 1:1 mode with ZERO post-flick fixation!
 #[inline]
 pub fn process_razor_delta(
     sl: &mut SlotState,
@@ -161,6 +129,7 @@ pub fn process_razor_delta(
     razor_chunk_px: f32,
     surface_rot: u8,
 ) -> SnapDecision {
+    let _ = razor_chunk_px;
     let mut dec = SnapDecision::default();
     if raw_dx == 0 && raw_dy == 0 {
         return dec;
@@ -185,6 +154,7 @@ pub fn process_razor_delta(
     let raw_spd_s = (raw_mag / cs) / dt_sec;
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
 
+    // Block only impossible hardware EMI spikes
     if cfg.spike_filter {
         let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y) as f32;
         let spike_limit = (short_span / 5.0).max(180.0 * cs);
@@ -194,7 +164,7 @@ pub fn process_razor_delta(
         }
     }
 
-    // Zero all acceleration, inertia, hard-brake, and settle-lock states
+    // Hard-zero ALL acceleration, inertia, hard-brake, and post-flick fixation states
     sl.tap_lock_broken = true;
     sl.anchor_broken = true;
     sl.pending_hard_brake = false;
@@ -211,36 +181,12 @@ pub fn process_razor_delta(
     sl.noise_acc_y = 0.0;
     sl.inertia_vx = 0.0;
     sl.inertia_vy = 0.0;
-    sl.boost_ema = 0.0;
 
     let natural_landscape = (dev.max_x - dev.min_x) > (dev.max_y - dev.min_y);
     let swapped = if natural_landscape { false } else { (surface_rot & 1) == 1 };
 
-    let v_raw = if swapped { raw_dx as f32 } else { raw_dy as f32 };
-    let h_raw = if swapped { raw_dy as f32 } else { raw_dx as f32 };
-    let diag_ratio = if h_raw.abs() > 0.1 { v_raw.abs() / h_raw.abs() } else { 1.0 };
-
-    if v_raw == 0.0 || (h_raw.abs() >= (1.5 * cs) && diag_ratio <= 0.34) {
-        sl.v_intent_accum *= (-dt_sec / 0.014_f32).exp();
-    } else if sl.v_intent_accum == 0.0 || (v_raw * sl.v_intent_accum) > 0.0 {
-        sl.v_intent_accum = clamp_f(sl.v_intent_accum + v_raw, -24.0 * cs, 24.0 * cs);
-    } else {
-        sl.v_intent_accum = v_raw * 0.5;
-    }
-
-    let diag_rel = smoothstep_hermite(0.24, 0.44, diag_ratio);
-    let v_rel = smoothstep_hermite(4.0 * cs, 10.0 * cs, sl.v_intent_accum.abs()).max(diag_rel);
-    let v_level_scale = 1.0 - v_rel;
-
-    let (mut t_dx, mut t_dy) = shape_axis_and_deadzone(
-        raw_dx as f32,
-        raw_dy as f32,
-        0.0,
-        cfg,
-        cs,
-        swapped,
-        v_level_scale,
-    );
+    let mut t_dx = raw_dx as f32;
+    let mut t_dy = raw_dy as f32;
 
     if spec.use_custom_gain {
         let gx = clamp_f(cfg.gain * cfg.gain_x, 0.50, 1.90);
@@ -255,110 +201,107 @@ pub fn process_razor_delta(
     }
 
     let cur_mag = (t_dx * t_dx + t_dy * t_dy).sqrt();
-    let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
-    let is_reversal = sl.moved_once
-        && cur_mag >= (2.0 * cs)
-        && prev_mag >= (2.0 * cs)
-        && ((t_dx * sl.last_dx + t_dy * sl.last_dy) / (cur_mag * prev_mag)) < -0.50;
-
-    // Hysteresis between full-chunk teleport mode and crisp micro-chunk mode:
-    // Never drops to smooth 1px on a single slow packet!
-    if !sl.moved_once || sl.last_hw_move_us == 0 {
-        sl.last_spd_s = raw_spd_s;
-        sl.slow_track_streak = if raw_spd_s < spec.swipe_exit_spd { 2 } else { 0 };
-    } else if raw_spd_s >= spec.swipe_enter_spd {
-        sl.slow_track_streak = 0;
-        sl.last_spd_s = sl.last_spd_s * 0.55 + raw_spd_s * 0.45;
-    } else if raw_spd_s < spec.swipe_exit_spd {
-        sl.slow_track_streak = sl.slow_track_streak.saturating_add(1);
-        sl.last_spd_s = sl.last_spd_s * 0.65 + raw_spd_s * 0.35;
+    let ema_spd = if !sl.moved_once || sl.last_hw_move_us == 0 {
+        raw_spd_s
     } else {
-        sl.last_spd_s = sl.last_spd_s * 0.70 + raw_spd_s * 0.30;
-    }
+        sl.last_spd_s * 0.45 + raw_spd_s * 0.55
+    };
+    sl.last_spd_s = ema_spd;
 
     breathe_contact_aux(sl, dev, now_ms);
     sl.last_hw_move_ms = now_ms;
     sl.last_hw_move_us = sample_us;
 
-    if is_reversal {
-        if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
-        if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
-    }
+    let max_flick_px = spec.max_flick_px * cs;
+    let flick_enabled = max_flick_px >= (20.0 * cs);
 
-    sl.accum_x += t_dx;
-    sl.accum_y += t_dy;
+    let mut fired_flick_teleport = false;
 
-    let full_h = if spec.chunk_px >= 2.0 {
-        spec.chunk_px * cs
-    } else if cfg.crisp_chunk_mode && razor_chunk_px >= (2.0 * cs) {
-        razor_chunk_px.min(220.0 * cs)
+    if flick_enabled {
+        let in_flick = sl.settle_start_ms > 0;
+
+        if !in_flick {
+            // Enter flick-capture ONLY on real fast flicks (both high speed AND >= 3px packet so 240Hz 1-2px micro-aim stays 0ms 1:1!)
+            let start_flick = raw_spd_s >= spec.flick_enter_spd
+                && raw_mag >= (3.0 * cs)
+                && ema_spd >= (spec.flick_enter_spd * 0.85);
+
+            if start_flick {
+                sl.settle_start_ms = now_ms;
+                sl.boost_ema = ema_spd.max(raw_spd_s);
+                if cur_mag > 1e-4 {
+                    sl.smooth_dir_x = t_dx / cur_mag;
+                    sl.smooth_dir_y = t_dy / cur_mag;
+                }
+                sl.accum_x += t_dx;
+                sl.accum_y += t_dy;
+                sl.prev_speed = sl.last_speed;
+                sl.last_speed = raw_mag;
+                sl.last_dx = t_dx;
+                sl.last_dy = t_dy;
+                return dec;
+            }
+            // Otherwise: normal 0ms 1:1 linear tracking / micro-aim / spray / transfer!
+            sl.accum_x += t_dx;
+            sl.accum_y += t_dy;
+        } else {
+            // Currently capturing a fast flick -> check if the flick just FINISHED!
+            sl.accum_x += t_dx;
+            sl.accum_y += t_dy;
+
+            let peak_spd = sl.boost_ema.max(ema_spd);
+            sl.boost_ema = peak_spd;
+
+            let acc_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
+            let flick_age_ms = now_ms - sl.settle_start_ms;
+
+            let dir_changed = if cur_mag >= (1.5 * cs) && (sl.smooth_dir_x != 0.0 || sl.smooth_dir_y != 0.0) {
+                let dot = (t_dx * sl.smooth_dir_x + t_dy * sl.smooth_dir_y) / cur_mag;
+                dot < 0.35
+            } else {
+                false
+            };
+
+            let decel_finished = ema_spd < (peak_spd * 0.48) || raw_spd_s < spec.flick_exit_spd;
+            let time_cap_hit = flick_age_ms >= spec.max_flick_ms;
+            let dist_cap_hit = acc_mag >= max_flick_px;
+
+            if !decel_finished && !dir_changed && !time_cap_hit && !dist_cap_hit {
+                // Flick still in flight -> stay silent so crosshair teleports cleanly at the end!
+                sl.prev_speed = sl.last_speed;
+                sl.last_speed = raw_mag;
+                sl.last_dx = t_dx;
+                sl.last_dy = t_dy;
+                return dec;
+            }
+
+            // FLICK COMPLETED -> fire ONE atomic teleport chunk for the full accumulated flick,
+            // then immediately clear flick state (ZERO post-flick fixation -> instant transfers!)
+            sl.settle_start_ms = 0;
+            sl.boost_ema = 0.0;
+            sl.smooth_dir_x = 0.0;
+            sl.smooth_dir_y = 0.0;
+            fired_flick_teleport = true;
+
+            // Gentle head-line wobble trim ONLY on clean horizontal flicks (never fights diagonal/balcony/spray)
+            if spec.cone_deg > 0.5 && acc_mag >= (14.0 * cs) {
+                let (ah, av) = if swapped { (sl.accum_y.abs(), sl.accum_x.abs()) } else { (sl.accum_x.abs(), sl.accum_y.abs()) };
+                if ah > av && av <= (12.0 * cs) && av.atan2(ah).to_degrees() <= spec.cone_deg {
+                    if swapped {
+                        sl.accum_x *= 0.25;
+                    } else {
+                        sl.accum_y *= 0.25;
+                    }
+                }
+            }
+        }
     } else {
-        0.0
-    };
-
-    let mut emit_fx = sl.accum_x;
-    let mut emit_fy = sl.accum_y;
-    let mut chunk_fired = false;
-
-    if full_h >= (2.0 * cs) {
-        let in_micro_mode = sl.slow_track_streak >= 4 && sl.last_spd_s < spec.swipe_enter_spd;
-        let step_h = if in_micro_mode {
-            (spec.micro_chunk_px * cs).max(8.0 * cs).min(full_h)
-        } else {
-            full_h
-        };
-        let step_v = if in_micro_mode {
-            (step_h * 0.75).max(6.0 * cs)
-        } else if spec.chunk_v_px >= 2.0 {
-            spec.chunk_v_px * cs
-        } else {
-            (full_h * 0.52).max(12.0 * cs)
-        };
-
-        let (acc_h, acc_v) = if swapped { (sl.accum_y, sl.accum_x) } else { (sl.accum_x, sl.accum_y) };
-        let abs_h = acc_h.abs();
-        let abs_v = acc_v.abs();
-
-        let hit_h = abs_h >= step_h;
-        let hit_v = abs_v >= step_v;
-
-        if !hit_h && !hit_v {
-            // Completely silent until full teleport step fills -> ZERO smooth gliding!
-            sl.prev_speed = sl.last_speed;
-            sl.last_speed = raw_mag;
-            sl.last_dx = t_dx;
-            sl.last_dy = t_dy;
-            return dec;
-        }
-
-        let eh = if hit_h {
-            let n = (abs_h / step_h).floor().max(1.0);
-            (n * step_h).copysign(acc_h)
-        } else {
-            0.0
-        };
-        let ev = if hit_v {
-            let n = (abs_v / step_v).floor().max(1.0);
-            (n * step_v).copysign(acc_v)
-        } else if hit_h && v_level_scale > 0.45 && abs_v <= (5.0 * cs) {
-            if swapped { sl.accum_x = 0.0; } else { sl.accum_y = 0.0; }
-            0.0
-        } else {
-            0.0
-        };
-
-        if swapped {
-            emit_fy = eh;
-            emit_fx = ev;
-        } else {
-            emit_fx = eh;
-            emit_fy = ev;
-        }
-        chunk_fired = true;
+        sl.accum_x += t_dx;
+        sl.accum_y += t_dy;
     }
 
-    let sx = emit_fx.round() as i32;
-    let sy = emit_fy.round() as i32;
+    let sx = sl.accum_x.round() as i32;
+    let sy = sl.accum_y.round() as i32;
     if sx == 0 && sy == 0 {
         return dec;
     }
@@ -380,7 +323,7 @@ pub fn process_razor_delta(
         dec.should_emit = true;
         dec.step_x = nx - sl.virt_x;
         dec.step_y = ny - sl.virt_y;
-        dec.fired_jerk = chunk_fired;
+        dec.fired_jerk = fired_flick_teleport;
         dec.sub_chunks = 1;
         dec.arm_hard_brake = false;
         dec.arm_rebound_clamp = false;
@@ -399,11 +342,10 @@ pub fn settle_exact_remainder(
     let _ = strict_1x;
     let cs = dev.coord_scale.max(0.5);
     let _ = drain_kalman_residual(sl);
-    // Flush full unfinished flick on finger lift (up to 220 px) in 1 instant landing jump
-    let rem_x = clamp_f(sl.accum_x, -220.0 * cs, 220.0 * cs);
-    let rem_y = clamp_f(sl.accum_y, -220.0 * cs, 220.0 * cs);
-    let rem_mag = (rem_x * rem_x + rem_y * rem_y).sqrt();
-    let recently_moving = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 45;
+    // Finger lifted right at the end of a flick -> fire the complete flick in ONE atomic jump!
+    let rem_x = clamp_f(sl.accum_x, -320.0 * cs, 320.0 * cs);
+    let rem_y = clamp_f(sl.accum_y, -320.0 * cs, 320.0 * cs);
+    let recently_moving = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 55;
 
     sl.accum_x = 0.0;
     sl.accum_y = 0.0;
@@ -415,10 +357,14 @@ pub fn settle_exact_remainder(
     sl.micro_debt_y = 0.0;
     sl.noise_acc_x = 0.0;
     sl.noise_acc_y = 0.0;
+    sl.settle_start_ms = 0;
+    sl.boost_ema = 0.0;
+    sl.smooth_dir_x = 0.0;
+    sl.smooth_dir_y = 0.0;
     sl.last_spd_s = 0.0;
     sl.slow_track_streak = 0;
 
-    if !recently_moving || rem_mag < (4.0 * cs) {
+    if !recently_moving || (rem_x.abs() < 0.5 && rem_y.abs() < 0.5) {
         return None;
     }
     let nx = clamp_i(sl.virt_x + rem_x.round() as i32, dev.min_x + 1, dev.max_x - 1);
