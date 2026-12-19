@@ -226,6 +226,8 @@ object SafeShProfileManager {
         return ok
     }
 
+    @JvmStatic
+    @JvmOverloads
     fun applyCleanBigMatSens(pointerSpeed: Int = 5): Boolean {
         val spd = pointerSpeed.coerceIn(-7, 7)
         val cmds = listOf(

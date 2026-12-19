@@ -26,6 +26,14 @@ import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
+import java.io.ByteArrayInputStream;
+import java.security.KeyFactory;
+import java.security.MessageDigest;
+import java.security.PrivateKey;
+import java.security.cert.CertificateFactory;
+import java.security.spec.PKCS8EncodedKeySpec;
+import javax.net.ssl.KeyManager;
+import javax.net.ssl.KeyManagerFactory;
 
 import okhttp3.CertificatePinner;
 import okhttp3.Handshake;
@@ -161,6 +169,34 @@ final class NetSecurityGuard {
         return true;
     }
 
+    private static final String VPS_CA_XB64 = "Nhv43aLoDCNKUB2bssDlBS1PZoGLv7SZfkMgIoqryNjzAjZTbq2+4+LJFDpWVZi56usuEjlQcpnc25l7IVJpf4GP+OkZOWR8kZKO7/MDKEZgqb/J98w6OlJ/iKSN4BAdDF5flYzH6yskPyxtkrPm2x8zNRhGjL7CwBQ1SlGhj63v4zhJeU6K1cfP6RkSVEb8ksjPBSY3TV+qo+flc2hMSGG3s+efMCduZkeQrM7LHAZGEoi0pfv0Fkd2ZYym4+PbFSBXcYKnzJUNDjB0Zb6Ty/0xBzNVCpWi2dgvW1ZWy43L08I3CE9AiaLO2vsEA1Z/goS25O4fO1Vim6zJkwsjOGx3opfo7wIlbFd/mabWxXwOXmrz9Iz12WMiOHH0h7GW1hBBIVeEkLGWyToSVkHmtu3LHTIdSwviyszeK1M3WEStt8XAPxt6TLqMnqyDNxxFXoGmwfX0LR1nH4efzpt5BXE9W4CFv918Cx1nQZG1qfgRV0lze7mXx+snGk1Tjc6mzNoPHkFruo7CxtcdIHVYm7vC63ErFmhwspzD8ncDe0lY3L/99Q4EUhp2p83n5iQhJF681Mfy9WMFZhSyrfOK9AM3VB+nhrHzFCklK06FicTILR1KTXaasvH8CgxLT6L3gcO/CQN4RPaoifLQJDkmQaes7O3tIkkja6W1/MgHICVdT4+l+5h8DHQvBbG92/onCGcTsOjI9fw1IDlqq6/yq4wBNBp1+4vSxfgLSCZQqJvR7DQnOnMPtpHd+y0rZ1hst8e6iGAYaEiwuITU/j4Ydh3zrNbc2C4tXFSdi+jQeWpOXBqj5dnOKCE/enWVs9DrITN/Ym2Xu6T0D1xdQ4aGrcz0FyN/GqCW5vreGgFEdaSz8MRwNTtaTaGt3/sjEkVdXZSS3vlAIVdue5q81uU2LlhW9YmN/903MXh7jI/a191rHFRztpjK9hA6DVx2grPr5RAtUlJ4mJKr6w88RmaAjbO5+BFfTSOHsI/a6x4QImiao8fjyA84VQeHr8n2AVdXd2G5wPvhBDFxRFydvPeEIFl2f4imrd+GFAk/cInX4Ob+EhxhbPm4jtTnOUAjAYKCzOgEIUZuY+Kj2Nh+MEARcK6w7OAGAzl1h66ZyNJhOE0TtaHm1tcgQERlpp7w6hRvVHBXs7+5zXxpEnVAk4P++HlQNnptrcym1j4pfVexq7bQ1z0Tfnr+g+rX1nMVQFep2tKTDGoYdwKRqMjqNCVZUmm6ufj2EAtqFjSJwKDeGCtKTq23l/T0ACl6XKyF5sOTISZkQK3Fz/16OSlac6KayIR1EG9Md76Eyt4rInN2ub2a8voAXVwYp5eyl4oDNGh2uqzXlN49NSQEgIjiywcHRVAAvKHj+yYAZHhls4Sqxx8pYWuVi9HB8BsnV16rttLT+D4BRkr6hbT13WRybX3k277xKSolbEi4ltb9AUgxb3i3nebxPiJ8bPDus9n0ATRCYLLU6qjubTMZA+DFqo8EEj82dpW93uACKj1cbJLfvIFmSw8=";
+    private static final String VPS_CRT_XB64 = "JQjrzrH7HzBZQw6IodP2Fj5cdZKYrKeKbVAzMZm428v4ASVAfbCp8PHaBylFRouq3YUDHwNDTIaIpfsdJHlobZu2sOg4QE1gooWn/OAQO1Vzuqza5N8pKUFsm7ee8wMOH01Mhp/U+Dg3LD9+gaD1yAwgJgtVn63R0wcmWUKynL788Ctaal2ZxtTc+goBR1XvgdvcFjUkXky5sPT2YHtfW0CkoPSMIDVDcVeDgcnYDxVVAZunhOjnBCVldqG19fDIBjNEYpG03NseHSNndq2A2O4iFCBGGYayxso9OCV12K2v6cohEkhNsJeo5+YFUUV8i4TR4OUrWUNxmLza5QQzLjxshKfr+C0Qd0hliovI4B4pUXK3ubjv/zULJm+9nOSF/xI8alSIm8TS4Csndk+IttT5YxwUYkn1g9aGDSIhcRaFjLfJGCxOYbiXjOPBAwRbDqC9pt/KAyhySoSu+vAgB2JyapOu8pU6JiQ7bImC5OwWP3h3aaKixdMbPGFbnoqe58YVAkRpjaTKvZkYJURA7ZzwxWQvPW5+lLLW1TAhajtCz5XWhSgNTURcir68zisFLVGwv4ri6C8YdgeNvqbV+AMWa3eKs8iDBR4BeRSSj6nqAUcmS2yBhcruMRp4fOX6gPWscjhPSbuJm++SNThweOin+fyYE11VEq+w94AeFDg5HZOPro8+E1Q0d+CN1JNwTFcOhqnc4OV2MmkQ57fF49AkXgkPnrSn0+QXHUERu8nIhWUFQ1pSgrnw5jIaY2YA+IDf1RUUaXrll4246BgGb06+j+u7xSYjT36yq+6CCAJDMU+Q9uiPDSgGTWH9oOXyGjRXdEarkMXUED9wc5DDuuzgMTJfdJu2587ZEiBXcO+o1/cCCChtQoGw3PYTMCNaTI+30vFTN1Zfao2o9+YDLk1zlIShyucFUFp/6qH19sgZMkRhj47r4zgAOyRXlq7YyS9BcTgQvdP59WseUXmXm6nj5CQyTzCfo6DL7AAgVViapuaDxTsPY0OfiM3wOSoZaRWsot/AKDRCXkq7oMDsHR9+R7ungM2eN01ceoWC1M7pCiVCbZy7ndXrJQh0TfaJ7v4hOSN+W42a9MoDP2MBZZ6wv+YkG3tjk7y+s+ILTVB8l8HZzcAoDVh376vb/zshGS5MiJHy9SF6IWYbitC32RI3QVVCpYzx4zM/Yn6mhJ3KwH4iKVGTn+Lq+TIOWRTvvsKHKSguTR65ksTBexwreh29krCPPDQiSieLuN3DMTx8Z46Hh+7sciNEbr7fqPbfKw5td6+z6vxnKgc9QITJ5/EvQEBYWqCD49YcD3walLyP9MguTHJIr7qOhOMWAk1u4bj5i90tXGNUkszY+zAbKG1ooITk+244KGptorHU4CYAeA+1m5HO0DcnblSemtzN+BJRak2AsNTi+H1hc3Xxx6GCJz4YRkmolOeMdBdSBHWcl/TtJUBcApamvPuWLSh5C+ec/t3cCSZNcricxOg3dwE9RffJ3okgRFhYH864stURACVAQKSS4tQpKXUNg8SVzMwxXiEz99q9oIMOKkUCnL3H4hoKIElmlLizlnlcPwU=";
+    private static final String VPS_KEY_XB64 = "CZbzbK+Ja3YsOhbQU/gVmUQlBuP42L8UdeQfiOFkob+ZdtUzDOgI0GWCIbHJXtph8OIFx1uqdzFaAv0iaZ5r2L7ixz14H2u709G8t9Gl1rjonNBhV3rCH/MCQMzxHGm5mYfGYTQ9qPfNLcuX06B3HhkoMx71w8Ee4ErYF2F5EGo5hcrPV8Y3i3evpwOIDw3NeOvto+YyNlnZR5HXGffHOAWQIuD26SmKmCm2nTCC0fM7n0ORCikfX+N+rkOJTxv3rWFbhcYSXSBKZxtSLnao6eOp0KGiQ6TCJuLyPhpYGdvsSxcOHMZo4WJsROsjxyWyNafT8htXSHqr04JFeEwHPFz2aWZSWY1pA1cTH0KHvukgmktTE4H4rlgD4HypOyssMuIAoi+VyaWAnH5YtxHzz0dHZeuAo2L8sdX2u+qvCg1jkcjefLK0QbgSVenXl7gy+SUx4lHg0pXhbvWfRFJrxYVywRyZsTl3CGRplCY/CF+vcoJL0EOgJ2SX6b/ps/xc4mx1I4FpUYUEIaH1/FbmmmGU2tI0HBXVZEpswCev7Uq6z2zWNx+iH47pGDMQn1DF2Ah6/6u2dF+eK+ydOaAIPv0OQWoXnRF8U2jBIWGQm6sAVR2CRt5TPBvEl8R59TNnmWltn11B4bccc3X2UrANSX1B11aG+bPOGQfvi3WQdAcRRDpfb5lOY6XgjpmYNOrbpkveddpcFLIaACp23RUtV/rrh7QnZ80Em2blZfgk8swoBWeVi48ihlpPN/MDJ6X5tVmM+vRSwPBJLAxyTO8YCHAg15RoRLmgYyGyhYpu22mFbulHWBj296ILlsYTxVE9ckMkDO3EYEjk2CYtXLZlzX2esyPUD4MdxiJgacmnvqSWR1c8R4UyrOMg2jMjj46EveKZNMCsZcvsfl/BoM8guqUzhsBcOZuRhIXKppud091oaL5GHT2NwbC0hQUsEp3G5Iy6F2nJeT0lPZeJgsYlUrGMACXBfSsd1zQlGC07a0eUau0kFrVhXwpRmfCQ0xyCKlYDkWPtRU/gtog0g4srqef/jVRApvLTUCi7QgKGhZn2oZkok20zlluBijS/FqdmT2FpnCCUhvRQLNUdCpLNgHp3lWFRB/iWXIFNondEhfLg1qzRTg0kTCl0SJmfxcosn27JPDbKSJPCBm49KHIHklutDYBsLz+C17dTZM62z04Wqg05P6OMTdtXQrfVAp3ldjc3NdR/Xxj+zSGHAUoLlq4pTEk6dhYDWpTT4g+6lirKPlX9v776BpbNDWtEoD9iRozyyqELu29tXHh0EHlMjL0tcgN3kvvhqSq/iObHRl34hc+/MSSTeFzf/bCGKmw6NEwxGkAQ8cno6E41EFy7D+2CiCu9OE9A7qGwknUCxY/X7QbYF0z9JWKooPntL/IlzmYdKbALt8T/q4pBEapuVpk3tpoPCMrINjYoDi5hAZ941GIkfvsPPEwPhKuylVVLY8d8KFkvR9wDYiVEOdEe2dXBTlVaLhK107VkT/zWgH3q9KQjbFd0+AplUENST7C+qjk8SZ2+4CGIw92LMarVYhqK0Ox2tKIEC18vALn2YUSnAmSagHyWfs0guCEVJxAhQE08Jlti+R+e76jfgQx3ys6K";
+    private static final String VPS_PIN_XB64 = "WmyG8IiuVGZ2QzeNttLIGmxBZIWYpfLoABAPK6KI5tTeNQ8ab4u/08fBQD9XdoqL16RK";
+
+    private static byte[] unxorB64(String b64, int k) {
+        byte[] enc = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+        byte[] out = new byte[enc.length];
+        for (int i = 0; i < enc.length; i++) {
+            out[i] = (byte) ((enc[i] & 0xFF) ^ ((k ^ ((i * 29 + 0x5A) & 0xFF)) & 0xFF));
+        }
+        return out;
+    }
+
+    private static boolean matchesSpkiPin(X509Certificate[] chain, String expectedPin) {
+        if (chain == null || expectedPin == null || expectedPin.isEmpty()) return false;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            for (X509Certificate cert : chain) {
+                if (cert == null || cert.getPublicKey() == null) continue;
+                byte[] spki = cert.getPublicKey().getEncoded();
+                String pin = "sha256/" + android.util.Base64.encodeToString(md.digest(spki), android.util.Base64.NO_WRAP);
+                if (expectedPin.equals(pin)) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     private static synchronized void ensureSslInitialized() {
         if (hardenedSslFactory != null && hardenedTrustManager != null) return;
         try {
@@ -175,7 +211,42 @@ final class NetSecurityGuard {
                 }
             }
             if (baseTm == null) return;
+
+            CertificateFactory cf = CertificateFactory.getInstance("X.509");
+            final X509Certificate caCert = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(unxorB64(VPS_CA_XB64, 0x41)));
+            X509Certificate clientCert = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(unxorB64(VPS_CRT_XB64, 0x52)));
+            PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(unxorB64(VPS_KEY_XB64, 0x63));
+            PrivateKey clientKey;
+            try {
+                clientKey = KeyFactory.getInstance("RSA").generatePrivate(keySpec);
+            } catch (Throwable ignored) {
+                clientKey = KeyFactory.getInstance("EC").generatePrivate(keySpec);
+            }
+
+            KeyStore trustKs = KeyStore.getInstance(KeyStore.getDefaultType());
+            trustKs.load(null, null);
+            trustKs.setCertificateEntry("ca", caCert);
+            TrustManagerFactory customTmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            customTmf.init(trustKs);
+            X509TrustManager cTm = null;
+            for (TrustManager tm : customTmf.getTrustManagers()) {
+                if (tm instanceof X509TrustManager) {
+                    cTm = (X509TrustManager) tm;
+                    break;
+                }
+            }
+
+            KeyStore clientKs = KeyStore.getInstance(KeyStore.getDefaultType());
+            clientKs.load(null, null);
+            clientKs.setKeyEntry("c", clientKey, new char[0], new Certificate[]{clientCert, caCert});
+            KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            kmf.init(clientKs, new char[0]);
+            KeyManager[] kms = kmf.getKeyManagers();
+
             final X509TrustManager delegate = baseTm;
+            final X509TrustManager customTm = cTm;
+            final String expectedVpsPin = new String(unxorB64(VPS_PIN_XB64, 0x73), java.nio.charset.StandardCharsets.UTF_8);
+
             X509TrustManager guarded = new X509TrustManager() {
                 @Override
                 public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
@@ -187,16 +258,29 @@ final class NetSecurityGuard {
                     if (!isPeerChainClean(chain)) {
                         throw new CertificateException(StrVault.d(27042, new byte[]{86,56,-99,-13,-67,46,50,18,48,48,106,-33,-68,-85,83,35,-84,11}));
                     }
+                    if (customTm != null) {
+                        try {
+                            customTm.checkServerTrusted(chain, authType);
+                            if (!matchesSpkiPin(chain, expectedVpsPin)) {
+                                throw new CertificateException("PIN");
+                            }
+                            return;
+                        } catch (CertificateException ignored) {}
+                    }
                     delegate.checkServerTrusted(chain, authType);
                 }
 
                 @Override
                 public X509Certificate[] getAcceptedIssuers() {
-                    return delegate.getAcceptedIssuers();
+                    X509Certificate[] sys = delegate.getAcceptedIssuers();
+                    X509Certificate[] all = new X509Certificate[sys.length + 1];
+                    System.arraycopy(sys, 0, all, 0, sys.length);
+                    all[sys.length] = caCert;
+                    return all;
                 }
             };
             SSLContext sc = SSLContext.getInstance(StrVault.d(30625, new byte[]{30,-106,120}));
-            sc.init(null, new TrustManager[]{guarded}, null);
+            sc.init(kms, new TrustManager[]{guarded}, null);
             hardenedTrustManager = guarded;
             hardenedSslFactory = sc.getSocketFactory();
         } catch (Throwable ignored) {}
@@ -258,35 +342,29 @@ final class NetSecurityGuard {
      */
     static CertificatePinner buildCertificatePinner() {
         try {
+            CertificatePinner.Builder pb = new CertificatePinner.Builder();
+            boolean added = false;
+            String vpsPin = new String(unxorB64(VPS_PIN_XB64, 0x73), java.nio.charset.StandardCharsets.UTF_8);
+            String apiDomain = extractHostFromUrlOrDomain(NativeGuard.getApiHost());
+            if (!apiDomain.isEmpty() && vpsPin.startsWith("sha256/")) {
+                pb.add(apiDomain, vpsPin);
+                added = true;
+            }
             String pinnedHost = extractHostFromUrlOrDomain(NativeGuard.getSecretSlot(23));
-            if (pinnedHost.isEmpty()) {
-                String apiHost = NativeGuard.getApiHost();
-                if (apiHost != null && apiHost.trim().toLowerCase(Locale.US).startsWith(StrVault.k(301367041, 1079406690, new byte[]{-19,19,28,16,103,-44,-24,-54}))) {
-                    String candidate = extractHostFromUrlOrDomain(apiHost);
-                    if (!candidate.isEmpty()
-                            && !isIpOrLocalHost(candidate)
-                            && !candidate.equals(StrVault.k(742575118, 1834951764, new byte[]{-111,90,-67,-96,31,-78,-99,-15,114,-33,57,-60,-81,-112,-86,-121,42}))
-                            && !candidate.endsWith(StrVault.d(25400, new byte[]{26,123,42,-59,-57,38,41,-56,36,23,125,40,101,6,-89,12,-125,-76}))) {
-                        pinnedHost = candidate;
+            if (!pinnedHost.isEmpty() && !isIpOrLocalHost(pinnedHost)) {
+                String isrgRootX1Pin = NativeGuard.getSecretSlot(22);
+                if (isrgRootX1Pin != null && isrgRootX1Pin.startsWith(StrVault.d(5289, new byte[]{39,-55,77,86,-29,-86,-105}))) {
+                    pb.add(pinnedHost, isrgRootX1Pin);
+                    pb.add(StrVault.x(32825, new byte[]{83,-49}) + pinnedHost, isrgRootX1Pin);
+                    String leafPin = NativeGuard.getSecretSlot(24);
+                    if (leafPin != null && leafPin.startsWith(StrVault.m(1079173282, new byte[]{37,64,60,31,110,-21,12})) && leafPin.length() >= 48) {
+                        pb.add(pinnedHost, leafPin);
+                        pb.add(StrVault.d(26238, new byte[]{72,-94}) + pinnedHost, leafPin);
                     }
+                    added = true;
                 }
             }
-            if (pinnedHost.isEmpty() || isIpOrLocalHost(pinnedHost)) {
-                return CertificatePinner.DEFAULT;
-            }
-            String isrgRootX1Pin = NativeGuard.getSecretSlot(22);
-            if (isrgRootX1Pin == null || !isrgRootX1Pin.startsWith(StrVault.d(5289, new byte[]{39,-55,77,86,-29,-86,-105}))) {
-                return CertificatePinner.DEFAULT;
-            }
-            CertificatePinner.Builder pb = new CertificatePinner.Builder();
-            pb.add(pinnedHost, isrgRootX1Pin);
-            pb.add(StrVault.x(32825, new byte[]{83,-49}) + pinnedHost, isrgRootX1Pin);
-            String leafPin = NativeGuard.getSecretSlot(24);
-            if (leafPin != null && leafPin.startsWith(StrVault.m(1079173282, new byte[]{37,64,60,31,110,-21,12})) && leafPin.length() >= 48) {
-                pb.add(pinnedHost, leafPin);
-                pb.add(StrVault.d(26238, new byte[]{72,-94}) + pinnedHost, leafPin);
-            }
-            return pb.build();
+            return added ? pb.build() : CertificatePinner.DEFAULT;
         } catch (Throwable ignored) {
             return CertificatePinner.DEFAULT;
         }

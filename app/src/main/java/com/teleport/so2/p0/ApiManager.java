@@ -348,14 +348,7 @@ public class ApiManager {
         String base = getBaseHost();
         if (base.isEmpty()) return new String[0];
         return new String[]{
-            base + NativeGuard.getSecretSlot(3),
-            base + NativeGuard.getSecretSlot(4),
-            base + NativeGuard.getSecretSlot(5),
-            base + NativeGuard.getSecretSlot(6),
-            base + NativeGuard.getSecretSlot(7),
-            base + NativeGuard.getSecretSlot(8),
-            base + NativeGuard.getSecretSlot(9),
-            base
+            base + NativeGuard.getSecretSlot(3)
         };
     }
 

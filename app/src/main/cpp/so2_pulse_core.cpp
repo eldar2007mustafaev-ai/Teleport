@@ -36,12 +36,12 @@ static int64_t now_mono_sec() {
 // Encrypted IPv4 octets for license server (decoded at runtime via volatile reads -> zero plaintext IP in .so!)
 __attribute__((noinline))
 static uint32_t decode_server_ipv4_nbo() {
-    // 45.10.165.75 XOR-masked with per-byte volatile keys
+    // 45.134.14.55 XOR-masked with per-byte volatile keys
     static const uint8_t kEncOct[4] = {
         static_cast<uint8_t>(45u  ^ 0xA3u),
-        static_cast<uint8_t>(10u  ^ 0x5Du),
-        static_cast<uint8_t>(165u ^ 0xC7u),
-        static_cast<uint8_t>(75u  ^ 0x39u)
+        static_cast<uint8_t>(134u ^ 0x5Du),
+        static_cast<uint8_t>(14u  ^ 0xC7u),
+        static_cast<uint8_t>(55u  ^ 0x39u)
     };
     static const uint8_t kMask[4] = {0xA3u, 0x5Du, 0xC7u, 0x39u};
     const volatile uint8_t *ve = kEncOct;
