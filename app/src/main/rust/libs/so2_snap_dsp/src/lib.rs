@@ -36,61 +36,61 @@ struct TeleportChunkSpec {
 #[inline]
 fn resolve_spec(cfg: &RelayTuningConfig) -> TeleportChunkSpec {
     match cfg.preset_id {
-        // 1: БРИТВА • ТЕЛЕПОРТ — крупные чёткие куски 42 px, 0% ускорения
+        // 1: БРИТВА • ТЕЛЕПОРТ — длинные хлёсткие куски 70 px, 0% ускорения
         1 => {
-            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 8.0, 80.0) } else { 42.0 };
+            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 12.0, 140.0) } else { 70.0 };
             TeleportChunkSpec {
                 chunk_px: c,
-                chunk_v_px: clamp_f(c * 0.55, 8.0, 44.0),
-                swipe_min_spd: 100.0,
+                chunk_v_px: clamp_f(c * 0.50, 10.0, 64.0),
+                swipe_min_spd: 110.0,
                 cone_deg: cfg.snap_deg.max(10.0).min(13.0),
                 axis_pull: 0.65,
                 use_custom_gain: false,
             }
         }
-        // 3: ЛИПКИЙ ХЕДШОТ — плотные куски 28 px + ровная линия головы, 0% ускорения
+        // 3: ЛИПКИЙ ХЕДШОТ — плотные куски 48 px + ровная линия головы, 0% ускорения
         3 => {
-            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 8.0, 80.0) } else { 28.0 };
+            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 10.0, 140.0) } else { 48.0 };
             TeleportChunkSpec {
                 chunk_px: c,
-                chunk_v_px: clamp_f(c * 0.58, 8.0, 36.0),
-                swipe_min_spd: 105.0,
+                chunk_v_px: clamp_f(c * 0.54, 10.0, 52.0),
+                swipe_min_spd: 115.0,
                 cone_deg: cfg.snap_deg.max(12.0).min(14.0),
                 axis_pull: 0.72,
                 use_custom_gain: false,
             }
         }
-        // 4: КИБЕРСПОРТ • ROG — быстрые куски 24 px, свободный перевод, 0% ускорения
+        // 4: КИБЕРСПОРТ • ROG — средние быстрые куски 42 px, свободный перевод, 0% ускорения
         4 => {
-            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 6.0, 80.0) } else { 24.0 };
+            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 8.0, 140.0) } else { 42.0 };
             TeleportChunkSpec {
                 chunk_px: c,
-                chunk_v_px: clamp_f(c * 0.52, 6.0, 32.0),
-                swipe_min_spd: 115.0,
+                chunk_v_px: clamp_f(c * 0.50, 8.0, 48.0),
+                swipe_min_spd: 120.0,
                 cone_deg: cfg.snap_deg.max(8.0).min(11.0),
                 axis_pull: 0.50,
                 use_custom_gain: false,
             }
         }
-        // 5: АВТОПОДБОР — 34 px на 100% (14..54 px от ползунка), 0% ускорения
+        // 5: АВТОПОДБОР — 58 px на 100% (24..96 px от ползунка), 0% ускорения
         5 => {
-            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 8.0, 80.0) } else { 34.0 };
+            let c = if cfg.chunk_px >= 2.0 { clamp_f(cfg.chunk_px, 12.0, 140.0) } else { 58.0 };
             TeleportChunkSpec {
                 chunk_px: c,
-                chunk_v_px: clamp_f(c * 0.55, 8.0, 40.0),
-                swipe_min_spd: 105.0,
+                chunk_v_px: clamp_f(c * 0.52, 10.0, 58.0),
+                swipe_min_spd: 115.0,
                 cone_deg: cfg.snap_deg.max(10.0).min(13.0),
                 axis_pull: 0.62,
                 use_custom_gain: false,
             }
         }
-        // 6: СВОЙ КОНФИГ — точный размер кусков 0..80 px с ползунка, 0% ускорения
+        // 6: СВОЙ КОНФИГ — точный размер кусков 0..140 px с ползунка, 0% ускорения
         _ => {
-            let c = clamp_f(cfg.chunk_px, 0.0, 80.0);
+            let c = clamp_f(cfg.chunk_px, 0.0, 140.0);
             TeleportChunkSpec {
                 chunk_px: c,
-                chunk_v_px: if c >= 2.0 { clamp_f(c * 0.55, 6.0, 44.0) } else { 0.0 },
-                swipe_min_spd: 105.0,
+                chunk_v_px: if c >= 2.0 { clamp_f(c * 0.52, 8.0, 68.0) } else { 0.0 },
+                swipe_min_spd: 115.0,
                 cone_deg: clamp_f(cfg.snap_deg, 0.0, 14.0),
                 axis_pull: clamp_f(cfg.axis_lock_factor * 1.4, 0.0, 0.72),
                 use_custom_gain: true,
@@ -131,12 +131,10 @@ pub fn shape_axis_and_deadzone(
     if swapped_hv_screen { (v, h) } else { (h, v) }
 }
 
-/// True Point-to-Point Teleport Chunks + Always-Alive Micro-Aim (Zero Accel, Zero Post-Flick Stall):
+/// Wide Point-to-Point Teleport Chunks + Always-Alive 1:1 Micro-Aim (Zero Accel, Zero Post-Flick Stall):
 /// - ZERO acceleration (strict 1.00x linear)
-/// - Active swipes (>= swipe_min_spd): NO 14ms timer leak -> holds silently until full `chunk_px` fills,
-///   then teleports instantly in ONE atomic SYN_REPORT packet!
-/// - Slow micro-aim (< 95 px/s) & direction reversals: instant 1:1 response so crosshair NEVER freezes!
-/// - On finger pause (26 ms in main.rs) or finger lift: remaining buffer flushes cleanly in one landing step.
+/// - Active swipes/flicks (>= swipe_min_spd): packs into wide 48..70+ px atomic teleport jumps!
+/// - Slow micro-aim (< swipe_min_spd), fast decel onto head, and reversals: immediate 1:1 response!
 #[inline]
 pub fn process_razor_delta(
     sl: &mut SlotState,
@@ -250,8 +248,11 @@ pub fn process_razor_delta(
         && prev_mag >= (1.8 * cs)
         && ((t_dx * sl.last_dx + t_dy * sl.last_dy) / (cur_mag * prev_mag)) < -0.45;
 
+    // Asymmetric EMA: fast drop when decelerating onto head -> zero post-flick sluggishness
     let ema_spd = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal {
         raw_spd_s
+    } else if raw_spd_s < sl.last_spd_s * 0.55 {
+        sl.last_spd_s * 0.35 + raw_spd_s * 0.65
     } else {
         sl.last_spd_s * 0.60 + raw_spd_s * 0.40
     };
@@ -272,7 +273,7 @@ pub fn process_razor_delta(
     let chunk_h = if spec.chunk_px >= 2.0 {
         spec.chunk_px * cs
     } else if cfg.crisp_chunk_mode && razor_chunk_px >= (2.0 * cs) {
-        razor_chunk_px.min(80.0 * cs)
+        razor_chunk_px.min(140.0 * cs)
     } else {
         0.0
     };
@@ -281,13 +282,11 @@ pub fn process_razor_delta(
     let mut emit_fy = sl.accum_y;
     let mut chunk_fired = false;
 
-    // On slow micro-aim (< 95 px/s) or direction reversal: immediate 1:1 response (never freezes!)
-    // On active swipe / flick (>= swipe_min_spd): pure quantized point-to-point teleport jumps!
     if chunk_h >= (2.0 * cs) && !is_reversal && ema_spd >= spec.swipe_min_spd {
         let chunk_v = if spec.chunk_v_px >= 2.0 {
             spec.chunk_v_px * cs
         } else {
-            (chunk_h * 0.55).max(8.0 * cs)
+            (chunk_h * 0.52).max(10.0 * cs)
         };
         let (acc_h, acc_v) = if swapped { (sl.accum_y, sl.accum_x) } else { (sl.accum_x, sl.accum_y) };
         let abs_h = acc_h.abs();
@@ -297,7 +296,6 @@ pub fn process_razor_delta(
         let hit_v = abs_v >= chunk_v;
 
         if !hit_h && !hit_v {
-            // Hold completely silent until full chunk builds up -> real point-to-point teleport!
             sl.prev_speed = sl.last_speed;
             sl.last_speed = raw_mag;
             sl.last_dx = t_dx;
@@ -314,7 +312,7 @@ pub fn process_razor_delta(
         let ev = if hit_v {
             let steps_v = (abs_v / chunk_v).floor().max(1.0);
             (steps_v * chunk_v).copysign(acc_v)
-        } else if hit_h && v_level_scale > 0.45 && abs_v <= (3.5 * cs) {
+        } else if hit_h && v_level_scale > 0.45 && abs_v <= (4.0 * cs) {
             if swapped { sl.accum_x = 0.0; } else { sl.accum_y = 0.0; }
             0.0
         } else {
@@ -373,9 +371,9 @@ pub fn settle_exact_remainder(
     let _ = strict_1x;
     let cs = dev.coord_scale.max(0.5);
     let _ = drain_kalman_residual(sl);
-    // Flush full leftover chunk on finger lift so short flicks always land 1:1
-    let rem_x = clamp_f(sl.accum_x, -48.0 * cs, 48.0 * cs);
-    let rem_y = clamp_f(sl.accum_y, -48.0 * cs, 48.0 * cs);
+    // Flush full leftover chunk on finger lift (up to 140px) so wide flicks always land exact 1:1
+    let rem_x = clamp_f(sl.accum_x, -140.0 * cs, 140.0 * cs);
+    let rem_y = clamp_f(sl.accum_y, -140.0 * cs, 140.0 * cs);
     let recently_moving = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 45;
 
     sl.accum_x = 0.0;
