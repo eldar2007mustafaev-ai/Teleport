@@ -712,7 +712,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // chunk_stop_flush: land buffered chunk 12ms after finger stops
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 12
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 16
                         && ((sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt() >= (1.5 * dev.coord_scale))
                     {
                         let sx = sl.accum_x.round() as i32;
