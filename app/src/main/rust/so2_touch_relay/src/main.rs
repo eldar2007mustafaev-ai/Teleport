@@ -537,7 +537,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let mut short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
     let calc_chunk = |span: i32, c: &RelayTuningConfig, cs: f32| -> f32 {
         if c.chunk_px >= 1.0 {
-            return (c.chunk_px * cs).clamp(2.0 * cs, 20.0 * cs);
+            return (c.chunk_px * cs).clamp(2.0 * cs, 40.0 * cs);
         }
         let min_c = (12.0 * cs).round() as i32;
         let max_c = (34.0 * cs).round() as i32;
@@ -703,9 +703,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         continue;
                     }
 
-                    // micro_tele_stop_flush: flush buffered chunk 8ms after finger stops on head
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 8
-                        && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
+                    // quantized_chunk_stop_flush: NEVER leak sub-chunk tremor after stop (crosshair stays frozen!)
+                    if false && pr == 0 && sl.last_hw_move_ms > 0
                     {
                         let sx = sl.accum_x.round() as i32;
                         let sy = sl.accum_y.round() as i32;

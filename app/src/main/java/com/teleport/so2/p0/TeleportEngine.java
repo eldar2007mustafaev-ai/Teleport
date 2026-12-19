@@ -708,7 +708,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(20, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(40, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -743,7 +743,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(20, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(40, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -774,7 +774,7 @@ public class TeleportEngine {
             fsGainPct = Math.max(50, Math.min(190, up.getInt(prefix + StrVault.x(62597, new byte[]{-58,-102}, new byte[]{99,101}), 100)));
             fsGainXPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.m(1223777948, new byte[]{67,-64,27,-102,55}), 100)));
             fsGainYPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.d(42751, new byte[]{-98,73,18,82,-2}), 100)));
-            fsChunkPx = Math.max(0, Math.min(20, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
+            fsChunkPx = Math.max(0, Math.min(40, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
             fsPredictDeci = Math.max(0, Math.min(50, up.getInt(prefix + StrVault.k(1292476610, 90379859, new byte[]{69,40,-66,-27,3,108,109}), 2) * 10));
             fsInertiaPct = Math.max(0, Math.min(25, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
             fsPhaseLeadPct = Math.max(0, Math.min(200, up.getInt(prefix + StrVault.k(1276294510, 971497109, new byte[]{-127,-10,44,-112,114,81,-49,55,-45}), 115)));
@@ -805,15 +805,15 @@ public class TeleportEngine {
         float gain = 1.00f;
         float gainX = 1.00f;
         float gainY = 1.00f;
-        float predictFrames = (devHz <= 65) ? 4.0f : 3.0f;
-        float chunkPx = 12.0f;
+        float predictFrames = 0.0f;
+        float chunkPx = 22.0f;
         float inertiaComp = 0.0f;
         int linearMode = 1;
         int anchorLock = 0;
 
         float dz = 0.00f;
         float noiseZonePx = 0.00f;
-        float predictGain = 0.84f;
+        float predictGain = 0.00f;
         int settleMs = 14;
         float settleDamp = 0.56f;
         float snapDeg = 11.5f;
@@ -825,12 +825,12 @@ public class TeleportEngine {
         float tremorThPx = 1.55f;
         int tremorHoldMs = 16;
         float tremorDamp = 0.12f;
-        float microBoostGain = 0.34f;
+        float microBoostGain = 0.00f;
 
         float axisLock = 0.18f;
         float axisCone = 0.28f;
-        int phaseLeadJerk = 1;
-        float phaseGain = 1.72f;
+        int phaseLeadJerk = 0;
+        float phaseGain = 0.00f;
         int reboundMs = 0;
         float reboundPx = 0.0f;
         int recoilGripFlag = 1;
@@ -852,16 +852,16 @@ public class TeleportEngine {
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
             // 0 · АДАПТАЦИЯ (v271 2D ONE-EURO SILKY MICRO-AIM • ISOTROPIC 0-BEND LEAD • ZERO INERTIA):
             presetIdNum = 5;
-            gain = 1.04f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 3.0f; chunkPx = 10.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
+            gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
+            predictFrames = 0.0f; chunkPx = 18.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
-            predictGain = 0.44f; settleMs = 0; settleDamp = 0.00f;
+            predictGain = 0.00f; settleMs = 0; settleDamp = 0.00f;
             snapDeg = 3.0f; snapRPx = 1.45f; snapCapPx = 2.65f;
             chunkSpdPxS = (devHz >= 140) ? 1680.0f : ((devHz >= 115) ? 1760.0f : 1880.0f);
             straightenGain = 0.26f; kdecGain = 0.06f;
-            tremorThPx = 1.25f; tremorHoldMs = 12; tremorDamp = 0.08f; microBoostGain = 0.24f;
+            tremorThPx = 0.0f; tremorHoldMs = 0; tremorDamp = 0.0f; microBoostGain = 0.00f;
             axisLock = 0.12f; axisCone = 0.24f;
-            phaseLeadJerk = 1; phaseGain = 1.48f;
+            phaseLeadJerk = 0; phaseGain = 0.00f;
             reboundMs = 0; reboundPx = 0.0f; recoilGripFlag = 1;
             chunkDiv = 70; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 0.0f;
             kalmanStrength = 0.00f; antiDriftPx = 0.0f; medianFilterFlag = 0;
@@ -885,13 +885,13 @@ public class TeleportEngine {
             // 3 · iOS ПЛАВНЫЙ: мягкое шёлковое ведение без рывков и дребезга, как на iPhone!
             presetIdNum = 3;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 2.0f; chunkPx = 7.0f; linearMode = 1; anchorLock = 1;
+            predictFrames = 0.0f; chunkPx = 16.0f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
             predictGain = 0.44f; settleMs = 22; settleDamp = 0.74f;
             snapDeg = 14.5f; straightenGain = 0.48f; kdecGain = 0.14f;
             tremorThPx = 0.90f; tremorHoldMs = 22; tremorDamp = 0.58f; microBoostGain = 0.22f;
             axisLock = 0.30f; axisCone = 0.34f;
-            phaseLeadJerk = 1; phaseGain = 1.18f;
+            phaseLeadJerk = 0; phaseGain = 0.00f;
             reboundMs = 12; reboundPx = 1.4f; recoilGripFlag = 1;
             chunkDiv = 66; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 3.0f;
             adaptiveDzFlag = 0; axisRampFlag = 1;
@@ -901,13 +901,13 @@ public class TeleportEngine {
             // 4 · ROG PHONE: чёткий киберспортивный отклик (чуть мягче Бритвы PRO, полный контроль!)
             presetIdNum = 4;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 2.0f; chunkPx = 8.0f; linearMode = 1; anchorLock = 1;
+            predictFrames = 0.0f; chunkPx = 14.0f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
             predictGain = 0.46f; settleMs = 16; settleDamp = 0.74f;
             snapDeg = 9.0f; straightenGain = 0.34f; kdecGain = 0.12f;
             tremorThPx = 0.75f; tremorHoldMs = 22; tremorDamp = 0.60f; microBoostGain = 0.28f;
             axisLock = 0.32f; axisCone = 0.34f;
-            phaseLeadJerk = 1; phaseGain = 1.50f;
+            phaseLeadJerk = 0; phaseGain = 0.00f;
             reboundMs = 16; reboundPx = 2.4f; recoilGripFlag = 1;
             chunkDiv = 70; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 3.0f;
             kalmanStrength = 0.24f; antiDriftPx = 0.0f; medianFilterFlag = 0;
@@ -1041,8 +1041,8 @@ public class TeleportEngine {
         // Dynamic auto-adaptation for detected phone/chipset/ROM (keep inertia safely capped <= 0.25!)
         inertiaComp = Math.max(0.0f, Math.min(0.25f, inertiaComp));
         if (dz > 0.01f) dz = Math.max(0.02f, dz * dyn.deadzoneScale);
-        if (phaseGain > 0.01f) phaseGain = Math.min(2.00f, phaseGain * dyn.phaseGainBoost);
-        if (predictGain > 0.01f) predictGain = Math.min(0.90f, predictGain * dyn.predictScale);
+        phaseLeadJerk = 0; phaseGain = 0.0f; predictFrames = 0.0f; predictGain = 0.0f; microBoostGain = 0.0f; inertiaComp = 0.0f;
+        if (presetIdNum != 6) { gain = 1.00f; gainX = 1.00f; gainY = 1.00f; }
         maxHoldMs = Math.min(maxHoldMs, dyn.maxHoldMs);
         chunkDiv = Math.min(84, chunkDiv + dyn.chunkDivBoost);
         quantPx = 0.0f;
