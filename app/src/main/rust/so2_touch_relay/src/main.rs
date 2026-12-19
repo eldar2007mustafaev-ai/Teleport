@@ -99,7 +99,7 @@ fn is_in_lower_right_aim_box(
     };
 
     // Full right-hand aim area (supports both thumb and 3/4-finger claw; left joystick stays 1:1)
-    screen_x >= 0.50 && screen_x <= 0.90 && screen_y >= 0.24 && screen_y <= 0.88
+    screen_x >= 0.30 && screen_x <= 1.0 && screen_y >= 0.0 && screen_y <= 1.0
 }
 
 fn is_non_game_window(line_lower: &str) -> bool {
@@ -1187,6 +1187,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         // v122: Never drop MOVE events on any finger (eliminates ROG Phone camera lockup!)
 
                         // === RAW 1:1 PATH (Mode 2 OR outside right-1/3 aim zone OR secondary claw finger OR portrait/non-game) ===
+                        if effective_razor && !sl.is_aim_slot && is_in_lower_right_aim_box(sl.real_x, sl.real_y, dev.min_x, dev.max_x, dev.min_y, dev.max_y, cur_rot) {
+                            sl.is_aim_slot = true;
+                        }
                         if !effective_razor || !sl.is_aim_slot {
                             if sl.virtually_lifted {
                                 sl.virtually_lifted = false;
