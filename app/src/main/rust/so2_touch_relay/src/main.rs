@@ -711,29 +711,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         continue;
                     }
 
-                    // chunk_stop_flush: land buffered chunk 12ms after finger stops
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 16
-                        && ((sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt() >= (1.5 * dev.coord_scale))
-                    {
-                        let sx = sl.accum_x.round() as i32;
-                        let sy = sl.accum_y.round() as i32;
-                        let nx = clamp_i(sl.virt_x + sx, dev.min_x + 1, dev.max_x - 1);
-                        let ny = clamp_i(sl.virt_y + sy, dev.min_y + 1, dev.max_y - 1);
-                        sl.accum_x -= sx as f32;
-                        sl.accum_y -= sy as f32;
-                        if nx != sl.virt_x || ny != sl.virt_y {
-                            sl.virt_x = nx;
-                            sl.virt_y = ny;
-                            sl.last_emit_ms = now_ms;
-                            ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                            emit_cached_aux(&mut batch, ufd, sl);
-                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-                            chunks_sent += 1;
-                            did_timer_emit = true;
-                        }
-                    }
-
                     if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {
                         if sl.need_pause_brake || sl.last_speed > 0.0 || sl.inertia_vx != 0.0 || sl.inertia_vy != 0.0 || sl.boost_ema > 0.001 {
                             // v297 Zero-Loss Pause Reset: Reset velocity, heading, boost & debt WITHOUT discarding
