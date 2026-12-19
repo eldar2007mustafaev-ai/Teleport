@@ -252,7 +252,7 @@ class NativeTeleportUi(
             gain = (sliderValues[StrVault.x(11984, byteArrayOf(-15,-116,-75,105,66), byteArrayOf(-46,-106,-83,-98,112))] ?: d.gain).coerceIn(50, 190),
             gainX = (sliderValues[StrVault.m(776368376, byteArrayOf(-100,-1,33,121,81,95,14,-74,11,34,-53,45))] ?: d.gainX).coerceIn(70, 150),
             gainY = (sliderValues[StrVault.k(1617009565, 1548764436, byteArrayOf(127,87,-126,-38,40,70,120,73,105,55,29,-36))] ?: d.gainY).coerceIn(70, 150),
-            chunk = (sliderValues[StrVault.x(36598, byteArrayOf(-78,31,-65,100,-43), byteArrayOf(59,111,70,-17,-10,53))] ?: d.chunk).coerceIn(0, 40),
+            chunk = (sliderValues["ui_chunks_lvl"] ?: sliderValues[StrVault.x(36598, byteArrayOf(-78,31,-65,100,-43), byteArrayOf(59,111,70,-17,-10,53))] ?: d.chunk).coerceIn(0, 40),
             predict = (sliderValues[StrVault.m(2097561170, byteArrayOf(-31,-117,-48,8,-80,-26,116,110,18,-78,-8,-21,121))] ?: d.predict).coerceIn(0, 5),
             inertia = (sliderValues[StrVault.k(1942101780, 1012779321, byteArrayOf(84,-88,-93,-36,-72,-23,110,-57,-119,-64,69,2,55))] ?: d.inertia).coerceIn(0, 60),
             phaseLead = (sliderValues[StrVault.x(16964, byteArrayOf(-115,122,-118,2,-108,-49,-58,-75), byteArrayOf(115,-61,89,-21,45,-70,-109,-67))] ?: d.phaseLead).coerceIn(0, 200),
@@ -3732,6 +3732,15 @@ class NativeTeleportUi(
                 fmtInt
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            // ui_chunk_slider_added: Куски (0..20 -> макс. размер куска телепорта)
+            body.addView(createProSliderRow(
+                "ui_chunks_lvl", "Куски (телепорт)", 0, 20, 1,
+                "0 = выкл, 20 = максимум (рекомендуемо 14–20 для резкого переброса)",
+                fmtInt
+            ) { v ->
+                sliderValues[StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122))] = v
+                markConfigEditorDirty()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
                 StrVault.x(54784, byteArrayOf(-27,-122,-72,-21,15,-116), byteArrayOf(124,90,114,-62,-84,83,-25)), StrVault.m(609270803, byteArrayOf(-4,-67,11,102,18,1,-43,56,-55,-80,-87,-71,40,77,30,-14,15,-113,-25,-52,-120,15,-49,-34,105,35,-27,40,-20,-13,126,-28,-90,-35,-60,6,-17,120,15,76,-105)), 0, 5, 1,
