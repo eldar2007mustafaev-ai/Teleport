@@ -545,7 +545,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let mut short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
     let calc_chunk = |span: i32, c: &RelayTuningConfig, cs: f32| -> f32 {
         if c.chunk_px >= 1.0 {
-            return (c.chunk_px * cs).clamp(2.0 * cs, 140.0 * cs);
+            return (c.chunk_px * cs).clamp(2.0 * cs, 220.0 * cs);
         }
         let min_c = (12.0 * cs).round() as i32;
         let max_c = (34.0 * cs).round() as i32;
@@ -711,11 +711,12 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         continue;
                     }
 
-                    // micro_tele_stop_flush: flush remaining chunk 26ms AFTER finger stops (never splits active swipes, zero post-flick stall!)
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 26
-                        && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
+                    // micro_tele_stop_flush: 28ms after finger stops, land unfinished flick (>=4px) in 1 crisp step (no 1px tremor leak!)
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 28
+                        && ((sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt() >= (4.0 * dev.coord_scale))
                     {
                         sl.last_spd_s = 0.0;
+                        sl.slow_track_streak = 4;
                         let sx = sl.accum_x.round() as i32;
                         let sy = sl.accum_y.round() as i32;
                         let nx = clamp_i(sl.virt_x + sx, dev.min_x + 1, dev.max_x - 1);
