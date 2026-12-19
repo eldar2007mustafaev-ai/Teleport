@@ -1,4 +1,4 @@
-use so2_evdev::{clamp_f, SlotState, TouchDevice};
+use so2_evdev::{clamp_f, clamp_i, SlotState, TouchDevice};
 use so2_ipc_cfg::RelayTuningConfig;
 use so2_input_envelope::apply_organic_envelope;
 use so2_kalman_stab::{drain_kalman_residual, stabilize_delta_1x};
@@ -29,7 +29,7 @@ fn exp_alpha(dt_sec: f32, tau_sec: f32) -> f32 {
     1.0 - (-dt_sec.max(1e-4) / tau_sec.max(1e-4)).exp()
 }
 
-struct TeleportProfileSpec {
+struct ChunkProfileSpec {
     cone_core_deg: f32,
     cone_outer_deg: f32,
     axis_max_pull: f32,
@@ -38,61 +38,68 @@ struct TeleportProfileSpec {
     recoil_rel_hi: f32,
     diag_lo: f32,
     diag_hi: f32,
-    v_micro_px_s: f32,
-    v_peak_px_s: f32,
-    flick_gain: f32,
-    onset_boost: f32,
+    base_chunk_px: f32,
+    fast_chunk_px: f32,
+    max_hold_ms: i64,
     use_user_gain: bool,
     deadzone_px: f32,
 }
 
 #[inline]
-fn resolve_profile_spec(cfg: &RelayTuningConfig) -> TeleportProfileSpec {
+fn resolve_chunk_spec(cfg: &RelayTuningConfig) -> ChunkProfileSpec {
     let sharp = if cfg.phase_lead_jerk {
         clamp_f(cfg.phase_lead_gain / 2.0, 0.0, 1.0)
     } else {
         0.65
     };
     match cfg.preset_id {
-        1 => TeleportProfileSpec {
-            cone_core_deg: 8.5, cone_outer_deg: 15.5, axis_max_pull: 1.00,
-            diag_straighten: 0.72, recoil_rel_lo: 7.0, recoil_rel_hi: 16.0,
-            diag_lo: 0.30, diag_hi: 0.56, v_micro_px_s: 135.0, v_peak_px_s: 680.0,
-            flick_gain: 0.90 + sharp * 0.45, onset_boost: 0.26 + sharp * 0.16,
-            use_user_gain: false, deadzone_px: 0.0,
-        },
-        3 => TeleportProfileSpec {
-            cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
+        // 1: RAZOR TELEPORT — big 1.00x discrete teleport chunks, zero speedup
+        1 => ChunkProfileSpec {
+            cone_core_deg: 9.0, cone_outer_deg: 16.0, axis_max_pull: 1.00,
             diag_straighten: 0.78, recoil_rel_lo: 8.5, recoil_rel_hi: 18.0,
-            diag_lo: 0.34, diag_hi: 0.58, v_micro_px_s: 160.0, v_peak_px_s: 720.0,
-            flick_gain: 1.00, onset_boost: 0.30,
+            diag_lo: 0.34, diag_hi: 0.60,
+            base_chunk_px: 38.0 + sharp * 10.0, fast_chunk_px: 76.0 + sharp * 24.0,
+            max_hold_ms: 28, use_user_gain: false, deadzone_px: 0.0,
+        },
+        // 3: HEAD-LEVEL LASER — flat horizontal + medium-large 1.00x chunks
+        3 => ChunkProfileSpec {
+            cone_core_deg: 10.0, cone_outer_deg: 17.0, axis_max_pull: 1.00,
+            diag_straighten: 0.82, recoil_rel_lo: 9.5, recoil_rel_hi: 20.0,
+            diag_lo: 0.36, diag_hi: 0.62,
+            base_chunk_px: 34.0, fast_chunk_px: 68.0,
+            max_hold_ms: 24, use_user_gain: false, deadzone_px: 0.0,
+        },
+        // 4: ESPORT ROG — tighter crisp 1.00x chunks
+        4 => ChunkProfileSpec {
+            cone_core_deg: 6.5, cone_outer_deg: 12.5, axis_max_pull: 0.92,
+            diag_straighten: 0.60, recoil_rel_lo: 6.5, recoil_rel_hi: 15.0,
+            diag_lo: 0.28, diag_hi: 0.52,
+            base_chunk_px: 26.0, fast_chunk_px: 52.0,
+            max_hold_ms: 22, use_user_gain: false, deadzone_px: 0.0,
+        },
+        // 5: ADAPTIVE — strict 1.00x speed! Slider 0..200% controls chunk size (20..100px)
+        5 => ChunkProfileSpec {
+            cone_core_deg: 7.5 + sharp * 3.0, cone_outer_deg: 13.5 + sharp * 4.0,
+            axis_max_pull: 0.94 + sharp * 0.06, diag_straighten: 0.64 + sharp * 0.18,
+            recoil_rel_lo: 7.5 + sharp * 2.0, recoil_rel_hi: 16.5 + sharp * 3.5,
+            diag_lo: 0.30 + sharp * 0.06, diag_hi: 0.54 + sharp * 0.08,
+            base_chunk_px: 18.0 + sharp * 28.0,
+            fast_chunk_px: 32.0 + sharp * 64.0,
+            max_hold_ms: (18.0 + sharp * 14.0) as i64,
             use_user_gain: false, deadzone_px: 0.0,
         },
-        4 => TeleportProfileSpec {
-            cone_core_deg: 6.0, cone_outer_deg: 12.0, axis_max_pull: 0.90,
-            diag_straighten: 0.55, recoil_rel_lo: 6.0, recoil_rel_hi: 14.0,
-            diag_lo: 0.26, diag_hi: 0.50, v_micro_px_s: 165.0, v_peak_px_s: 760.0,
-            flick_gain: 0.65, onset_boost: 0.22,
-            use_user_gain: false, deadzone_px: 0.0,
-        },
-        5 => TeleportProfileSpec {
-            cone_core_deg: 6.5 + sharp * 3.0, cone_outer_deg: 12.5 + sharp * 4.0,
-            axis_max_pull: 0.92 + sharp * 0.08, diag_straighten: 0.55 + sharp * 0.22,
-            recoil_rel_lo: 6.5 + sharp * 2.0, recoil_rel_hi: 15.0 + sharp * 3.0,
-            diag_lo: 0.28 + sharp * 0.06, diag_hi: 0.52 + sharp * 0.08,
-            v_micro_px_s: 165.0 - sharp * 35.0, v_peak_px_s: 760.0 - sharp * 100.0,
-            flick_gain: 0.30 + sharp * 1.10, onset_boost: 0.12 + sharp * 0.34,
-            use_user_gain: false, deadzone_px: 0.0,
-        },
+        // 6: CUSTOM — editor chunk_px (0..20) controls chunk size directly
         _ => {
             let c_deg = clamp_f(cfg.snap_deg, 0.0, 15.0);
-            TeleportProfileSpec {
+            let u_ch = clamp_f(cfg.chunk_px, 0.0, 20.0);
+            ChunkProfileSpec {
                 cone_core_deg: (c_deg * 0.55).min(9.5), cone_outer_deg: c_deg,
                 axis_max_pull: clamp_f(cfg.axis_lock_factor * 2.4, 0.0, 1.00),
                 diag_straighten: clamp_f(cfg.straighten_gain * 1.4, 0.0, 0.85),
-                recoil_rel_lo: 7.5, recoil_rel_hi: 17.0, diag_lo: 0.30, diag_hi: 0.56,
-                v_micro_px_s: 145.0, v_peak_px_s: 700.0,
-                flick_gain: sharp * 1.35, onset_boost: sharp * 0.42,
+                recoil_rel_lo: 8.0, recoil_rel_hi: 18.0, diag_lo: 0.32, diag_hi: 0.58,
+                base_chunk_px: if u_ch < 1.0 { 0.0 } else { u_ch * 2.5 },
+                fast_chunk_px: if u_ch < 1.0 { 0.0 } else { u_ch * 4.6 },
+                max_hold_ms: if u_ch < 1.0 { 0 } else { 26 },
                 use_user_gain: true, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
             }
         }
@@ -108,7 +115,7 @@ pub fn shape_axis_and_deadzone(
     if mag < effective_dz {
         return (0.0, 0.0);
     }
-    let spec = resolve_profile_spec(cfg);
+    let spec = resolve_chunk_spec(cfg);
     let (h, mut v) = if swapped_hv_screen { (raw_dy, raw_dx) } else { (raw_dx, raw_dy) };
     let ah = h.abs();
     let av = v.abs();
@@ -144,7 +151,7 @@ pub fn process_razor_delta(
 
     let cs = dev.coord_scale.max(0.5);
     let raw_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
-    let spec = resolve_profile_spec(cfg);
+    let spec = resolve_chunk_spec(cfg);
 
     let default_dt = clamp_f(hw_interval_ms * 1e-3_f32, 0.002, 0.017);
     let dt_sec = if sl.moved_once && sl.last_hw_move_us > 0 && sample_us > sl.last_hw_move_us {
@@ -223,15 +230,15 @@ pub fn process_razor_delta(
     let cur_mag = (t_dx * t_dx + t_dy * t_dy).sqrt();
     let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
     let is_reversal = if sl.moved_once && cur_mag > (0.45 * cs) && prev_mag > (0.45 * cs) {
-        ((t_dx * sl.last_dx + t_dy * sl.last_dy) / (cur_mag * prev_mag)) < -0.15
+        ((t_dx * sl.last_dx + t_dy * sl.last_dy) / (cur_mag * prev_mag)) < -0.20
     } else { false };
 
-    let prev_spd = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal { 0.0 } else { sl.last_spd_s };
-    let spd_env = if !sl.moved_once || is_reversal || raw_spd_s >= prev_spd || raw_spd_s < (prev_spd * 0.80) {
+    let spd_ema = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal {
         raw_spd_s
     } else {
-        prev_spd + exp_alpha(dt_sec, 0.0025) * (raw_spd_s - prev_spd)
+        sl.last_spd_s + exp_alpha(dt_sec, 0.008) * (raw_spd_s - sl.last_spd_s)
     };
+    let vel_s = raw_spd_s * 0.60 + spd_ema * 0.40;
 
     if cur_mag > 1e-4 {
         let ux = t_dx / cur_mag;
@@ -241,13 +248,13 @@ pub fn process_razor_delta(
             sl.smooth_dir_x = ux;
             sl.smooth_dir_y = uy;
         } else {
-            if spd_env >= 150.0 && v_level_scale < 0.65 && spec.diag_straighten > 0.01 {
+            if vel_s >= 300.0 && v_level_scale < 0.65 && spec.diag_straighten > 0.01 {
                 let par = t_dx * sl.smooth_dir_x + t_dy * sl.smooth_dir_y;
                 let px = t_dx - par * sl.smooth_dir_x;
                 let py = t_dy - par * sl.smooth_dir_y;
                 let pm = (px * px + py * py).sqrt();
-                if pm <= (4.0 * cs) && par > 0.0 {
-                    let keep = 1.0 - spec.diag_straighten * (1.0 - smoothstep_hermite(2.0 * cs, 4.0 * cs, pm));
+                if pm <= (4.5 * cs) && par > 0.0 {
+                    let keep = 1.0 - spec.diag_straighten * (1.0 - smoothstep_hermite(2.2 * cs, 4.5 * cs, pm));
                     t_dx = par * sl.smooth_dir_x + px * keep;
                     t_dy = par * sl.smooth_dir_y + py * keep;
                 }
@@ -260,36 +267,51 @@ pub fn process_razor_delta(
         }
     }
 
-    let curve_u = smoothstep_hermite(spec.v_micro_px_s, spec.v_peak_px_s, spd_env);
-    let base_mult = 1.0 + spec.flick_gain * curve_u;
-    let onset_kick = if spec.onset_boost > 0.01
-        && raw_spd_s >= spec.v_micro_px_s
-        && (is_reversal || !sl.moved_once || raw_spd_s > (prev_spd * 1.18))
-    {
-        spec.onset_boost * clamp_f((raw_spd_s - prev_spd).max(0.0) / 550.0, 0.0, 1.0)
-    } else { 0.0 };
-
-    let total_mult = clamp_f(base_mult + onset_kick, 1.0, 2.75);
-    let fired_jerk = total_mult >= 1.25;
-    t_dx *= total_mult;
-    t_dy *= total_mult;
-
+    // Strict 1.00x distance — NO acceleration multiplier!
     let (h_dx, h_dy) = apply_organic_envelope(sl, raw_dx as f32, raw_dy as f32, t_dx, t_dy, now_ms, cs);
     t_dx = h_dx;
     t_dy = h_dy;
 
     sl.last_hw_move_ms = now_ms;
     sl.last_hw_move_us = sample_us;
-    sl.last_spd_s = spd_env;
-    sl.boost_ema = total_mult - 1.0;
+    sl.last_spd_s = spd_ema;
+    sl.prev_speed = sl.last_speed;
+    sl.last_speed = raw_mag;
+    sl.last_dx = t_dx;
+    sl.last_dy = t_dy;
+    sl.moved_once = true;
+    sl.boost_ema = 0.0;
 
+    // On sharp direction reversal, drop tiny opposite noise so new chunk starts crisp
     if is_reversal {
-        if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
-        if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
+        let old_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
+        if old_mag < (4.0 * cs) {
+            sl.accum_x = 0.0;
+            sl.accum_y = 0.0;
+        }
     }
 
     sl.accum_x += t_dx;
     sl.accum_y += t_dy;
+
+    // Pure Discrete Chunk Quantizer («куски»):
+    // Accumulates touch deltas silently and fires 1 big teleport jump per chunk!
+    let acc_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
+    let spd_u = smoothstep_hermite(700.0, 3400.0, vel_s);
+    let chunk_th = (spec.base_chunk_px + (spec.fast_chunk_px - spec.base_chunk_px) * spd_u) * cs;
+    let hold_elapsed = if sl.last_emit_ms > 0 { now_ms - sl.last_emit_ms } else { 0 };
+
+    let ready = if chunk_th < (2.0 * cs) {
+        acc_mag >= 0.5
+    } else {
+        acc_mag >= chunk_th
+            || (spec.max_hold_ms > 0 && hold_elapsed >= spec.max_hold_ms && acc_mag >= (1.5 * cs))
+            || (is_reversal && acc_mag >= (2.5 * cs))
+    };
+
+    if !ready {
+        return dec;
+    }
 
     let mx = (span_x / 2).max(120);
     let my = (span_y / 2).max(120);
@@ -301,18 +323,12 @@ pub fn process_razor_delta(
 
     sl.accum_x -= sx as f32;
     sl.accum_y -= sy as f32;
-
-    sl.moved_once = true;
-    sl.prev_speed = sl.last_speed;
-    sl.last_speed = raw_mag;
-    sl.last_dx = t_dx;
-    sl.last_dy = t_dy;
     sl.last_emit_ms = now_ms;
 
     dec.should_emit = true;
     dec.step_x = sx;
     dec.step_y = sy;
-    dec.fired_jerk = fired_jerk;
+    dec.fired_jerk = acc_mag >= chunk_th;
     dec.sub_chunks = 1;
     dec
 }
@@ -321,8 +337,14 @@ pub fn process_razor_delta(
 pub fn settle_exact_remainder(
     sl: &mut SlotState, dev: &TouchDevice, strict_1x: bool, now_ms: i64,
 ) -> Option<(i32, i32)> {
-    let _ = (dev, strict_1x, now_ms);
+    let _ = strict_1x;
+    let cs = dev.coord_scale.max(0.5);
     let _ = drain_kalman_residual(sl);
+    let rem_x = clamp_f(sl.accum_x, -120.0 * cs, 120.0 * cs);
+    let rem_y = clamp_f(sl.accum_y, -120.0 * cs, 120.0 * cs);
+    let rem_mag = (rem_x * rem_x + rem_y * rem_y).sqrt();
+    let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 35;
+
     sl.accum_x = 0.0; sl.accum_y = 0.0;
     sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0;
     sl.pred_debt_x = 0.0; sl.pred_debt_y = 0.0;
@@ -331,5 +353,11 @@ pub fn settle_exact_remainder(
     sl.boost_ema = 0.0; sl.last_spd_s = 0.0;
     sl.smooth_dir_x = 0.0; sl.smooth_dir_y = 0.0;
     sl.v_intent_accum = 0.0;
-    None
+
+    if !recent || rem_mag < (1.5 * cs) {
+        return None;
+    }
+    let nx = clamp_i(sl.virt_x + rem_x.round() as i32, dev.min_x + 1, dev.max_x - 1);
+    let ny = clamp_i(sl.virt_y + rem_y.round() as i32, dev.min_y + 1, dev.max_y - 1);
+    if nx != sl.virt_x || ny != sl.virt_y { Some((nx, ny)) } else { None }
 }
