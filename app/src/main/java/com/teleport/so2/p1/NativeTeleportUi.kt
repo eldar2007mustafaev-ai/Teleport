@@ -137,9 +137,9 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 18, predict = 0, inertia = 0,
-            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 10, straighten = 0,
-            anchor = false, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 11, predict = 2, inertia = 0,
+            phaseLead = 130, microBoost = 18, settleMs = 12, touchFilter = 62, dz = 0, nz = 0, snap = 5, straighten = 30,
+            anchor = true, antiTremorRecoil = true
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
             gain = 100, gainX = 100, gainY = 100, chunk = 26, predict = 0, inertia = 0,
@@ -1465,11 +1465,11 @@ class NativeTeleportUi(
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
-        if (!prefs.getBoolean("adapt_ios_sync_v1", false)) {
-            val iosT = defaultTuningForProfile(StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)))
+        if (!prefs.getBoolean("adapt_ios_sync_v2", false)) {
+            val iosT = defaultTuningForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)))
             saveTuningObjectForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)), iosT)
             savePersistedInt(StrVault.k(637110415, 2005438784, byteArrayOf(-93,-119,64,98,-90,-119,-106,74,-32,-98,-65,-30,39,120,8,111,111,80,-93,-108,103,-117,-26)), 100)
-            prefs.edit().putBoolean(StrVault.d(30319, byteArrayOf(34,-63,112,-93,-38,33,22,-117,77,-41,-46,-50,113,49,-13,34,-49,-113)), true).putBoolean("adapt_ios_sync_v1", true).apply()
+            prefs.edit().putBoolean(StrVault.d(30319, byteArrayOf(34,-63,112,-93,-38,33,22,-117,77,-41,-46,-50,113,49,-13,34,-49,-113)), true).putBoolean("adapt_ios_sync_v2", true).apply()
         }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
@@ -9393,14 +9393,29 @@ class NativeTeleportUi(
 
         fun scaleAdaptiveBySharpness(base: ProfileTuning, sharpPct: Int): ProfileTuning {
             val sp = sharpPct.coerceIn(0, 200)
-            val s = sp / 100.0f
+            val ch = when {
+                sp <= 0 -> 0
+                sp <= 80 -> kotlin.math.round(sp * 0.10f).toInt().coerceIn(1, 8)
+                sp <= 100 -> kotlin.math.round(8.0f + (sp - 80) * 0.15f).toInt().coerceIn(8, 11)
+                else -> kotlin.math.round(11.0f + (sp - 100) * 0.09f).toInt().coerceIn(11, 20)
+            }
+            val pr = when {
+                sp < 30 -> 0
+                sp < 70 -> 1
+                sp <= 120 -> 2
+                sp <= 165 -> 3
+                else -> 4
+            }
+            val pl = when {
+                sp <= 80 -> kotlin.math.round(sp * 1.25f).toInt().coerceIn(0, 100)
+                sp <= 100 -> kotlin.math.round(100.0f + (sp - 80) * 1.50f).toInt().coerceIn(100, 130)
+                else -> kotlin.math.round(130.0f + (sp - 100) * 0.70f).toInt().coerceIn(130, 200)
+            }
             return base.copy(
                 gain = 100, gainX = 100, gainY = 100,
-                chunk = kotlin.math.round(4.0f * s).toInt().coerceIn(0, 12),
-                predict = if (sp < 40) 0 else if (sp <= 140) 1 else 2,
-                inertia = 0,
-                phaseLead = kotlin.math.round(95.0f * s).toInt().coerceIn(0, 190),
-                microBoost = kotlin.math.round(18.0f * s).toInt().coerceIn(0, 36),
+                chunk = ch, predict = pr, inertia = 0,
+                phaseLead = pl,
+                microBoost = kotlin.math.round((sp / 200.0f) * 36.0f).toInt().coerceIn(0, 36),
                 settleMs = 12, touchFilter = 62, dz = 0, nz = 0,
                 snap = 5, straighten = 30, anchor = true, antiTremorRecoil = true
             )

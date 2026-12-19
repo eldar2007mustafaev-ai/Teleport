@@ -96,14 +96,26 @@ fn resolve_spec(cfg: &RelayTuningConfig) -> TeleportLeadSpec {
             pay_rate: 0.58, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
         // 5: АВТОПОДБОР — напрямую читает твой ползунок «Чанки» (0..20) и «Резкость»!
-        5 => TeleportLeadSpec {
-            cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
-            diag_straighten: 0.80, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
-            diag_lo: 0.34, diag_hi: 0.60,
-            flick_enter_spd: 185.0, flick_peak_spd: 660.0,
-            lead_ratio_max: lead_max.min(1.22),
-            max_debt_px: debt_cap.min(92.0),
-            pay_rate: 0.64, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
+        5 => {
+            let p_u = if ch < 0.5 {
+                0.0
+            } else {
+                clamp_f((ch / 20.0) * 0.75 + pred_u * 0.10 + phase_u * 0.15, 0.08, 1.0)
+            };
+            let boost_curve = p_u * (0.72 + 0.58 * p_u);
+            let lead_5 = if p_u <= 0.001 { 0.0 } else { clamp_f(0.28 + boost_curve * 1.52, 0.0, 2.25) };
+            let debt_5 = if ch < 0.5 { 0.0 } else { clamp_f(ch * (3.2 + 4.2 * p_u), 0.0, 148.0) };
+            TeleportLeadSpec {
+                cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
+                diag_straighten: 0.80, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
+                diag_lo: 0.34, diag_hi: 0.60,
+                flick_enter_spd: 190.0 - p_u * 70.0,
+                flick_peak_spd: 660.0 - p_u * 240.0,
+                lead_ratio_max: lead_5,
+                max_debt_px: debt_5,
+                pay_rate: clamp_f(0.64 + p_u * 0.12, 0.64, 0.76),
+                deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
+            }
         },
         // 6: СВОЙ КОНФИГ
         _ => {
