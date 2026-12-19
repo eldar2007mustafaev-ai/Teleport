@@ -850,21 +850,20 @@ public class TeleportEngine {
         int aimZoneMode = 1;
 
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
-            // 0 · АДАПТАЦИЯ (v271 2D ONE-EURO SILKY MICRO-AIM • ISOTROPIC 0-BEND LEAD • ZERO INERTIA):
+            // 3 · iOS ПЛАВНЫЙ: мягкое шёлковое ведение без рывков и дребезга, как на iPhone!
             presetIdNum = 5;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 0.0f; chunkPx = 20.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
+            predictFrames = 0.0f; chunkPx = 18.0f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
-            predictGain = 0.00f; settleMs = 0; settleDamp = 0.00f;
-            snapDeg = 3.0f; snapRPx = 1.45f; snapCapPx = 2.65f;
-            chunkSpdPxS = (devHz >= 140) ? 1680.0f : ((devHz >= 115) ? 1760.0f : 1880.0f);
-            straightenGain = 0.26f; kdecGain = 0.06f;
-            tremorThPx = 0.0f; tremorHoldMs = 0; tremorDamp = 0.0f; microBoostGain = 0.00f;
-            axisLock = 0.12f; axisCone = 0.24f;
+            predictGain = 0.44f; settleMs = 22; settleDamp = 0.74f;
+            snapDeg = 14.5f; straightenGain = 0.48f; kdecGain = 0.14f;
+            tremorThPx = 0.90f; tremorHoldMs = 22; tremorDamp = 0.58f; microBoostGain = 0.22f;
+            axisLock = 0.30f; axisCone = 0.34f;
             phaseLeadJerk = 0; phaseGain = 0.00f;
-            reboundMs = 0; reboundPx = 0.0f; recoilGripFlag = 1;
-            chunkDiv = 70; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 0.0f;
-            kalmanStrength = 0.00f; antiDriftPx = 0.0f; medianFilterFlag = 0;
+            reboundMs = 12; reboundPx = 1.4f; recoilGripFlag = 1;
+            chunkDiv = 66; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 3.0f;
+            adaptiveDzFlag = 0; axisRampFlag = 1;
+            kalmanStrength = 0.18f; antiDriftPx = 0.00f; medianFilterFlag = 0;
             quantPx = 0.0f; crispChunkMode = 1; virtualIdleLiftMs = 0; aimZoneMode = 1;
         } else if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) {
             // 5 · СВОЙ КОНФИГ (пользовательская ручная настройка по 14 ползункам)
@@ -979,44 +978,7 @@ public class TeleportEngine {
         final float userXScale = (float) Math.max(0.10, Math.min(1.90, currentSx / 5000.0));
         final float userYScale = (float) Math.max(0.10, Math.min(1.90, currentSy / 5000.0));
         final float userAccelScale = (float) Math.max(0.50, Math.min(1.50, currentAccel / 5000.0));
-        if (presetIdNum == 5) {
-            // v270 Active Sawtooth-Free Adaptation:
-            // Respects user gain/gainX/gainY & editor sliders (NOT hardcoded to 1.00 only!) while keeping default 1.00 / inertia 0!
-            if (!hasFixsensLiveTuning) {
-                gain = Math.max(0.50f, Math.min(1.90f, gain * userSharpScale));
-                gainX = Math.max(0.70f, Math.min(1.50f, gainX * userXScale));
-                gainY = Math.max(0.70f, Math.min(1.50f, gainY * userYScale));
-                inertiaComp = 0.00f;
-            } else {
-                gain = Math.max(0.50f, Math.min(1.90f, gain));
-                gainX = Math.max(0.70f, Math.min(1.50f, gainX));
-                gainY = Math.max(0.70f, Math.min(1.50f, gainY));
-                inertiaComp = Math.max(0.00f, Math.min(0.25f, inertiaComp));
-            }
-            anchorLock = 0;
-            settleMs = Math.max(15, settleMs);
-            settleDamp = Math.max(0.58f, settleDamp);
-            reboundMs = Math.max(15, reboundMs);
-            reboundPx = Math.max(2.0f, reboundPx);
-            tapLockMs = 0;
-            tremorThPx = Math.min(3.30f, tremorThPx);
-            tremorHoldMs = Math.min(28, tremorHoldMs);
-            tremorDamp = Math.min(0.80f, tremorDamp);
-            kalmanStrength = Math.min(0.72f, kalmanStrength);
-            phaseGain = Math.max(0.00f, Math.min(2.00f, phaseGain * userAccelScale));
-            phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0;
-            predictFrames = Math.max(0.0f, Math.min(4.0f, predictFrames));
-            predictGain = Math.min(0.88f, predictFrames * 0.22f);
-            microBoostGain = Math.max(0.00f, Math.min(0.36f, microBoostGain));
-            snapDeg = Math.max(9.5f, Math.min(15.0f, snapDeg));
-            axisLock = Math.min(0.45f, (snapDeg / 15.0f) * 0.45f);
-            straightenGain = Math.max(0.0f, Math.min(0.42f, straightenGain));
-            float sharpFrac = Math.max(0.0f, Math.min(1.0f, (phaseGain - 0.40f) / 1.50f));
-            float hzShift = (devHz >= 140) ? -120.0f : ((devHz <= 65) ? 120.0f : 0.0f);
-            chunkSpdPxS = Math.max(1350.0f, Math.min(2200.0f, (2100.0f - sharpFrac * 650.0f) + hzShift));
-            snapRPx = 1.55f - sharpFrac * 0.20f;
-            snapCapPx = 2.20f + sharpFrac * 0.95f;
-        } else if (presetIdNum == 1) {
+        if (presetIdNum == 1) {
             // v240 БРИТВА PRO: keep 1:1 clean unless explicitly overridden in editor; razor zero-viscosity feel!
             if (!hasFixsensLiveTuning) {
                 gain = 1.00f;

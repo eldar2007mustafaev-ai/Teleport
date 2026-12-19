@@ -137,8 +137,8 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0,
-            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 8, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 18, predict = 0, inertia = 0,
+            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 10, straighten = 0,
             anchor = false, antiTremorRecoil = true
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
@@ -1465,6 +1465,12 @@ class NativeTeleportUi(
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
+        if (!prefs.getBoolean("adapt_ios_sync_v1", false)) {
+            val iosT = defaultTuningForProfile(StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)))
+            saveTuningObjectForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)), iosT)
+            savePersistedInt(StrVault.k(637110415, 2005438784, byteArrayOf(-93,-119,64,98,-90,-119,-106,74,-32,-98,-65,-30,39,120,8,111,111,80,-93,-108,103,-117,-26)), 100)
+            prefs.edit().putBoolean(StrVault.d(30319, byteArrayOf(34,-63,112,-93,-38,33,22,-117,77,-41,-46,-50,113,49,-13,34,-49,-113)), true).putBoolean("adapt_ios_sync_v1", true).apply()
+        }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
         ShizukuManager.setUiStateListener { binderAlive, granted, explicitDeny ->
@@ -9387,27 +9393,16 @@ class NativeTeleportUi(
 
         fun scaleAdaptiveBySharpness(base: ProfileTuning, sharpPct: Int): ProfileTuning {
             val sp = sharpPct.coerceIn(0, 200)
-            val t = sp / 200.0f
-            val sharpChunk = (10 + kotlin.math.round(t * 22.0f).toInt()).coerceIn(10, 32)
-            val sharpSnap = (6 + kotlin.math.round(t * 4.0f).toInt()).coerceIn(6, 10)
-
+            val s = sp / 100.0f
             return base.copy(
-                gain = 100,
-                gainX = 100,
-                gainY = 100,
+                gain = 100, gainX = 100, gainY = 100,
+                chunk = kotlin.math.round(4.0f * s).toInt().coerceIn(0, 12),
+                predict = if (sp < 40) 0 else if (sp <= 140) 1 else 2,
                 inertia = 0,
-                dz = 0,
-                nz = 0,
-                anchor = false,
-                settleMs = 0,
-                phaseLead = 0,
-                microBoost = 0,
-                predict = 0,
-                chunk = sharpChunk,
-                snap = sharpSnap,
-                straighten = 0,
-                touchFilter = 0,
-                antiTremorRecoil = true
+                phaseLead = kotlin.math.round(95.0f * s).toInt().coerceIn(0, 190),
+                microBoost = kotlin.math.round(18.0f * s).toInt().coerceIn(0, 36),
+                settleMs = 12, touchFilter = 62, dz = 0, nz = 0,
+                snap = 5, straighten = 30, anchor = true, antiTremorRecoil = true
             )
         }
 

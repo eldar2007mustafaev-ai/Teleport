@@ -97,14 +97,13 @@ fn resolve_spec(cfg: &RelayTuningConfig) -> TeleportLeadSpec {
         },
         // 5: АВТОПОДБОР — напрямую читает твой ползунок «Чанки» (0..20) и «Резкость»!
         5 => TeleportLeadSpec {
-            cone_core_deg: 7.5 + tp_u * 2.5, cone_outer_deg: 13.5 + tp_u * 3.5,
-            axis_max_pull: 0.95 + tp_u * 0.05, diag_straighten: 0.62 + tp_u * 0.18,
-            recoil_rel_lo: 7.5 + tp_u * 1.5, recoil_rel_hi: 16.5 + tp_u * 2.5,
-            diag_lo: 0.30 + tp_u * 0.04, diag_hi: 0.54 + tp_u * 0.06,
-            flick_enter_spd: 200.0 - tp_u * 35.0, flick_peak_spd: 680.0 - tp_u * 80.0,
-            lead_ratio_max: lead_max,
-            max_debt_px: debt_cap,
-            pay_rate: 0.62, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
+            cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
+            diag_straighten: 0.80, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
+            diag_lo: 0.34, diag_hi: 0.60,
+            flick_enter_spd: 185.0, flick_peak_spd: 660.0,
+            lead_ratio_max: lead_max.min(1.22),
+            max_debt_px: debt_cap.min(92.0),
+            pay_rate: 0.64, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
         // 6: СВОЙ КОНФИГ
         _ => {
