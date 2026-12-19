@@ -708,7 +708,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(40, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(120, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -743,7 +743,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(40, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(120, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -774,7 +774,7 @@ public class TeleportEngine {
             fsGainPct = Math.max(50, Math.min(190, up.getInt(prefix + StrVault.x(62597, new byte[]{-58,-102}, new byte[]{99,101}), 100)));
             fsGainXPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.m(1223777948, new byte[]{67,-64,27,-102,55}), 100)));
             fsGainYPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.d(42751, new byte[]{-98,73,18,82,-2}), 100)));
-            fsChunkPx = Math.max(0, Math.min(40, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
+            fsChunkPx = Math.max(0, Math.min(120, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
             fsPredictDeci = Math.max(0, Math.min(50, up.getInt(prefix + StrVault.k(1292476610, 90379859, new byte[]{69,40,-66,-27,3,108,109}), 2) * 10));
             fsInertiaPct = Math.max(0, Math.min(25, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
             fsPhaseLeadPct = Math.max(0, Math.min(200, up.getInt(prefix + StrVault.k(1276294510, 971497109, new byte[]{-127,-10,44,-112,114,81,-49,55,-45}), 115)));
@@ -806,7 +806,7 @@ public class TeleportEngine {
         float gainX = 1.00f;
         float gainY = 1.00f;
         float predictFrames = 0.0f;
-        float chunkPx = 22.0f;
+        float chunkPx = 64.0f;
         float inertiaComp = 0.0f;
         int linearMode = 1;
         int anchorLock = 0;
@@ -853,7 +853,7 @@ public class TeleportEngine {
             // 0 · АДАПТАЦИЯ (v271 2D ONE-EURO SILKY MICRO-AIM • ISOTROPIC 0-BEND LEAD • ZERO INERTIA):
             presetIdNum = 5;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 0.0f; chunkPx = 18.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
+            predictFrames = 0.0f; chunkPx = 56.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
             predictGain = 0.00f; settleMs = 0; settleDamp = 0.00f;
             snapDeg = 3.0f; snapRPx = 1.45f; snapCapPx = 2.65f;
@@ -885,7 +885,7 @@ public class TeleportEngine {
             // 3 · iOS ПЛАВНЫЙ: мягкое шёлковое ведение без рывков и дребезга, как на iPhone!
             presetIdNum = 3;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 0.0f; chunkPx = 16.0f; linearMode = 1; anchorLock = 0;
+            predictFrames = 0.0f; chunkPx = 44.0f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
             predictGain = 0.44f; settleMs = 22; settleDamp = 0.74f;
             snapDeg = 14.5f; straightenGain = 0.48f; kdecGain = 0.14f;
@@ -901,7 +901,7 @@ public class TeleportEngine {
             // 4 · ROG PHONE: чёткий киберспортивный отклик (чуть мягче Бритвы PRO, полный контроль!)
             presetIdNum = 4;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 0.0f; chunkPx = 14.0f; linearMode = 1; anchorLock = 0;
+            predictFrames = 0.0f; chunkPx = 36.0f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
             predictGain = 0.46f; settleMs = 16; settleDamp = 0.74f;
             snapDeg = 9.0f; straightenGain = 0.34f; kdecGain = 0.12f;
