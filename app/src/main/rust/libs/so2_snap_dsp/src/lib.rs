@@ -293,16 +293,21 @@ pub fn process_razor_delta(
     if spd_ema > peak { peak = spd_ema; }
     let is_decel = peak >= 260.0 && raw_spd_s < (peak * 0.74) && spd_ema < (peak * 0.88);
     let is_launch = !sl.moved_once || is_reversal || raw_spd_s > (prev_spd * 1.12);
+    let snap_1mm = cfg.launch_breakaway && is_launch && cur_mag >= (1.5 * cs);
     let mut fired_jerk = false;
 
-    if is_reversal || spec.max_debt_px < 1.0 {
+    if (is_reversal && !snap_1mm) || spec.max_debt_px < 1.0 {
         sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0;
         peak = if is_reversal { raw_spd_s } else { 0.0 };
-    } else if raw_spd_s < 125.0 {
+    } else if !snap_1mm && raw_spd_s < 125.0 {
         let dec_k = (-dt_sec / 0.014_f32).exp();
         sl.lead_debt_x *= dec_k; sl.lead_debt_y *= dec_k;
         peak = 0.0;
-    } else if !is_decel && raw_spd_s >= spec.flick_enter_spd {
+    } else if snap_1mm || (!is_decel && raw_spd_s >= spec.flick_enter_spd) {
+        if is_reversal {
+            sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0;
+            peak = raw_spd_s;
+        }
         let u = smoothstep_hermite(spec.flick_enter_spd, spec.flick_peak_spd, raw_spd_s);
         let lr = spec.lead_ratio_max * if is_launch { 0.78 + 0.22 * u } else { 0.55 + 0.45 * u };
         let max_d = spec.max_debt_px * cs;
