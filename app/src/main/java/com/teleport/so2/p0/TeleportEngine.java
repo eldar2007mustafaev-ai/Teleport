@@ -814,9 +814,9 @@ public class TeleportEngine {
         float dz = 0.00f;
         float noiseZonePx = 0.00f;
         float predictGain = 0.84f;
-        int settleMs = 0;
-        float settleDamp = 0.00f;
-        float snapDeg = 4.0f;
+        int settleMs = 14;
+        float settleDamp = 0.56f;
+        float snapDeg = 11.5f;
         float snapRPx = 1.35f;
         float snapCapPx = 3.20f;
         float chunkSpdPxS = (devHz >= 140) ? 1450.0f : ((devHz >= 115) ? 1550.0f : 1680.0f);
@@ -885,18 +885,18 @@ public class TeleportEngine {
             // 3 · iOS ПЛАВНЫЙ: мягкое шёлковое ведение без рывков и дребезга, как на iPhone!
             presetIdNum = 3;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 1.0f; chunkPx = 4.0f; linearMode = 1; anchorLock = 1;
+            predictFrames = 2.0f; chunkPx = 7.0f; linearMode = 1; anchorLock = 1;
             dz = 0.00f; noiseZonePx = 0.00f;
-            predictGain = 0.23f; settleMs = 14; settleDamp = 0.52f;
-            snapDeg = 8.0f; straightenGain = 0.44f; kdecGain = 0.12f;
+            predictGain = 0.44f; settleMs = 22; settleDamp = 0.74f;
+            snapDeg = 14.5f; straightenGain = 0.48f; kdecGain = 0.14f;
             tremorThPx = 0.90f; tremorHoldMs = 22; tremorDamp = 0.58f; microBoostGain = 0.22f;
             axisLock = 0.30f; axisCone = 0.34f;
             phaseLeadJerk = 1; phaseGain = 1.18f;
             reboundMs = 12; reboundPx = 1.4f; recoilGripFlag = 1;
             chunkDiv = 66; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 3.0f;
             adaptiveDzFlag = 0; axisRampFlag = 1;
-            kalmanStrength = 0.34f; antiDriftPx = 0.00f; medianFilterFlag = 0;
-            quantPx = 0.0f; crispChunkMode = 0; virtualIdleLiftMs = 0; aimZoneMode = 1;
+            kalmanStrength = 0.18f; antiDriftPx = 0.00f; medianFilterFlag = 0;
+            quantPx = 0.0f; crispChunkMode = 1; virtualIdleLiftMs = 0; aimZoneMode = 1;
         } else if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) {
             // 4 · ROG PHONE: чёткий киберспортивный отклик (чуть мягче Бритвы PRO, полный контроль!)
             presetIdNum = 4;
@@ -994,10 +994,10 @@ public class TeleportEngine {
                 inertiaComp = Math.max(0.00f, Math.min(0.25f, inertiaComp));
             }
             anchorLock = 0;
-            settleMs = 0;
-            settleDamp = 0.00f;
-            reboundMs = 0;
-            reboundPx = 0.0f;
+            settleMs = Math.max(15, settleMs);
+            settleDamp = Math.max(0.58f, settleDamp);
+            reboundMs = Math.max(15, reboundMs);
+            reboundPx = Math.max(2.0f, reboundPx);
             tapLockMs = 0;
             tremorThPx = Math.min(3.30f, tremorThPx);
             tremorHoldMs = Math.min(28, tremorHoldMs);
@@ -1008,8 +1008,8 @@ public class TeleportEngine {
             predictFrames = Math.max(0.0f, Math.min(4.0f, predictFrames));
             predictGain = Math.min(0.88f, predictFrames * 0.22f);
             microBoostGain = Math.max(0.00f, Math.min(0.36f, microBoostGain));
-            snapDeg = Math.max(0.0f, Math.min(6.0f, snapDeg));
-            axisLock = Math.min(0.30f, (snapDeg / 6.0f) * 0.30f);
+            snapDeg = Math.max(9.5f, Math.min(15.0f, snapDeg));
+            axisLock = Math.min(0.45f, (snapDeg / 15.0f) * 0.45f);
             straightenGain = Math.max(0.0f, Math.min(0.42f, straightenGain));
             float sharpFrac = Math.max(0.0f, Math.min(1.0f, (phaseGain - 0.40f) / 1.50f));
             float hzShift = (devHz >= 140) ? -120.0f : ((devHz <= 65) ? 120.0f : 0.0f);

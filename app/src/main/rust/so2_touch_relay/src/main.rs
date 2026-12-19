@@ -59,10 +59,14 @@ fn notify_parent(pipe_fd: c_int, js: &str) {
 }
 
 fn is_target_game_window(line_lower: &str) -> bool {
-    let b = line_lower.as_bytes();
-    let has_ax = b.windows(8).any(|w| w == [b'a', b'x', b'l', b'e', b'b', b'o', b'l', b't']);
-    let has_s2 = b.windows(8).any(|w| w == [b's', b't', b'a', b'n', b'd', b'o', b'f', b'f']);
-    has_ax || has_s2
+    line_lower.contains("axlebolt")
+        || line_lower.contains("standoff")
+        || line_lower.contains("standleo")
+        || line_lower.contains("standknife")
+        || line_lower.contains("standrise")
+        || line_lower.contains("standchill")
+        || line_lower.contains("privatka")
+        || line_lower.contains("unityplayer")
 }
 
 fn is_in_lower_right_aim_box(
@@ -88,13 +92,14 @@ fn is_in_lower_right_aim_box(
         }
     } else {
         match rot & 3 {
-            2 => (1.0 - nx, 1.0 - ny),
-            _ => (nx, ny),
+            0 => (nx, ny),             // Natural-landscape tablet ROTATION_0
+            2 => (1.0 - nx, 1.0 - ny), // Natural-landscape tablet ROTATION_180
+            _ => return false,
         }
     };
 
-    // Right half (48%..96% width) + lower half up to middle (48%..95% height)
-    screen_x >= 0.48 && screen_x <= 0.96 && screen_y >= 0.48 && screen_y <= 0.95
+    // Full right-hand aim area (supports both thumb and 3/4-finger claw; left joystick stays 1:1)
+    screen_x >= 0.45 && screen_x <= 0.99 && screen_y >= 0.06 && screen_y <= 0.98
 }
 
 fn is_non_game_window(line_lower: &str) -> bool {
@@ -164,10 +169,10 @@ fn parse_landscape_from_cur_size(line: &str) -> Option<bool> {
     }
 }
 
-fn spawn_display_and_game_monitor() {
+fn spawn_display_and_game_monitor(natural_landscape: bool) {
     let _ = thread::Builder::new()
         .name("hwc-vsync".to_string())
-        .spawn(|| {
+        .spawn(move || {
             drop_background_priority();
             let mut first_run = true;
             let mut deferred_by_finger = false;
@@ -250,22 +255,27 @@ fn spawn_display_and_game_monitor() {
                         }
                     }
 
+                    let is_rot_land = |r: u8| -> bool {
+                        if natural_landscape { (r & 1) == 0 } else { (r & 1) == 1 }
+                    };
                     let resolved_rot = match (cur_is_landscape, rot_from_token) {
-                        (Some(false), _) => 0u8,
-                        (Some(true), Some(r)) if (r & 1) == 1 => r,
-                        (Some(true), _) => if (last_landscape_rot & 1) == 1 { last_landscape_rot } else { 1u8 },
+                        (Some(false), Some(r)) if !is_rot_land(r) => r,
+                        (Some(false), _) => if natural_landscape { 1u8 } else { 0u8 },
+                        (Some(true), Some(r)) if is_rot_land(r) => r,
+                        (Some(true), _) => if is_rot_land(last_landscape_rot) { last_landscape_rot } else if natural_landscape { 0u8 } else { 1u8 },
                         (None, Some(r)) => r,
                         (None, None) => last_rot,
                     };
-                    if (resolved_rot & 1) == 1 {
+                    if is_rot_land(resolved_rot) {
                         last_landscape_rot = resolved_rot;
                     }
                     last_rot = resolved_rot;
                     G_SURFACE_ROT.store(resolved_rot, Ordering::Relaxed);
 
+                    let saw_focus_info = current_focus_game || current_focus_non_game || focused_app_game;
                     let active_now = !ime_shown
-                        && ((resolved_rot & 1) == 1)
-                        && (current_focus_game || (!current_focus_non_game && focused_app_game));
+                        && is_rot_land(resolved_rot)
+                        && (current_focus_game || (!current_focus_non_game && (focused_app_game || !saw_focus_info)));
                     G_GAME_ACTIVE.store(active_now, Ordering::Relaxed);
                 }
             }
@@ -459,8 +469,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
     G_SRC_FD.store(src_fd, Ordering::SeqCst);
     write_pid_file();
+    let natural_landscape = (dev.max_x - dev.min_x) > (dev.max_y - dev.min_y);
     if is_razor_mode {
-        spawn_display_and_game_monitor();
+        spawn_display_and_game_monitor(natural_landscape);
     }
 
     let mut total_events: u64 = 0;
@@ -553,7 +564,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             // Hardware touches (POLLIN) ALWAYS wake poll() in <0.01ms regardless of timeout_ms!
             // Only use 14ms timeout when an aim-zone finger actively has pending brake/kinetic state.
             // Static movement joystick holds use 120ms, idle uses 350ms -> cuts CPU wakeups by 95%+!
-            let fast_allowed = is_razor_mode && ((G_SURFACE_ROT.load(Ordering::Relaxed) & 1) == 1) && G_GAME_ACTIVE.load(Ordering::Relaxed);
+            let rot_peek = G_SURFACE_ROT.load(Ordering::Relaxed);
+            let land_peek = if natural_landscape { (rot_peek & 1) == 0 } else { (rot_peek & 1) == 1 };
+            let fast_allowed = is_razor_mode && land_peek && G_GAME_ACTIVE.load(Ordering::Relaxed);
             let need_fast_timer = fast_allowed && active_finger_count > 0 && slots.iter().any(|st| {
                 st.active && st.is_aim_slot && !st.virtually_lifted && (
                     st.pending_hard_brake
@@ -614,7 +627,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             }
 
             let cur_rot = G_SURFACE_ROT.load(Ordering::Relaxed);
-            let in_landscape = (cur_rot & 1) == 1;
+            let in_landscape = if natural_landscape { (cur_rot & 1) == 0 } else { (cur_rot & 1) == 1 };
             let game_active = G_GAME_ACTIVE.load(Ordering::Relaxed);
             let effective_razor = is_razor_mode && in_landscape && game_active;
 
@@ -690,8 +703,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         continue;
                     }
 
-                    // micro_tele_stop_flush: flush buffered micro-packet 9ms after finger stops on head
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 11
+                    // micro_tele_stop_flush: flush buffered chunk 8ms after finger stops on head
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 8
                         && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
                     {
                         let sx = sl.accum_x.round() as i32;
@@ -1292,11 +1305,11 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 sl.pending_hard_brake = true;
                                 sl.hard_brake_due_ms = now_ms + 1;
                                 if dec.arm_rebound_clamp {
-                                    sl.brake_until_ms = now_ms + cfg.rebound_clamp_ms;
-                                    if cfg.settle_ms > 0 {
-                                        sl.settle_start_ms = now_ms;
-                                        sl.settle_until_ms = now_ms + cfg.settle_ms;
-                                    }
+                                    let clamp_ms = cfg.rebound_clamp_ms.max(14);
+                                    sl.brake_until_ms = now_ms + clamp_ms;
+                                    let eff_settle = cfg.settle_ms.max(14);
+                                    sl.settle_start_ms = now_ms;
+                                    sl.settle_until_ms = now_ms + eff_settle;
                                 }
                             }
                         }
