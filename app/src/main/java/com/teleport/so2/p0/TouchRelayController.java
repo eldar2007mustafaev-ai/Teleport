@@ -165,6 +165,23 @@ public final class TouchRelayController {
         explicitStopRequested = true;
     }
 
+    public static void clearExplicitStopRequested() {
+        explicitStopRequested = false;
+    }
+
+    static void ensureRelayStoppedQuietly() {
+        synchronized (relayLock) {
+            activeMode = "";
+            if (!ShizukuManager.isPermissionGranted()) return;
+            String cmd =
+                    "rm -f " + TMP_ARMED + "; " +
+                    "if [ -f " + TMP_PID + " ]; then P=$(cat " + TMP_PID + " 2>/dev/null); " +
+                    "[ -n \"$P\" ] && kill -TERM \"$P\" 2>/dev/null; fi; " +
+                    "rm -f " + TMP_PID + " " + TMP_STAT;
+            ShizukuManager.execCommand(cmd);
+        }
+    }
+
     static boolean isExplicitStopRequested() {
         return explicitStopRequested;
     }
