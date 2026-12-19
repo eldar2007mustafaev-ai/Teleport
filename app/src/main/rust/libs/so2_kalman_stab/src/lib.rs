@@ -42,16 +42,19 @@ pub fn stabilize_delta_1x(
     let mag = (dx * dx + dy * dy).sqrt();
     let prev_mag = (sl.kalman_vx * sl.kalman_vx + sl.kalman_vy * sl.kalman_vy).sqrt();
 
-    if mag > 1e-4 && mag <= (0.65 * cs) && prev_mag > 1e-4 && prev_mag <= (0.95 * cs) {
+    if mag > 1e-4 && prev_mag > 1e-4 {
         let dot = (dx * sl.kalman_vx + dy * sl.kalman_vy) / (mag * prev_mag);
-        if dot < -0.55 {
-            dx *= 0.80;
-            dy *= 0.80;
+        if mag <= (1.35 * cs) && prev_mag <= (2.40 * cs) && dot < -0.20 {
+            dx *= 0.15;
+            dy *= 0.15;
+        } else if mag <= (0.50 * cs) && dot < 0.50 {
+            dx *= 0.35;
+            dy *= 0.35;
         }
     }
 
-    sl.kalman_vx = dx;
-    sl.kalman_vy = dy;
+    sl.kalman_vx = raw_dx;
+    sl.kalman_vy = raw_dy;
     (dx, dy)
 }
 
