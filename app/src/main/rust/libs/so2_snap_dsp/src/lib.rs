@@ -56,79 +56,78 @@ fn resolve_spec(cfg: &RelayTuningConfig) -> TeleportLeadSpec {
     } else {
         0.0
     };
-    let tp_u = if ch < 0.5 {
+    let tp_u = if ch < 0.5 && phase_u < 0.02 {
         0.0
     } else {
-        clamp_f(ch_u * 0.72 + pred_u * 0.14 + phase_u * 0.14, 0.08, 1.0)
+        clamp_f(ch_u * 0.55 + phase_u * 0.35 + pred_u * 0.10, 0.08, 1.0)
     };
-    let lead_max = if tp_u <= 0.001 { 0.0 } else { 0.25 + tp_u * 1.05 };
-    let debt_cap = if ch < 0.5 { 0.0 } else { ch * 4.8 };
+    let lead_base = if tp_u <= 0.001 {
+        0.0
+    } else {
+        clamp_f(0.35 + tp_u * (1.55 + 0.65 * tp_u), 0.0, 2.55)
+    };
+    let debt_base = if tp_u <= 0.001 {
+        0.0
+    } else {
+        clamp_f(tp_u * (115.0 + 50.0 * tp_u), 0.0, 165.0)
+    };
+    let pay_base = clamp_f(0.64 + tp_u * 0.12, 0.64, 0.76);
+    let enter_spd = 190.0 - tp_u * 65.0;
+    let peak_spd = 640.0 - tp_u * 210.0;
 
     match cfg.preset_id {
         // 1: БРИТВА • ТЕЛЕПОРТ
         1 => TeleportLeadSpec {
-            cone_core_deg: 8.5, cone_outer_deg: 15.5, axis_max_pull: 1.00,
-            diag_straighten: 0.75, recoil_rel_lo: 8.0, recoil_rel_hi: 17.5,
+            cone_core_deg: 9.0, cone_outer_deg: 16.0, axis_max_pull: 1.00,
+            diag_straighten: 0.78, recoil_rel_lo: 8.5, recoil_rel_hi: 18.0,
             diag_lo: 0.32, diag_hi: 0.58,
-            flick_enter_spd: 170.0, flick_peak_spd: 620.0,
-            lead_ratio_max: (lead_max * 1.08).min(1.38),
-            max_debt_px: (debt_cap * 1.12).min(108.0),
-            pay_rate: 0.62, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
+            flick_enter_spd: (enter_spd - 10.0).max(115.0), flick_peak_spd: peak_spd,
+            lead_ratio_max: (lead_base * 1.08).min(2.60),
+            max_debt_px: (debt_base * 1.08).min(170.0),
+            pay_rate: pay_base, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
-        // 3: ЛИПКИЙ ХЕДШОТ
+        // 3: iOS ПЛАВНЫЙ (эталонная база, не ломаем)
         3 => TeleportLeadSpec {
             cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
             diag_straighten: 0.80, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
             diag_lo: 0.34, diag_hi: 0.60,
-            flick_enter_spd: 185.0, flick_peak_spd: 660.0,
-            lead_ratio_max: lead_max.min(1.22),
-            max_debt_px: debt_cap.min(92.0),
-            pay_rate: 0.64, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
+            flick_enter_spd: enter_spd, flick_peak_spd: peak_spd,
+            lead_ratio_max: lead_base,
+            max_debt_px: debt_base,
+            pay_rate: pay_base, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
         // 4: КИБЕРСПОРТ • ROG
         4 => TeleportLeadSpec {
             cone_core_deg: 6.5, cone_outer_deg: 12.5, axis_max_pull: 0.92,
-            diag_straighten: 0.60, recoil_rel_lo: 6.5, recoil_rel_hi: 15.0,
+            diag_straighten: 0.62, recoil_rel_lo: 6.5, recoil_rel_hi: 15.0,
             diag_lo: 0.28, diag_hi: 0.52,
-            flick_enter_spd: 195.0, flick_peak_spd: 700.0,
-            lead_ratio_max: (lead_max * 0.85).min(1.05),
-            max_debt_px: (debt_cap * 0.85).min(76.0),
-            pay_rate: 0.58, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
+            flick_enter_spd: enter_spd + 10.0, flick_peak_spd: peak_spd + 30.0,
+            lead_ratio_max: (lead_base * 0.90).min(2.20),
+            max_debt_px: (debt_base * 0.90).min(140.0),
+            pay_rate: 0.64, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
-        // 5: АВТОПОДБОР — напрямую читает твой ползунок «Чанки» (0..20) и «Резкость»!
-        5 => {
-            let p_u = if ch < 0.5 {
-                0.0
-            } else {
-                clamp_f((ch / 20.0) * 0.75 + pred_u * 0.10 + phase_u * 0.15, 0.08, 1.0)
-            };
-            let boost_curve = p_u * (0.72 + 0.58 * p_u);
-            let lead_5 = if p_u <= 0.001 { 0.0 } else { clamp_f(0.28 + boost_curve * 1.52, 0.0, 2.25) };
-            let debt_5 = if ch < 0.5 { 0.0 } else { clamp_f(ch * (3.2 + 4.2 * p_u), 0.0, 148.0) };
-            TeleportLeadSpec {
-                cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
-                diag_straighten: 0.80, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
-                diag_lo: 0.34, diag_hi: 0.60,
-                flick_enter_spd: 190.0 - p_u * 70.0,
-                flick_peak_spd: 660.0 - p_u * 240.0,
-                lead_ratio_max: lead_5,
-                max_debt_px: debt_5,
-                pay_rate: clamp_f(0.64 + p_u * 0.12, 0.64, 0.76),
-                deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
-            }
+        // 5: АВТОПОДБОР — 1-в-1 единый телепорт-движок как у конфигов!
+        5 => TeleportLeadSpec {
+            cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
+            diag_straighten: 0.80, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
+            diag_lo: 0.34, diag_hi: 0.60,
+            flick_enter_spd: enter_spd, flick_peak_spd: peak_spd,
+            lead_ratio_max: lead_base,
+            max_debt_px: debt_base,
+            pay_rate: pay_base, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
         // 6: СВОЙ КОНФИГ
         _ => {
             let c_deg = clamp_f(cfg.snap_deg, 0.0, 15.0);
             TeleportLeadSpec {
-                cone_core_deg: (c_deg * 0.58).min(10.0), cone_outer_deg: c_deg,
+                cone_core_deg: (c_deg * 0.60).min(10.0), cone_outer_deg: c_deg,
                 axis_max_pull: clamp_f(cfg.axis_lock_factor * 2.4, 0.0, 1.00),
                 diag_straighten: clamp_f(cfg.straighten_gain * 1.4, 0.0, 0.85),
-                recoil_rel_lo: 8.0, recoil_rel_hi: 17.5, diag_lo: 0.30, diag_hi: 0.58,
-                flick_enter_spd: 180.0, flick_peak_spd: 650.0,
-                lead_ratio_max: lead_max,
-                max_debt_px: debt_cap,
-                pay_rate: 0.62, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
+                recoil_rel_lo: 8.5, recoil_rel_hi: 18.0, diag_lo: 0.32, diag_hi: 0.58,
+                flick_enter_spd: enter_spd, flick_peak_spd: peak_spd,
+                lead_ratio_max: lead_base,
+                max_debt_px: debt_base,
+                pay_rate: pay_base, deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
             }
         }
     }
@@ -203,12 +202,9 @@ pub fn process_razor_delta(
         }
     }
 
-    sl.tap_lock_broken = true;
-    sl.anchor_broken = true;
-    sl.brake_until_ms = 0;
-    sl.settle_until_ms = 0;
-    sl.pending_hard_brake = false;
-    sl.need_pause_brake = false;
+    sl.tap_lock_broken = true; sl.anchor_broken = true;
+    sl.brake_until_ms = 0; sl.settle_until_ms = 0;
+    sl.pending_hard_brake = false; sl.need_pause_brake = false;
     sl.noise_acc_x = 0.0; sl.noise_acc_y = 0.0;
     sl.inertia_vx = 0.0; sl.inertia_vy = 0.0;
     sl.pred_debt_x = 0.0; sl.pred_debt_y = 0.0;
@@ -258,6 +254,7 @@ pub fn process_razor_delta(
         ((t_dx * sl.last_dx + t_dy * sl.last_dy) / (cur_mag * prev_mag)) < -0.18
     } else { false };
 
+    let prev_spd = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal { 0.0 } else { sl.last_spd_s };
     let spd_ema = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal {
         raw_spd_s
     } else {
@@ -269,10 +266,9 @@ pub fn process_razor_delta(
         let uy = t_dy / cur_mag;
         let dn = (sl.smooth_dir_x * sl.smooth_dir_x + sl.smooth_dir_y * sl.smooth_dir_y).sqrt();
         if !sl.moved_once || is_reversal || dn < 0.5 || (ux * sl.smooth_dir_x + uy * sl.smooth_dir_y) < 0.25 {
-            sl.smooth_dir_x = ux;
-            sl.smooth_dir_y = uy;
+            sl.smooth_dir_x = ux; sl.smooth_dir_y = uy;
         } else {
-            if spd_ema >= 200.0 && v_level_scale < 0.65 && spec.diag_straighten > 0.01 {
+            if spd_ema >= 190.0 && v_level_scale < 0.65 && spec.diag_straighten > 0.01 {
                 let par = t_dx * sl.smooth_dir_x + t_dy * sl.smooth_dir_y;
                 let px = t_dx - par * sl.smooth_dir_x;
                 let py = t_dy - par * sl.smooth_dir_y;
@@ -291,73 +287,60 @@ pub fn process_razor_delta(
         }
     }
 
-    // 0ms Zero-Lag Phase-Lead Teleport (1:1 total angle, NO frame dropping / NO lag!):
-    // Front-loads flick distance on launch frames -> smoothly settles on finger decel -> instant reset on stop/reversal.
+    // 0ms Instant-Launch Phase-Lead Teleport:
+    // Fires hard on frame 1-2 of flick (78..100% authority) -> settles cleanly on decel tail -> 0ms reset on stop/reversal
     let mut peak = if is_reversal { 0.0 } else { sl.boost_ema };
     if spd_ema > peak { peak = spd_ema; }
-    let is_decel = peak >= 280.0 && raw_spd_s < (peak * 0.76) && spd_ema < (peak * 0.88);
+    let is_decel = peak >= 260.0 && raw_spd_s < (peak * 0.74) && spd_ema < (peak * 0.88);
+    let is_launch = !sl.moved_once || is_reversal || raw_spd_s > (prev_spd * 1.12);
     let mut fired_jerk = false;
 
     if is_reversal || spec.max_debt_px < 1.0 {
-        sl.lead_debt_x = 0.0;
-        sl.lead_debt_y = 0.0;
+        sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0;
         peak = if is_reversal { raw_spd_s } else { 0.0 };
-    } else if raw_spd_s < 140.0 {
-        let dec_k = (-dt_sec / 0.015_f32).exp();
-        sl.lead_debt_x *= dec_k;
-        sl.lead_debt_y *= dec_k;
+    } else if raw_spd_s < 125.0 {
+        let dec_k = (-dt_sec / 0.014_f32).exp();
+        sl.lead_debt_x *= dec_k; sl.lead_debt_y *= dec_k;
         peak = 0.0;
     } else if !is_decel && raw_spd_s >= spec.flick_enter_spd {
         let u = smoothstep_hermite(spec.flick_enter_spd, spec.flick_peak_spd, raw_spd_s);
-        let lr = spec.lead_ratio_max * (0.45 + 0.55 * u);
+        let lr = spec.lead_ratio_max * if is_launch { 0.78 + 0.22 * u } else { 0.55 + 0.45 * u };
         let max_d = spec.max_debt_px * cs;
         let mut cx = sl.lead_debt_x + t_dx * lr;
         let mut cy = sl.lead_debt_y + t_dy * lr;
         let cm = (cx * cx + cy * cy).sqrt();
         if cm > max_d && cm > 1e-4 { cx *= max_d / cm; cy *= max_d / cm; }
-        let gx = cx - sl.lead_debt_x;
-        let gy = cy - sl.lead_debt_y;
-        sl.lead_debt_x = cx;
-        sl.lead_debt_y = cy;
-        t_dx += gx;
-        t_dy += gy;
-        if (gx * gx + gy * gy).sqrt() >= (1.5 * cs) { fired_jerk = true; }
+        let gx_d = cx - sl.lead_debt_x;
+        let gy_d = cy - sl.lead_debt_y;
+        sl.lead_debt_x = cx; sl.lead_debt_y = cy;
+        t_dx += gx_d; t_dy += gy_d;
+        if (gx_d * gx_d + gy_d * gy_d).sqrt() >= (1.5 * cs) { fired_jerk = true; }
     } else {
         let pr = spec.pay_rate;
         if sl.lead_debt_x.abs() > 0.05 && (t_dx * sl.lead_debt_x) > 0.0 {
             let pay = sl.lead_debt_x.abs().min(t_dx.abs() * pr).copysign(sl.lead_debt_x);
-            t_dx -= pay;
-            sl.lead_debt_x -= pay;
-        } else { sl.lead_debt_x *= (-dt_sec / 0.018_f32).exp(); }
+            t_dx -= pay; sl.lead_debt_x -= pay;
+        } else { sl.lead_debt_x *= (-dt_sec / 0.016_f32).exp(); }
         if sl.lead_debt_y.abs() > 0.05 && (t_dy * sl.lead_debt_y) > 0.0 {
             let pay = sl.lead_debt_y.abs().min(t_dy.abs() * pr).copysign(sl.lead_debt_y);
-            t_dy -= pay;
-            sl.lead_debt_y -= pay;
-        } else { sl.lead_debt_y *= (-dt_sec / 0.018_f32).exp(); }
+            t_dy -= pay; sl.lead_debt_y -= pay;
+        } else { sl.lead_debt_y *= (-dt_sec / 0.016_f32).exp(); }
     }
     sl.boost_ema = peak;
 
     let (h_dx, h_dy) = apply_organic_envelope(sl, raw_dx as f32, raw_dy as f32, t_dx, t_dy, now_ms, cs);
-    t_dx = h_dx;
-    t_dy = h_dy;
+    t_dx = h_dx; t_dy = h_dy;
 
-    sl.last_hw_move_ms = now_ms;
-    sl.last_hw_move_us = sample_us;
-    sl.last_spd_s = spd_ema;
-    sl.prev_speed = sl.last_speed;
-    sl.last_speed = raw_mag;
-    sl.last_dx = t_dx;
-    sl.last_dy = t_dy;
-    sl.moved_once = true;
+    sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us;
+    sl.last_spd_s = spd_ema; sl.prev_speed = sl.last_speed; sl.last_speed = raw_mag;
+    sl.last_dx = t_dx; sl.last_dy = t_dy; sl.moved_once = true;
 
     if is_reversal {
         if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
         if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
     }
 
-    // Immediate 0ms emission — exact sub-pixel remainder, impossible to flip sign!
-    sl.accum_x += t_dx;
-    sl.accum_y += t_dy;
+    sl.accum_x += t_dx; sl.accum_y += t_dy;
     let mx = (span_x / 2).max(120);
     let my = (span_y / 2).max(120);
     let sx = (sl.accum_x.round() as i32).clamp(-mx, mx);
@@ -365,15 +348,12 @@ pub fn process_razor_delta(
     if sx == 0 && sy == 0 {
         return dec;
     }
-    sl.accum_x -= sx as f32;
-    sl.accum_y -= sy as f32;
+    sl.accum_x -= sx as f32; sl.accum_y -= sy as f32;
     sl.last_emit_ms = now_ms;
 
     dec.should_emit = true;
-    dec.step_x = sx;
-    dec.step_y = sy;
-    dec.fired_jerk = fired_jerk;
-    dec.sub_chunks = 1;
+    dec.step_x = sx; dec.step_y = sy;
+    dec.fired_jerk = fired_jerk; dec.sub_chunks = 1;
     dec
 }
 

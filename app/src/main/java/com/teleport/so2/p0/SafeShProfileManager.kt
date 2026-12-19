@@ -25,6 +25,8 @@ object SafeShProfileManager {
         "settings delete global ",
         "cmd device_config put connectivity ",
         "cmd device_config delete connectivity ",
+        "cmd device_config put input_native_boot ",
+        "cmd device_config delete input_native_boot ",
         "setprop debug.inputconsumer.",
         "setprop debug.velocitytracker.",
         "setprop debug.input.",
@@ -201,6 +203,30 @@ object SafeShProfileManager {
 
     @JvmStatic
     @JvmOverloads
+    @JvmStatic
+    fun applyCleanAospInputPipeline(): Boolean {
+        val cmds = listOf(
+            "setprop debug.inputconsumer.resample 0",
+            "setprop debug.input.no_resampling 1",
+            "setprop debug.velocitytracker.strategy impulse",
+            "setprop debug.input.enable_motion_prediction 0",
+            "setprop debug.input.enable_stylus_prediction 0",
+            "setprop debug.input.log_events 0",
+            "setprop debug.input.trace 0",
+            "cmd device_config put input_native_boot resampling_enabled false",
+            "cmd device_config put input_native_boot deep_press_enabled false",
+            "cmd device_config put input_native_boot velocitytracker_strategy impulse",
+            "cmd device_config put input_native_boot motion_predictor_enabled false",
+            "settings put secure tap_duration_threshold 0.0",
+            "settings put secure touch_blocking_period 0.0",
+            "settings put secure multi_press_timeout 60",
+            "settings put global block_untrusted_touches 0"
+        )
+        val ok = runSafeBatch(cmds)
+        if (ok) sensPackActive = true
+        return ok
+    }
+
     fun applyCleanBigMatSens(pointerSpeed: Int = 5): Boolean {
         val spd = pointerSpeed.coerceIn(-7, 7)
         val cmds = listOf(

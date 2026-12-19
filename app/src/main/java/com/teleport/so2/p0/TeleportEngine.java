@@ -530,6 +530,7 @@ public class TeleportEngine {
                 if (!ShizukuManager.isPermissionGranted()) return;
                 String rollbackCmd = ExactRollbackEngineLib.buildCompleteStopRollbackCmd(appContext);
                 ShizukuManager.execCommand(rollbackCmd);
+                SafeShProfileManager.rollbackSens(appContext);
                 OemUninstallCleanupGuardLib.disarmIfAllCleanAsync(appContext, false);
             } catch (Throwable ignored) {}
         });
@@ -850,21 +851,21 @@ public class TeleportEngine {
         int aimZoneMode = 1;
 
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
-            // 3 · iOS ПЛАВНЫЙ: мягкое шёлковое ведение без рывков и дребезга, как на iPhone!
             presetIdNum = 5;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 0.0f; chunkPx = 18.0f; linearMode = 1; anchorLock = 0;
+            predictFrames = 3.0f; chunkPx = 10.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 1;
             dz = 0.00f; noiseZonePx = 0.00f;
-            predictGain = 0.44f; settleMs = 22; settleDamp = 0.74f;
-            snapDeg = 14.5f; straightenGain = 0.48f; kdecGain = 0.14f;
-            tremorThPx = 0.90f; tremorHoldMs = 22; tremorDamp = 0.58f; microBoostGain = 0.22f;
-            axisLock = 0.30f; axisCone = 0.34f;
-            phaseLeadJerk = 0; phaseGain = 0.00f;
-            reboundMs = 12; reboundPx = 1.4f; recoilGripFlag = 1;
+            predictGain = 0.66f; settleMs = 12; settleDamp = 0.60f;
+            snapDeg = 5.0f; straightenGain = 0.30f; kdecGain = 0.14f;
+            tremorThPx = 0.85f; tremorHoldMs = 20; tremorDamp = 0.56f; microBoostGain = 0.22f;
+            axisLock = 0.28f; axisCone = 0.34f;
+            phaseLeadJerk = 1; phaseGain = 1.40f;
+            reboundMs = 12; reboundPx = 1.6f; recoilGripFlag = 1;
             chunkDiv = 66; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 3.0f;
             adaptiveDzFlag = 0; axisRampFlag = 1;
-            kalmanStrength = 0.18f; antiDriftPx = 0.00f; medianFilterFlag = 0;
+            kalmanStrength = 0.12f; antiDriftPx = 0.0f; medianFilterFlag = 0;
             quantPx = 0.0f; crispChunkMode = 1; virtualIdleLiftMs = 0; aimZoneMode = 1;
+
         } else if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) {
             // 5 · СВОЙ КОНФИГ (пользовательская ручная настройка по 14 ползункам)
             presetIdNum = 6;
@@ -978,7 +979,7 @@ public class TeleportEngine {
         final float userXScale = (float) Math.max(0.10, Math.min(1.90, currentSx / 5000.0));
         final float userYScale = (float) Math.max(0.10, Math.min(1.90, currentSy / 5000.0));
         final float userAccelScale = (float) Math.max(0.50, Math.min(1.50, currentAccel / 5000.0));
-        if (presetIdNum == 1) {
+        if (presetIdNum == 1 || presetIdNum == 5) {
             // v240 БРИТВА PRO: keep 1:1 clean unless explicitly overridden in editor; razor zero-viscosity feel!
             if (!hasFixsensLiveTuning) {
                 gain = 1.00f;
@@ -1003,8 +1004,7 @@ public class TeleportEngine {
         // Dynamic auto-adaptation for detected phone/chipset/ROM (keep inertia safely capped <= 0.25!)
         inertiaComp = Math.max(0.0f, Math.min(0.25f, inertiaComp));
         if (dz > 0.01f) dz = Math.max(0.02f, dz * dyn.deadzoneScale);
-        phaseLeadJerk = 0; phaseGain = 0.0f; predictFrames = 0.0f; predictGain = 0.0f; microBoostGain = 0.0f; inertiaComp = 0.0f;
-        if (presetIdNum != 6) { gain = 1.00f; gainX = 1.00f; gainY = 1.00f; }
+        gain = Math.max(0.50f, Math.min(1.90f, gain)); gainX = Math.max(0.70f, Math.min(1.50f, gainX)); gainY = Math.max(0.70f, Math.min(1.50f, gainY));
         maxHoldMs = Math.min(maxHoldMs, dyn.maxHoldMs);
         chunkDiv = Math.min(84, chunkDiv + dyn.chunkDivBoost);
         quantPx = 0.0f;
@@ -1143,6 +1143,7 @@ public class TeleportEngine {
                 try {
                     ExactRollbackEngineLib.captureAllPreStartSnapshots(appContext);
                     ShizukuManager.execCommand(finalCmd);
+                    SafeShProfileManager.applyCleanAospInputPipeline();
                     OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
                 } catch (Throwable ignored) {}
             });
