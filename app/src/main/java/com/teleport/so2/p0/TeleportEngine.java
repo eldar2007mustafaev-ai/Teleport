@@ -882,12 +882,12 @@ public class TeleportEngine {
         float tremorThPx = 0.0f;
         int tremorHoldMs = 0;
         float tremorDamp = 0.0f;
-        float microBoostGain = 0.24f;
+        float microBoostGain = 0.20f;
 
         float axisLock = 0.26f;
         float axisCone = 0.30f;
         int phaseLeadJerk = 1;
-        float phaseGain = 1.45f;
+        float phaseGain = 1.25f;
         int reboundMs = 0;
         float reboundPx = 0.0f;
         int recoilGripFlag = 1;

@@ -29,7 +29,7 @@ fn exp_alpha(dt_sec: f32, tau_sec: f32) -> f32 {
     1.0 - (-dt_sec.max(1e-4) / tau_sec.max(1e-4)).exp()
 }
 
-struct TeleportSpec {
+struct TeleportLeadSpec {
     cone_core_deg: f32,
     cone_outer_deg: f32,
     axis_max_pull: f32,
@@ -38,83 +38,86 @@ struct TeleportSpec {
     recoil_rel_hi: f32,
     diag_lo: f32,
     diag_hi: f32,
-    step_px: f32,
-    max_hold_ms: i64,
-    launch_ratio: f32,
+    flick_enter_spd: f32,
+    flick_peak_spd: f32,
+    lead_ratio_max: f32,
     max_debt_px: f32,
+    pay_rate: f32,
+    chunk_q_px: f32,
     deadzone_px: f32,
 }
 
 #[inline]
-fn resolve_spec(cfg: &RelayTuningConfig) -> TeleportSpec {
-    // Ползунок "Чанк" напрямую задаёт резкость телепорт-скачка (при строго 1.00x скорости!)
+fn resolve_spec(cfg: &RelayTuningConfig) -> TeleportLeadSpec {
     let ch = clamp_f(cfg.chunk_px, 0.0, 36.0);
+    let ch_u = (ch / 20.0).min(1.0);
+    let pred_u = clamp_f(cfg.predict_frames / 4.0, 0.0, 1.0);
     let phase_u = if cfg.phase_lead_jerk {
         clamp_f(cfg.phase_lead_gain / 2.0, 0.0, 1.0)
     } else {
         0.0
     };
-    let launch_r = if ch < 1.0 && phase_u < 0.02 { 0.0 } else { clamp_f(0.18 + phase_u * 0.24, 0.0, 0.42) };
-    // Микро-долг на 1-м кадре (макс 12px) возвращается на 2-м кадре -> ноль разгона!
-    let debt_cap = if ch < 1.0 && phase_u < 0.02 { 0.0 } else { clamp_f(5.0 + ch * 0.35 + phase_u * 3.0, 4.0, 13.0) };
+    let tp_u = if ch < 0.5 && phase_u < 0.02 {
+        0.0
+    } else {
+        clamp_f(ch_u * 0.55 + phase_u * 0.35 + pred_u * 0.10, 0.08, 1.0)
+    };
+    let lead_base = if tp_u <= 0.001 { 0.0 } else { clamp_f(0.35 + tp_u * 1.05, 0.0, 1.40) };
+    let debt_base = if tp_u <= 0.001 { 0.0 } else { clamp_f(tp_u * 48.0, 0.0, 48.0) };
+    let pay_base = clamp_f(0.74 + tp_u * 0.08, 0.74, 0.82);
+    let chunk_q = if ch < 1.0 { 0.0 } else { clamp_f(ch * 0.36, 3.0, 9.5) };
+    let enter_spd = 185.0 - tp_u * 55.0;
+    let peak_spd = 600.0 - tp_u * 180.0;
 
     match cfg.preset_id {
-        // 1: БРИТВА • ТЕЛЕПОРТ (максимально резкий 1:1 телепорт)
-        1 => TeleportSpec {
-            cone_core_deg: 9.0, cone_outer_deg: 15.5, axis_max_pull: 1.00,
+        1 => TeleportLeadSpec {
+            cone_core_deg: 9.0, cone_outer_deg: 16.0, axis_max_pull: 1.00,
             diag_straighten: 0.78, recoil_rel_lo: 8.5, recoil_rel_hi: 18.0,
             diag_lo: 0.32, diag_hi: 0.58,
-            step_px: if ch >= 1.0 { ch } else { 16.0 },
-            max_hold_ms: 10,
-            launch_ratio: launch_r,
-            max_debt_px: debt_cap,
+            flick_enter_spd: (enter_spd - 10.0).max(115.0), flick_peak_spd: peak_spd,
+            lead_ratio_max: (lead_base * 1.06).min(1.48),
+            max_debt_px: (debt_base * 1.08).min(52.0),
+            pay_rate: pay_base, chunk_q_px: chunk_q,
             deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
-        // 3: iOS ПЛАВНЫЙ
-        3 => TeleportSpec {
+        3 => TeleportLeadSpec {
             cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
             diag_straighten: 0.80, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
             diag_lo: 0.34, diag_hi: 0.60,
-            step_px: if ch >= 1.0 { ch * 0.85 } else { 12.0 },
-            max_hold_ms: 9,
-            launch_ratio: launch_r * 0.85,
-            max_debt_px: debt_cap * 0.85,
+            flick_enter_spd: enter_spd, flick_peak_spd: peak_spd,
+            lead_ratio_max: lead_base, max_debt_px: debt_base,
+            pay_rate: pay_base, chunk_q_px: chunk_q * 0.85,
             deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
-        // 4: КИБЕРСПОРТ • ROG
-        4 => TeleportSpec {
+        4 => TeleportLeadSpec {
             cone_core_deg: 6.5, cone_outer_deg: 12.5, axis_max_pull: 0.92,
             diag_straighten: 0.62, recoil_rel_lo: 6.5, recoil_rel_hi: 15.0,
             diag_lo: 0.28, diag_hi: 0.52,
-            step_px: if ch >= 1.0 { ch * 0.90 } else { 14.0 },
-            max_hold_ms: 9,
-            launch_ratio: launch_r * 0.90,
-            max_debt_px: debt_cap * 0.90,
+            flick_enter_spd: enter_spd + 10.0, flick_peak_spd: peak_spd + 30.0,
+            lead_ratio_max: (lead_base * 0.90).min(1.25),
+            max_debt_px: (debt_base * 0.88).min(42.0),
+            pay_rate: 0.76, chunk_q_px: chunk_q * 0.90,
             deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
-        // 5: АВТОПОДБОР
-        5 => TeleportSpec {
-            cone_core_deg: 9.0, cone_outer_deg: 16.0, axis_max_pull: 1.00,
-            diag_straighten: 0.78, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
+        5 => TeleportLeadSpec {
+            cone_core_deg: 9.5, cone_outer_deg: 16.5, axis_max_pull: 1.00,
+            diag_straighten: 0.80, recoil_rel_lo: 9.0, recoil_rel_hi: 19.0,
             diag_lo: 0.34, diag_hi: 0.60,
-            step_px: if ch >= 1.0 { ch } else { 15.0 },
-            max_hold_ms: 10,
-            launch_ratio: launch_r,
-            max_debt_px: debt_cap,
+            flick_enter_spd: enter_spd, flick_peak_spd: peak_spd,
+            lead_ratio_max: lead_base, max_debt_px: debt_base,
+            pay_rate: pay_base, chunk_q_px: chunk_q,
             deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
         },
-        // 6: СВОЙ КОНФИГ
         _ => {
             let c_deg = clamp_f(cfg.snap_deg, 0.0, 15.0);
-            TeleportSpec {
+            TeleportLeadSpec {
                 cone_core_deg: (c_deg * 0.60).min(10.0), cone_outer_deg: c_deg,
                 axis_max_pull: clamp_f(cfg.axis_lock_factor * 2.4, 0.0, 1.00),
                 diag_straighten: clamp_f(cfg.straighten_gain * 1.4, 0.0, 0.85),
                 recoil_rel_lo: 8.5, recoil_rel_hi: 18.0, diag_lo: 0.32, diag_hi: 0.58,
-                step_px: ch,
-                max_hold_ms: 10,
-                launch_ratio: launch_r,
-                max_debt_px: debt_cap,
+                flick_enter_spd: enter_spd, flick_peak_spd: peak_spd,
+                lead_ratio_max: lead_base, max_debt_px: debt_base,
+                pay_rate: pay_base, chunk_q_px: chunk_q,
                 deadzone_px: clamp_f(cfg.deadzone_px, 0.0, 1.5),
             }
         }
@@ -158,7 +161,6 @@ pub fn process_razor_delta(
     let spec = resolve_spec(cfg);
 
     let default_dt = clamp_f(hw_interval_ms * 1e-3_f32, 0.002, 0.017);
-    let dt_gap_ms = if sl.moved_once && sl.last_hw_move_ms > 0 { (now_ms - sl.last_hw_move_ms).max(0) } else { 999 };
     let dt_sec = if sl.moved_once && sl.last_hw_move_us > 0 && sample_us > sl.last_hw_move_us {
         let delta_us = sample_us - sl.last_hw_move_us;
         if delta_us >= 500 && delta_us <= 200_000 { clamp_f((delta_us as f32) * 1e-6_f32, 0.002, 0.025) } else { default_dt }
@@ -220,10 +222,11 @@ pub fn process_razor_delta(
         ((t_dx * sl.last_dx + t_dy * sl.last_dy) / (cur_mag * prev_mag)) < -0.18
     } else { false };
 
+    let prev_spd = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal { 0.0 } else { sl.last_spd_s };
     let spd_ema = if !sl.moved_once || sl.last_hw_move_us == 0 || is_reversal {
         raw_spd_s
     } else {
-        sl.last_spd_s + exp_alpha(dt_sec, 0.008) * (raw_spd_s - sl.last_spd_s)
+        sl.last_spd_s + exp_alpha(dt_sec, 0.006) * (raw_spd_s - sl.last_spd_s)
     };
 
     if cur_mag > 1e-4 {
@@ -249,46 +252,47 @@ pub fn process_razor_delta(
         }
     }
 
-    // === ЧЕСТНЫЙ 1:1 ТЕЛЕПОРТ (0% ускорения, дискретные резкие скачки + мгновенный стоп) ===
-    let is_cold_launch = !sl.moved_once || is_reversal || dt_gap_ms >= 35;
-    let mut force_emit = false;
+    // 1:1 Phase-Lead Snap (оригинальная база + строгий кап долга, чтобы не разгоняло сенсу)
+    let mut peak = if is_reversal { 0.0 } else { sl.boost_ema };
+    if spd_ema > peak { peak = spd_ema; }
+    let is_decel = peak >= 260.0 && raw_spd_s < (peak * 0.74) && spd_ema < (peak * 0.88);
+    let is_launch = !sl.moved_once || is_reversal || raw_spd_s > (prev_spd * 1.14);
+    let snap_1mm = cfg.launch_breakaway && is_launch && cur_mag >= (1.5 * cs) && raw_spd_s >= 120.0;
     let mut fired_jerk = false;
 
-    if is_reversal {
+    if (is_reversal && !snap_1mm) || spec.max_debt_px < 1.0 {
         sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0;
-        if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
-        if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
-        force_emit = true;
-    }
-
-    // 1) Старт флика (только 1-й кадр): микро-снэп 0ms, строго ограниченный max_debt_px (<=13px)
-    if is_cold_launch && spec.max_debt_px >= 1.0 && spec.launch_ratio > 0.01 && raw_spd_s >= 135.0 && cur_mag >= (1.5 * cs) {
+        peak = if is_reversal { raw_spd_s } else { 0.0 };
+    } else if !snap_1mm && raw_spd_s < 125.0 {
+        let dec_k = (-dt_sec / 0.014_f32).exp();
+        sl.lead_debt_x *= dec_k; sl.lead_debt_y *= dec_k;
+        peak = 0.0;
+    } else if snap_1mm || (!is_decel && raw_spd_s >= spec.flick_enter_spd) {
+        if is_reversal { sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0; peak = raw_spd_s; }
+        let u = smoothstep_hermite(spec.flick_enter_spd, spec.flick_peak_spd, raw_spd_s);
+        let lr = spec.lead_ratio_max * if is_launch { 0.80 + 0.20 * u } else { 0.52 + 0.48 * u };
         let max_d = spec.max_debt_px * cs;
-        let mut lx = t_dx * spec.launch_ratio;
-        let mut ly = t_dy * spec.launch_ratio;
-        let lm = (lx * lx + ly * ly).sqrt();
-        if lm > max_d && lm > 1e-4 { lx *= max_d / lm; ly *= max_d / lm; }
-        sl.lead_debt_x = lx;
-        sl.lead_debt_y = ly;
-        t_dx += lx;
-        t_dy += ly;
-        force_emit = true;
-        fired_jerk = true;
+        let mut cx = sl.lead_debt_x + t_dx * lr;
+        let mut cy = sl.lead_debt_y + t_dy * lr;
+        let cm = (cx * cx + cy * cy).sqrt();
+        if cm > max_d && cm > 1e-4 { cx *= max_d / cm; cy *= max_d / cm; }
+        let gx_d = cx - sl.lead_debt_x;
+        let gy_d = cy - sl.lead_debt_y;
+        sl.lead_debt_x = cx; sl.lead_debt_y = cy;
+        t_dx += gx_d; t_dy += gy_d;
+        if (gx_d * gx_d + gy_d * gy_d).sqrt() >= (1.5 * cs) { fired_jerk = true; }
     } else {
-        // 2) Моментальный 100% возврат микро-долга на 2-3 кадре -> итоговая сенса ровно 1.00x!
+        let pr = spec.pay_rate;
         if sl.lead_debt_x.abs() > 0.05 && (t_dx * sl.lead_debt_x) > 0.0 {
-            let pay = sl.lead_debt_x.abs().min(t_dx.abs() * 0.85).copysign(sl.lead_debt_x);
+            let pay = sl.lead_debt_x.abs().min(t_dx.abs() * pr).copysign(sl.lead_debt_x);
             t_dx -= pay; sl.lead_debt_x -= pay;
-        } else {
-            sl.lead_debt_x = 0.0;
-        }
+        } else { sl.lead_debt_x *= (-dt_sec / 0.014_f32).exp(); }
         if sl.lead_debt_y.abs() > 0.05 && (t_dy * sl.lead_debt_y) > 0.0 {
-            let pay = sl.lead_debt_y.abs().min(t_dy.abs() * 0.85).copysign(sl.lead_debt_y);
+            let pay = sl.lead_debt_y.abs().min(t_dy.abs() * pr).copysign(sl.lead_debt_y);
             t_dy -= pay; sl.lead_debt_y -= pay;
-        } else {
-            sl.lead_debt_y = 0.0;
-        }
+        } else { sl.lead_debt_y *= (-dt_sec / 0.014_f32).exp(); }
     }
+    sl.boost_ema = peak;
 
     let (h_dx, h_dy) = apply_organic_envelope(sl, raw_dx as f32, raw_dy as f32, t_dx, t_dy, now_ms, cs);
     t_dx = h_dx; t_dy = h_dy;
@@ -297,20 +301,18 @@ pub fn process_razor_delta(
     sl.last_spd_s = spd_ema; sl.prev_speed = sl.last_speed; sl.last_speed = raw_mag;
     sl.last_dx = t_dx; sl.last_dy = t_dy; sl.moved_once = true;
 
+    if is_reversal {
+        if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
+        if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
+    }
+
     sl.accum_x += t_dx; sl.accum_y += t_dy;
+
+    // Резкий кусковой инжект на флике (макс. удержание 5ms = ноль лага, микроаим и старт 0ms)
     let acc_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
     let hold_ms = if sl.last_emit_ms > 0 { (now_ms - sl.last_emit_ms).max(0) } else { 999 };
-
-    // 3) Дискретный телепорт-квант: микроаим (<115 px/s) идёт сразу 1:1, флики бьют резкими скачками!
-    let do_emit = if spec.step_px < 1.0 || spd_ema < 115.0 || force_emit || hold_ms >= spec.max_hold_ms {
-        true
-    } else {
-        let fast_u = smoothstep_hermite(150.0, 520.0, spd_ema);
-        let dyn_step = (spec.step_px * (0.70 + 0.55 * fast_u)) * cs;
-        acc_mag >= dyn_step
-    };
-
-    if !do_emit {
+    let mid_flick = spd_ema >= 165.0 && !is_launch && !is_reversal;
+    if mid_flick && spec.chunk_q_px >= 2.0 && acc_mag < (spec.chunk_q_px * cs) && hold_ms < 5 {
         return dec;
     }
 
@@ -321,13 +323,10 @@ pub fn process_razor_delta(
     sl.accum_x -= sx as f32; sl.accum_y -= sy as f32;
     sl.last_emit_ms = now_ms;
 
-    let emit_mag = ((sx * sx + sy * sy) as f32).sqrt();
-    let is_tp_jump = spec.step_px >= 1.0 && emit_mag >= (spec.step_px * 0.60 * cs).max(6.0 * cs);
     dec.should_emit = true;
     dec.step_x = sx; dec.step_y = sy;
-    dec.fired_jerk = fired_jerk || is_tp_jump;
-    // Мёртвый тормоз после каждого телепорт-скачка (убирает инерцию/плывучесть камеры)
-    dec.arm_hard_brake = is_tp_jump;
+    dec.fired_jerk = fired_jerk;
+    dec.arm_hard_brake = false;
     dec.sub_chunks = 1;
     dec
 }

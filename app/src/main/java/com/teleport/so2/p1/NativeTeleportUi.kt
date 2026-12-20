@@ -138,7 +138,7 @@ class NativeTeleportUi(
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
             gain = 100, gainX = 100, gainY = 100, chunk = 22, predict = 3, inertia = 0,
-            phaseLead = 145, microBoost = 24, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 9, straighten = 36,
+            phaseLead = 125, microBoost = 20, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 9, straighten = 36,
             anchor = false, antiTremorRecoil = true
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
@@ -1416,11 +1416,11 @@ class NativeTeleportUi(
         tabGapPx = dp(16)
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
-        if (!prefs.getBoolean("chunk_v318_razor_reset", false)) {
+        if (!prefs.getBoolean("chunk_v319_tp_chunk_reset", false)) {
             injectProfileIds.forEach { pid ->
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
-            prefs.edit().putBoolean("chunk_v318_razor_reset", true).apply()
+            prefs.edit().putBoolean("chunk_v319_tp_chunk_reset", true).apply()
             val freshT = readProfileTuning(currentPresetId)
             runBg { try { pushTuningToBridgeSync(freshT, pushNow = true) } catch (_: Throwable) {} }
             persistMasterConfigSilent()

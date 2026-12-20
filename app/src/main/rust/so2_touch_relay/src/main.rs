@@ -665,8 +665,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         }
                     }
 
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 9
-                        && (sl.accum_x.abs() >= 0.6 || sl.accum_y.abs() >= 0.6)
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 8
+                        && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
                     {
                         let fx = sl.accum_x.round() as i32;
                         let fy = sl.accum_y.round() as i32;
@@ -684,8 +684,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, nx);
                                 batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, ny);
                                 chunks_sent += 1;
-                                sl.pending_hard_brake = true;
-                                sl.hard_brake_due_ms = now_ms + 1;
                                 did_timer_emit = true;
                             }
                         }
@@ -1318,8 +1316,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 jerks_fired += 1;
                             }
                             if dec.arm_hard_brake {
-                                sl.pending_hard_brake = true;
-                                sl.hard_brake_due_ms = now_ms + 1;
                                 if dec.arm_rebound_clamp {
                                     let clamp_ms = cfg.rebound_clamp_ms.max(14);
                                     sl.brake_until_ms = now_ms + clamp_ms;
