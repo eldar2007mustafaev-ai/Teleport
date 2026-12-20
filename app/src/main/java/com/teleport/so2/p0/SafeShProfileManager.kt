@@ -131,29 +131,34 @@ object SafeShProfileManager {
         }
     }
 
-    private fun loadAssetScriptCommands(ctx: Context?, assetFile: String): List<String> {
-        if (ctx == null) return emptyList()
+    private fun parseScriptLines(lines: List<String>): List<String> {
         val out = ArrayList<String>()
-        try {
+        for (raw in lines) {
+            var line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            if (line.startsWith("sp()") || line.startsWith("[ ")) continue
+            line = line.replace("2>/dev/null", "").trim()
+            if (line.startsWith("sp ")) {
+                line = "setprop " + line.removePrefix("sp ").trim()
+            }
+            if (isCommandSafe(line)) out.add(line)
+        }
+        return out
+    }
+
+    private fun loadAssetScriptCommands(ctx: Context?, assetFile: String): List<String> {
+        val ramLines = RemotePayloadVault.getScriptLines(assetFile)
+        if (ramLines.isNotEmpty()) return parseScriptLines(ramLines)
+        if (ctx == null) return emptyList()
+        return try {
             ctx.assets.open("sh_sens/$assetFile").use { stream ->
                 BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { br ->
-                    while (true) {
-                        val raw = br.readLine() ?: break
-                        var line = raw.trim()
-                        if (line.isEmpty() || line.startsWith("#")) continue
-                        if (line.startsWith("sp()") || line.startsWith("[ ")) continue
-                        line = line.replace("2>/dev/null", "").trim()
-                        if (line.startsWith("sp ")) {
-                            line = "setprop " + line.removePrefix("sp ").trim()
-                        }
-                        if (isCommandSafe(line)) {
-                            out.add(line)
-                        }
-                    }
+                    parseScriptLines(br.readLines())
                 }
             }
-        } catch (_: Throwable) {}
-        return out
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     @JvmStatic

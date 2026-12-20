@@ -134,6 +134,7 @@ public class AndroidBridge {
                 prefs.edit().putBoolean(PREF_FIRST_LOGIN_DONE, true).apply();
                 ApiManager.setSessionVerified(true);
                 SecurityShield.issueVerifiedSessionToken(context, restoredKey);
+                RemotePayloadVault.syncAsync(context, restoredKey, getAllHwidCandidatesCsv(restoredKey));
             } else {
                 ApiManager.setSessionVerified(false);
             }
@@ -2128,6 +2129,7 @@ public class AndroidBridge {
         prefs.edit().remove(StrVault.d(33003, new byte[]{111,-65,17,41,-118,-32,89,34,75,37,19,15,-32,-6,57,101,57})).putBoolean(PREF_FIRST_LOGIN_DONE, true).putLong(StrVault.d(58385, new byte[]{-10,-73,75,4,-64,-102,-57,91,-100,-86,-121,16,-89,-107,-68,94,-25}), System.currentTimeMillis()).apply();
         legacyPrefs.edit().remove(StrVault.d(36576, new byte[]{-117,73,-102,25,-57,16,-100,117,-1,-24,-8})).apply();
         ProfileManager.saveActivatedProfile(context, nick, cleanKey);
+        RemotePayloadVault.syncAsync(context, cleanKey, getAllHwidCandidatesCsv(cleanKey));
         configManager.refreshConfigAsync(() -> {
             if (activity instanceof Il0O) {
                 ((Il0O) activity).onNativeRemoteConfigUpdated();

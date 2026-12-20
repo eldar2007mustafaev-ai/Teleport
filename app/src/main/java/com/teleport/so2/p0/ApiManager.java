@@ -356,6 +356,22 @@ public class ApiManager {
         return NativeGuard.getClientSalt();
     }
 
+
+    static OkHttpClient getHardenedClient() {
+        return PRIMARY_CLIENT;
+    }
+
+    static String getPrimaryApiBase() {
+        String[] eps = getApiEndpoints();
+        return (eps != null && eps.length > 0) ? eps[0] : "";
+    }
+
+    static String buildSignedPayloadRequestJson(String key, String hwidCsv) throws Exception {
+        List<String> cands = parseCandidates(hwidCsv);
+        String hwid = cands.isEmpty() ? "" : cands.get(0);
+        return buildAuthPayload("verify", normalizeKeyInput(key), hwid, null, true).toString();
+    }
+
     public static boolean isSessionVerified() {
         return sessionVerified;
     }
