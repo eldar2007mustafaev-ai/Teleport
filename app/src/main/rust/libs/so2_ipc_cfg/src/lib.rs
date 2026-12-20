@@ -381,7 +381,7 @@ impl RelayTuningConfig {
         self.gain_y = self.gain_y.clamp(0.70, 1.50);
         self.chunk_px = self.chunk_px.clamp(0.0, 40.0);
         self.predict_frames = self.predict_frames.clamp(0.0, 5.0);
-        self.inertia_comp = self.inertia_comp.clamp(0.0, 0.25);
+        self.inertia_comp = self.inertia_comp.clamp(0.0, 0.60);
         self.snap_r_px = self.snap_r_px.clamp(0.4, 4.0);
         self.snap_cap_px = self.snap_cap_px.clamp(0.5, 5.0);
         self.chunk_spd_px_s = self.chunk_spd_px_s.clamp(800.0, 4000.0);

@@ -137,28 +137,28 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 3, inertia = 0,
-            phaseLead = 140, microBoost = 22, settleMs = 12, touchFilter = 58, dz = 0, nz = 0, snap = 5, straighten = 30,
-            anchor = true, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 22, predict = 3, inertia = 0,
+            phaseLead = 145, microBoost = 24, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 9, straighten = 36,
+            anchor = false, antiTremorRecoil = true
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 26, predict = 0, inertia = 0,
-            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 9, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 26, predict = 3, inertia = 0,
+            phaseLead = 165, microBoost = 26, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 10, straighten = 38,
             anchor = false, antiTremorRecoil = true
         )
         StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 18, predict = 0, inertia = 0,
-            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 10, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 18, predict = 2, inertia = 0,
+            phaseLead = 120, microBoost = 20, settleMs = 0, touchFilter = 10, dz = 0, nz = 0, snap = 12, straighten = 46,
             anchor = false, antiTremorRecoil = true
         )
         StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 14, predict = 0, inertia = 0,
-            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 6, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 14, predict = 2, inertia = 0,
+            phaseLead = 95, microBoost = 18, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 7, straighten = 28,
             anchor = false, antiTremorRecoil = true
         )
         StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0,
-            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 8, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 22, predict = 3, inertia = 0,
+            phaseLead = 140, microBoost = 22, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 9, straighten = 34,
             anchor = false, antiTremorRecoil = true
         )
         else -> defaultTuningForProfile(StrVault.x(14715, byteArrayOf(-76,42,62,2,-123,-7), byteArrayOf(37,119,-54,-76,114,-54)))
@@ -1471,6 +1471,15 @@ class NativeTeleportUi(
             savePersistedInt(StrVault.k(637110415, 2005438784, byteArrayOf(-93,-119,64,98,-90,-119,-106,74,-32,-98,-65,-30,39,120,8,111,111,80,-93,-108,103,-117,-26)), 100)
             prefs.edit().putBoolean(StrVault.d(30319, byteArrayOf(34,-63,112,-93,-38,33,22,-117,77,-41,-46,-50,113,49,-13,34,-49,-113)), true).putBoolean("adapt_ios_sync_v3", true).apply()
         }
+        if (!prefs.getBoolean("sens_tp_v318_fix", false)) {
+            val freshAd = defaultTuningForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)))
+            saveTuningObjectForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)), freshAd)
+            prefs.edit().putBoolean("sens_tp_v318_fix", true).apply()
+        }
+        if (!prefs.getBoolean("sens_tp_v319_fix", false)) {
+            injectProfileIds.forEach { pid -> saveTuningObjectForProfile(pid, defaultTuningForProfile(pid)) }
+            prefs.edit().putBoolean("sens_tp_v319_fix", true).apply()
+        }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
         ShizukuManager.setUiStateListener { binderAlive, granted, explicitDeny ->
@@ -1829,8 +1838,7 @@ class NativeTeleportUi(
         rootLayout.removeAllViews()
         val curTheme = theme()
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
-        LiquidGlassCatalog.uiStyleMode = UiStyleMode.IOS
-        uiStyleMode = UiStyleMode.IOS
+        LiquidGlassCatalog.uiStyleMode = uiStyleMode
         updateSystemBarsLightIcons()
 
         // Background Layer 1: #animatedBgLayer
@@ -9391,35 +9399,48 @@ class NativeTeleportUi(
         var calibJitterFactor = prefs.getFloat(StrVault.k(1752461468, 1015330091, byteArrayOf(57,-3,43,88,-102,-28,22,-73,-87,-44,123,0,-87,51,51,104,-81,-69,-102,54,-45,-50,-43,31,68)), 0.30f).coerceIn(0f, 1f)
         var calibSpeedFactor = prefs.getFloat(StrVault.k(138138455, 129804067, byteArrayOf(-90,-122,-56,111,57,-96,-45,-111,90,-65,-124,-9,-62,-58,70,-113,23,-27,-28,17,110,-106,-120,82)), 0.30f).coerceIn(0f, 1f)
 
+        fun buildAdaptiveBaseTuning(jitterFactor: Float, speedFactor: Float): ProfileTuning {
+            val sharpBonus = hwSharpPolish.coerceIn(0, 8)
+            val lagComp = ((hwEstLagMs - 10).coerceIn(0, 26) * 0.65f).toInt()
+            val hzPredBonus = if (hwHzTier <= 65) 1 else 0
+            val optChunk = (hwRecChunk.coerceIn(8, 14) + (if (hwIsTablet) 2 else 0) + (speedFactor * 4f).toInt()).coerceIn(10, 18)
+            val basePhaseLead = (75 + lagComp + sharpBonus + (speedFactor * 12f).toInt() - (jitterFactor * 6f).toInt()).coerceIn(70, 120)
+            val baseMicroBoost = (14 + (lagComp / 5) + ((1.0f - jitterFactor) * 4f).toInt()).coerceIn(12, 20)
+            val basePred = (selectedPred.coerceIn(1, 2) + hzPredBonus).coerceIn(1, 3)
+            val baseSnap = (6 + (jitterFactor * 4f).toInt()).coerceIn(5, 10)
+            val baseStraighten = (24 + (jitterFactor * 14f).toInt()).coerceIn(22, 40)
+            return ProfileTuning(
+                gain = 100, gainX = 100, gainY = 100,
+                chunk = optChunk, predict = basePred, inertia = 0,
+                phaseLead = basePhaseLead, microBoost = baseMicroBoost,
+                settleMs = 0, touchFilter = 0, dz = 0, nz = 0,
+                snap = baseSnap, straighten = baseStraighten,
+                anchor = false, antiTremorRecoil = true
+            )
+        }
+
         fun scaleAdaptiveBySharpness(base: ProfileTuning, sharpPct: Int): ProfileTuning {
             val sp = sharpPct.coerceIn(0, 200)
-            val ch = kotlin.math.round(sp * 0.10f).toInt().coerceIn(0, 20)
-            val pr = when {
-                sp < 25 -> 0
-                sp < 65 -> 1
-                sp < 95 -> 2
-                sp <= 155 -> 3
-                else -> 4
-            }
-            val pl = when {
-                sp <= 0 -> 0
-                sp <= 100 -> kotlin.math.round(40.0f + sp * 1.00f).toInt().coerceIn(0, 140)
-                else -> kotlin.math.round(140.0f + (sp - 100) * 0.60f).toInt().coerceIn(140, 200)
-            }
+            val k = sp / 100.0f
+            val ch = if (sp == 0) 0 else kotlin.math.round(base.chunk * (0.55f + k * 1.05f)).toInt().coerceIn(4, 38)
+            val pr = if (sp < 20) 0 else kotlin.math.round(base.predict * (0.45f + k * 0.70f)).toInt().coerceIn(0, 5)
+            val pl = if (sp == 0) 0 else kotlin.math.round(base.phaseLead * (0.40f + k * 0.85f)).toInt().coerceIn(0, 200)
+            val mb = if (sp == 0) 0 else kotlin.math.round(base.microBoost * (0.40f + k * 0.90f)).toInt().coerceIn(0, 36)
+            val sn = if (sp == 0) 0 else kotlin.math.round(base.snap * (0.60f + k * 0.45f)).toInt().coerceIn(0, 15)
+            val st = if (sp == 0) 0 else kotlin.math.round(base.straighten * (0.65f + k * 0.45f)).toInt().coerceIn(0, 55)
             return base.copy(
                 gain = base.gain.coerceIn(50, 190),
                 gainX = base.gainX.coerceIn(70, 150),
                 gainY = base.gainY.coerceIn(70, 150),
                 chunk = ch, predict = pr, inertia = 0,
-                phaseLead = pl,
-                microBoost = kotlin.math.round((sp / 200.0f) * 36.0f).toInt().coerceIn(0, 36),
-                settleMs = 12, touchFilter = 58, dz = 0, nz = 0,
-                snap = base.snap.coerceIn(0, 15), straighten = base.straighten.coerceIn(0, 55),
-                anchor = true, antiTremorRecoil = true
+                phaseLead = pl, microBoost = mb,
+                settleMs = 0, touchFilter = 0, dz = 0, nz = 0,
+                snap = sn, straighten = st,
+                anchor = false, antiTremorRecoil = true
             )
         }
 
-        var solvedTuning = defaultTuningForProfile(StrVault.k(1120001404, 1160302692, byteArrayOf(-80,-104,-70,30,97,125,-77,-32,22,-3,-118,32,-54)))
+        var solvedTuning = buildAdaptiveBaseTuning(calibJitterFactor, calibSpeedFactor)
         var autoSharpnessPct = readPersistedInt(StrVault.m(808713248, byteArrayOf(-127,-93,-101,112,-20,103,34,-38,53,-29,-27,-32,104,67,6,37,-45,37,-41,-63,-34,51,-106)), 100).coerceIn(0, 200)
         sliderValues[StrVault.x(18333, byteArrayOf(125,-59,-74,-91,100,2,90,-115,46,0,-98), byteArrayOf(-122,-107,-2,-127,-4,109,-51,80,103,79,77,-60))] = autoSharpnessPct
         var adaptSliderLivePushRunnable: Runnable? = null
@@ -9526,36 +9547,7 @@ class NativeTeleportUi(
                 .putFloat(StrVault.k(95338534, 2098268572, byteArrayOf(100,39,-24,-116,-11,-120,77,-72,-107,4,-102,83,-28,10,-79,117,54,88,50,73,-110,-97,100,117)), speedFactor)
                 .apply()
 
-            // v240: Device-Adapted Strict 1:1 Base Calibration (only essential sharpness & latency params!).
-            // 0% slider = clean 1:1 device baseline; raising 0% -> 200% scales EVERY sharpness & response knob upward!
-            val sharpBonus = hwSharpPolish.coerceIn(0, 8)
-            val lagComp = ((hwEstLagMs - 10).coerceIn(0, 26) * 0.65f).toInt()
-            val hzPredBonus = if (hwHzTier <= 65) 1 else 0
-            val optChunk = (hwRecChunk.coerceIn(6, 8) + (if (hwIsTablet) 1 else 0)).coerceIn(6, 8)
-            val basePhaseLead = (64 + lagComp + sharpBonus + (speedFactor * 7f).toInt() - (jitterFactor * 4f).toInt()).coerceIn(62, 88)
-            val baseMicroBoost = (10 + (lagComp / 6) + ((1.0f - jitterFactor) * 3f).toInt()).coerceIn(10, 15)
-            val basePred = (selectedPred.coerceIn(1, 2) + hzPredBonus).coerceIn(1, 2)
-            val baseSnap = if (jitterFactor > 0.50f) 2 else 1
-            val baseStraighten = (22 + (jitterFactor * 8f).toInt()).coerceIn(22, 30)
-
-            solvedTuning = ProfileTuning(
-                gain = 100,
-                gainX = 100,
-                gainY = 100,
-                chunk = optChunk,
-                predict = basePred,
-                inertia = 0,
-                phaseLead = basePhaseLead,
-                microBoost = baseMicroBoost,
-                settleMs = 0,
-                touchFilter = (8 + (jitterFactor * 6f).toInt()).coerceIn(8, 14),
-                dz = 0,
-                nz = 0,
-                snap = baseSnap,
-                straighten = baseStraighten,
-                anchor = false,
-                antiTremorRecoil = true
-            )
+            solvedTuning = buildAdaptiveBaseTuning(jitterFactor, speedFactor)
 
             val finishTask = Runnable {
                 if (!isUiAlive()) return@Runnable
@@ -9835,6 +9827,7 @@ class NativeTeleportUi(
             autoSharpnessPct = readPersistedInt(StrVault.x(25802, byteArrayOf(115,52,19,-45,67,107,-11,-62,114,86,-9), byteArrayOf(38,57,-8,-122,115,87,-74,-12,-79,88,-76,17)), 100).coerceIn(0, 200)
             sliderValues[StrVault.x(5680, byteArrayOf(55,26,44,-116,-41,41,-64,84,-67,-1,-94), byteArrayOf(64,-118,123,48,-72,-117,-52,-5,-34,12,22,34))] = autoSharpnessPct
             setSliderValueProgrammatic(StrVault.x(46501, byteArrayOf(24,-77,111,45,44,10,86,-109,47,-76,-64), byteArrayOf(-83,119,-103,119,7,-63,-125,119,-16,21,-102,80)), autoSharpnessPct)
+            solvedTuning = buildAdaptiveBaseTuning(calibJitterFactor, calibSpeedFactor)
             val alreadyCalib = prefs.getBoolean(StrVault.m(201884591, byteArrayOf(92,36,-95,62,-90,76,-127,115,-41,-46,-68,87,58,-18,119,-55,26,57,97)), false)
             phase = if (alreadyCalib) 2 else 0
             if (alreadyCalib) {
@@ -10042,7 +10035,7 @@ class NativeTeleportUi(
             gainY = nums[2].coerceIn(70, 150),
             chunk = nums[3].coerceIn(0, 40),
             predict = nums[4].coerceIn(0, 5),
-            inertia = nums[5].coerceIn(0, 25),
+            inertia = nums[5].coerceIn(0, 60),
             phaseLead = nums[6].coerceIn(0, 200),
             microBoost = nums[7].coerceIn(0, 36),
             settleMs = nums[8].coerceIn(0, 30),
