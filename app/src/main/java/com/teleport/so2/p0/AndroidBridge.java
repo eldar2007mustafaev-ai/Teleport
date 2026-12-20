@@ -1414,7 +1414,7 @@ public class AndroidBridge {
                     ).show());
                     return;
                 }
-                String appliedRes = TeleportEngine.applyAspectRatioStretchSync(ratioNow);
+                String appliedRes = TeleportEngine.applyAspectRatioStretchSync(ratioNow, true);
                 boolean ok = appliedRes != null && !appliedRes.isEmpty();
                 mainHandler.post(() -> {
                     isBoxBarsActive = ok;
