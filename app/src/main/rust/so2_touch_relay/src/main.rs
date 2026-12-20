@@ -1,4 +1,4 @@
-#![allow(non_camel_case_types)]
+#![allow(non_camel_case_types, dead_code)]
 
 use so2_evdev::{
     boost_realtime_priority, clamp_f, clamp_i, discover_touchscreen, drop_background_priority, is_point_in_aim_zone,
@@ -33,8 +33,8 @@ use std::time::Duration;
 
 static G_STOP: AtomicBool = AtomicBool::new(false);
 static G_RELOAD_CFG: AtomicBool = AtomicBool::new(false);
-static G_SURFACE_ROT: AtomicU8 = AtomicU8::new(0); // Default ROTATION_90 (standard landscape shooter hold)
-static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
+static G_SURFACE_ROT: AtomicU8 = AtomicU8::new(1); // Default ROTATION_90 (standard landscape shooter hold)
+static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(true);
 static G_SRC_FD: AtomicI32 = AtomicI32::new(-1);
 static G_GAME_AWARE_ENABLED: AtomicBool = AtomicBool::new(false);
 static G_FINGERS_DOWN: AtomicI32 = AtomicI32::new(0);
@@ -170,124 +170,55 @@ fn parse_landscape_from_cur_size(line: &str) -> Option<bool> {
 }
 
 fn spawn_display_and_game_monitor(natural_landscape: bool) {
-    let _ = thread::Builder::new()
-        .name("hwc-vsync".to_string())
-        .spawn(move || {
-            drop_background_priority();
-            let mut first_run = true;
-            let mut deferred_by_finger = false;
-            let mut last_rot: u8 = G_SURFACE_ROT.load(Ordering::Relaxed);
-            let mut last_landscape_rot: u8 = 1;
-            while !G_STOP.load(Ordering::Relaxed) {
-                if !first_run {
-                    let is_active = G_GAME_ACTIVE.load(Ordering::Relaxed) && ((last_rot & 1) == 1);
-                    let target_ticks: u8 = if deferred_by_finger {
-                        2  // 0.4s retry once fingers lift
-                    } else if is_active {
-                        8  // 1.6s calm check while playing
-                    } else {
-                        4  // 0.8s fast pickup when entering/leaving game or keyboard
-                    };
-                    for _ in 0..target_ticks {
-                        if G_STOP.load(Ordering::Relaxed) {
-                            return;
-                        }
-                        thread::sleep(Duration::from_millis(200));
-                    }
-                }
-                first_run = false;
-                if G_STOP.load(Ordering::Relaxed) {
-                    break;
-                }
-                if !G_MONITOR_NEEDED.load(Ordering::Relaxed) {
-                    deferred_by_finger = false;
-                    continue;
-                }
-                if G_FINGERS_DOWN.load(Ordering::Relaxed) > 0 {
-                    deferred_by_finger = true;
-                    continue;
-                }
-                deferred_by_finger = false;
-
-                let _ = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
-                let mon_cmd = r#"dumpsys input 2>/dev/null | grep -m1 "SurfaceOrientation:"; dumpsys window displays 2>/dev/null | grep -E "mCurrentRotation=|cur=[0-9]+x[0-9]+" | head -n 10; dumpsys input_method 2>/dev/null | grep -m1 "mInputShown="; dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity" | head -n 4; dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -n 4"#;
-                let out = Command::new("sh").args(["-c", mon_cmd]).output();
-                if let Ok(o) = out {
-                    let text = String::from_utf8_lossy(&o.stdout);
-                    let mut ime_shown = false;
-                    let mut current_focus_game = false;
-                    let mut current_focus_non_game = false;
-                    let mut focused_app_game = false;
-                    let mut top_resumed_game = false;
-                    let mut shade_open = false;
-                    let mut rot_from_input: Option<u8> = None;
-                    let mut rot_from_token: Option<u8> = None;
-                    let mut cur_is_landscape: Option<bool> = None;
-
-                    for raw_line in text.lines() {
-                        let line = raw_line.trim();
-                        if line.contains("mInputShown=true") {
-                            ime_shown = true;
-                        }
-                        if rot_from_input.is_none() && line.contains("SurfaceOrientation:") {
-                            rot_from_input = parse_rotation_token(line);
-                        }
-                        if cur_is_landscape.is_none() {
-                            if let Some(ls) = parse_landscape_from_cur_size(line) {
-                                cur_is_landscape = Some(ls);
-                            }
-                        }
-                        if rot_from_token.is_none() && line.contains("mCurrentRotation=") {
-                            rot_from_token = parse_rotation_token(line);
-                        }
-                        let low = line.to_ascii_lowercase();
-                        if line.contains("topResumedActivity") || line.contains("mResumedActivity") {
-                            if is_target_game_window(&low) {
-                                top_resumed_game = true;
-                            }
-                        } else if line.contains("mCurrentFocus") {
-                            if low.contains("notificationshade") || low.contains("statusbar") {
-                                shade_open = true;
-                            } else if is_target_game_window(&low) {
-                                current_focus_game = true;
-                            } else if is_non_game_window(&low) {
-                                current_focus_non_game = true;
-                            }
-                        } else if line.contains("mFocusedApp") {
-                            if is_target_game_window(&low) {
-                                focused_app_game = true;
-                            }
-                        }
-                    }
-
-                    let is_rot_land = |r: u8| -> bool {
-                        if natural_landscape { (r & 1) == 0 } else { (r & 1) == 1 }
-                    };
-                    let best_rot_token = rot_from_input.or(rot_from_token);
-                    let resolved_rot = match (cur_is_landscape, best_rot_token) {
-                        (Some(false), Some(r)) if !is_rot_land(r) => r,
-                        (Some(false), _) => if natural_landscape { 1u8 } else { 0u8 },
-                        (Some(true), Some(r)) if is_rot_land(r) => r,
-                        (Some(true), _) => if is_rot_land(last_landscape_rot) { last_landscape_rot } else if natural_landscape { 0u8 } else { 1u8 },
-                        (None, Some(r)) => r,
-                        (None, None) => last_rot,
-                    };
-                    if is_rot_land(resolved_rot) {
-                        last_landscape_rot = resolved_rot;
-                    }
-                    last_rot = resolved_rot;
-                    G_SURFACE_ROT.store(resolved_rot, Ordering::Relaxed);
-
-                    let saw_focus_info = current_focus_game || current_focus_non_game || focused_app_game || top_resumed_game;
-                    let active_now = !ime_shown
-                        && !shade_open
-                        && is_rot_land(resolved_rot)
-                        && !current_focus_non_game
-                        && (current_focus_game || top_resumed_game || focused_app_game || !saw_focus_info);
-                    G_GAME_ACTIVE.store(active_now, Ordering::Relaxed);
+    let _ = thread::Builder::new().name("hwc-vsync".to_string()).spawn(move || {
+        drop_background_priority();
+        let mut first_run = true;
+        let mut last_rot: u8 = if natural_landscape { 0 } else { 1 };
+        while !G_STOP.load(Ordering::Relaxed) {
+            if !first_run {
+                let is_land = if natural_landscape { (last_rot & 1) == 0 } else { (last_rot & 1) == 1 };
+                for _ in 0..(if is_land { 12 } else { 5 }) {
+                    if G_STOP.load(Ordering::Relaxed) { return; }
+                    thread::sleep(Duration::from_millis(200));
                 }
             }
-        });
+            first_run = false;
+            if G_STOP.load(Ordering::Relaxed) { break; }
+            if !G_MONITOR_NEEDED.load(Ordering::Relaxed) { continue; }
+
+            let game_aware = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
+            let mon_cmd = if game_aware {
+                r#"dumpsys input 2>/dev/null | grep -m1 "SurfaceOrientation:"; dumpsys input_method 2>/dev/null | grep -m1 "mInputShown="; dumpsys window 2>/dev/null | grep -m1 "mFocusedApp""#
+            } else {
+                r#"dumpsys input 2>/dev/null | grep -m1 "SurfaceOrientation:"; dumpsys input_method 2>/dev/null | grep -m1 "mInputShown=""#
+            };
+            if let Ok(o) = Command::new("sh").args(["-c", mon_cmd]).output() {
+                let text = String::from_utf8_lossy(&o.stdout);
+                let mut ime_shown = false;
+                let mut rot_opt: Option<u8> = None;
+                let mut focused_low = String::new();
+                for raw in text.lines() {
+                    let line = raw.trim();
+                    if line.contains("mInputShown=true") { ime_shown = true; }
+                    if rot_opt.is_none() && line.contains("SurfaceOrientation:") { rot_opt = parse_rotation_token(line); }
+                    if game_aware && line.contains("mFocusedApp") { focused_low = line.to_ascii_lowercase(); }
+                }
+                if rot_opt.is_none() {
+                    if let Ok(o2) = Command::new("sh").args(["-c", r#"dumpsys display 2>/dev/null | grep -m1 "mCurrentOrientation=""#]).output() {
+                        for l in String::from_utf8_lossy(&o2.stdout).lines() {
+                            if let Some(r) = parse_rotation_token(l) { rot_opt = Some(r); break; }
+                        }
+                    }
+                }
+                let is_rot_land = |r: u8| if natural_landscape { (r & 1) == 0 } else { (r & 1) == 1 };
+                let resolved_rot = rot_opt.unwrap_or(last_rot);
+                last_rot = resolved_rot;
+                G_SURFACE_ROT.store(resolved_rot, Ordering::Relaxed);
+                let app_ok = !game_aware || focused_low.is_empty() || is_target_game_window(&focused_low);
+                G_GAME_ACTIVE.store(!ime_shown && is_rot_land(resolved_rot) && app_ok, Ordering::Relaxed);
+            }
+        }
+    });
 }
 
 fn open_and_grab_source(path: &str) -> (c_int, bool) {
@@ -478,6 +409,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     G_SRC_FD.store(src_fd, Ordering::SeqCst);
     write_pid_file();
     let natural_landscape = (dev.max_x - dev.min_x) > (dev.max_y - dev.min_y);
+    G_SURFACE_ROT.store(if natural_landscape { 0 } else { 1 }, Ordering::Relaxed);
+    G_GAME_ACTIVE.store(true, Ordering::Relaxed);
     if is_razor_mode {
         spawn_display_and_game_monitor(natural_landscape);
     }

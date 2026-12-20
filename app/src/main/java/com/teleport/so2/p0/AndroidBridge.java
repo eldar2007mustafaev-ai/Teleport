@@ -104,6 +104,8 @@ public class AndroidBridge {
     private static boolean isStretchOverlayShown = false;
     private static boolean isTrashAttached = false;
     private static boolean isBoxBarsActive = false;
+    private static android.widget.LinearLayout stretchConfirmBanner;
+    private static Runnable stretchConfirmTick;
     private String selectedStretchRatio = StrVault.d(44065, new byte[]{32,-35,-82});
 
     private CrosshairOverlayView crosshairView;
@@ -1047,6 +1049,7 @@ public class AndroidBridge {
     public void cleanup() {
         try { mainHandler.removeCallbacksAndMessages(null); } catch (Throwable ignored) {}
         try {
+            dismissStretchConfirmBanner();
             detachTrashOverlaySafe();
             if (floatingStretchBtn != null) {
                 removeOverlayViewSafe(floatingStretchBtn);
@@ -1417,6 +1420,7 @@ public class AndroidBridge {
                     isBoxBarsActive = ok;
                     updateFloatingBtnAppearance();
                     if (ok) {
+                        showStretchConfirmBanner(15);
                         boolean isShrink = ratioNow != null && ratioNow.startsWith(StrVault.k(200039215, 390759574, new byte[]{-61,-70,77,28,121,70,-42}));
                         String msg = isShrink ? (StrVault.d(55954, new byte[]{93,37,-105,97,-71,-91,-107,-92,96}) + ratioNow.replace(StrVault.x(24251, new byte[]{-24,-24,40}, new byte[]{36,-108,99,-57}), "") + StrVault.m(1572989775, new byte[]{-63,94,-92}) + appliedRes + StrVault.d(63296, new byte[]{-95,0,5,55,-52,41,55,-120,89,52,-43,63,-40,-76,-79,-46,-9,72,43,107,-45,30,-107,-80,44,35,-77,-128,50,66,-9,-16,112,-63,20,121,-82,2,37,-66,-69,-53,-33,-87,44,-64,50,62,-99,-13,-8,46,20,-112}))
                                 : (StrVault.d(59625, new byte[]{-125,-64,31,-72,68,-85,10,68,-98,124,-1,87,24}) + ratioNow + StrVault.k(1068644190, 1483921606, new byte[]{100,79}) + appliedRes + StrVault.d(63296, new byte[]{-95,0,5,55,-52,41,55,-120,89,52,-43,63,-40,-76,-79,-46,-9,72,43,107,-45,30,-107,-80,44,35,-77,-128,50,66,-9,-16,112,-63,20,121,-82,2,37,-66,-69,-53,-33,-87,44,-64,50,62,-99,-13,-8,46,20,-112}));
@@ -1465,6 +1469,78 @@ public class AndroidBridge {
 
 
 
+    private void dismissStretchConfirmBanner() {
+        if (stretchConfirmTick != null) {
+            try { mainHandler.removeCallbacks(stretchConfirmTick); } catch (Throwable ignored) {}
+            stretchConfirmTick = null;
+        }
+        if (stretchConfirmBanner != null) {
+            removeOverlayViewSafe(stretchConfirmBanner);
+            stretchConfirmBanner = null;
+        }
+    }
+
+    private void showStretchConfirmBanner(final int totalSec) {
+        dismissStretchConfirmBanner();
+        if (windowManager == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context))) {
+            TeleportEngine.confirmStretchHealthy();
+            return;
+        }
+        try {
+            int oType = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+            android.widget.LinearLayout bar = new android.widget.LinearLayout(context);
+            bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPadding(dpToPx(12), dpToPx(8), dpToPx(10), dpToPx(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.argb(235, 14, 22, 38)); bg.setCornerRadius(dpToPx(18)); bg.setStroke(dpToPx(1), Color.argb(180, 56, 189, 248));
+            bar.setBackground(bg);
+
+            final TextView label = new TextView(context);
+            label.setTextColor(Color.WHITE); label.setTextSize(11.5f); label.setText("Экран норм? Сброс: " + totalSec + "с");
+            bar.addView(label, new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView okBtn = new TextView(context);
+            okBtn.setText("ОК"); okBtn.setTextColor(Color.WHITE); okBtn.setTextSize(12f); okBtn.setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6));
+            GradientDrawable okBg = new GradientDrawable(); okBg.setColor(Color.rgb(16, 185, 129)); okBg.setCornerRadius(dpToPx(12)); okBtn.setBackground(okBg);
+            okBtn.setOnClickListener(v -> { TeleportEngine.confirmStretchHealthy(); dismissStretchConfirmBanner(); Toast.makeText(context, "Растяг подтверждён", Toast.LENGTH_SHORT).show(); });
+            android.widget.LinearLayout.LayoutParams okLp = new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            okLp.leftMargin = dpToPx(8); bar.addView(okBtn, okLp);
+
+            TextView cancelBtn = new TextView(context);
+            cancelBtn.setText("Сброс"); cancelBtn.setTextColor(Color.WHITE); cancelBtn.setTextSize(12f); cancelBtn.setPadding(dpToPx(10), dpToPx(6), dpToPx(10), dpToPx(6));
+            GradientDrawable cBg = new GradientDrawable(); cBg.setColor(Color.rgb(239, 68, 68)); cBg.setCornerRadius(dpToPx(12)); cancelBtn.setBackground(cBg);
+            cancelBtn.setOnClickListener(v -> { dismissStretchConfirmBanner(); releaseStretchKeepButton(); });
+            android.widget.LinearLayout.LayoutParams cLp = new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            cLp.leftMargin = dpToPx(6); bar.addView(cancelBtn, cLp);
+
+            int fl = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(dpToPx(320), WindowManager.LayoutParams.WRAP_CONTENT, oType, fl, PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.y = dpToPx(36);
+            windowManager.addView(bar, lp);
+            stretchConfirmBanner = bar;
+
+            final int[] left = new int[]{totalSec};
+            stretchConfirmTick = new Runnable() {
+                @Override public void run() {
+                    left[0]--;
+                    if (stretchConfirmBanner == null) return;
+                    if (left[0] <= 0) {
+                        dismissStretchConfirmBanner();
+                        isBoxBarsActive = false;
+                        DisplayStretchGuard.markStretchActive(context, false);
+                        updateFloatingBtnAppearance();
+                        Toast.makeText(context, "Аварийный авто-сброс растяга выполнен", Toast.LENGTH_SHORT).show();
+                    } else {
+                        label.setText("Экран норм? Сброс: " + left[0] + "с");
+                        mainHandler.postDelayed(this, 1000L);
+                    }
+                }
+            };
+            mainHandler.postDelayed(stretchConfirmTick, 1000L);
+        } catch (Throwable ignored) { TeleportEngine.confirmStretchHealthy(); }
+    }
+
     public void resetResolution() {
         resetResolutionAndOptionRemoveBtn(true);
     }
@@ -1489,6 +1565,7 @@ public class AndroidBridge {
         networkExecutor.execute(() -> {
             boolean resetOk = TeleportEngine.resetResolutionToNativeSync();
             mainHandler.post(() -> {
+                dismissStretchConfirmBanner();
                 isBoxBarsActive = !resetOk;
                 if (removeFloatingBtn) {
                     if (activity instanceof Il0O) ((Il0O) activity).toggleFloatingButton(false);

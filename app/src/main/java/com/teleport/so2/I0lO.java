@@ -47,8 +47,8 @@ public class I0lO extends Application {
                     SecurityShield.startBackgroundGuard(I0lO.this);
                     PackageDeltaWatch.start(I0lO.this);
                     ServerPulseGuard.start(I0lO.this);
-                    DeviceHardwareCatalogLib.init(I0lO.this);
                     TeleportEngine.init(I0lO.this);
+                    DeviceHardwareCatalogLib.init(I0lO.this);
                     ShizukuManager.prewarm(I0lO.this);
                 }
             } catch (Throwable ignored) {}

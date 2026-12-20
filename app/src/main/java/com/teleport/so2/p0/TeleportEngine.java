@@ -124,11 +124,16 @@ public class TeleportEngine {
 
         DisplayMetrics dm = new DisplayMetrics();
         WindowManager wm = (WindowManager) appContext.getSystemService(Context.WINDOW_SERVICE);
+        Display d = null;
+        try {
+            android.hardware.display.DisplayManager dmSvc = (android.hardware.display.DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
+            if (dmSvc != null) d = dmSvc.getDisplay(Display.DEFAULT_DISPLAY);
+        } catch (Throwable ignored) {}
+        if (d == null && wm != null) d = wm.getDefaultDisplay();
         int modeShort = 0;
         int modeLong = 0;
 
-        if (wm != null && wm.getDefaultDisplay() != null) {
-            Display d = wm.getDefaultDisplay();
+        if (d != null) {
             d.getRealMetrics(dm);
             int rot = d.getRotation();
 
@@ -256,6 +261,110 @@ public class TeleportEngine {
         return (err == null || err.isEmpty()) ? StrVault.d(45400, new byte[]{102,97,61,85,-80,48,-102,44,-2,1,78,-26,-64,-119,-121,-117,-49,-29,97,-102,94,84,73,-8,43,-107,-86,39,-26,7,-100,-57,-50,-95,-107,61,86,7,4,115,77,-40,35,-46,70,93,3,83,-18,-73,-97,93,-110,23,-66,32,-114,-79,-24,-106,119,112,79,89,112,-18,55,84,96,37,-49,-49,-102,66,-125,33,-72,11,40,3,118,70,43,101,57,-9,-19,-76}) : err;
     }
 
+    private static final String STRETCH_CONFIRM_FILE = "/data/local/tmp/.tp_stretch_confirmed";
+    private static volatile long lastHzRefreshMs = 0L;
+
+    public static void refreshDisplayModesNow() {
+        if (appContext == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastHzRefreshMs < 2500L) return;
+        lastHzRefreshMs = now;
+        try {
+            Display d = null;
+            android.hardware.display.DisplayManager dmSvc = (android.hardware.display.DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
+            if (dmSvc != null) d = dmSvc.getDisplay(Display.DEFAULT_DISPLAY);
+            if (d == null) {
+                WindowManager wm = (WindowManager) appContext.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) d = wm.getDefaultDisplay();
+            }
+            if (d == null) return;
+            float maxHz = d.getRefreshRate();
+            java.util.TreeSet<Integer> set = new java.util.TreeSet<>();
+            set.add(Math.max(60, Math.round(maxHz)));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Display.Mode[] rawModes = d.getSupportedModes();
+                if (rawModes != null) {
+                    for (Display.Mode m : rawModes) {
+                        if (m == null) continue;
+                        int mHz = Math.round(m.getRefreshRate());
+                        if (mHz >= 40 && mHz <= 240) set.add(mHz);
+                        if (m.getRefreshRate() > maxHz) maxHz = m.getRefreshRate();
+                    }
+                }
+            }
+            deviceMaxRefreshRate = Math.max(60, Math.round(maxHz));
+            set.add(deviceMaxRefreshRate);
+            int[] arr = new int[set.size()];
+            int idx = 0;
+            for (Integer r : set) arr[idx++] = r;
+            deviceSupportedRefreshRates = arr;
+        } catch (Throwable ignored) {}
+    }
+
+    private static void armStretchDeadManSwitch(int seconds) {
+        String cmd = "rm -f " + STRETCH_CONFIRM_FILE + "; (sleep " + seconds + "; "
+                + "if [ ! -f " + STRETCH_CONFIRM_FILE + " ]; then wm size reset >/dev/null 2>&1; "
+                + "wm size reset -d 0 >/dev/null 2>&1; cmd window size reset >/dev/null 2>&1; "
+                + "settings delete global display_size_forced >/dev/null 2>&1; fi) </dev/null >/dev/null 2>&1 & true";
+        ShizukuManager.execCommand(cmd);
+    }
+
+    public static void confirmStretchHealthy() {
+        ShizukuManager.execCommand("touch " + STRETCH_CONFIRM_FILE + " 2>/dev/null; true");
+    }
+
+    private static final String STRETCH_CONFIRM_FILE = "/data/local/tmp/.tp_stretch_confirmed";
+    private static volatile long lastHzRefreshMs = 0L;
+
+    public static void refreshDisplayModesNow() {
+        if (appContext == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastHzRefreshMs < 2500L) return;
+        lastHzRefreshMs = now;
+        try {
+            Display d = null;
+            android.hardware.display.DisplayManager dmSvc = (android.hardware.display.DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
+            if (dmSvc != null) d = dmSvc.getDisplay(Display.DEFAULT_DISPLAY);
+            if (d == null) {
+                WindowManager wm = (WindowManager) appContext.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) d = wm.getDefaultDisplay();
+            }
+            if (d == null) return;
+            float maxHz = d.getRefreshRate();
+            java.util.TreeSet<Integer> set = new java.util.TreeSet<>();
+            set.add(Math.max(60, Math.round(maxHz)));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Display.Mode[] rawModes = d.getSupportedModes();
+                if (rawModes != null) {
+                    for (Display.Mode m : rawModes) {
+                        if (m == null) continue;
+                        int mHz = Math.round(m.getRefreshRate());
+                        if (mHz >= 40 && mHz <= 240) set.add(mHz);
+                        if (m.getRefreshRate() > maxHz) maxHz = m.getRefreshRate();
+                    }
+                }
+            }
+            deviceMaxRefreshRate = Math.max(60, Math.round(maxHz));
+            set.add(deviceMaxRefreshRate);
+            int[] arr = new int[set.size()];
+            int idx = 0;
+            for (Integer r : set) arr[idx++] = r;
+            deviceSupportedRefreshRates = arr;
+        } catch (Throwable ignored) {}
+    }
+
+    private static void armStretchDeadManSwitch(int seconds) {
+        String cmd = "rm -f " + STRETCH_CONFIRM_FILE + "; (sleep " + seconds + "; "
+                + "if [ ! -f " + STRETCH_CONFIRM_FILE + " ]; then wm size reset >/dev/null 2>&1; "
+                + "wm size reset -d 0 >/dev/null 2>&1; cmd window size reset >/dev/null 2>&1; "
+                + "settings delete global display_size_forced >/dev/null 2>&1; fi) </dev/null >/dev/null 2>&1 & true";
+        ShizukuManager.execCommand(cmd);
+    }
+
+    public static void confirmStretchHealthy() {
+        ShizukuManager.execCommand("touch " + STRETCH_CONFIRM_FILE + " 2>/dev/null; true");
+    }
+
     public static String applyAspectRatioStretchSync(String ratio) {
         if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return "";
         if (!ShizukuManager.isPermissionGranted()) return "";
@@ -343,6 +452,8 @@ public class TeleportEngine {
             // a virtual long side larger than the physical panel; clamping here
             // silently converted 21:9 back to the device's native aspect ratio.
             // WindowManager validates whether the device/OEM accepts that override.
+            int maxSafeLong = Math.round(natL * 1.12f);
+            if (tL > maxSafeLong) tL = maxSafeLong - (maxSafeLong & 1);
             int outW = panelNaturalLandscape ? tL : tS;
             int outH = panelNaturalLandscape ? tS : tL;
 
@@ -351,7 +462,9 @@ public class TeleportEngine {
                 restorePreDownscaleDensityIfSaved();
                 OemBlurryGraphicsLib.setWmDownscaleActive(appContext, false);
             }
+            armStretchDeadManSwitch(15);
             boolean applied = execWmSizeUniversal(outW, outH);
+            if (!applied) confirmStretchHealthy();
             DisplayStretchGuard.markStretchActive(appContext, applied);
             if (applied) OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
             // Stretch changes the logical display size. Re-apply the current touch
@@ -429,6 +542,7 @@ public class TeleportEngine {
     }
 
     public static int[] getAvailableFpsTiers() {
+        refreshDisplayModesNow();
         return OemRefreshUnlockLib.getAvailableTiers(getDeviceMaxRefreshRate(), deviceSupportedRefreshRates);
     }
 

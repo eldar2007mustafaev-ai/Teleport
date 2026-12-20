@@ -672,12 +672,12 @@ class NativeTeleportUi(
         override fun run() {
             injectTelemetryPosted = false
             if (destroyed) return
-            if (!isUiPaused) {
+            if (!isUiPaused && currentTab == 0) {
                 refreshInjectTelemetryNow(showFeedback = false)
             }
             if (!destroyed && !injectTelemetryPosted) {
                 injectTelemetryPosted = true
-                mainHandler.postDelayed(this, 3000L)
+                mainHandler.postDelayed(this, 10000L)
             }
         }
     }
@@ -1416,11 +1416,11 @@ class NativeTeleportUi(
         tabGapPx = dp(16)
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
-        if (!prefs.getBoolean("chunk_v317_reset", false)) {
+        if (!prefs.getBoolean("chunk_v318_razor_reset", false)) {
             injectProfileIds.forEach { pid ->
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
-            prefs.edit().putBoolean("chunk_v317_reset", true).apply()
+            prefs.edit().putBoolean("chunk_v318_razor_reset", true).apply()
             val freshT = readProfileTuning(currentPresetId)
             runBg { try { pushTuningToBridgeSync(freshT, pushNow = true) } catch (_: Throwable) {} }
             persistMasterConfigSilent()
