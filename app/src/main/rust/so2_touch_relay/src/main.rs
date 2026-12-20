@@ -665,6 +665,32 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         }
                     }
 
+                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 9
+                        && (sl.accum_x.abs() >= 0.6 || sl.accum_y.abs() >= 0.6)
+                    {
+                        let fx = sl.accum_x.round() as i32;
+                        let fy = sl.accum_y.round() as i32;
+                        sl.accum_x -= fx as f32;
+                        sl.accum_y -= fy as f32;
+                        if fx != 0 || fy != 0 {
+                            let nx = clamp_i(sl.virt_x + fx, dev.min_x + 1, dev.max_x - 1);
+                            let ny = clamp_i(sl.virt_y + fy, dev.min_y + 1, dev.max_y - 1);
+                            if nx != sl.virt_x || ny != sl.virt_y {
+                                sl.virt_x = nx;
+                                sl.virt_y = ny;
+                                sl.last_emit_ms = now_ms;
+                                ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                emit_cached_aux(&mut batch, ufd, sl);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, nx);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, ny);
+                                chunks_sent += 1;
+                                sl.pending_hard_brake = true;
+                                sl.hard_brake_due_ms = now_ms + 1;
+                                did_timer_emit = true;
+                            }
+                        }
+                    }
+
                     if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {
                         if sl.need_pause_brake || sl.last_speed > 0.0 || sl.inertia_vx != 0.0 || sl.inertia_vy != 0.0 || sl.boost_ema > 0.001 {
                             // v297 Zero-Loss Pause Reset: Reset velocity, heading, boost & debt WITHOUT discarding
