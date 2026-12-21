@@ -29,6 +29,15 @@ fn exp_alpha(dt_sec: f32, tau_sec: f32) -> f32 {
     1.0 - (-dt_sec.max(1e-4) / tau_sec.max(1e-4)).exp()
 }
 
+#[inline]
+fn mix_entropy_unit(sample_us: i64, travel_bits: u32, salt: u64) -> f32 {
+    let mut x = (sample_us as u64) ^ ((travel_bits as u64) << 17) ^ salt ^ 0x9E37_79B9_7F4A_7C15;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    ((x & 0xFFFF) as f32) / 32767.5 - 1.0
+}
+
 struct TeleportLeadSpec {
     cone_core_deg: f32,
     cone_outer_deg: f32,
@@ -229,7 +238,15 @@ pub fn process_razor_delta(
         sl.last_spd_s + exp_alpha(dt_sec, 0.006) * (raw_spd_s - sl.last_spd_s)
     };
 
-    if cur_mag > 1e-4 {
+    // Стабилизатор спрея (гасит мелкую горизонтальную болтанку при вертикальном контроле отдачи)
+    let is_spray_pull = sl.v_intent_accum.abs() >= (7.5 * cs) && av_s >= (ah_s * 0.55) && spd_ema < 520.0;
+    if is_spray_pull {
+        let (mut sh, sv) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
+        if sh.abs() < (3.0 * cs) {
+            sh *= 0.68;
+            if swapped { t_dy = sh; t_dx = sv; } else { t_dx = sh; t_dy = sv; }
+        }
+    } else if cur_mag > 1e-4 {
         let ux = t_dx / cur_mag; let uy = t_dy / cur_mag;
         let dn = (sl.smooth_dir_x * sl.smooth_dir_x + sl.smooth_dir_y * sl.smooth_dir_y).sqrt();
         if !sl.moved_once || is_reversal || dn < 0.5 || (ux * sl.smooth_dir_x + uy * sl.smooth_dir_y) < 0.25 {
@@ -252,7 +269,7 @@ pub fn process_razor_delta(
         }
     }
 
-    // 1:1 Phase-Lead Snap (оригинальная база + строгий кап долга, чтобы не разгоняло сенсу)
+    // 1:1 Phase-Lead Snap (резкий старт флика без разгона дистанции)
     let mut peak = if is_reversal { 0.0 } else { sl.boost_ema };
     if spd_ema > peak { peak = spd_ema; }
     let is_decel = peak >= 260.0 && raw_spd_s < (peak * 0.74) && spd_ema < (peak * 0.88);
@@ -294,6 +311,15 @@ pub fn process_razor_delta(
     }
     sl.boost_ema = peak;
 
+    // Микро-энтропия на быстрых фликах (ломает машинную регулярность, 0ms задержки, не трогает микроаим)
+    let t_bits = sl.total_travel_px.to_bits();
+    if !is_spray_pull && spd_ema >= 180.0 && cur_mag >= (2.0 * cs) {
+        let jx = mix_entropy_unit(sample_us, t_bits, 0x2545_F491_4F6C_DD1D) * (0.22 * cs);
+        let jy = mix_entropy_unit(sample_us ^ 0x55AA, t_bits, 0x94D0_49BB_1331_11EB) * (0.22 * cs);
+        t_dx += jx;
+        t_dy += jy;
+    }
+
     let (h_dx, h_dy) = apply_organic_envelope(sl, raw_dx as f32, raw_dy as f32, t_dx, t_dy, now_ms, cs);
     t_dx = h_dx; t_dy = h_dy;
 
@@ -308,12 +334,15 @@ pub fn process_razor_delta(
 
     sl.accum_x += t_dx; sl.accum_y += t_dy;
 
-    // Резкий кусковой инжект на флике (макс. удержание 5ms = ноль лага, микроаим и старт 0ms)
+    // Дискретный кусковой инжект с рандомизированным порогом (макс. 4ms -> ноль лага, спрей 0ms)
     let acc_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
     let hold_ms = if sl.last_emit_ms > 0 { (now_ms - sl.last_emit_ms).max(0) } else { 999 };
-    let mid_flick = spd_ema >= 165.0 && !is_launch && !is_reversal;
-    if mid_flick && spec.chunk_q_px >= 2.0 && acc_mag < (spec.chunk_q_px * cs) && hold_ms < 5 {
-        return dec;
+    let mid_flick = !is_spray_pull && spd_ema >= 165.0 && !is_launch && !is_reversal;
+    if mid_flick && spec.chunk_q_px >= 2.0 && hold_ms < 5 {
+        let dyn_k = 1.0 + 0.14 * mix_entropy_unit(sample_us, t_bits, 0xA076_1D64_78BD_642F);
+        if acc_mag < (spec.chunk_q_px * dyn_k * cs) {
+            return dec;
+        }
     }
 
     let mx = (span_x / 2).max(120); let my = (span_y / 2).max(120);
