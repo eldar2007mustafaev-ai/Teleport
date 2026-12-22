@@ -462,35 +462,23 @@ public class ShizukuManager {
         return false;
     }
 
-    private static boolean ensureBinderReady() {
-        if (isPermissionGranted()) return true;
-        tryRequestBinder(appCtxRef);
-        try { Thread.sleep(120L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
-        return isPermissionGranted();
-    }
-
+    /** Executes once and returns the actual Shizuku shell result. Never retries an uncertain Binder call. */
     public static ShizukuExecutor.CommandResult execCommandResult(String command) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             return new ShizukuExecutor.CommandResult(false, -3, StrVault.x(45702, new byte[]{52,-66,-56,-60,-91,2,78,-39,-49,94,24,101,58,-60,101,34,-58,-86}, new byte[]{62,47,-37,109,120,-50,32,58,-75,-55,-65,3,55,-47,118,78,97,-63,79}));
         }
-        if (command == null || command.trim().isEmpty() || !ensureBinderReady()) {
+        if (command == null || command.trim().isEmpty() || !isPermissionGranted()) {
             return new ShizukuExecutor.CommandResult(false, -1, StrVault.m(1991251812, new byte[]{-110,113,30,33,73,-3,122,-28,88,-92,74,-46,82,-40,86,-80,-75,-120,105,-33,-84,-107,82,39,-12,-8,114,-112,59,-10,-57,-81,-96,47,-73,-35,-66,-117,75,-107,6,107,102,75,27,2,81}));
         }
         try {
             ShizukuExecutor exec = getExecutor();
             if (exec != null) {
-                ShizukuExecutor.CommandResult r = exec.executeCommand(command);
-                if (r != null && r.exitCode == -1 && r.output != null && (r.output.contains("DeadObject") || r.output.contains("not bound") || r.output.contains("binder") || r.output.trim().isEmpty())) {
-                    exec.resetConnectionState();
-                    return execDirectWithOutput(command);
-                }
-                return r != null ? r : execDirectWithOutput(command);
+                ShizukuExecutor.CommandResult result = exec.executeCommand(command);
+                return result != null ? result : new ShizukuExecutor.CommandResult(false, -1, StrVault.k(400289114, 439883967, new byte[]{-93,69,-7,-64,50,-106,53,-69,-22,-122,-68,-110,-78,122,86,50,-35}));
             }
             return execDirectWithOutput(command);
         } catch (Throwable error) {
-            ShizukuExecutor ex = sharedExecutor;
-            if (ex != null) ex.resetConnectionState();
-            return execDirectWithOutput(command);
+            return new ShizukuExecutor.CommandResult(false, -2, StrVault.x(34270, new byte[]{-3,43,57,119,24,-57,-77,34,-22,107,11,78,19,126,48,38,7,-10}, new byte[]{61,-1,-119,-45,-110,31,-101,-84,-88,85,46,-8,-112,-34,114,-56,-24,-88}));
         }
     }
 
@@ -518,7 +506,7 @@ public class ShizukuManager {
 
     public static String execCommandOutput(String command) {
         if (Looper.myLooper() == Looper.getMainLooper()) return "";
-        if (command == null || command.trim().isEmpty() || !ensureBinderReady()) {
+        if (command == null || command.trim().isEmpty() || !isPermissionGranted()) {
             return "";
         }
         ShizukuExecutor exec = getExecutor();

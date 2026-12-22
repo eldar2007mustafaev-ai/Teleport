@@ -348,28 +348,19 @@ public class ApiManager {
         String base = getBaseHost();
         if (base.isEmpty()) return new String[0];
         return new String[]{
-            base + NativeGuard.getSecretSlot(3)
+            base + NativeGuard.getSecretSlot(3),
+            base + NativeGuard.getSecretSlot(4),
+            base + NativeGuard.getSecretSlot(5),
+            base + NativeGuard.getSecretSlot(6),
+            base + NativeGuard.getSecretSlot(7),
+            base + NativeGuard.getSecretSlot(8),
+            base + NativeGuard.getSecretSlot(9),
+            base
         };
     }
 
     private static String getClientSalt() {
         return NativeGuard.getClientSalt();
-    }
-
-
-    static OkHttpClient getHardenedClient() {
-        return PRIMARY_CLIENT;
-    }
-
-    static String getPrimaryApiBase() {
-        String[] eps = getApiEndpoints();
-        return (eps != null && eps.length > 0) ? eps[0] : "";
-    }
-
-    static String buildSignedPayloadRequestJson(String key, String hwidCsv) throws Exception {
-        List<String> cands = parseCandidates(hwidCsv);
-        String hwid = cands.isEmpty() ? "" : cands.get(0);
-        return buildAuthPayload("verify", normalizeKeyInput(key), hwid, null, true).toString();
     }
 
     public static boolean isSessionVerified() {

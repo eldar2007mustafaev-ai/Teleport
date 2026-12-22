@@ -28,6 +28,7 @@ public class IlO0 extends Service {
     private WindowManager.LayoutParams params;
     private WindowManager.LayoutParams trashParams;
     private volatile boolean isStretchedNow = false;
+    private volatile boolean destroyed = false;
     private final java.util.concurrent.atomic.AtomicBoolean stretchOpInFlight = new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean isTrashShown = false;
 
@@ -135,8 +136,10 @@ public class IlO0 extends Service {
                         }
                         return true;
 
-                    case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        showTrash(false);
+                        return true;
+                    case MotionEvent.ACTION_UP:
                         showTrash(false);
                         DisplayMetrics dmUp = getResources().getDisplayMetrics();
                         if (params.y > dmUp.heightPixels - 300) {
@@ -251,16 +254,18 @@ public class IlO0 extends Service {
         SharedPreferences prefs = getSharedPreferences(StrVault.d(50776, new byte[]{20,56,-54,62,45,9,-28,32,-101,-85,75,111,27,68,58,50,-95,-58}), Context.MODE_PRIVATE);
         String ratio = prefs.getString(StrVault.d(54359, new byte[]{123,-82,17,90,29,52,120,-117,-123,101,-42,-110,4}), StrVault.d(57942, new byte[]{-33,49,70}));
 
-        new Thread(() -> {
+        TeleportEngine.executeDisplayOperation(() -> {
             try {
+            if (destroyed) return;
             boolean activeOnDev = isStretchedNow
                     || DisplayStretchGuard.isStretchMarkedActive(IlO0.this)
                     || DisplayStretchGuard.hasActiveOverrideOnDevice();
             if (activeOnDev) {
                 boolean ok = TeleportEngine.resetResolutionToNativeSync();
+                isStretchedNow = !ok;
                 if (floatingBtn != null) {
                     floatingBtn.post(() -> {
-                        isStretchedNow = !ok;
+                        if (destroyed) return;
                         if (floatingBtn != null) floatingBtn.setText(ok ? StrVault.k(1571995621, 1940658469, new byte[]{107}) : StrVault.m(1218917260, new byte[]{115,84,64}));
                         Toast.makeText(
                                 IlO0.this,
@@ -283,9 +288,10 @@ public class IlO0 extends Service {
             }
             String applied = TeleportEngine.applyAspectRatioStretchSync(ratio);
             boolean ok = applied != null && !applied.isEmpty();
+            isStretchedNow = ok || DisplayStretchGuard.isStretchMarkedActive(IlO0.this);
             if (floatingBtn != null) {
                 floatingBtn.post(() -> {
-                    isStretchedNow = ok;
+                    if (destroyed) return;
                     if (floatingBtn != null) floatingBtn.setText(ok ? StrVault.m(2066446909, new byte[]{-127,-8,50}) : StrVault.k(783041654, 2136414677, new byte[]{56}));
                     Toast.makeText(
                             IlO0.this,
@@ -296,13 +302,16 @@ public class IlO0 extends Service {
                 });
             }
             } finally {
+                // Destruction may occur while WindowManager is applying the override.
+                if (destroyed) TeleportEngine.resetResolutionToNativeSync();
                 stretchOpInFlight.set(false);
             }
-        }, StrVault.d(25023, new byte[]{-77,91,62,-2,60,35,60,30,-107,83,62})).start();
+        });
     }
 
     @Override
     public void onDestroy() {
+        destroyed = true;
         super.onDestroy();
         if (isStretchedNow || DisplayStretchGuard.isStretchMarkedActive(this)) {
             isStretchedNow = false;

@@ -104,8 +104,6 @@ public class AndroidBridge {
     private static boolean isStretchOverlayShown = false;
     private static boolean isTrashAttached = false;
     private static boolean isBoxBarsActive = false;
-    private static android.widget.LinearLayout stretchConfirmBanner;
-    private static Runnable stretchConfirmTick;
     private String selectedStretchRatio = StrVault.d(44065, new byte[]{32,-35,-82});
 
     private CrosshairOverlayView crosshairView;
@@ -136,7 +134,6 @@ public class AndroidBridge {
                 prefs.edit().putBoolean(PREF_FIRST_LOGIN_DONE, true).apply();
                 ApiManager.setSessionVerified(true);
                 SecurityShield.issueVerifiedSessionToken(context, restoredKey);
-                RemotePayloadVault.syncAsync(context, restoredKey, getAllHwidCandidatesCsv(restoredKey));
             } else {
                 ApiManager.setSessionVerified(false);
             }
@@ -1049,7 +1046,6 @@ public class AndroidBridge {
     public void cleanup() {
         try { mainHandler.removeCallbacksAndMessages(null); } catch (Throwable ignored) {}
         try {
-            dismissStretchConfirmBanner();
             detachTrashOverlaySafe();
             if (floatingStretchBtn != null) {
                 removeOverlayViewSafe(floatingStretchBtn);
@@ -1414,13 +1410,12 @@ public class AndroidBridge {
                     ).show());
                     return;
                 }
-                String appliedRes = TeleportEngine.applyAspectRatioStretchSync(ratioNow, true);
+                String appliedRes = TeleportEngine.applyAspectRatioStretchSync(ratioNow);
                 boolean ok = appliedRes != null && !appliedRes.isEmpty();
                 mainHandler.post(() -> {
                     isBoxBarsActive = ok;
                     updateFloatingBtnAppearance();
                     if (ok) {
-                        showStretchConfirmBanner(15);
                         boolean isShrink = ratioNow != null && ratioNow.startsWith(StrVault.k(200039215, 390759574, new byte[]{-61,-70,77,28,121,70,-42}));
                         String msg = isShrink ? (StrVault.d(55954, new byte[]{93,37,-105,97,-71,-91,-107,-92,96}) + ratioNow.replace(StrVault.x(24251, new byte[]{-24,-24,40}, new byte[]{36,-108,99,-57}), "") + StrVault.m(1572989775, new byte[]{-63,94,-92}) + appliedRes + StrVault.d(63296, new byte[]{-95,0,5,55,-52,41,55,-120,89,52,-43,63,-40,-76,-79,-46,-9,72,43,107,-45,30,-107,-80,44,35,-77,-128,50,66,-9,-16,112,-63,20,121,-82,2,37,-66,-69,-53,-33,-87,44,-64,50,62,-99,-13,-8,46,20,-112}))
                                 : (StrVault.d(59625, new byte[]{-125,-64,31,-72,68,-85,10,68,-98,124,-1,87,24}) + ratioNow + StrVault.k(1068644190, 1483921606, new byte[]{100,79}) + appliedRes + StrVault.d(63296, new byte[]{-95,0,5,55,-52,41,55,-120,89,52,-43,63,-40,-76,-79,-46,-9,72,43,107,-45,30,-107,-80,44,35,-77,-128,50,66,-9,-16,112,-63,20,121,-82,2,37,-66,-69,-53,-33,-87,44,-64,50,62,-99,-13,-8,46,20,-112}));
@@ -1469,78 +1464,6 @@ public class AndroidBridge {
 
 
 
-    private void dismissStretchConfirmBanner() {
-        if (stretchConfirmTick != null) {
-            try { mainHandler.removeCallbacks(stretchConfirmTick); } catch (Throwable ignored) {}
-            stretchConfirmTick = null;
-        }
-        if (stretchConfirmBanner != null) {
-            removeOverlayViewSafe(stretchConfirmBanner);
-            stretchConfirmBanner = null;
-        }
-    }
-
-    private void showStretchConfirmBanner(final int totalSec) {
-        dismissStretchConfirmBanner();
-        if (windowManager == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context))) {
-            TeleportEngine.confirmStretchHealthy();
-            return;
-        }
-        try {
-            int oType = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
-            android.widget.LinearLayout bar = new android.widget.LinearLayout(context);
-            bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setPadding(dpToPx(12), dpToPx(8), dpToPx(10), dpToPx(8));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Color.argb(235, 14, 22, 38)); bg.setCornerRadius(dpToPx(18)); bg.setStroke(dpToPx(1), Color.argb(180, 56, 189, 248));
-            bar.setBackground(bg);
-
-            final TextView label = new TextView(context);
-            label.setTextColor(Color.WHITE); label.setTextSize(11.5f); label.setText("Экран норм? Сброс: " + totalSec + "с");
-            bar.addView(label, new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView okBtn = new TextView(context);
-            okBtn.setText("ОК"); okBtn.setTextColor(Color.WHITE); okBtn.setTextSize(12f); okBtn.setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6));
-            GradientDrawable okBg = new GradientDrawable(); okBg.setColor(Color.rgb(16, 185, 129)); okBg.setCornerRadius(dpToPx(12)); okBtn.setBackground(okBg);
-            okBtn.setOnClickListener(v -> { TeleportEngine.confirmStretchHealthy(); dismissStretchConfirmBanner(); Toast.makeText(context, "Растяг подтверждён", Toast.LENGTH_SHORT).show(); });
-            android.widget.LinearLayout.LayoutParams okLp = new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            okLp.leftMargin = dpToPx(8); bar.addView(okBtn, okLp);
-
-            TextView cancelBtn = new TextView(context);
-            cancelBtn.setText("Сброс"); cancelBtn.setTextColor(Color.WHITE); cancelBtn.setTextSize(12f); cancelBtn.setPadding(dpToPx(10), dpToPx(6), dpToPx(10), dpToPx(6));
-            GradientDrawable cBg = new GradientDrawable(); cBg.setColor(Color.rgb(239, 68, 68)); cBg.setCornerRadius(dpToPx(12)); cancelBtn.setBackground(cBg);
-            cancelBtn.setOnClickListener(v -> { dismissStretchConfirmBanner(); releaseStretchKeepButton(); });
-            android.widget.LinearLayout.LayoutParams cLp = new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            cLp.leftMargin = dpToPx(6); bar.addView(cancelBtn, cLp);
-
-            int fl = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(dpToPx(320), WindowManager.LayoutParams.WRAP_CONTENT, oType, fl, PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.y = dpToPx(36);
-            windowManager.addView(bar, lp);
-            stretchConfirmBanner = bar;
-
-            final int[] left = new int[]{totalSec};
-            stretchConfirmTick = new Runnable() {
-                @Override public void run() {
-                    left[0]--;
-                    if (stretchConfirmBanner == null) return;
-                    if (left[0] <= 0) {
-                        dismissStretchConfirmBanner();
-                        isBoxBarsActive = false;
-                        DisplayStretchGuard.markStretchActive(context, false);
-                        updateFloatingBtnAppearance();
-                        Toast.makeText(context, "Аварийный авто-сброс растяга выполнен", Toast.LENGTH_SHORT).show();
-                    } else {
-                        label.setText("Экран норм? Сброс: " + left[0] + "с");
-                        mainHandler.postDelayed(this, 1000L);
-                    }
-                }
-            };
-            mainHandler.postDelayed(stretchConfirmTick, 1000L);
-        } catch (Throwable ignored) { TeleportEngine.confirmStretchHealthy(); }
-    }
-
     public void resetResolution() {
         resetResolutionAndOptionRemoveBtn(true);
     }
@@ -1565,7 +1488,6 @@ public class AndroidBridge {
         networkExecutor.execute(() -> {
             boolean resetOk = TeleportEngine.resetResolutionToNativeSync();
             mainHandler.post(() -> {
-                dismissStretchConfirmBanner();
                 isBoxBarsActive = !resetOk;
                 if (removeFloatingBtn) {
                     if (activity instanceof Il0O) ((Il0O) activity).toggleFloatingButton(false);
@@ -1698,44 +1620,11 @@ public class AndroidBridge {
         if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return;
         if (!NetGate.requireOnline(context)) return;
         TeleportEngine.startTeleport(presetId);
-        if (bigMatSensAuto) {
-            new Thread(() -> {
-                try { SafeShProfileManager.applyCleanBigMatSens(5); } catch (Throwable ignored) {}
-            }, "tp-bm-sens").start();
-        }
     }
 
-    private volatile boolean bigMatSensAuto = true;
-
-    public void stopTeleport() {
-        TeleportEngine.stopTeleport();
-        new Thread(() -> {
-            try { SafeShProfileManager.rollbackSens(); } catch (Throwable ignored) {}
-        }, "tp-bm-rb").start();
-    }
-
-    public boolean setGamingDnsMode(String mode) {
-        try { return SafeShProfileManager.applyGamingDns(mode); } catch (Throwable ignored) { return false; }
-    }
-
-    public String getGamingDnsMode() {
-        try { return SafeShProfileManager.getActiveDnsMode(); } catch (Throwable ignored) { return "stock"; }
-    }
-
-    public boolean setBigMatSensAuto(boolean enabled) {
-        bigMatSensAuto = enabled;
-        try {
-            if (!enabled) SafeShProfileManager.rollbackSens();
-            else if (isTouchRelayDaemonAlive()) SafeShProfileManager.applyCleanBigMatSens(5);
-            return true;
-        } catch (Throwable ignored) { return false; }
-    }
-
-    public boolean isBigMatSensAuto() { return bigMatSensAuto; }
+    public void stopTeleport() { TeleportEngine.stopTeleport(); }
 
     public boolean isTouchRelayDaemonAlive() { return TeleportEngine.isTouchRelayDaemonAlive(); }
-
-    public String getRelayStatusJson() { return TeleportEngine.getRelayStatusJson(); }
 
     public boolean isExplicitStopRequested() { return TouchRelayController.isExplicitStopRequested(); }
 
@@ -2206,7 +2095,6 @@ public class AndroidBridge {
         prefs.edit().remove(StrVault.d(33003, new byte[]{111,-65,17,41,-118,-32,89,34,75,37,19,15,-32,-6,57,101,57})).putBoolean(PREF_FIRST_LOGIN_DONE, true).putLong(StrVault.d(58385, new byte[]{-10,-73,75,4,-64,-102,-57,91,-100,-86,-121,16,-89,-107,-68,94,-25}), System.currentTimeMillis()).apply();
         legacyPrefs.edit().remove(StrVault.d(36576, new byte[]{-117,73,-102,25,-57,16,-100,117,-1,-24,-8})).apply();
         ProfileManager.saveActivatedProfile(context, nick, cleanKey);
-        RemotePayloadVault.syncAsync(context, cleanKey, getAllHwidCandidatesCsv(cleanKey));
         configManager.refreshConfigAsync(() -> {
             if (activity instanceof Il0O) {
                 ((Il0O) activity).onNativeRemoteConfigUpdated();

@@ -278,9 +278,10 @@ async def verify_key_and_hwid(key: str, hwid: str) -> Tuple[bool, str, str]:
 
 
 def _extract_client_ip(request: web.Request) -> str:
-    xff = request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For")
-    if xff:
-        return xff.split(",")[0].strip()[:64]
+    if os.environ.get("TRUST_PROXY", "0").strip().lower() in ("1", "true", "yes", "on"):
+        xff = request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For")
+        if xff:
+            return xff.split(",")[0].strip()[:64]
     return (request.remote or "0.0.0.0")[:64]
 
 

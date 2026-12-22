@@ -351,12 +351,14 @@ private:
                         sl.prevY = sl.y;
 
                         int mag = std::abs(dx) + std::abs(dy);
-                        if (mag >= 3 && (nowMs - lastInjectMs) >= 12) {
+                        // Keep small touch deltas and one-event-per-display-frame input;
+                        // the previous 3px/12ms thresholds dropped short swipes.
+                        if (mag >= 1 && (nowMs - lastInjectMs) >= 4) {
                             int jx = 0, jy = 0;
                             so2_dsp::InputDspEngine::instance().compute_teleport_jump(
                                 static_cast<float>(dx), static_cast<float>(dy),
                                 stX, stY, dtSec, spanX, spanY, jx, jy);
-                            if (std::abs(jx) + std::abs(jy) >= 6) {
+                            if (std::abs(jx) + std::abs(jy) >= 1) {
                                 int anchorX = spanX / 2;
                                 int anchorY = spanY / 2;
                                 std::lock_guard<std::mutex> lock(mu_);

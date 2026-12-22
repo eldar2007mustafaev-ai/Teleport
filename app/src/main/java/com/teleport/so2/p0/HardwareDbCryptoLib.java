@@ -173,13 +173,11 @@ final class HardwareDbCryptoLib {
                             }
                             if (!exactMatchRow.isEmpty()) break;
 
-                            if (combinedSearch != null && tl >= 5 && combinedSearch.contains(" " + tok + " ")) {
-                                String rowBrand = line.substring(p1 + 1, p2).trim().toLowerCase(Locale.US);
-                                boolean brandOk = rowBrand.isEmpty() || combinedSearch.contains(" " + rowBrand + " ")
-                                        || (rowBrand.equals("xiaomi") && (combinedSearch.contains(" redmi ") || combinedSearch.contains(" poco ")));
-                                if (brandOk) {
-                                    int score = tl * 3 + (isPadRow == preferTablet ? 6 : 0);
-                                    if (score > bestSubScore) { bestSubScore = score; bestSubRow = line; }
+                            if (combinedSearch != null && combinedSearch.contains(tok)) {
+                                int score = tl * 2 + (isPadRow == preferTablet ? 4 : 0);
+                                if (score > bestSubScore) {
+                                    bestSubScore = score;
+                                    bestSubRow = line;
                                 }
                             }
                         }

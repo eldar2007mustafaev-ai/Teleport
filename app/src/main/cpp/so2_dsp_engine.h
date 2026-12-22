@@ -101,24 +101,18 @@ public:
                                OneEuroState &stX, OneEuroState &stY,
                                float dtSec, int maxSpanX, int maxSpanY,
                                int &outJumpX, int &outJumpY) const {
-        float mappedX = map_delta(rawDx, stX, dtSec);
-        float mappedY = map_delta(rawDy, stY, dtSec);
-
-        int chunks = teleportChunks_.load();
-        float chunkMult = 1.0f + (static_cast<float>(chunks) / 250.0f) * 4.8f;
+        const bool instant = instantSnap_.load();
+        const float mappedX = instant ? rawDx : map_delta(rawDx, stX, dtSec);
+        const float mappedY = instant ? rawDy : map_delta(rawDy, stY, dtSec);
+        const int chunks = teleportChunks_.load();
+        // Instant snap is a direct 1:1 relocation: chunk count may tune the legacy
+        // amplified mode, but must never multiply a user's movement in snap mode.
+        const float chunkMult = instant
+                ? 1.0f
+                : 1.0f + (static_cast<float>(chunks) / 250.0f) * 4.8f;
 
         float jx = mappedX * chunkMult;
         float jy = mappedY * chunkMult;
-
-        if (instantSnap_.load()) {
-            float step = 4.0f + (static_cast<float>(chunks) * 0.08f);
-            if (std::fabs(jx) >= step) {
-                jx = (jx >= 0.0f ? 1.0f : -1.0f) * std::round(std::fabs(jx) / step) * step;
-            }
-            if (std::fabs(jy) >= step) {
-                jy = (jy >= 0.0f ? 1.0f : -1.0f) * std::round(std::fabs(jy) / step) * step;
-            }
-        }
 
         float limX = static_cast<float>(maxSpanX > 200 ? (maxSpanX * 45) / 100 : 480);
         float limY = static_cast<float>(maxSpanY > 200 ? (maxSpanY * 45) / 100 : 480);

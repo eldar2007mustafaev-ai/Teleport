@@ -61,11 +61,9 @@ public class l0IO extends l0OI.Stub {
             readerThread.setDaemon(true);
             readerThread.start();
 
-            boolean finished = process.waitFor(5000, TimeUnit.MILLISECONDS);
+            boolean finished = process.waitFor(9000, TimeUnit.MILLISECONDS);
             if (!finished) {
                 try { process.destroyForcibly(); } catch (Throwable ignored) {}
-                try { process.getInputStream().close(); } catch (Throwable ignored) {}
-                try { process.getOutputStream().close(); } catch (Throwable ignored) {}
                 String partial = out.toString().trim();
                 return partial.isEmpty() ? StrVault.k(513230235, 390572765, new byte[]{-37,-71,-59,61,-76,-121,108,-33,-113,73,-92,0,103,-94,83,42,-73,45}) : (StrVault.x(27815, new byte[]{-127,-45,89,15,9,113,80}, new byte[]{-49,80,122,-3,-83,101,101,-69}) + partial);
             }

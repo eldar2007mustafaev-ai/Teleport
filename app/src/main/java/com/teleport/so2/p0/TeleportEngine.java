@@ -79,6 +79,7 @@ public class TeleportEngine {
     private static volatile boolean customMedianFilter = false;
     // v119 FixSens-style per-profile tuning state
     private static volatile boolean hasFixsensLiveTuning = false;
+    private static volatile String fixsensLiveTuningPresetId = null;
     private static volatile int fsGainPct = 100;         // 50..190 -> 0.50..1.90
     private static volatile int fsInertiaPct = 0;        // 0..60   -> 0.00..0.60
     private static volatile int fsPhaseLeadPct = -1;     // -1=preset, 0..150 -> 0.00..1.50
@@ -127,13 +128,8 @@ public class TeleportEngine {
         int modeShort = 0;
         int modeLong = 0;
 
-        Display d = null;
-        try {
-            android.hardware.display.DisplayManager dmSvc = (android.hardware.display.DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
-            if (dmSvc != null) d = dmSvc.getDisplay(Display.DEFAULT_DISPLAY);
-        } catch (Throwable ignored) {}
-        if (d == null && wm != null) d = wm.getDefaultDisplay();
-        if (d != null) {
+        if (wm != null && wm.getDefaultDisplay() != null) {
+            Display d = wm.getDefaultDisplay();
             d.getRealMetrics(dm);
             int rot = d.getRotation();
 
@@ -261,53 +257,7 @@ public class TeleportEngine {
         return (err == null || err.isEmpty()) ? StrVault.d(45400, new byte[]{102,97,61,85,-80,48,-102,44,-2,1,78,-26,-64,-119,-121,-117,-49,-29,97,-102,94,84,73,-8,43,-107,-86,39,-26,7,-100,-57,-50,-95,-107,61,86,7,4,115,77,-40,35,-46,70,93,3,83,-18,-73,-97,93,-110,23,-66,32,-114,-79,-24,-106,119,112,79,89,112,-18,55,84,96,37,-49,-49,-102,66,-125,33,-72,11,40,3,118,70,43,101,57,-9,-19,-76}) : err;
     }
 
-    private static final String STRETCH_CONFIRM_FILE = "/data/local/tmp/.tp_stretch_confirmed";
-    private static volatile long lastHzRefreshMs = 0L;
-
-    public static void refreshDisplayModesNow() {
-        if (appContext == null) return;
-        long now = System.currentTimeMillis();
-        if (now - lastHzRefreshMs < 2500L) return;
-        lastHzRefreshMs = now;
-        try {
-            Display d = null;
-            android.hardware.display.DisplayManager dmSvc = (android.hardware.display.DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
-            if (dmSvc != null) d = dmSvc.getDisplay(Display.DEFAULT_DISPLAY);
-            if (d == null) { WindowManager wm = (WindowManager) appContext.getSystemService(Context.WINDOW_SERVICE); if (wm != null) d = wm.getDefaultDisplay(); }
-            if (d == null) return;
-            float maxHz = d.getRefreshRate();
-            java.util.TreeSet<Integer> set = new java.util.TreeSet<>();
-            set.add(Math.max(60, Math.round(maxHz)));
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                Display.Mode[] rawModes = d.getSupportedModes();
-                if (rawModes != null) for (Display.Mode m : rawModes) {
-                    if (m == null) continue;
-                    int mHz = Math.round(m.getRefreshRate());
-                    if (mHz >= 40 && mHz <= 240) set.add(mHz);
-                    if (m.getRefreshRate() > maxHz) maxHz = m.getRefreshRate();
-                }
-            }
-            deviceMaxRefreshRate = Math.max(60, Math.round(maxHz));
-            set.add(deviceMaxRefreshRate);
-            int[] arr = new int[set.size()]; int idx = 0;
-            for (Integer r : set) arr[idx++] = r;
-            deviceSupportedRefreshRates = arr;
-        } catch (Throwable ignored) {}
-    }
-
-    private static void armStretchDeadManSwitch(int seconds) {
-        String cmd = "rm -f " + STRETCH_CONFIRM_FILE + "; (sleep " + seconds + "; if [ ! -f " + STRETCH_CONFIRM_FILE
-                + " ]; then wm size reset >/dev/null 2>&1; wm size reset -d 0 >/dev/null 2>&1; cmd window size reset >/dev/null 2>&1; settings delete global display_size_forced >/dev/null 2>&1; fi) </dev/null >/dev/null 2>&1 & true";
-        ShizukuManager.execCommand(cmd);
-    }
-
-    public static void confirmStretchHealthy() {
-        ShizukuManager.execCommand("touch " + STRETCH_CONFIRM_FILE + " 2>/dev/null; true");
-    }
-
-    public static String applyAspectRatioStretchSync(String ratio) { return applyAspectRatioStretchSync(ratio, false); }
-
-    public static String applyAspectRatioStretchSync(String ratio, boolean armEmergencyTimer) {
+    public static synchronized String applyAspectRatioStretchSync(String ratio) {
         if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return "";
         if (!ShizukuManager.isPermissionGranted()) return "";
         if (!DeviceCapabilityProbeLib.probe(appContext, false).wmSizeAvailable) return "";
@@ -394,8 +344,6 @@ public class TeleportEngine {
             // a virtual long side larger than the physical panel; clamping here
             // silently converted 21:9 back to the device's native aspect ratio.
             // WindowManager validates whether the device/OEM accepts that override.
-            int maxSafeLong = Math.round(natL * 1.12f);
-            if (tL > maxSafeLong) tL = maxSafeLong - (maxSafeLong & 1);
             int outW = panelNaturalLandscape ? tL : tS;
             int outH = panelNaturalLandscape ? tS : tL;
 
@@ -404,9 +352,7 @@ public class TeleportEngine {
                 restorePreDownscaleDensityIfSaved();
                 OemBlurryGraphicsLib.setWmDownscaleActive(appContext, false);
             }
-            if (armEmergencyTimer) armStretchDeadManSwitch(15);
             boolean applied = execWmSizeUniversal(outW, outH);
-            if (!applied && armEmergencyTimer) confirmStretchHealthy();
             DisplayStretchGuard.markStretchActive(appContext, applied);
             if (applied) OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
             // Stretch changes the logical display size. Re-apply the current touch
@@ -416,12 +362,7 @@ public class TeleportEngine {
                 final String liveBody = buildLiveRelayConfigBody();
                 relayExecutor.execute(() -> {
                     if (TouchRelayController.isRelayDaemonAlive()) {
-                        // HARD_SHIZUKU_GATE_ENG
-        if (!ShizukuManager.isPermissionGranted()) {
-            sEngineEnabled.set(false);
-            return;
-        }
-        sEngineEnabled.set(true);
+                        sEngineEnabled.set(true);
                         TouchRelayController.pushLiveConfig(liveBody);
                     } else if (sEngineEnabled.get()) {
                         TouchRelayController.pushLiveConfig(liveBody);
@@ -445,7 +386,7 @@ public class TeleportEngine {
         return true;
     }
 
-    public static boolean resetResolutionToNativeSync() {
+    public static synchronized boolean resetResolutionToNativeSync() {
         // Always allowed even offline so the user is NEVER stuck with a stretched display!
         boolean ok = DisplayStretchGuard.executeHardResetNow(appContext);
         SafeDiagLogger.logAction(StrVault.x(26477, new byte[]{-60,-64,-86}, new byte[]{26,-98,113,39}), StrVault.m(94863981, new byte[]{21,-123,-101,-125,35,10,-15,-48,115,-62,6,-15,-25,-53,-15,-66,107,-2,116,-47,-82,21,19,14,-71,34,54}) + ok);
@@ -468,6 +409,31 @@ public class TeleportEngine {
         stretchExecutor.execute(TeleportEngine::resetResolutionToNativeSync);
     }
 
+    /** Keep overlay operations in the same order as all other display changes. */
+    public static void executeDisplayOperation(Runnable operation) {
+        stretchExecutor.execute(operation);
+    }
+
+    public interface DisplayOperationCallback {
+        void onComplete(boolean success);
+    }
+
+    /** Deliver completion only after WindowManager has been checked, on the UI thread. */
+    public static void changeDisplayAsync(String ratio, DisplayOperationCallback callback) {
+        stretchExecutor.execute(() -> {
+            boolean success = false;
+            try {
+                success = ratio == null ? resetResolutionToNativeSync()
+                        : !applyAspectRatioStretchSync(ratio).isEmpty();
+            } catch (Throwable ignored) {
+                success = false;
+            } finally {
+                final boolean result = success;
+                if (callback != null) mainHandler.post(() -> callback.onComplete(result));
+            }
+        });
+    }
+
     public static void resetResolutionToNative() {
         stretchExecutor.execute(TeleportEngine::resetResolutionToNativeSync);
     }
@@ -484,7 +450,6 @@ public class TeleportEngine {
     }
 
     public static int[] getAvailableFpsTiers() {
-        refreshDisplayModesNow();
         return OemRefreshUnlockLib.getAvailableTiers(getDeviceMaxRefreshRate(), deviceSupportedRefreshRates);
     }
 
@@ -552,16 +517,19 @@ public class TeleportEngine {
         }
         currentActivePreset = low;
         isTabletDeviceMode = false;
+        // Safe fallback: do not grab the physical touchscreen or replace it
+        // with a uinput clone. Preserve native game buttons and multitouch.
+        if (!TouchRelayController.isRelayEnabled()) {
+            TouchRelayController.stopRelay();
+            sEngineEnabled.set(false);
+            return;
+        }
         SafeDiagLogger.logAction(StrVault.m(549919390, new byte[]{-17,-76,11,-4,32,117}), StrVault.m(1202682899, new byte[]{22,84,101,-93,123,49,14,127,35,-78,86,-57,112}) + low + StrVault.k(586536344, 758962568, new byte[]{43,81,53,-90}) + getMaxSupportedFpsTier());
         commitParametersToNative();
     }
 
     public static boolean isEngineRunning() {
         return sEngineEnabled.get();
-    }
-
-    public static String getRelayStatusJson() {
-        return TouchRelayController.readRelayStatusJson();
     }
 
     public static boolean isTouchRelayDaemonAlive() {
@@ -586,7 +554,6 @@ public class TeleportEngine {
                 if (!ShizukuManager.isPermissionGranted()) return;
                 String rollbackCmd = ExactRollbackEngineLib.buildCompleteStopRollbackCmd(appContext);
                 ShizukuManager.execCommand(rollbackCmd);
-                SafeShProfileManager.rollbackSens(appContext);
                 OemUninstallCleanupGuardLib.disarmIfAllCleanAsync(appContext, false);
             } catch (Throwable ignored) {}
         });
@@ -765,7 +732,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(40, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(20, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -777,6 +744,7 @@ public class TeleportEngine {
         fsTremorMicro = tremorMicro;
         fsRecoilGrip = recoilGrip;
         hasFixsensLiveTuning = true;
+        fixsensLiveTuningPresetId = currentActivePreset;
     }
 
     public static void updateFixsensProfileConfig(
@@ -800,7 +768,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(40, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(20, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -812,6 +780,7 @@ public class TeleportEngine {
         fsTremorMicro = tremorMicro;
         fsRecoilGrip = recoilGrip;
         hasFixsensLiveTuning = true;
+        fixsensLiveTuningPresetId = currentActivePreset;
 
         final String body = buildLiveRelayConfigBody();
         relayExecutor.execute(() -> {
@@ -823,7 +792,10 @@ public class TeleportEngine {
     }
 
     private static void hydrateSavedUiProfileTuningIfNeeded(String presetId) {
-        if (hasFixsensLiveTuning || appContext == null || presetId == null || presetId.isEmpty()) return;
+        if (appContext == null || presetId == null || presetId.isEmpty()) return;
+        if (hasFixsensLiveTuning && presetId.equals(fixsensLiveTuningPresetId)) return;
+        hasFixsensLiveTuning = false;
+        fixsensLiveTuningPresetId = null;
         try {
             SharedPreferences up = appContext.getSharedPreferences(StrVault.d(49209, new byte[]{-45,-70,65,-76,-101,40,95,-103,120,-66,26,115,3,93,19,-9,-39}), Context.MODE_PRIVATE);
             String prefix = StrVault.x(58478, new byte[]{-36,61,-91,77,96}, new byte[]{42,79,117,-62,111}) + presetId + "_";
@@ -831,13 +803,13 @@ public class TeleportEngine {
             fsGainPct = Math.max(50, Math.min(190, up.getInt(prefix + StrVault.x(62597, new byte[]{-58,-102}, new byte[]{99,101}), 100)));
             fsGainXPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.m(1223777948, new byte[]{67,-64,27,-102,55}), 100)));
             fsGainYPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.d(42751, new byte[]{-98,73,18,82,-2}), 100)));
-            fsChunkPx = Math.max(0, Math.min(40, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
+            fsChunkPx = Math.max(0, Math.min(20, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
             fsPredictDeci = Math.max(0, Math.min(50, up.getInt(prefix + StrVault.k(1292476610, 90379859, new byte[]{69,40,-66,-27,3,108,109}), 2) * 10));
-            fsInertiaPct = Math.max(0, Math.min(60, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
+            fsInertiaPct = Math.max(0, Math.min(25, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
             fsPhaseLeadPct = Math.max(0, Math.min(200, up.getInt(prefix + StrVault.k(1276294510, 971497109, new byte[]{-127,-10,44,-112,114,81,-49,55,-45}), 115)));
             fsMicroBoostPct = Math.max(0, Math.min(36, up.getInt(prefix + StrVault.d(49307, new byte[]{61,38,-28,67,40,-115,16,-106,-119,-20}), 18)));
             fsSettleMs = Math.max(0, Math.min(35, up.getInt(prefix + StrVault.x(40476, new byte[]{-49,36,-115,-36}, new byte[]{13,-18,-83,-73}), 0)));
-            fsSettleDampPct = Math.max(0, Math.min(90, up.getInt(prefix + StrVault.d(5675, new byte[]{38,-126,-23,8,107,-92,-12,46,58,-43,71}), 0)));
+            fsSettleDampPct = Math.max(0, Math.min(90, up.getInt(prefix + StrVault.d(5675, new byte[]{38,-126,-23,8,107,-92,-12,46,58,-43,71}), 24)));
             fsDzCenti = Math.max(0, Math.min(400, up.getInt(prefix + StrVault.d(57542, new byte[]{89,11}), 0)));
             fsNzCenti = Math.max(0, Math.min(800, up.getInt(prefix + StrVault.d(61316, new byte[]{22,-7}), 0) * 100));
             fsSnapDeciDeg = Math.max(0, Math.min(150, up.getInt(prefix + StrVault.x(53945, new byte[]{15,-13}, new byte[]{72,-90}), 3) * 10));
@@ -848,11 +820,14 @@ public class TeleportEngine {
             fsTremorMicro = atr;
             fsRecoilGrip = atr;
             hasFixsensLiveTuning = true;
+            fixsensLiveTuningPresetId = presetId;
         } catch (Throwable ignored) {}
     }
 
     private static String buildLiveRelayConfigBody() {
         final String p = (currentActivePreset == null) ? StrVault.d(39129, new byte[]{81,-18,106,53,-21,38,49,-115,-55,-32,-49,11}) : currentActivePreset;
+        // Keep live Apply values for their owning profile; hydrate only when the active
+        // profile changes so settings from a previous profile cannot leak across.
         hydrateSavedUiProfileTuningIfNeeded(p);
 
         // 1 · БРИТВА PRO v240 (1:1 • Ноль вязкости • Сильный отклик и резкость под устройство!)
@@ -862,43 +837,43 @@ public class TeleportEngine {
         float gain = 1.00f;
         float gainX = 1.00f;
         float gainY = 1.00f;
-        float predictFrames = 2.0f;
-        float chunkPx = 16.0f;
+        float predictFrames = (devHz <= 65) ? 4.0f : 3.0f;
+        float chunkPx = 12.0f;
         float inertiaComp = 0.0f;
         int linearMode = 1;
         int anchorLock = 0;
 
         float dz = 0.00f;
         float noiseZonePx = 0.00f;
-        float predictGain = 0.44f;
+        float predictGain = 0.84f;
         int settleMs = 0;
         float settleDamp = 0.00f;
-        float snapDeg = 9.0f;
+        float snapDeg = 4.0f;
         float snapRPx = 1.35f;
         float snapCapPx = 3.20f;
         float chunkSpdPxS = (devHz >= 140) ? 1450.0f : ((devHz >= 115) ? 1550.0f : 1680.0f);
-        float straightenGain = 0.30f;
+        float straightenGain = 0.28f;
         float kdecGain = 0.08f;
-        float tremorThPx = 0.0f;
-        int tremorHoldMs = 0;
-        float tremorDamp = 0.0f;
-        float microBoostGain = 0.20f;
+        float tremorThPx = 1.55f;
+        int tremorHoldMs = 16;
+        float tremorDamp = 0.12f;
+        float microBoostGain = 0.34f;
 
-        float axisLock = 0.26f;
-        float axisCone = 0.30f;
+        float axisLock = 0.18f;
+        float axisCone = 0.28f;
         int phaseLeadJerk = 1;
-        float phaseGain = 1.25f;
+        float phaseGain = 1.72f;
         int reboundMs = 0;
         float reboundPx = 0.0f;
         int recoilGripFlag = 1;
         int chunkDiv = 68;
-        int maxHoldMs = 6;
+        int maxHoldMs = 1;
         int tapLockMs = 0;
         float tapLockPx = 3.0f;
         int gameAwareFlag = 0;
         int adaptiveDzFlag = 0;
         int axisRampFlag = 1;
-        float kalmanStrength = 0.0f;
+        float kalmanStrength = 0.22f;
         float antiDriftPx = 0.0f;
         int medianFilterFlag = 0;
         float quantPx = 0.0f;
@@ -907,21 +882,22 @@ public class TeleportEngine {
         int aimZoneMode = 1;
 
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
+            // 0 · АДАПТАЦИЯ (v271 2D ONE-EURO SILKY MICRO-AIM • ISOTROPIC 0-BEND LEAD • ZERO INERTIA):
             presetIdNum = 5;
-            gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 3.0f; chunkPx = 22.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
+            gain = 1.04f; gainX = 1.00f; gainY = 1.00f;
+            predictFrames = 3.0f; chunkPx = 10.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
-            predictGain = 0.66f; settleMs = 0; settleDamp = 0.00f;
-            snapDeg = 9.0f; straightenGain = 0.36f; kdecGain = 0.10f;
-            tremorThPx = 0.85f; tremorHoldMs = 20; tremorDamp = 0.56f; microBoostGain = 0.22f;
-            axisLock = 0.28f; axisCone = 0.34f;
-            phaseLeadJerk = 1; phaseGain = 1.40f;
-            reboundMs = 12; reboundPx = 1.6f; recoilGripFlag = 1;
-            chunkDiv = 66; maxHoldMs = 6; tapLockMs = 0; tapLockPx = 3.0f;
-            adaptiveDzFlag = 0; axisRampFlag = 1;
+            predictGain = 0.44f; settleMs = 0; settleDamp = 0.00f;
+            snapDeg = 3.0f; snapRPx = 1.45f; snapCapPx = 2.65f;
+            chunkSpdPxS = (devHz >= 140) ? 1680.0f : ((devHz >= 115) ? 1760.0f : 1880.0f);
+            straightenGain = 0.26f; kdecGain = 0.06f;
+            tremorThPx = 1.25f; tremorHoldMs = 12; tremorDamp = 0.08f; microBoostGain = 0.24f;
+            axisLock = 0.12f; axisCone = 0.24f;
+            phaseLeadJerk = 1; phaseGain = 1.48f;
+            reboundMs = 0; reboundPx = 0.0f; recoilGripFlag = 1;
+            chunkDiv = 70; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 0.0f;
             kalmanStrength = 0.00f; antiDriftPx = 0.0f; medianFilterFlag = 0;
             quantPx = 0.0f; crispChunkMode = 1; virtualIdleLiftMs = 0; aimZoneMode = 1;
-
         } else if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) {
             // 5 · СВОЙ КОНФИГ (пользовательская ручная настройка по 14 ползункам)
             presetIdNum = 6;
@@ -934,39 +910,39 @@ public class TeleportEngine {
             axisLock = 0.20f; axisCone = 0.32f;
             phaseLeadJerk = 1; phaseGain = 1.05f;
             reboundMs = 14; reboundPx = 2.0f; recoilGripFlag = 1;
-            chunkDiv = 70; maxHoldMs = 5; tapLockMs = 0; tapLockPx = 3.0f;
+            chunkDiv = 70; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 3.0f;
             kalmanStrength = 0.0f; antiDriftPx = 0.0f; medianFilterFlag = 0;
             quantPx = 0.0f; crispChunkMode = 1; virtualIdleLiftMs = 0; aimZoneMode = 1;
         } else if (StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(p)) {
             // 3 · iOS ПЛАВНЫЙ: мягкое шёлковое ведение без рывков и дребезга, как на iPhone!
             presetIdNum = 3;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 0.0f; chunkPx = 18.0f; linearMode = 1; anchorLock = 0;
+            predictFrames = 1.0f; chunkPx = 4.0f; linearMode = 1; anchorLock = 1;
             dz = 0.00f; noiseZonePx = 0.00f;
-            predictGain = 0.44f; settleMs = 22; settleDamp = 0.74f;
-            snapDeg = 14.5f; straightenGain = 0.48f; kdecGain = 0.14f;
+            predictGain = 0.23f; settleMs = 14; settleDamp = 0.52f;
+            snapDeg = 8.0f; straightenGain = 0.44f; kdecGain = 0.12f;
             tremorThPx = 0.90f; tremorHoldMs = 22; tremorDamp = 0.58f; microBoostGain = 0.22f;
             axisLock = 0.30f; axisCone = 0.34f;
-            phaseLeadJerk = 1; phaseGain = 1.10f;
+            phaseLeadJerk = 1; phaseGain = 1.18f;
             reboundMs = 12; reboundPx = 1.4f; recoilGripFlag = 1;
-            chunkDiv = 66; maxHoldMs = 6; tapLockMs = 0; tapLockPx = 3.0f;
+            chunkDiv = 66; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 3.0f;
             adaptiveDzFlag = 0; axisRampFlag = 1;
-            kalmanStrength = 0.05f; antiDriftPx = 0.00f; medianFilterFlag = 0;
-            quantPx = 0.0f; crispChunkMode = 1; virtualIdleLiftMs = 0; aimZoneMode = 1;
+            kalmanStrength = 0.34f; antiDriftPx = 0.00f; medianFilterFlag = 0;
+            quantPx = 0.0f; crispChunkMode = 0; virtualIdleLiftMs = 0; aimZoneMode = 1;
         } else if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) {
             // 4 · ROG PHONE: чёткий киберспортивный отклик (чуть мягче Бритвы PRO, полный контроль!)
             presetIdNum = 4;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 0.0f; chunkPx = 14.0f; linearMode = 1; anchorLock = 0;
+            predictFrames = 2.0f; chunkPx = 8.0f; linearMode = 1; anchorLock = 1;
             dz = 0.00f; noiseZonePx = 0.00f;
             predictGain = 0.46f; settleMs = 16; settleDamp = 0.74f;
             snapDeg = 9.0f; straightenGain = 0.34f; kdecGain = 0.12f;
             tremorThPx = 0.75f; tremorHoldMs = 22; tremorDamp = 0.60f; microBoostGain = 0.28f;
             axisLock = 0.32f; axisCone = 0.34f;
-            phaseLeadJerk = 1; phaseGain = 1.10f;
+            phaseLeadJerk = 1; phaseGain = 1.50f;
             reboundMs = 16; reboundPx = 2.4f; recoilGripFlag = 1;
-            chunkDiv = 70; maxHoldMs = 5; tapLockMs = 0; tapLockPx = 3.0f;
-            kalmanStrength = 0.00f; antiDriftPx = 0.0f; medianFilterFlag = 0;
+            chunkDiv = 70; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 3.0f;
+            kalmanStrength = 0.24f; antiDriftPx = 0.0f; medianFilterFlag = 0;
             quantPx = 0.0f; crispChunkMode = 1; virtualIdleLiftMs = 0; aimZoneMode = 1;
         }
 
@@ -1035,14 +1011,51 @@ public class TeleportEngine {
         final float userXScale = (float) Math.max(0.10, Math.min(1.90, currentSx / 5000.0));
         final float userYScale = (float) Math.max(0.10, Math.min(1.90, currentSy / 5000.0));
         final float userAccelScale = (float) Math.max(0.50, Math.min(1.50, currentAccel / 5000.0));
-        if (presetIdNum == 1 || presetIdNum == 5) {
+        if (presetIdNum == 5) {
+            // v270 Active Sawtooth-Free Adaptation:
+            // Respects user gain/gainX/gainY & editor sliders (NOT hardcoded to 1.00 only!) while keeping default 1.00 / inertia 0!
+            if (!hasFixsensLiveTuning) {
+                gain = Math.max(0.50f, Math.min(1.90f, gain * userSharpScale));
+                gainX = Math.max(0.70f, Math.min(1.50f, gainX * userXScale));
+                gainY = Math.max(0.70f, Math.min(1.50f, gainY * userYScale));
+                inertiaComp = 0.00f;
+            } else {
+                gain = Math.max(0.50f, Math.min(1.90f, gain));
+                gainX = Math.max(0.70f, Math.min(1.50f, gainX));
+                gainY = Math.max(0.70f, Math.min(1.50f, gainY));
+                inertiaComp = Math.max(0.00f, Math.min(0.25f, inertiaComp));
+            }
+            anchorLock = 0;
+            settleMs = 0;
+            settleDamp = 0.00f;
+            reboundMs = 0;
+            reboundPx = 0.0f;
+            tapLockMs = 0;
+            tremorThPx = Math.min(3.30f, tremorThPx);
+            tremorHoldMs = Math.min(28, tremorHoldMs);
+            tremorDamp = Math.min(0.80f, tremorDamp);
+            kalmanStrength = Math.min(0.72f, kalmanStrength);
+            phaseGain = Math.max(0.00f, Math.min(2.00f, phaseGain * userAccelScale));
+            phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0;
+            predictFrames = Math.max(0.0f, Math.min(4.0f, predictFrames));
+            predictGain = Math.min(0.88f, predictFrames * 0.22f);
+            microBoostGain = Math.max(0.00f, Math.min(0.36f, microBoostGain));
+            snapDeg = Math.max(0.0f, Math.min(6.0f, snapDeg));
+            axisLock = Math.min(0.30f, (snapDeg / 6.0f) * 0.30f);
+            straightenGain = Math.max(0.0f, Math.min(0.42f, straightenGain));
+            float sharpFrac = Math.max(0.0f, Math.min(1.0f, (phaseGain - 0.40f) / 1.50f));
+            float hzShift = (devHz >= 140) ? -120.0f : ((devHz <= 65) ? 120.0f : 0.0f);
+            chunkSpdPxS = Math.max(1350.0f, Math.min(2200.0f, (2100.0f - sharpFrac * 650.0f) + hzShift));
+            snapRPx = 1.55f - sharpFrac * 0.20f;
+            snapCapPx = 2.20f + sharpFrac * 0.95f;
+        } else if (presetIdNum == 1) {
             // v240 БРИТВА PRO: keep 1:1 clean unless explicitly overridden in editor; razor zero-viscosity feel!
             if (!hasFixsensLiveTuning) {
                 gain = 1.00f;
                 gainX = 1.00f;
                 gainY = 1.00f;
             }
-            phaseGain = Math.max(0.00f, Math.min(2.00f, phaseGain * userAccelScale));
+            phaseGain = Math.max(0.50f, Math.min(2.00f, phaseGain * userAccelScale));
             float hzShift = (devHz >= 140) ? -100.0f : ((devHz <= 65) ? 120.0f : 0.0f);
             chunkSpdPxS = Math.max(1300.0f, Math.min(1850.0f, 1520.0f + hzShift));
             snapRPx = 1.35f;
@@ -1051,17 +1064,18 @@ public class TeleportEngine {
             gain = Math.max(0.10f, Math.min(1.90f, gain * userSharpScale));
             gainX = Math.max(0.10f, Math.min(1.90f, gainX * userXScale));
             gainY = Math.max(0.10f, Math.min(1.90f, gainY * userYScale));
-            phaseGain = Math.max(0.00f, Math.min(2.00f, phaseGain * userAccelScale));
+            phaseGain = Math.max(0.10f, Math.min(2.00f, phaseGain * userAccelScale));
             chunkSpdPxS = 1800.0f;
             snapRPx = 1.45f;
             snapCapPx = 3.00f;
         }
 
         // Dynamic auto-adaptation for detected phone/chipset/ROM (keep inertia safely capped <= 0.25!)
-        inertiaComp = Math.max(0.0f, Math.min(0.60f, inertiaComp));
+        inertiaComp = Math.max(0.0f, Math.min(0.25f, inertiaComp));
         if (dz > 0.01f) dz = Math.max(0.02f, dz * dyn.deadzoneScale);
-        gain = Math.max(0.50f, Math.min(1.90f, gain)); gainX = Math.max(0.70f, Math.min(1.50f, gainX)); gainY = Math.max(0.70f, Math.min(1.50f, gainY));
-        maxHoldMs = Math.max(4, Math.min(8, maxHoldMs));
+        if (phaseGain > 0.01f) phaseGain = Math.min(2.00f, phaseGain * dyn.phaseGainBoost);
+        if (predictGain > 0.01f) predictGain = Math.min(0.90f, predictGain * dyn.predictScale);
+        maxHoldMs = Math.min(maxHoldMs, dyn.maxHoldMs);
         chunkDiv = Math.min(84, chunkDiv + dyn.chunkDivBoost);
         quantPx = 0.0f;
 
@@ -1199,7 +1213,6 @@ public class TeleportEngine {
                 try {
                     ExactRollbackEngineLib.captureAllPreStartSnapshots(appContext);
                     ShizukuManager.execCommand(finalCmd);
-                    SafeShProfileManager.applyCleanAospInputPipeline();
                     OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
                 } catch (Throwable ignored) {}
             });

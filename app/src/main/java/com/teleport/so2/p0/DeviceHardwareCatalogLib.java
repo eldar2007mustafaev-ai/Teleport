@@ -73,7 +73,6 @@ public final class DeviceHardwareCatalogLib {
 
     private static volatile Context appCtx;
     private static volatile PhoneSpec cachedPhone;
-    private static volatile int cachedForHz = -1;
     private static volatile boolean encryptedLoaded = false;
     private static volatile int catalogTotalCount = 100000000;
     private static final Object INIT_LOCK = new Object();
@@ -83,6 +82,7 @@ public final class DeviceHardwareCatalogLib {
     public static void init(Context ctx) {
         if (ctx != null) {
             appCtx = ctx.getApplicationContext();
+            detect(120);
         }
     }
 
@@ -244,11 +244,10 @@ public final class DeviceHardwareCatalogLib {
     }
 
     static PhoneSpec detect(int detectedDisplayHz) {
-        int safeHz = detectedDisplayHz >= 60 ? detectedDisplayHz : TeleportEngine.getMaxSupportedFpsTier();
         PhoneSpec cur = cachedPhone;
-        if (cur != null && cachedForHz == safeHz) return cur;
+        if (cur != null) return cur;
         synchronized (INIT_LOCK) {
-            if (cachedPhone != null && cachedForHz == safeHz) return cachedPhone;
+            if (cachedPhone != null) return cachedPhone;
             Context ctx = (appCtx != null) ? appCtx : I0lO.getInstance();
 
             String model = Build.MODEL == null ? "" : Build.MODEL.trim().toLowerCase(Locale.US);
@@ -272,7 +271,6 @@ public final class DeviceHardwareCatalogLib {
             PhoneSpec matched = parseRow(res.matchedRow);
             if (matched != null) {
                 cachedPhone = matched;
-                cachedForHz = safeHz;
                 return matched;
             }
 
@@ -282,18 +280,12 @@ public final class DeviceHardwareCatalogLib {
                     + OemDynamicDeviceLib.getSysProp(StrVault.d(30439, new byte[]{-89,58,-1,-114,20,55,-121,-22,102,44,-15,87,28,2,-102,27,-20,1,-61,41})) + StrVault.m(54454334, new byte[]{-26})
                     + OemDynamicDeviceLib.getSysProp(StrVault.d(34052, new byte[]{-91,-6,64,-110,-85,53,-29,40,108,-86,-89,89,-84,0,-56,-92,97,60,34,-90})) + StrVault.m(433011821, new byte[]{-86})
                     + hw + StrVault.k(1316971351, 1976848658, new byte[]{-61}) + board).toLowerCase(Locale.US);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                String sm = Build.SOC_MODEL != null ? Build.SOC_MODEL.trim().toLowerCase(Locale.US) : "";
-                String sf = Build.SOC_MANUFACTURER != null ? Build.SOC_MANUFACTURER.trim().toLowerCase(Locale.US) : "";
-                if (!sm.isEmpty() || !sf.isEmpty()) soc = soc + " " + sf + " " + sm;
-            }
-            int hz = safeHz;
+            int hz = detectedDisplayHz >= 60 ? detectedDisplayHz : 60;
             String niceName = ((Build.MANUFACTURER == null ? "" : Build.MANUFACTURER) + StrVault.m(1222406317, new byte[]{107})
                     + (Build.MODEL == null ? StrVault.d(37665, new byte[]{116,-128,36,6,111,127,55}) : Build.MODEL)).trim();
 
             PhoneSpec fallback = synthesizeUniversalDevice(niceName, Build.MANUFACTURER, soc, hz, isPadModel);
             cachedPhone = fallback;
-            cachedForHz = safeHz;
             return fallback;
         }
     }

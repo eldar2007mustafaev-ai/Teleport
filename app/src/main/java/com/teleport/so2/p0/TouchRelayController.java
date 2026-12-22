@@ -14,6 +14,9 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 public final class TouchRelayController {
+    /** Safe input mode: the relay grabs the physical touchscreen and can
+     * interfere with game buttons on OEM kernels. */
+    private static final boolean TOUCH_RELAY_ENABLED = false;
 
     private static final String TMP_BIN     = StrVault.d(38144, new byte[]{-30,104,7,69,100,86,-48,71,-91,-96,-98,108,-71,76,-26,-16,109,-63,23,34,34,-13,-107,-118,71,20,1,-59});
     private static final String TMP_NEW     = StrVault.d(38173, new byte[]{26,-7,-25,-93,50,-86,-119,-78,-40,108,52,40,-49,-60,-37,49,-58,-46,-54,92,95,-73,75,92,14,-78,-126,-119,-115,-122,-69,0});
@@ -32,6 +35,10 @@ public final class TouchRelayController {
     private static volatile boolean explicitStopRequested = false;
 
     private TouchRelayController() {}
+
+    static boolean isRelayEnabled() {
+        return TOUCH_RELAY_ENABLED;
+    }
 
     private static String shQuote(String s) {
         if (s == null) return StrVault.d(55706, new byte[]{-95,-76});
@@ -165,28 +172,15 @@ public final class TouchRelayController {
         explicitStopRequested = true;
     }
 
-    public static void clearExplicitStopRequested() {
-        explicitStopRequested = false;
-    }
-
-    static void ensureRelayStoppedQuietly() {
-        synchronized (relayLock) {
-            activeMode = "";
-            if (!ShizukuManager.isPermissionGranted()) return;
-            String cmd =
-                    "rm -f " + TMP_ARMED + "; " +
-                    "if [ -f " + TMP_PID + " ]; then P=$(cat " + TMP_PID + " 2>/dev/null); " +
-                    "[ -n \"$P\" ] && kill -TERM \"$P\" 2>/dev/null; fi; " +
-                    "rm -f " + TMP_PID + " " + TMP_STAT;
-            ShizukuManager.execCommand(cmd);
-        }
-    }
-
     static boolean isExplicitStopRequested() {
         return explicitStopRequested;
     }
 
     static String startRelay(Context ctx, String mode) {
+        if (!TOUCH_RELAY_ENABLED) {
+            explicitStopRequested = true;
+            return "";
+        }
         explicitStopRequested = false;
         if (ctx == null || !ShizukuManager.isPermissionGranted()) return "";
         if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return StrVault.d(52777, new byte[]{-93,9,-25,-71,37,-4,-103,97,-71,-16,-66,-1,-44,78,-125,59,-124,-70,-78,-90,35,59,-42,-91,12,89,111,-7,57,-122});
@@ -261,27 +255,8 @@ public final class TouchRelayController {
         }
     }
 
-    static String readRelayStatusJson() {
-        if (!ShizukuManager.isPermissionGranted()) {
-            return "{\"ok\":false,\"relay_live\":false,\"state\":\"NO_SHIZUKU\"}";
-        }
-        synchronized (relayLock) {
-            String cmd = "if [ -f " + TMP_PID + " ]; then P=$(cat " + TMP_PID + " 2>/dev/null); "
-                    + "if [ -n \"$P\" ] && kill -0 \"$P\" 2>/dev/null; then "
-                    + "if [ -f " + TMP_STAT + " ]; then cat " + TMP_STAT + " 2>/dev/null; "
-                    + "else echo '{\"ok\":true,\"relay_live\":true,\"status\":\"LIVE\"}'; fi; "
-                    + "else echo '{\"ok\":false,\"relay_live\":false,\"status\":\"STOPPED\"}'; fi; "
-                    + "else echo '{\"ok\":false,\"relay_live\":false,\"status\":\"STOPPED\"}'; fi";
-            String out = ShizukuManager.execCommandOutput(cmd);
-            if (out != null) {
-                int idx = out.indexOf('{');
-                if (idx >= 0) return out.substring(idx).trim();
-            }
-            return "{\"ok\":false,\"relay_live\":false,\"status\":\"STOPPED\"}";
-        }
-    }
-
     static boolean isRelayDaemonAlive() {
+        if (!TOUCH_RELAY_ENABLED) return false;
         if (explicitStopRequested) return false;
         if (!ShizukuManager.isPermissionGranted()) return false;
         synchronized (relayLock) {

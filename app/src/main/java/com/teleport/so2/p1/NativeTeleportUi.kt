@@ -137,29 +137,29 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 22, predict = 3, inertia = 0,
-            phaseLead = 125, microBoost = 20, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 9, straighten = 36,
+            gain = 104, gainX = 100, gainY = 100, chunk = 10, predict = 3, inertia = 0,
+            phaseLead = 148, microBoost = 24, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 3, straighten = 26,
             anchor = false, antiTremorRecoil = true
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 26, predict = 3, inertia = 0,
-            phaseLead = 165, microBoost = 26, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 10, straighten = 38,
+            gain = 100, gainX = 100, gainY = 100, chunk = 12, predict = 3, inertia = 0,
+            phaseLead = 172, microBoost = 34, settleMs = 0, touchFilter = 10, dz = 0, nz = 0, snap = 4, straighten = 28,
             anchor = false, antiTremorRecoil = true
         )
         StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 18, predict = 2, inertia = 0,
-            phaseLead = 120, microBoost = 20, settleMs = 0, touchFilter = 10, dz = 0, nz = 0, snap = 12, straighten = 46,
-            anchor = false, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 4, predict = 1, inertia = 0,
+            phaseLead = 95, microBoost = 18, settleMs = 12, touchFilter = 62, dz = 0, nz = 0, snap = 5, straighten = 30,
+            anchor = true, antiTremorRecoil = true
         )
         StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 14, predict = 2, inertia = 0,
-            phaseLead = 95, microBoost = 18, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 7, straighten = 28,
-            anchor = false, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 8, predict = 2, inertia = 0,
+            phaseLead = 115, microBoost = 24, settleMs = 12, touchFilter = 62, dz = 0, nz = 0, snap = 5, straighten = 24,
+            anchor = true, antiTremorRecoil = true
         )
         StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 22, predict = 3, inertia = 0,
-            phaseLead = 140, microBoost = 22, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 9, straighten = 34,
-            anchor = false, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 8, predict = 2, inertia = 0,
+            phaseLead = 105, microBoost = 22, settleMs = 12, touchFilter = 40, dz = 0, nz = 0, snap = 4, straighten = 22,
+            anchor = true, antiTremorRecoil = true
         )
         else -> defaultTuningForProfile(StrVault.x(14715, byteArrayOf(-76,42,62,2,-123,-7), byteArrayOf(37,119,-54,-76,114,-54)))
     }
@@ -208,7 +208,7 @@ class NativeTeleportUi(
             gain = prefs.getInt(p + StrVault.m(2050071678, byteArrayOf(-102,7,-17,107)), d.gain).coerceIn(50, 190),
             gainX = prefs.getInt(p + StrVault.k(1096948481, 1360531141, byteArrayOf(52,46,67,-71,-4)), d.gainX).coerceIn(70, 150),
             gainY = prefs.getInt(p + StrVault.x(64221, byteArrayOf(-19,1), byteArrayOf(61,-118,-38)), d.gainY).coerceIn(70, 150),
-            chunk = prefs.getInt(p + StrVault.m(1366454439, byteArrayOf(-117,46,28,108,86)), d.chunk).coerceIn(0, 40),
+            chunk = prefs.getInt(p + StrVault.m(1366454439, byteArrayOf(-117,46,28,108,86)), d.chunk).coerceIn(0, 20),
             predict = prefs.getInt(p + StrVault.k(238726649, 324916753, byteArrayOf(-103,-12,-7,-26,-32,-87,-8)), d.predict).coerceIn(0, 5),
             inertia = prefs.getInt(p + StrVault.x(55588, byteArrayOf(-30,6,75), byteArrayOf(47,72,-8,-62)), d.inertia).coerceIn(0, 60),
             phaseLead = prefs.getInt(p + StrVault.m(781656442, byteArrayOf(0,-84,-15,102,-59,-67,99,-81,-121)), d.phaseLead).coerceIn(0, 200),
@@ -230,7 +230,7 @@ class NativeTeleportUi(
             .putInt(p + StrVault.k(25572551, 13577490, byteArrayOf(-28,50,84,80)), t.gain.coerceIn(50, 190))
             .putInt(p + StrVault.x(38436, byteArrayOf(19,-76), byteArrayOf(-114,-17,-58)), t.gainX.coerceIn(70, 150))
             .putInt(p + StrVault.m(1316319173, byteArrayOf(-19,71,-71,115,8)), t.gainY.coerceIn(70, 150))
-            .putInt(p + StrVault.k(727615970, 1021307229, byteArrayOf(-104,-3,39,120,-76)), t.chunk.coerceIn(0, 40))
+            .putInt(p + StrVault.k(727615970, 1021307229, byteArrayOf(-104,-3,39,120,-76)), t.chunk.coerceIn(0, 20))
             .putInt(p + StrVault.x(20750, byteArrayOf(54,6,-71), byteArrayOf(28,56,-54,27)), t.predict.coerceIn(0, 5))
             .putInt(p + StrVault.m(413185590, byteArrayOf(67,-16,-31,18,36,0,-55)), t.inertia.coerceIn(0, 60))
             .putInt(p + StrVault.k(976092242, 429006138, byteArrayOf(-24,64,41,-34,-73,114,-125,77,-1)), t.phaseLead.coerceIn(0, 200))
@@ -252,7 +252,7 @@ class NativeTeleportUi(
             gain = (sliderValues[StrVault.x(11984, byteArrayOf(-15,-116,-75,105,66), byteArrayOf(-46,-106,-83,-98,112))] ?: d.gain).coerceIn(50, 190),
             gainX = (sliderValues[StrVault.m(776368376, byteArrayOf(-100,-1,33,121,81,95,14,-74,11,34,-53,45))] ?: d.gainX).coerceIn(70, 150),
             gainY = (sliderValues[StrVault.k(1617009565, 1548764436, byteArrayOf(127,87,-126,-38,40,70,120,73,105,55,29,-36))] ?: d.gainY).coerceIn(70, 150),
-            chunk = (sliderValues[StrVault.x(36598, byteArrayOf(-78,31,-65,100,-43), byteArrayOf(59,111,70,-17,-10,53))] ?: d.chunk).coerceIn(0, 40),
+            chunk = (sliderValues[StrVault.x(36598, byteArrayOf(-78,31,-65,100,-43), byteArrayOf(59,111,70,-17,-10,53))] ?: d.chunk).coerceIn(0, 20),
             predict = (sliderValues[StrVault.m(2097561170, byteArrayOf(-31,-117,-48,8,-80,-26,116,110,18,-78,-8,-21,121))] ?: d.predict).coerceIn(0, 5),
             inertia = (sliderValues[StrVault.k(1942101780, 1012779321, byteArrayOf(84,-88,-93,-36,-72,-23,110,-57,-119,-64,69,2,55))] ?: d.inertia).coerceIn(0, 60),
             phaseLead = (sliderValues[StrVault.x(16964, byteArrayOf(-115,122,-118,2,-108,-49,-58,-75), byteArrayOf(115,-61,89,-21,45,-70,-109,-67))] ?: d.phaseLead).coerceIn(0, 200),
@@ -473,7 +473,7 @@ class NativeTeleportUi(
     private var shaderIndex: Int = 0
     private var uiStyleMode: UiStyleMode = if (readPersistedStr(StrVault.k(942386282, 359467895, byteArrayOf(54,-115,-23,79,-79,-92,87,104,-70,84,-52,60,-90,-120,58,-94,-119,17)), StrVault.m(858922829, byteArrayOf(110,-97,98))) == StrVault.m(100044690, byteArrayOf(59,117))) UiStyleMode.MATERIAL3 else UiStyleMode.IOS
     private var fontIndex: Int = readInitialOptionIdx(StrVault.m(1914159042, byteArrayOf(-39,41,53,72,17,-32,36,-42,-16,-3)), LiquidGlassCatalog.FONTS.map { it.id })
-    private var winterThemeEnabled: Boolean = readPersistedBool(StrVault.k(99616490, 1522467224, byteArrayOf(-13,-55,66,42,-22,-83,65,-29,107,-51,-105,-95,21,-87,86,103,-103,-76,-67,-118)), false)
+    private var winterThemeEnabled: Boolean = readPersistedBool(StrVault.k(99616490, 1522467224, byteArrayOf(-13,-55,66,42,-22,-83,65,-29,107,-51,-105,-95,21,-87,86,103,-103,-76,-67,-118)), true)
 
     private var currentTab: Int = readInitialTabIdx()
     private var currentFloatTab: Float = currentTab.toFloat()
@@ -664,144 +664,6 @@ class NativeTeleportUi(
 
     // Hub & dynamic views
     private var heroStateWord: TextView? = null
-    private var injectStatusDot: View? = null
-    private var injectLiveBanner: TextView? = null
-    private val profileActivePillViews = HashMap<String, TextView>()
-    private var injectTelemetryPosted: Boolean = false
-    private val injectTelemetryRunnable = object : Runnable {
-        override fun run() {
-            injectTelemetryPosted = false
-            if (destroyed) return
-            if (!isUiPaused && currentTab == 0) {
-                refreshInjectTelemetryNow(showFeedback = false)
-            }
-            if (!destroyed && !injectTelemetryPosted) {
-                injectTelemetryPosted = true
-                mainHandler.postDelayed(this, 10000L)
-            }
-        }
-    }
-
-    private fun scheduleInjectTelemetryLoop(delayMs: Long = 500L) {
-        if (destroyed) return
-        mainHandler.removeCallbacks(injectTelemetryRunnable)
-        injectTelemetryPosted = true
-        mainHandler.postDelayed(injectTelemetryRunnable, delayMs)
-    }
-
-    private fun presetNameByNum(num: Int): String = when (num) {
-        5 -> "Автоподбор"
-        1 -> "Бритва • Телепорт"
-        3 -> "Липкий Хедшот"
-        4 -> "Киберспорт • ROG"
-        6 -> getCustomProfileDisplayName()
-        else -> shortProfileLabel(currentPresetId)
-    }
-
-    private fun refreshInjectTelemetryNow(showFeedback: Boolean) {
-        if (destroyed) return
-        runBg {
-            val shReady = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
-            val raw = if (shReady) try { bridge.getRelayStatusJson() } catch (_: Throwable) { "" } else ""
-            var isLive = false
-            var hwHz = 0
-            var pid = 0
-            var rot = 0
-            var gameActive = false
-            var presetNum = 0
-            var jerksCnt = 0L
-            try {
-                if (raw.startsWith("{")) {
-                    val j = JSONObject(raw)
-                    isLive = j.optBoolean("relay_live", false) || j.optBoolean("ok", false)
-                    hwHz = j.optInt("hw_hz", 0)
-                    pid = j.optInt("pid", 0)
-                    rot = j.optInt("rot", 0)
-                    gameActive = j.optBoolean("game_active", false)
-                    presetNum = j.optInt("preset_id", 0)
-                    jerksCnt = j.optLong("jerks", 0L)
-                }
-            } catch (_: Throwable) {}
-
-            mainHandler.post {
-                if (destroyed) return@post
-                val dotColor: Int
-                val wordTxt: String
-                val bannerTxt: String
-                val bannerColor: Int
-                val inGameNow = isLive && gameActive && ((rot and 1) == 1)
-                val hzTag = if (hwHz in 50..480) " • ${hwHz} Hz" else ""
-                val pidTag = if (pid > 0) " • PID $pid" else ""
-                val jTag = if (jerksCnt > 0L) " • Снэпов: $jerksCnt" else ""
-
-                when {
-                    !shReady -> {
-                        dotColor = Color.parseColor("#FCA5A5")
-                        wordTxt = "НЕТ SHIZUKU"
-                        bannerTxt = "✕ Выдай доступ Shizuku — без него инжект не запустится"
-                        bannerColor = Color.parseColor("#FECACA")
-                    }
-                    isLive -> {
-                        if (!isMainTeleportOn && !bridge.isExplicitStopRequested()) {
-                            isMainTeleportOn = true
-                            refreshPowerStateUi(animate = false)
-                        }
-                        val activeCfg = if (presetNum > 0) presetNameByNum(presetNum) else shortProfileLabel(currentPresetId)
-                        if (inGameNow) {
-                            dotColor = Color.parseColor("#6EE7B7")
-                            wordTxt = "ИНЖЕКТ LIVE"
-                            bannerTxt = "● АКТИВЕН В ИГРЕ ($activeCfg$hzTag$jTag)"
-                            bannerColor = Color.parseColor("#A7F3D0")
-                        } else {
-                            dotColor = Color.parseColor("#7DD3FC")
-                            wordTxt = "ИНЖЕКТ ГОТОВ"
-                            bannerTxt = "● ДЕМОН LIVE • Ждёт игру ($activeCfg$hzTag$jTag)"
-                            bannerColor = Color.parseColor("#BAE6FD")
-                        }
-                    }
-                    isMainTeleportOn -> {
-                        dotColor = Color.parseColor("#FDE047")
-                        wordTxt = "ЗАПУСК..."
-                        bannerTxt = "◌ Поднимаем релей... Нажми «Статус» если не стал LIVE"
-                        bannerColor = Color.parseColor("#FEF08A")
-                    }
-                    else -> {
-                        dotColor = Color.argb(200, 226, 236, 250)
-                        wordTxt = "ВЫКЛЮЧЕН"
-                        bannerTxt = "○ Инжект остановлен • Тачскрин работает в стоковом режиме"
-                        bannerColor = Color.argb(230, 238, 246, 255)
-                    }
-                }
-
-                injectStatusDot?.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(dotColor)
-                }
-                heroStateWord?.apply {
-                    text = wordTxt
-                    setTextColor(dotColor)
-                }
-                injectLiveBanner?.apply {
-                    text = bannerTxt
-                    setTextColor(bannerColor)
-                }
-
-                if (showFeedback) {
-                    if (!shReady) {
-                        showToast("Сначала запусти Shizuku и выдай доступ Teleport PRO")
-                    } else if (isLive) {
-                        showToast("Инжект работает (LIVE$hzTag$pidTag)")
-                    } else if (isMainTeleportOn) {
-                        pushStartAndParamsToBridge()
-                        showToast("Демон перезапущен — проверяем статус...")
-                        scheduleInjectTelemetryLoop(900L)
-                    } else {
-                        showToast("Инжект выключен — нажми «Включить инжект»")
-                    }
-                }
-            }
-        }
-    }
     private var liveScaleChip: TextView? = null
     private var heroPresetTitle: TextView? = null
     private var heroPowerBtn: TextView? = null
@@ -1416,15 +1278,6 @@ class NativeTeleportUi(
         tabGapPx = dp(16)
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
-        if (!prefs.getBoolean("chunk_v319_tp_chunk_reset", false)) {
-            injectProfileIds.forEach { pid ->
-                saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
-            }
-            prefs.edit().putBoolean("chunk_v319_tp_chunk_reset", true).apply()
-            val freshT = readProfileTuning(currentPresetId)
-            runBg { try { pushTuningToBridgeSync(freshT, pushNow = true) } catch (_: Throwable) {} }
-            persistMasterConfigSilent()
-        }
         if (!prefs.getBoolean(StrVault.m(1284733160, byteArrayOf(-112,67,-75,114,-115,-93,-3,-118,-90,66,114,49,-10,45,-47,-117,-123,-68,-124,89,82,-86,40,27,70,4)), false)) {
             val savedSharp = readPersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 100).coerceIn(0, 200)
             val tN = savedSharp / 200.0f
@@ -1465,21 +1318,6 @@ class NativeTeleportUi(
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
-        if (!prefs.getBoolean("adapt_ios_sync_v3", false)) {
-            val iosT = defaultTuningForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)))
-            saveTuningObjectForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)), iosT)
-            savePersistedInt(StrVault.k(637110415, 2005438784, byteArrayOf(-93,-119,64,98,-90,-119,-106,74,-32,-98,-65,-30,39,120,8,111,111,80,-93,-108,103,-117,-26)), 100)
-            prefs.edit().putBoolean(StrVault.d(30319, byteArrayOf(34,-63,112,-93,-38,33,22,-117,77,-41,-46,-50,113,49,-13,34,-49,-113)), true).putBoolean("adapt_ios_sync_v3", true).apply()
-        }
-        if (!prefs.getBoolean("sens_tp_v318_fix", false)) {
-            val freshAd = defaultTuningForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)))
-            saveTuningObjectForProfile(StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)), freshAd)
-            prefs.edit().putBoolean("sens_tp_v318_fix", true).apply()
-        }
-        if (!prefs.getBoolean("sens_tp_v319_fix", false)) {
-            injectProfileIds.forEach { pid -> saveTuningObjectForProfile(pid, defaultTuningForProfile(pid)) }
-            prefs.edit().putBoolean("sens_tp_v319_fix", true).apply()
-        }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
         ShizukuManager.setUiStateListener { binderAlive, granted, explicitDeny ->
@@ -1627,17 +1465,6 @@ class NativeTeleportUi(
     }
 
     private fun readInitialThemeIdx(): Int {
-        if (!prefs.getBoolean("liquid_glass_optical_v4_init", false)) {
-            prefs.edit()
-                .putBoolean("liquid_glass_optical_v4_init", true)
-                .apply()
-            savePersistedStr(StrVault.x(35203, byteArrayOf(-44,49,14,42), byteArrayOf(18,-5,33,-116,-65)), "0")
-            savePersistedBool(StrVault.k(99616490, 1522467224, byteArrayOf(-13,-55,66,42,-22,-83,65,-29,107,-51,-105,-95,21,-87,86,103,-103,-76,-67,-118)), false)
-            savePersistedStr(StrVault.d(58465, byteArrayOf(-82,96,-53,-72,58,88,-9,110,-57,49,-28,36,67,8,80,88,40,40)), UiStyleMode.IOS.id)
-            LiquidGlassCatalog.winterThemeEnabled = false
-            LiquidGlassCatalog.uiStyleMode = UiStyleMode.IOS
-            return 0
-        }
         val raw = readPersistedStr(StrVault.m(941537769, byteArrayOf(-119,57,-12,5,61,-50,-41,-64,40)), StrVault.k(2057980280, 143362483, byteArrayOf(-52)))
         return (raw.toIntOrNull() ?: 0).coerceIn(0, LiquidGlassCatalog.THEMES.lastIndex)
     }
@@ -1837,9 +1664,6 @@ class NativeTeleportUi(
 
         rootLayout.removeAllViews()
         val curTheme = theme()
-        LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
-        LiquidGlassCatalog.uiStyleMode = uiStyleMode
-        updateSystemBarsLightIcons()
 
         // Background Layer 1: #animatedBgLayer
         val animBg = AnimatedBgView(activity, curTheme)
@@ -1867,7 +1691,6 @@ class NativeTeleportUi(
         val shFx = ShaderFxView(activity, curTheme)
         shFx.setShaderMode(LiquidGlassCatalog.SHADERS[0].id)
         shaderFxView = shFx
-        if (!winterThemeEnabled) shFx.visibility = View.GONE
         rootLayout.addView(shFx, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -1917,14 +1740,14 @@ class NativeTeleportUi(
         val scrollCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val topPad = if (insetTopPx > 0) insetTopPx + dp(10) else dp(14)
-            setPadding(dp(14), topPad, dp(14), dp(108) + insetBottomPx)
+            setPadding(dp(11), topPad, dp(11), dp(104) + insetBottomPx)
         }
         mainScrollColumn = scrollCol
 
         // Exact .top-brand-header (inside scroll flow — never blocks scrolling content!)
         scrollCol.addView(buildTopBrandHeader(), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
+        ).apply { bottomMargin = dp(6) })
 
         // Exact .tab-viewport holding all 5 pages synced 1:1 with bottom nav drag!
         val vp = FrameLayout(activity).apply {
@@ -1992,9 +1815,9 @@ class NativeTeleportUi(
         bottomNavBar = nav
         centeredShell.addView(nav, FrameLayout.LayoutParams(
             (containerW - dp(44)).coerceAtMost(dp(372)),
-            dp(64),
+            dp(62),
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply { bottomMargin = dp(14) + insetBottomPx })
+        ).apply { bottomMargin = dp(11) + insetBottomPx })
 
         contentLayer.addView(centeredShell, FrameLayout.LayoutParams(
             containerW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL
@@ -2149,7 +1972,6 @@ class NativeTeleportUi(
         ).apply { topMargin = (if (insetTopPx > 0) insetTopPx else dp(32)) + dp(10) })
 
         applyFontRecursive(rootLayout, activeFont())
-        applyOpticalGlassPolishRecursive(rootLayout)
         refreshPresetBadgesAndHighlights()
         refreshPowerStateUi()
         refreshShizukuIndicator()
@@ -2167,17 +1989,14 @@ class NativeTeleportUi(
     // EXACT .top-brand-header (Avatar, Title, Shizuku, 3 M3 Chips, Core + 7 Theme Dots)
     // =========================================================================
     private fun buildTopBrandHeader(): View {
-        val curTheme = theme()
-        val light = curTheme.isLight
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(15), dp(16), dp(14))
+            setPadding(dp(16), dp(16), dp(16), dp(14))
             clipChildren = false
-            elevation = dpf(8f)
-            applyGlass(this, GlassKind.SURFACE, 30, 1.15f, extraTopGreenery = false)
+            applyGlass(this, GlassKind.SURFACE, 28, 1f, extraTopGreenery = winterThemeEnabled)
         }
 
-        // Row 1: Avatar + Brand Title + Shizuku Clear Glass Pill
+        // Row 1: .top-brand-row
         val topRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2190,17 +2009,24 @@ class NativeTeleportUi(
             clipChildren = false
             clipToPadding = false
         }
-        val avatar = CircularAvatarView(activity, curTheme).apply {
+        val avatar = CircularAvatarView(activity, theme()).apply {
             setOnClickListener { openAvatarPickerModal() }
         }
         attachSpringPress(avatar, 0.93f)
         topAvatarView = avatar
         avatarBox.addView(avatar, FrameLayout.LayoutParams(dp(46), dp(46)))
+        if (winterThemeEnabled) {
+            val santaHat = SantaHatAvatarOverlayView(activity)
+            avatarBox.addView(santaHat, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.TOP or Gravity.END).apply {
+                topMargin = -dp(9)
+                marginEnd = -dp(6)
+            })
+        }
         topRow.addView(avatarBox, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(12) })
 
         val titleCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val titleSpan = SpannableString(StrVault.x(41326, byteArrayOf(98,-119,50,-58,49,68), byteArrayOf(-98,-64,-79,-115,-89,-63))).apply {
-            setSpan(ForegroundColorSpan(curTheme.accentBright), 9, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(theme().accentBright), 9, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         titleCol.addView(TextView(activity).apply {
             text = titleSpan
@@ -2217,7 +2043,7 @@ class NativeTeleportUi(
         }
         val nickTv = TextView(activity).apply {
             text = (StrVault.d(31436, byteArrayOf(-111,31,7,113,16,63,-76,-48,40,31,-81,-48)) + ((nick).toString()) + StrVault.m(430140276, byteArrayOf(127,-128,-33,-41,43)))
-            setTextColor(Color.argb(215, 240, 248, 255))
+            setTextColor(Color.argb(199, 232, 242, 255))
             textSize = 12f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -2225,7 +2051,7 @@ class NativeTeleportUi(
         topPlayerNick = nickTv
         val subTv = TextView(activity).apply {
             text = StrVault.d(25940, byteArrayOf(43,-105,49,-63,15,25,74,65,63,121,-13,-101,50,-62))
-            setTextColor(Color.parseColor("#6EE7B7"))
+            setTextColor(Color.parseColor(StrVault.m(1003615476, byteArrayOf(-100,-94,48,-44,57,40,80))))
             textSize = 12f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
@@ -2241,130 +2067,93 @@ class NativeTeleportUi(
             marginEnd = dp(8)
         })
 
-        // Clear Glass Shizuku Pill
+        // .shizuku-status-pill
         val shizukuPill = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(36)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1.05f)
+            minimumHeight = dp(38)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
             setOnClickListener { requestAndRecheckShizuku() }
         }
         val dot = View(activity).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#6EE7B7"))
+                setColor(Color.parseColor(StrVault.k(996503560, 1849691402, byteArrayOf(112,70,-127,-30,-68,23,-91))))
             }
         }
         shizukuDot = dot
         val stTxt = TextView(activity).apply {
             text = StrVault.d(25977, byteArrayOf(-42,33,-106,8,-58,-37,1,39,72,-128,41,-61,-68,-125,126,-104))
-            setTextColor(Color.WHITE)
-            textSize = 11.5f
+            setTextColor(Color.parseColor(StrVault.x(54593, byteArrayOf(64,-114,104), byteArrayOf(67,80,-72,1))))
+            textSize = 12f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
         }
         shizukuStateText = stTxt
-        shizukuPill.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(6) })
+        shizukuPill.addView(dot, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(7) })
         shizukuPill.addView(stTxt)
         attachSpringPress(shizukuPill, 0.94f)
         topRow.addView(shizukuPill)
         header.addView(topRow)
 
-        // Ultra-thin crystal glass hairline
-        header.addView(View(activity).apply {
-            setBackgroundColor(Color.argb(38, 255, 255, 255))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-            topMargin = dp(12); bottomMargin = dp(10)
-        })
-
-        // Row 2: Animated Optical Liquid Glass Mode Switcher (🌙 Тёмный ⇄ 💧 Дефолт) + Chat + Font
-        val ctrlRow = LinearLayout(activity).apply {
+        // Row 2: .m3-visual-bar (Фон / Шейдер / Шрифт with exact vector icons!)
+        val visualBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val switcherTrack = FrameLayout(activity).apply {
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1.05f)
+        fun makeM3Chip(iconIdx: Int, initialLabel: String, onClick: () -> Unit): Pair<LinearLayout, TextView> {
+            val chip = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(8), 0, dp(8), 0)
+                applyGlass(this, GlassKind.M3_CHIP, 10, 1f)
+                setOnClickListener { onClick() }
+            }
+            val iv = VectorNavIconView(activity, iconIdx).apply {
+                iconColor = Color.argb(235, 255, 255, 255)
+            }
+            val tv = TextView(activity).apply {
+                text = initialLabel
+                setTextColor(Color.WHITE)
+                textSize = 11f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            chip.addView(iv, LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(5) })
+            chip.addView(tv)
+            attachSpringPress(chip, 0.95f)
+            return chip to tv
         }
 
-        val switcherThumb = View(activity).apply {
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1.25f)
-        }
-        switcherTrack.addView(switcherThumb, FrameLayout.LayoutParams(
-            dp(86), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL
-        ))
+        val (bgChip, bgLbl) = makeM3Chip(5, (StrVault.k(1531780961, 295079651, byteArrayOf(89,-72,-85,100,108,-95,9,-57)) + ((activeBgOption().label).toString()))) { cycleHdBackground() }
+        val (shChip, shLbl) = makeM3Chip(6, (StrVault.x(37620, byteArrayOf(-118,-101,16,-12,-68,-127), byteArrayOf(93,-101,-100,-51,29,11)) + ((uiStyleMode.label).toString()))) { cycleUiStyleMode() }
+        val (fnChip, fnLbl) = makeM3Chip(7, (StrVault.d(1176, byteArrayOf(34,-14,-26,-84,-48,-124,106,-33,-13,2,-14,-19)) + ((LiquidGlassCatalog.FONTS[fontIndex].label).toString()))) { cycleLocalFont() }
+        m3BgLabel = bgLbl
+        m3ShaderLabel = shLbl
+        m3FontLabel = fnLbl
 
-        val segLabelsRow = LinearLayout(activity).apply {
+        visualBar.addView(bgChip, LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(6) })
+        visualBar.addView(shChip, LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(6) })
+        visualBar.addView(fnChip, LinearLayout.LayoutParams(0, dp(32), 1f))
+
+        header.addView(visualBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        // Row 3: .top-header-bottom-bar (ЯДРО + 7 gradient .theme-dot)
+        header.addView(View(activity).apply { setBackgroundColor(Color.argb(42, 255, 255, 255)) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                topMargin = dp(10); bottomMargin = dp(10)
+            })
+
+        val bottomBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val darkOpt = TextView(activity).apply {
-            text = "🌙 Тёмный"
-            tag = "skip_theme"
-            textSize = 11.5f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            setTextColor(if (!light) Color.WHITE else Color.argb(200, 255, 255, 255))
-            maxLines = 1
-        }
-        val lightOpt = TextView(activity).apply {
-            text = "💧 Дефолт"
-            tag = "skip_theme"
-            textSize = 11.5f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            setTextColor(if (light) Color.WHITE else Color.argb(185, 255, 255, 255))
-            maxLines = 1
-        }
-        segLabelsRow.addView(darkOpt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        segLabelsRow.addView(lightOpt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        switcherTrack.addView(segLabelsRow, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
 
-        var switchBusy = false
-        switcherTrack.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val innerW = (v.width - v.paddingLeft - v.paddingRight).coerceAtLeast(2)
-            val halfW = innerW / 2
-            if (switcherThumb.layoutParams.width != halfW) {
-                switcherThumb.layoutParams.width = halfW
-                switcherThumb.requestLayout()
-            }
-            if (!switchBusy) {
-                switcherThumb.translationX = if (theme().isLight) halfW.toFloat() else 0f
-            }
-        }
-
-        fun triggerAnimatedModeSwitch(wantLight: Boolean) {
-            if (switchBusy || theme().isLight == wantLight) return
-            switchBusy = true
-            val innerW = (switcherTrack.width - switcherTrack.paddingLeft - switcherTrack.paddingRight).coerceAtLeast(2)
-            val targetX = if (wantLight) (innerW / 2f) else 0f
-            darkOpt.setTextColor(if (!wantLight) Color.WHITE else Color.argb(200, 255, 255, 255))
-            lightOpt.setTextColor(if (wantLight) Color.WHITE else Color.argb(185, 255, 255, 255))
-            if (!IosSpringPhysics.isReducedMotion(activity)) {
-                SpringAnimation(switcherThumb, DynamicAnimation.TRANSLATION_X, targetX).apply {
-                    spring.stiffness = 390f
-                    spring.dampingRatio = 0.80f
-                    start()
-                }
-                mainHandler.postDelayed({
-                    if (!destroyed) selectTheme(if (wantLight) 1 else 0)
-                }, 130L)
-            } else {
-                switcherThumb.translationX = targetX
-                selectTheme(if (wantLight) 1 else 0)
-            }
-        }
-
-        darkOpt.setOnClickListener { triggerAnimatedModeSwitch(false) }
-        lightOpt.setOnClickListener { triggerAnimatedModeSwitch(true) }
-        attachSpringPress(switcherTrack, 0.97f)
-        ctrlRow.addView(switcherTrack, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(8) })
-
-        // Clear Glass Chat Pill
         val coreTv = TextView(activity).apply {
             text = StrVault.m(192002365, byteArrayOf(-122,90,-36,18,35,48,-70,56,-16,48,106))
             setTextColor(Color.WHITE)
@@ -2372,34 +2161,49 @@ class NativeTeleportUi(
             gravity = Gravity.CENTER
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
-            setPadding(dp(13), 0, dp(13), 0)
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1.05f)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            applyGlass(this, GlassKind.ACTIVE, 999, 1f)
             setOnClickListener { openChatOverlay() }
             attachSpringPress(this, 0.94f)
         }
         headerLiveCoreBadge = coreTv
-        ctrlRow.addView(coreTv, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
-        ).apply { marginEnd = dp(6) })
-
-        // Clear Glass Font Pill
-        val fnBtn = TextView(activity).apply {
-            text = "Aa"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            setPadding(dp(11), 0, dp(11), 0)
-            applyGlass(this, GlassKind.BTN_DARK, 999, 1.05f)
-            setOnClickListener { cycleLocalFont() }
-            attachSpringPress(this, 0.93f)
+        val chatBtnWrap = FrameLayout(activity).apply {
+            addView(coreTv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
         }
-        m3FontLabel = null
-        m3BgLabel = null
-        m3ShaderLabel = null
-        ctrlRow.addView(fnBtn, LinearLayout.LayoutParams(dp(40), dp(38)))
+        bottomBar.addView(chatBtnWrap, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(8)
+        })
 
-        header.addView(ctrlRow, LinearLayout.LayoutParams(
+        val dotsRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        LiquidGlassCatalog.THEMES.forEachIndexed { idx, th ->
+            val isActive = (idx == themeIndex)
+            val cell = FrameLayout(activity)
+            val dotV = View(activity).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(th.dotStart, th.dotEnd)
+                ).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(
+                        dp(if (isActive) 2 else 1),
+                        if (isActive) Color.WHITE else Color.argb(165, 255, 255, 255)
+                    )
+                }
+            }
+            val dotSize = if (isActive) dp(26) else dp(23)
+            cell.addView(dotV, FrameLayout.LayoutParams(dotSize, dotSize, Gravity.CENTER))
+            cell.setOnClickListener { selectTheme(idx) }
+            attachSpringPress(cell, 0.88f)
+            dotsRow.addView(cell, LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                if (idx < LiquidGlassCatalog.THEMES.lastIndex) marginEnd = dp(3)
+            })
+        }
+        bottomBar.addView(dotsRow)
+
+        header.addView(bottomBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
@@ -2468,99 +2272,13 @@ class NativeTeleportUi(
         showToast((StrVault.d(12973, byteArrayOf(31,86,-66,-63,-32,16,107,85,58,123,-31,122)) + ((opt.label).toString())))
     }
 
-    private fun isLightTheme(): Boolean = theme().isLight
-
-    private fun modalBackdropColor(): Int =
-        if (isLightTheme()) Color.argb(122, 6, 20, 46) else Color.argb(165, 3, 6, 14)
-
-    private fun updateSystemBarsLightIcons() {
-        try {
-            val w = activity.window ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                w.insetsController?.setSystemBarsAppearance(0, mask)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                @Suppress("DEPRECATION")
-                val dv = w.decorView
-                @Suppress("DEPRECATION")
-                dv.systemUiVisibility = dv.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
-            }
-        } catch (_: Throwable) {}
-    }
-
-    private fun applyOpticalGlassPolishRecursive(v: View?) {
-        if (v == null) return
-
-        val light = isLightTheme()
-        val bgKind = (v.background as? LiquidGlassDrawable)?.getKind()
-
-        if (bgKind == GlassKind.SURFACE && v.elevation < dpf(6f)) {
-            v.elevation = dpf(8f)
-        } else if (bgKind == GlassKind.ACTIVE && v.elevation < dpf(4f)) {
-            v.elevation = dpf(5f)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && v.elevation > 0f) {
-            val softShadow = if (light) Color.argb(72, 6, 36, 92) else Color.argb(135, 0, 2, 8)
-            v.outlineAmbientShadowColor = softShadow
-            v.outlineSpotShadowColor = softShadow
-        }
-
-        if (v is SeekBar) {
-            v.progressTintList = ColorStateList.valueOf(if (light) Color.WHITE else theme().accent)
-            v.thumbTintList = ColorStateList.valueOf(Color.WHITE)
-            v.progressBackgroundTintList = ColorStateList.valueOf(Color.argb(68, 255, 255, 255))
-        }
-
-        if (v is TextView && v !is EditText) {
-            if (light) {
-                v.setShadowLayer(dpf(2.4f), 0f, dpf(0.9f), Color.argb(88, 6, 28, 68))
-            } else {
-                v.setShadowLayer(dpf(1.6f), 0f, dpf(0.6f), Color.argb(72, 0, 0, 0))
-            }
-        }
-
-        if (v is ViewGroup) {
-            for (i in 0 until v.childCount) {
-                val child = v.getChildAt(i) ?: continue
-                applyOpticalGlassPolishRecursive(child)
-            }
-        }
-    }
-
     private fun selectTheme(idx: Int) {
-        val safeIdx = idx.coerceIn(0, LiquidGlassCatalog.THEMES.lastIndex)
-        if (safeIdx == themeIndex) return
-        themeIndex = safeIdx
-        savePersistedStr(StrVault.x(35203, byteArrayOf(-44,49,14,42), byteArrayOf(18,-5,33,-116,-65)), safeIdx.toString())
+        if (idx == themeIndex || idx !in LiquidGlassCatalog.THEMES.indices) return
+        themeIndex = idx
+        savePersistedStr(StrVault.x(35203, byteArrayOf(-44,49,14,42), byteArrayOf(18,-5,33,-116,-65)), idx.toString())
         persistMasterConfigSilent()
-        if (IosSpringPhysics.isReducedMotion(activity)) {
-            buildFullInterface()
-        } else {
-            contentLayer.animate().cancel()
-            contentLayer.animate()
-                .alpha(0f)
-                .scaleX(0.986f)
-                .scaleY(0.986f)
-                .setDuration(105L)
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    if (destroyed) return@withEndAction
-                    buildFullInterface()
-                    contentLayer.alpha = 0f
-                    contentLayer.scaleX = 0.986f
-                    contentLayer.scaleY = 0.986f
-                    contentLayer.animate()
-                        .alpha(1f)
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(220L)
-                        .setInterpolator(IosSpringPhysics.iosEaseOutFast())
-                        .start()
-                }
-                .start()
-        }
-        showToast(theme().name)
+        buildFullInterface()
+        showToast((StrVault.k(2045762365, 83994720, byteArrayOf(-46,126,-76,-22,70,18,-121,-115,-65,114)) + ((theme().name).toString())))
     }
 
     private fun attachLazyOverlay(overlay: FrameLayout): FrameLayout {
@@ -2576,7 +2294,6 @@ class NativeTeleportUi(
         }
         rootLayout.addView(overlay, insertIdx, lp)
         applyFontRecursive(overlay, activeFont())
-        applyOpticalGlassPolishRecursive(overlay)
         return overlay
     }
 
@@ -2879,41 +2596,6 @@ class NativeTeleportUi(
         LiveCardBackdropBlurEngine.invalidateVisibleHosts()
     }
 
-    private fun scrollMainToTopNow() {
-        savedMainScrollY = 0
-        val sv = mainScrollView ?: return
-        (sv as? SpringOverscrollScrollView)?.snapToTopImmediate() ?: sv.scrollTo(0, 0)
-        sv.post {
-            if (!destroyed && activeCardDragSession == null) {
-                (sv as? SpringOverscrollScrollView)?.snapToTopImmediate() ?: sv.scrollTo(0, 0)
-            }
-        }
-    }
-
-    private fun resetPageCardAnim(page: View?) {
-        val col = page as? ViewGroup ?: return
-        for (i in 0 until col.childCount) {
-            val ch = col.getChildAt(i) ?: continue
-            ch.animate().cancel(); ch.alpha = 1f; ch.translationY = 0f; ch.scaleX = 1f; ch.scaleY = 1f
-        }
-    }
-
-    private fun animateLiquidTabReveal(page: View?) {
-        val col = page as? ViewGroup ?: return
-        if (IosSpringPhysics.isReducedMotion(activity)) return
-        for (i in 0 until minOf(col.childCount, 6)) {
-            val ch = col.getChildAt(i) ?: continue
-            if (ch.visibility != View.VISIBLE) continue
-            ch.animate().cancel()
-            ch.alpha = 0.18f; ch.translationY = dpf(14f); ch.scaleX = 0.975f; ch.scaleY = 0.975f
-            ch.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setStartDelay((i * 24).toLong()).setDuration(230L)
-                .setInterpolator(IosSpringPhysics.iosEaseOutFast())
-                .withEndAction { ch.alpha = 1f; ch.translationY = 0f; ch.scaleX = 1f; ch.scaleY = 1f }
-                .start()
-        }
-    }
-
     private fun snapToTab(
         targetIdx: Int,
         animate: Boolean,
@@ -2927,11 +2609,6 @@ class NativeTeleportUi(
         prefs.edit().putInt(StrVault.m(1486388141, byteArrayOf(127,-61,109,-93,-108,127,33,109)), idx).apply()
         savePersistedStr(StrVault.k(299071600, 23992669, byteArrayOf(-32,-21,60,26,102,71,-48,126,-18,-2,-17,3,-33,-68,-1)), tabNames[idx])
 
-        if (prevTab != idx) {
-            resetPageCardAnim(tabPages.getOrNull(prevTab))
-            if (activeCardDragSession == null) scrollMainToTopNow()
-        }
-
         navSyncSpring?.cancel()
         val reduced = IosSpringPhysics.isReducedMotion(activity)
         if (animate && !reduced && abs(currentFloatTab - idx) > 0.005f) {
@@ -2939,21 +2616,27 @@ class NativeTeleportUi(
             val holder = FloatValueHolder(currentFloatTab * 1000f)
             navSyncSpring = SpringAnimation(holder).apply {
                 spring = SpringForce(idx * 1000f).apply {
-                    stiffness = IosSpringPhysics.stiffnessForResponse(if (hasImpulse) 0.27f else 0.29f)
-                    dampingRatio = if (hasImpulse) 0.84f else SpringForce.DAMPING_RATIO_NO_BOUNCY
+                    stiffness = IosSpringPhysics.stiffnessForResponse(if (hasImpulse) 0.34f else 0.36f)
+                    dampingRatio = if (hasImpulse) 0.82f else SpringForce.DAMPING_RATIO_NO_BOUNCY
                 }
-                if (startVelocityTabsPerSec != 0f) setStartVelocity(startVelocityTabsPerSec * 1000f)
-                addUpdateListener { _, value, _ -> applySynchronizedPosition(value / 1000f, isDragging = true) }
+                if (startVelocityTabsPerSec != 0f) {
+                    setStartVelocity(startVelocityTabsPerSec * 1000f)
+                }
+                addUpdateListener { _, value, _ ->
+                    applySynchronizedPosition(value / 1000f, isDragging = true)
+                }
                 addEndListener { _, canceled, _, _ ->
                     if (!canceled) {
                         applySynchronizedPosition(idx.toFloat(), isDragging = false)
                         if (uiEditMode) syncEditModeHardwareLayers(true)
                         if (prevTab != idx) {
-                            if (activeCardDragSession == null) {
-                                scrollMainToTopNow()
-                                animateLiquidTabReveal(tabPages.getOrNull(idx))
+                            val activeDrag = activeCardDragSession
+                            if (activeDrag == null) {
+                                mainScrollView?.smoothScrollTo(0, 0)
                             } else {
-                                tabPages.getOrNull(idx)?.post { activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) } }
+                                tabPages.getOrNull(idx)?.post {
+                                    activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) }
+                                }
                             }
                         }
                     }
@@ -2965,30 +2648,32 @@ class NativeTeleportUi(
             if (uiEditMode) syncEditModeHardwareLayers(true)
             if (prevTab != idx) {
                 if (activeCardDragSession == null) {
-                    scrollMainToTopNow()
-                    animateLiquidTabReveal(tabPages.getOrNull(idx))
+                    mainScrollView?.scrollTo(0, 0)
                 } else {
-                    tabPages.getOrNull(idx)?.post { activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) } }
+                    tabPages.getOrNull(idx)?.post {
+                        activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) }
+                    }
                 }
             }
         }
     }
 
     private fun updateNavVisualState(floatIdx: Float, isDragging: Boolean) {
-        val light = isLightTheme()
+        val th = theme()
         val nearest = floatIdx.roundToInt().coerceIn(0, 4)
+        val m3 = if (uiStyleMode == UiStyleMode.MATERIAL3) M3DesignSystem.schemeFor(th) else null
         for (i in 0 until navIcons.size) {
             val dist = abs(i - floatIdx).coerceAtMost(1.5f)
             val closeness = (1f - dist).coerceIn(0f, 1f)
             val active = (i == nearest)
-            val col = if (light) {
-                if (active) Color.WHITE else Color.argb((185 + closeness * 60).toInt(), 255, 255, 255)
+            val col = if (m3 != null) {
+                if (active) m3.onSecondaryContainer else m3.onSurfaceVariant
             } else {
-                if (active) Color.parseColor("#38BDF8") else Color.argb((190 + closeness * 65).toInt(), 255, 255, 255)
+                if (active) th.accentBright else Color.argb((180 + closeness * 55).toInt(), 255, 255, 255)
             }
             navIcons[i].iconColor = col
             navLabels[i].setTextColor(col)
-            val sc = 1f + closeness * (if (isDragging) 0.14f else 0.11f)
+            val sc = 1f + closeness * (if (isDragging) 0.14f else 0.12f)
             navIcons[i].scaleX = sc
             navIcons[i].scaleY = sc
         }
@@ -3010,7 +2695,7 @@ class NativeTeleportUi(
     ): LinearLayout {
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
+            applyGlass(this, GlassKind.SURFACE, 28, 1f)
             clipChildren = true
             clipToPadding = true
         }
@@ -3115,55 +2800,73 @@ class NativeTeleportUi(
     private fun animateAccordionSpring(body: LinearLayout, chevron: View, expand: Boolean) {
         activeAccordionAnimators.remove(body)?.cancel()
         cancelImmuneTween(body)
-        body.animate().cancel(); chevron.animate().cancel()
+        body.animate().cancel()
+        chevron.animate().cancel()
+
+        // Always rotate chevron smoothly using SpringAnimation (immune to animator_duration_scale=0!)
         SpringAnimation(chevron, DynamicAnimation.ROTATION, if (expand) 180f else 0f).apply {
-            spring.stiffness = IosSpringPhysics.stiffnessForResponse(0.26f); spring.dampingRatio = 0.78f; start()
+            spring.stiffness = IosSpringPhysics.stiffnessForResponse(0.30f)
+            spring.dampingRatio = 0.78f
+            start()
         }
+
         if (expand) {
             val startH = if (body.visibility == View.VISIBLE && body.height > 1) body.height else 1
             body.visibility = View.VISIBLE
-            body.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            body.alpha = 0f; body.translationY = -dpf(10f); body.scaleY = 0.96f
-            val pw = (body.parent as? View)?.width?.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
-            body.measure(View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            body.alpha = 0f
+            body.translationY = -dpf(14f)
+            body.scaleY = 0.94f
+
+            val parentW = (body.parent as? View)?.width?.takeIf { it > 0 }
+                ?: activity.resources.displayMetrics.widthPixels
+            body.measure(
+                View.MeasureSpec.makeMeasureSpec(parentW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
             val targetH = body.measuredHeight.coerceAtLeast(dp(44))
-            body.layoutParams.height = startH; body.requestLayout()
-            if (!IosSpringPhysics.isReducedMotion(activity)) {
-                for (i in 1 until minOf(body.childCount, 7)) {
-                    val ch = body.getChildAt(i) ?: continue
-                    ch.animate().cancel(); ch.alpha = 0f; ch.translationY = dpf(10f)
-                    ch.animate().alpha(1f).translationY(0f).setStartDelay((i * 22).toLong()).setDuration(210L)
-                        .setInterpolator(IosSpringPhysics.iosEaseOutFast())
-                        .withEndAction { ch.alpha = 1f; ch.translationY = 0f }.start()
-                }
-            }
+            body.layoutParams.height = startH
+            body.requestLayout()
+
             runImmuneTween(
-                key = body, durationMs = 280L, interpolator = IosSpringPhysics.iosEaseOutFast(),
+                key = body,
+                durationMs = if (uiStyleMode == UiStyleMode.MATERIAL3) 300L else 310L,
+                interpolator = if (uiStyleMode == UiStyleMode.MATERIAL3) M3DesignSystem.emphasizedDecelerate() else IosSpringPhysics.iosSheetCurve(),
                 onUpdate = { p ->
-                    body.layoutParams.height = (startH + (targetH - startH) * p).roundToInt().coerceAtLeast(1)
-                    body.alpha = (p * 1.45f).coerceIn(0f, 1f); body.translationY = -dpf(10f) * (1f - p); body.scaleY = 0.96f + 0.04f * p
+                    val hNow = (startH + (targetH - startH) * p).roundToInt().coerceAtLeast(1)
+                    body.layoutParams.height = hNow
+                    body.alpha = (p * 1.35f).coerceIn(0f, 1f)
+                    body.translationY = -dpf(14f) * (1f - p)
+                    body.scaleY = 0.94f + 0.06f * p
                     body.requestLayout()
                 },
                 onEnd = {
-                    body.setLayerType(View.LAYER_TYPE_NONE, null)
                     body.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                    body.alpha = 1f; body.translationY = 0f; body.scaleY = 1f; body.requestLayout()
+                    body.alpha = 1f
+                    body.translationY = 0f
+                    body.scaleY = 1f
+                    body.requestLayout()
                 }
             )
         } else {
             val startH = body.height.coerceAtLeast(1)
-            body.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             runImmuneTween(
-                key = body, durationMs = 195L, interpolator = IosSpringPhysics.iosSheetCurve(),
+                key = body,
+                durationMs = if (uiStyleMode == UiStyleMode.MATERIAL3) 200L else 240L,
+                interpolator = if (uiStyleMode == UiStyleMode.MATERIAL3) M3DesignSystem.standardEasing() else IosSpringPhysics.iosSheetCurve(),
                 onUpdate = { p ->
-                    body.layoutParams.height = (startH * (1f - p)).roundToInt().coerceAtLeast(0)
-                    body.alpha = (1f - p * 1.45f).coerceIn(0f, 1f); body.translationY = -dpf(8f) * p; body.scaleY = 1f - 0.04f * p
+                    val hNow = (startH * (1f - p)).roundToInt().coerceAtLeast(0)
+                    body.layoutParams.height = hNow
+                    body.alpha = (1f - p * 1.35f).coerceIn(0f, 1f)
+                    body.translationY = -dpf(12f) * p
+                    body.scaleY = 1f - 0.05f * p
                     body.requestLayout()
                 },
                 onEnd = {
-                    body.setLayerType(View.LAYER_TYPE_NONE, null); body.visibility = View.GONE
+                    body.visibility = View.GONE
                     body.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                    body.alpha = 1f; body.translationY = 0f; body.scaleY = 1f
+                    body.alpha = 1f
+                    body.translationY = 0f
+                    body.scaleY = 1f
                 }
             )
         }
@@ -3176,7 +2879,7 @@ class NativeTeleportUi(
             textSize = 13.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             gravity = Gravity.CENTER
-            minimumHeight = dp(50)
+            minimumHeight = dp(48)
             setPadding(dp(18), dp(13), dp(18), dp(13))
             applyGlass(this, GlassKind.ACTIVE, 999, 1f)
             setOnClickListener { onClick() }
@@ -3191,7 +2894,7 @@ class NativeTeleportUi(
             textSize = 12.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             gravity = Gravity.CENTER
-            minimumHeight = dp(48)
+            minimumHeight = dp(46)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
             setOnClickListener { onClick() }
@@ -3206,7 +2909,7 @@ class NativeTeleportUi(
             textSize = 12.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             gravity = Gravity.CENTER
-            minimumHeight = dp(48)
+            minimumHeight = dp(46)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             applyGlass(this, GlassKind.DANGER, 999, 1f)
             setOnClickListener { onClick() }
@@ -3257,58 +2960,72 @@ class NativeTeleportUi(
         heightDp: Int = 28
     ): Pair<FrameLayout, (Boolean, Boolean) -> Unit> {
         val track = FrameLayout(activity)
-        val thumbSize = dp(heightDp - 6)
+        val thumbSize = dp(heightDp - 8)
         val thumb = View(activity).apply {
-            elevation = dpf(3f)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.WHITE)
+            }
         }
         track.addView(thumb, FrameLayout.LayoutParams(
             thumbSize, thumbSize, Gravity.START or Gravity.CENTER_VERTICAL
         ).apply { marginStart = dp(3) })
 
-        val travelPx = dpf((widthDp - heightDp).toFloat())
+        val travelPx = dpf((widthDp - heightDp + 2).toFloat())
         val render: (Boolean, Boolean) -> Unit = { on, animate ->
-            track.background = GradientDrawable().apply {
-                cornerRadius = dpf(999f)
-                if (on) {
-                    setColor(Color.argb(175, 10, 132, 255))
-                    setStroke(dp(1), Color.argb(185, 147, 210, 255))
-                } else {
-                    setColor(Color.argb(38, 255, 255, 255))
-                    setStroke(dp(1), Color.argb(95, 255, 255, 255))
+            val isM3 = (uiStyleMode == UiStyleMode.MATERIAL3)
+            val m3 = if (isM3) M3DesignSystem.schemeFor(theme()) else null
+            if (isM3 && m3 != null) {
+                // Exact MDUI 2 Switch: unchecked = surfaceContainerHighest + 2dp outline + small 16dp thumb;
+                // checked = solid primary fill + 0dp border + full 24dp onPrimary thumb!
+                track.background = GradientDrawable().apply {
+                    cornerRadius = dpf(999f)
+                    setColor(if (on) m3.primary else m3.surfaceContainerHighest)
+                    if (!on) setStroke(dp(1), Color.argb(90, 255, 255, 255))
                 }
-            }
-            thumb.background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.argb(252, 255, 255, 255),
-                    Color.argb(228, 232, 244, 255)
-                )
-            ).apply {
-                shape = GradientDrawable.OVAL
-                setStroke(dp(1), Color.WHITE)
+                thumb.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (on) m3.onPrimary else m3.onSurfaceVariant)
+                }
+            } else {
+                track.background = GradientDrawable().apply {
+                    cornerRadius = dpf(999f)
+                    setColor(if (on) LiquidGlassCatalog.withAlpha(theme().accent, 0.45f) else Color.argb(132, 10, 14, 26))
+                    setStroke(dp(1), if (on) Color.argb(215, 255, 255, 255) else Color.argb(90, 255, 255, 255))
+                }
+                thumb.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                }
             }
             val tx = if (on) travelPx else 0f
+            val restThumbScale = if (isM3) (if (on) 1.06f else 0.72f) else 1f
             if (animate) {
-                val sx = SpringAnimation(thumb, DynamicAnimation.SCALE_X, 1f).apply {
-                    spring.stiffness = 380f; spring.dampingRatio = 0.76f
+                val sx = SpringAnimation(thumb, DynamicAnimation.SCALE_X, restThumbScale).apply {
+                    spring.stiffness = 380f; spring.dampingRatio = 0.78f
                 }
-                val sy = SpringAnimation(thumb, DynamicAnimation.SCALE_Y, 1f).apply {
-                    spring.stiffness = 380f; spring.dampingRatio = 0.76f
+                val sy = SpringAnimation(thumb, DynamicAnimation.SCALE_Y, restThumbScale).apply {
+                    spring.stiffness = 380f; spring.dampingRatio = 0.78f
                 }
-                sx.animateToFinalPosition(1.16f)
-                sy.animateToFinalPosition(0.90f)
+                if (!isM3) {
+                    sx.animateToFinalPosition(1.14f)
+                    sy.animateToFinalPosition(0.92f)
+                } else {
+                    sx.animateToFinalPosition(restThumbScale)
+                    sy.animateToFinalPosition(restThumbScale)
+                }
                 SpringAnimation(thumb, DynamicAnimation.TRANSLATION_X, tx).apply {
                     spring.stiffness = 360f
-                    spring.dampingRatio = 0.76f
+                    spring.dampingRatio = 0.78f
                     addEndListener { _, _, _, _ ->
-                        sx.animateToFinalPosition(1f)
-                        sy.animateToFinalPosition(1f)
+                        sx.animateToFinalPosition(restThumbScale)
+                        sy.animateToFinalPosition(restThumbScale)
                     }
                     start()
                 }
             } else {
-                thumb.scaleX = 1f
-                thumb.scaleY = 1f
+                thumb.scaleX = restThumbScale
+                thumb.scaleY = restThumbScale
                 thumb.translationX = tx
             }
         }
@@ -3518,11 +3235,11 @@ class NativeTeleportUi(
     private fun buildSensTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-        // .cyber-hub-card (Redesigned clear Live Inject Hub)
+        // .cyber-hub-card
         val hub = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
+            applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
 
         val topBar = LinearLayout(activity).apply {
@@ -3534,23 +3251,15 @@ class NativeTeleportUi(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val sDot = View(activity).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#94A3B8"))
-            }
-        }
-        injectStatusDot = sDot
-        titleRow.addView(sDot, LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) })
         titleRow.addView(TextView(activity).apply {
-            text = "ИНЖЕКТ: "
+            text = StrVault.x(41002, byteArrayOf(-64,62,22,-40,-2,-47,-101,-54), byteArrayOf(106,75,109,2,43,-84,24,16,64))
             setTextColor(Color.WHITE)
             textSize = 15f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         })
         val stWord = TextView(activity).apply {
-            text = "ВЫКЛЮЧЕН"
-            setTextColor(Color.parseColor("#94A3B8"))
+            text = StrVault.d(26976, byteArrayOf(-41,27,-107,-52,-86,34,60,78,-84,100,105,-14,82,-66,26,89))
+            setTextColor(Color.parseColor(StrVault.m(1322212667, byteArrayOf(36,-63,-33,-99,-106,44,-20))))
             textSize = 15f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         }
@@ -3559,7 +3268,7 @@ class NativeTeleportUi(
         textCol.addView(titleRow)
 
         val chip = TextView(activity).apply {
-            text = shortProfileLabel(currentPresetId)
+            text = StrVault.d(27013, byteArrayOf(115,119,-113,6,-30,-60,88,-83,80,-126,10,-31,85,60,69,59,-28,-46))
             setTextColor(Color.WHITE)
             textSize = 10.5f
             tag = StrVault.k(601246913, 841040502, byteArrayOf(34,-27,46,36,-10,-15,52,17,38))
@@ -3572,6 +3281,16 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6) })
 
+        val presetTv = TextView(activity).apply {
+            text = StrVault.d(27050, byteArrayOf(61,10,127,102,104,-111,11,-115,-94,-53,-58,-47,-53,68,-64,-123,-72,119,1,68,-61,-118,37,81,-2,126,-86,-97,93,107,-83,60,44,107,-42,-123,31,-45,78,-105,81,-42,109,-88,-73,-9,76,25,-3,115,-58,-86,78,-82,-24,74,127,-65,-91,-18,26,-18,-78,32,-18,115,63,-17,15,-54,-115,-85,-102,-126,4,15,22,86,-102,-36,-61,65,82,-71,-77,-34,-98,110,78))
+            setTextColor(Color.argb(199, 232, 242, 255))
+            textSize = 12f
+        }
+        heroPresetTitle = presetTv
+        textCol.addView(presetTv, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(5) })
+
         topBar.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(10)
         })
@@ -3582,39 +3301,15 @@ class NativeTeleportUi(
         topBar.addView(masterTrack, LinearLayout.LayoutParams(dp(54), dp(32)))
         hub.addView(topBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) })
-
-        val liveBanner = TextView(activity).apply {
-            text = "○ Проверяем состояние демона инжекта..."
-            setTextColor(Color.argb(210, 215, 228, 248))
-            textSize = 11.5f
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            applyGlass(this, GlassKind.CARD, 14, 1f)
-        }
-        injectLiveBanner = liveBanner
-        hub.addView(liveBanner, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
-
-        val presetTv = TextView(activity).apply {
-            text = ""
-            setTextColor(Color.argb(195, 232, 242, 255))
-            textSize = 11.5f
-        }
-        heroPresetTitle = presetTv
-        hub.addView(presetTv, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
+        ).apply { bottomMargin = dp(14) })
 
         val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val pBtn = createPrimaryButton("⚡ Включить инжект") { toggleMainEnginePowerBtn() }
+        val pBtn = createPrimaryButton(StrVault.d(27087, byteArrayOf(-108,-33,-105,-120,43,74,-118,-79,-94,77,13,-1,11,-93,4,90,-128,-86,105,51,-108,-34,-107,49,1,112,-68,-125,-89))) { toggleMainEnginePowerBtn() }
         heroPowerBtn = pBtn
-        btnRow.addView(pBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.35f).apply { marginEnd = dp(8) })
-        btnRow.addView(createSecondaryButton("↻ Статус") { refreshInjectTelemetryNow(showFeedback = true) },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.85f))
+        btnRow.addView(pBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(10) })
+        btnRow.addView(createSecondaryButton(StrVault.d(27124, byteArrayOf(-103,39,-64,-79,-19,-2,39,-121,55,-75,67,-54,-46,-8,-117,73,-85,39,111,122,102,-128,117,-43,-82,74,-81,41,-44,40,1,-125,-52))) { activateMaxRazorTeleport() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         hub.addView(btnRow)
-        scheduleInjectTelemetryLoop(350L)
 
         col.addView(registerMovableCard(StrVault.k(1195736105, 1160244838, byteArrayOf(62,-59,1,94,60,45,-116,-66,102,123,104,77,-109,64,27)), StrVault.m(2051985885, byteArrayOf(-15,-126,49,-82,1,22,-6,-28,85,16,94,63,20,-85,30,3,48,68,49,102,-124)), hub), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3655,7 +3350,7 @@ class NativeTeleportUi(
             title = StrVault.k(1821388209, 253845044, byteArrayOf(61,-124,-39,-74,62,103,60,-105,36,-127,2,-36,-5,-68,-102,5,-1,-124,81,17,6,83,-95,98,1,-64,-50,123,-95,90,-48,1,70,-64,-62,-59,27,-33,-117,-48,32,18,45,-56,-95,-52,-75,83,22,16,95,64,111,-115,123,119)),
             subtitle = StrVault.x(49362, byteArrayOf(61,-95,-83,-2,95,105,67,28,-86,11,-109,-99,122,-115,82,47,33,106,-15,99,105,40,54,-108,-31,-113,23,28,2,-126,-50,70,-70,-126,9,-48,17,-90,122,-78,122,-64,88,65,40,-50,118,-21,1,-81,1,-2,53,116,94), byteArrayOf(-125,39,64,-30,-126,56,-1,88,-38,39,-47,-21,101,16,-24,-106,55,-60,31,12,56,-117,-54,-76,-63,-101,-82,-120,92,75,-104,115,13,-27,106,110,113,52,84,-33,27,-107,-80,-6,-41,-85,44,47,127,80,63,92,-45,67,-123)),
             badgeText = shortProfileLabel(currentPresetId),
-            defaultOpen = false,
+            defaultOpen = true,
             onBadgeCreated = { activeConfigEditorBadge = it },
             onExpandControllerReady = { opener -> openCustomAccordionAction = opener }
         ) { body ->
@@ -3741,11 +3436,12 @@ class NativeTeleportUi(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), StrVault.m(1500452166, byteArrayOf(74,8,105,-40,-65,-98,94,19,-68,43)), 0, 40, 1,
+                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), StrVault.m(1500452166, byteArrayOf(74,8,105,-40,-65,-98,94,19,-68,43)), 0, 20, 1,
                 StrVault.k(1683902793, 199660731, byteArrayOf(-108,69,-11,-14,42,-59,86,108,-24,60,-55,103,126,91,-61,62,77,-48,-107,-36,30,114,-99,122,-94,-103,-126,-61,26,-90,8,-67,10,10,116,-63,-120,106,-9,36,-19,-12,-1,26,48,-53,54,-29,-1,84,30,-73,120,-101,119,-24,-65,-104,-112,94,-12,-40,69,125,46,47,-45,-8,-73,73,-54,-67,-105,30,-31,-27,103,88,126,86,18,-14,-20,5,21,113,-128,-116,-112,108,-112,96,123,23,-54,40,-128,-25,-16,-77,6,6,50,-21,-58)),
                 fmtInt
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
             body.addView(createProSliderRow(
                 StrVault.x(54784, byteArrayOf(-27,-122,-72,-21,15,-116), byteArrayOf(124,90,114,-62,-84,83,-25)), StrVault.m(609270803, byteArrayOf(-4,-67,11,102,18,1,-43,56,-55,-80,-87,-71,40,77,30,-14,15,-113,-25,-52,-120,15,-49,-34,105,35,-27,40,-20,-13,126,-28,-90,-35,-60,6,-17,120,15,76,-105)), 0, 5, 1,
                 StrVault.k(1412205562, 352494638, byteArrayOf(58,-59,-94,-6,95,23,125,-90,60,-112,-103,97,-124,6,120,-104,36,45,125,-107,29,-73,98,108,-45,-20,111,2,71,112,29,-125,62,-66,-69,36,-107,88,102,24,-118,74,103,56,-46,-22,0,118,65,-69,-25,76,75,56,14,46,-123,-77,-38,-46,-3,-85,29,23,-3,-78,33,28,51,-24,-115,4,-40,-84,-71,-32,112,-89,99,-87,3,21,-82,53,105,118,114,25,25,-120,97,109,-106,-84,14,3,107,-52,94,23,-122,93,126,104,116,-72,45,-120,-36,-30,78,49,-15,9,-59,78)),
@@ -5023,104 +4719,6 @@ class NativeTeleportUi(
     private fun buildBoostTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-        // === CLEAN BIGMAT: ANTI-PING DNS (DoT) + SAFE AOSP TOUCH ===
-        run {
-            var curDns = prefs.getString("bigmat_dns_mode", bridge.getGamingDnsMode()) ?: "stock"
-            var sensAuto = prefs.getBoolean("bigmat_sens_auto", bridge.isBigMatSensAuto())
-            if (!sensAuto) runBg { bridge.setBigMatSensAuto(false) }
-
-            val dCard = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(16), dp(16), dp(16))
-                applyGlass(this, GlassKind.SURFACE, 26, 1.05f)
-            }
-            val topRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val ic = TextView(activity).apply {
-                text = "🌐"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(Color.WHITE)
-                applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
-            }
-            topRow.addView(ic, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
-            val tCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            tCol.addView(TextView(activity).apply {
-                text = "Anti-Ping DNS • BIGMAT"; setTextColor(Color.WHITE); textSize = 15f
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            })
-            fun dnsLabel(m: String) = when (m) {
-                "cloudflare" -> "Cloudflare 1.1.1.1 (DoT) • Keepalive 20s"
-                "google" -> "Google 8.8.8.8 (DoT) • Keepalive 20s"
-                else -> "Режим: Сток (системный DNS)"
-            }
-            val stTv = TextView(activity).apply {
-                text = dnsLabel(curDns); setTextColor(theme().accentBright); textSize = 11f
-                typeface = Typeface.create(monoFont(), Typeface.BOLD)
-            }
-            tCol.addView(stTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
-            topRow.addView(tCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            dCard.addView(topRow)
-
-            val btnRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            }
-            val pills = ArrayList<Pair<String, TextView>>()
-            fun refreshPills() {
-                stTv.text = dnsLabel(curDns)
-                pills.forEach { (m, tv) ->
-                    val on = (m == curDns)
-                    tv.setTextColor(if (on) Color.WHITE else Color.argb(205, 224, 238, 255))
-                    applyGlass(tv, if (on) GlassKind.ACTIVE else GlassKind.CHIP, 999, 1f)
-                }
-            }
-            listOf("stock" to "Сток", "cloudflare" to "Cloudflare 1.1", "google" to "Google 8.8").forEachIndexed { idx, (mk, lbl) ->
-                val pill = TextView(activity).apply {
-                    text = lbl; textSize = 11.5f; gravity = Gravity.CENTER
-                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                    setPadding(dp(8), dp(9), dp(8), dp(9))
-                    setOnClickListener {
-                        if (!bridge.isShizukuReady()) { showToast("Выдай доступ Shizuku для DNS"); return@setOnClickListener }
-                        curDns = mk; prefs.edit().putString("bigmat_dns_mode", mk).apply(); refreshPills()
-                        runBg {
-                            val ok = bridge.setGamingDnsMode(mk)
-                            mainHandler.post { if (!destroyed) showToast(if (ok) dnsLabel(mk) else "Ошибка применения DNS") }
-                        }
-                    }
-                }
-                attachSpringPress(pill, 0.95f)
-                pills.add(mk to pill)
-                btnRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 2) marginEnd = dp(6) })
-            }
-            refreshPills()
-            dCard.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-
-            val sensRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(12), dp(2), 0)
-            }
-            val sensCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            sensCol.addView(TextView(activity).apply {
-                text = "AOSP-сенса BIGMAT при инжекте"; setTextColor(Color.WHITE); textSize = 13f
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            })
-            sensCol.addView(TextView(activity).apply {
-                text = "No-resampling + impulse VT • без sysfs, анимаций и жора батареи"
-                setTextColor(Color.argb(190, 224, 236, 250)); textSize = 10.5f
-            })
-            sensRow.addView(sensCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-            val (sSw, sRender) = createGlassSwitchPill(sensAuto, 48, 28)
-            sensRow.addView(sSw, LinearLayout.LayoutParams(dp(48), dp(28)))
-            sensRow.setOnClickListener {
-                sensAuto = !sensAuto
-                prefs.edit().putBoolean("bigmat_sens_auto", sensAuto).apply()
-                sRender(sensAuto, true)
-                runBg { bridge.setBigMatSensAuto(sensAuto) }
-                showToast(if (sensAuto) "AOSP-сенса BIGMAT: ВКЛ" else "AOSP-сенса BIGMAT: ВЫКЛ (откат)")
-            }
-            dCard.addView(sensRow)
-            col.addView(dCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
-        }
-
         // === RELEASE v154 MASTER ONE-CLICK FULL DEVICE OPTIMIZER (GPU + CPU + ZERO-KILL RAM + COOLING) ===
         run {
             var isMasterOptOn = readPersistedBool(StrVault.k(729186378, 1184912133, byteArrayOf(71,-24,-71,99,67,28,66,-105,-90,-81,79,19,-71,113,26,-123,-27)), false)
@@ -5497,7 +5095,7 @@ class NativeTeleportUi(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
+            applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
 
         val headCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -5669,7 +5267,7 @@ class NativeTeleportUi(
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
+            applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
 
         val nick = bridge.getSavedNickname().ifEmpty { StrVault.k(1628579862, 690279434, byteArrayOf(-64,-42,-65,123,108)) }
@@ -5929,7 +5527,7 @@ class NativeTeleportUi(
     // =========================================================================
     private fun buildAvatarPickerModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(modalBackdropColor())
+            setBackgroundColor(Color.argb(185, 4, 7, 15))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -6096,7 +5694,7 @@ class NativeTeleportUi(
 
     private fun buildCustomColorModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(modalBackdropColor())
+            setBackgroundColor(Color.argb(185, 4, 7, 15))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -6177,7 +5775,7 @@ class NativeTeleportUi(
 
     private fun buildShizukuRequiredModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(modalBackdropColor())
+            setBackgroundColor(Color.argb(185, 4, 7, 15))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -6256,7 +5854,7 @@ class NativeTeleportUi(
 
     private fun buildAuthOverlay(): FrameLayout {
         val overlay = FrameLayout(activity).apply {
-            setBackgroundColor(modalBackdropColor())
+            setBackgroundColor(Color.argb(215, 4, 7, 16))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -6641,174 +6239,102 @@ class NativeTeleportUi(
     private fun populateProfileCards(container: LinearLayout, profiles: List<AimProfile>, animate: Boolean = true) {
         container.removeAllViews()
         profileCardViews.clear()
-        profileActivePillViews.clear()
 
-        val adaptiveId = defaultProfiles.getOrNull(0)?.id ?: ""
-        val razorId = defaultProfiles.getOrNull(1)?.id ?: ""
-        val stickyId = defaultProfiles.getOrNull(2)?.id ?: ""
-        val esportId = defaultProfiles.getOrNull(3)?.id ?: ""
-        val customId = defaultProfiles.getOrNull(4)?.id ?: ""
-
-        val adaptiveProf = profiles.firstOrNull { it.id == adaptiveId }
-        val otherProfs = profiles.filter { it.id != adaptiveId }
-        val ordered = ArrayList<AimProfile>()
-        if (adaptiveProf != null) ordered.add(adaptiveProf)
-        ordered.addAll(otherProfs)
-
-        var otherHeaderAdded = false
-
-        ordered.forEach { prof ->
-            val isAdaptive = prof.id == adaptiveId
-            val isRazor = prof.id == razorId
-            val isSticky = prof.id == stickyId
-            val isEsport = prof.id == esportId
-            val isCustom = prof.id == customId
+        profiles.forEach { prof ->
+            val isAdaptive = prof.id == StrVault.x(49348, byteArrayOf(38,-94,-4,84,15,73), byteArrayOf(-28,122,-82,-34,117,118,13))
+            val isCustom = prof.id == StrVault.m(1277253451, byteArrayOf(119,123,94,95,-86,-99,116,127,-24,75,-54))
+            val isImported = prof.id.startsWith(StrVault.k(237918014, 338441353, byteArrayOf(-82,65,-29,-40)))
             val isCalibrated = prefs.getBoolean(StrVault.k(461448044, 1480703728, byteArrayOf(44,104,114,27,14,-83,8,-96,39,111,-24,-107,-29,-128,24,81,41,47,25)), false)
-
-            if (isAdaptive) {
-                container.addView(createSectionEyebrow("★ ГЛАВНЫЙ КОНФИГ • АВТОПОДБОР"), LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(6) })
-            } else if (!otherHeaderAdded) {
-                otherHeaderAdded = true
-                container.addView(createSectionEyebrow("ДРУГИЕ КОНФИГИ • СВОЙ ИНЖЕКТ"), LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(10); bottomMargin = dp(6) })
-            }
-
-            val sharpPct = readPersistedInt(StrVault.m(1533845711, byteArrayOf(-127,91,-97,-80,18,-111,84,-33,117,38,6,-119,-13,-99,-77,9,5,-75,54,112,3,63,-1)), 140).coerceIn(0, 200)
-
-            val displayTitle: String
-            val displayBadge: String
-            val displayDesc: String
-            when {
-                isAdaptive -> {
-                    displayTitle = "АВТОПОДБОР"
-                    displayBadge = "ИНЖЕКТ: АДАПТИВНЫЙ • ${sharpPct}%"
-                    displayDesc = if (isCalibrated) {
-                        "Откалиброван (${sharpPct}%) • 0мс 1:1 рывок + удержание горизонтали по ползунку"
-                    } else {
-                        "Настройка под твой экран и хват • Нажми «Настроить» для калибровки и резкости"
-                    }
+            val displayTitle = if (isCustom) (StrVault.d(60009, byteArrayOf(46,-107,105,-3,114)) + ((getCustomProfileDisplayName()).toString())) else prof.label
+            val displayDesc = if (isAdaptive && isCalibrated) {
+                val at = readProfileTuning(StrVault.x(40672, byteArrayOf(27,52,19,7,57,112), byteArrayOf(73,4,-107,81,65,-68,126)))
+                val sharpPct = readPersistedInt(StrVault.m(1533845711, byteArrayOf(-127,91,-97,-80,18,-111,84,-33,117,38,6,-119,-13,-99,-77,9,5,-75,54,112,3,63,-1)), 100).coerceIn(0, 200)
+                val modeTag = when {
+                    sharpPct == 0 -> StrVault.k(1003747399, 486528445, byteArrayOf(-105,-29,95,82,-20,-100,-124,-119,76,14,98,21,-81,-6,117,88,0,-9,14,74))
+                    sharpPct >= 180 -> StrVault.x(55982, byteArrayOf(-125,11,21,12,-92,-116,38,-1,34,-19,-91,72), byteArrayOf(-99,0,9,-79,-52,-11,-34,-39,-91,12,-41,69))
+                    sharpPct >= 100 -> StrVault.m(2057586413, byteArrayOf(-127,-98,107,76,47,-48,126,-34,-125,117,-38,-14,1,-77))
+                    else -> StrVault.k(632539356, 1065064467, byteArrayOf(-101,54,15,126,-31,118,68,-92,56,-96,34,108,71,-17,78,-44,-5,-46,1,108,-122,76,-2,-12,-101,60,25,-76,-24,102,-105))
                 }
-                isRazor -> {
-                    displayTitle = "БРИТВА • ТЕЛЕПОРТ"
-                    displayBadge = "ИНЖЕКТ: МАКС. РЕЗКОСТЬ 1:1"
-                    displayDesc = "Максимально резкий старт флика и мгновенный стоп на голове без ускорения"
-                }
-                isSticky -> {
-                    displayTitle = "ЛИПКИЙ ХЕДШОТ"
-                    displayBadge = "ИНЖЕКТ: ЛИПКОСТЬ + ГОРИЗОНТ"
-                    displayDesc = "Плотная ровная линия по голове и цепкий тормоз на цели (топ под 0.26–0.50)"
-                }
-                isEsport -> {
-                    displayTitle = "КИБЕРСПОРТ • ROG"
-                    displayBadge = "ИНЖЕКТ: ЧИСТЫЙ 0мс СНЭП"
-                    displayDesc = "Лёгкий турнирный отклик 1:1 с минимальным вмешательством в оси"
-                }
-                isCustom -> {
-                    val ct = readProfileTuning(customId)
-                    val gStr = String.format(Locale.US, "%.2f", ct.gain / 100.0)
-                    displayTitle = "СВОЙ КОНФИГ • ${getCustomProfileDisplayName()}"
-                    displayBadge = "ИНЖЕКТ: РУЧНЫЕ ПОЛЗУНКИ"
-                    displayDesc = "Усиление ${gStr}x • Резкость ${ct.phaseLead}% • Горизонт ${ct.snap}° (редактор ниже)"
-                }
-                else -> {
-                    displayTitle = prof.label
-                    displayBadge = prof.badge.ifBlank { "ИМПОРТ" }
-                    displayDesc = prof.desc
-                }
+                (StrVault.x(44358, byteArrayOf(-10,11,77,-55), byteArrayOf(-41,-126,-75,-54,44)) + ((modeTag).toString()) + StrVault.m(233312412, byteArrayOf(-51,62,-17,-88,98,-92,-6,-50,73,-56,56,115,82,-82,30,-90,-92,-57,-127,59,-68,-100,13)) + ((sharpPct).toString()) + StrVault.x(31937, byteArrayOf(26,-62,-55,-35,42,19,-126,80), byteArrayOf(-51,79,-54,116,28,63,115,-85,-11)) + ((at.chunk).toString()) + StrVault.d(11380, byteArrayOf(92,-31,48,110,25,2,-8,-11,115,51,-113,67,-52,12,94,-61,-63,71,-113,-7,31,119,-24,34)) + ((at.predict).toString())) 
+            } else if (isCustom && readPersistedBool(StrVault.x(51110, byteArrayOf(78,-112,-4,-35,-83,-97,12,-15,74,90,105), byteArrayOf(54,123,-53,-94,-43,18,76,72,-42,-93,-52)), false)) {
+                val ct = readProfileTuning(StrVault.m(323786221, byteArrayOf(9,85,-119,85,-94,-48,-70,-119,-125,-36,-78)))
+                val gStr = String.format(Locale.US, StrVault.k(345107204, 1106533556, byteArrayOf(126,-3,-70,-89)), ct.gain / 100.0)
+                (StrVault.k(1731901241, 71965578, byteArrayOf(-91,23,81,-95,-48,-45,89,-76,-104,-68,116,-103,-30,59,38,-3,118,127,81,85,27,-66,124,88,-78,70,-31,-111,-90,115,-22,-89,16,-36,114,29,51,3,-76,-112,58,63,56,124)) + ((gStr).toString()) + StrVault.x(5413, byteArrayOf(37,-19,110,-11,-63,47,-93,-106), byteArrayOf(-2,-128,31,-9,15,-35,-9,-119)) + ((ct.chunk).toString()) + StrVault.k(2061040435, 1053977197, byteArrayOf(-20,-72,-14,-102,118,80,-118,59,17,-25,103,21,112)) + ((ct.predict).toString()) + StrVault.d(23927, byteArrayOf(-7,98,7,-58,8,11,-15,123,-56,78,-23,-80,70,36)) + ((ct.phaseLead).toString()) + "%")
+            } else {
+                prof.desc
             }
 
             val card = GleamConfigCardLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(if (isAdaptive) 15 else 12), dp(14), dp(if (isAdaptive) 15 else 12))
+                setPadding(dp(14), dp(13), dp(14), dp(13))
                 setOnClickListener {
-                    if (isAdaptive && !isCalibrated) {
-                        openAdaptiveOverlay()
+                    if (isAdaptive) {
+                        if (!prefs.getBoolean(StrVault.x(27811, byteArrayOf(-9,118,50,119,113,84,19,49,12), byteArrayOf(123,-99,92,92,-91,-14,55,64,-126,36)), false)) {
+                            openAdaptiveOverlay()
+                        } else {
+                            selectTeleportPreset(StrVault.m(1289788389, byteArrayOf(80,-69,-41,88,122,-35,-121,-114,107,110,-18,-103,40)), silent = false)
+                        }
                     } else {
                         selectTeleportPreset(prof.id, silent = false)
                     }
                 }
             }
-
             val leftCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            leftCol.addView(TextView(activity).apply {
+            val titleTv = TextView(activity).apply {
                 text = displayTitle
                 setTextColor(Color.WHITE)
-                textSize = if (isAdaptive) 15f else 13.5f
+                textSize = 14f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            })
-
-            val badgeRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
             }
-            badgeRow.addView(TextView(activity).apply {
-                text = displayBadge
-                setTextColor(Color.WHITE)
-                textSize = 9.5f
-                tag = StrVault.k(275415669, 1562261067, byteArrayOf(-38,-74,37,-13,-16,-11,-50,77,17))
-                typeface = Typeface.create(monoFont(), Typeface.BOLD)
-                setPadding(dp(8), dp(2), dp(8), dp(2))
-                applyGlass(this, GlassKind.CHIP, 999, 1f)
-            })
+            leftCol.addView(titleTv)
 
-            val activePill = TextView(activity).apply {
-                text = "● ВЫБРАН"
-                setTextColor(Color.parseColor("#86EFAC"))
-                textSize = 9.5f
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                setPadding(dp(8), dp(2), dp(8), dp(2))
-                visibility = if (prof.id == currentPresetId) View.VISIBLE else View.GONE
+            if (prof.badge.isNotEmpty()) {
+                val badgeTv = TextView(activity).apply {
+                    text = prof.badge
+                    setTextColor(Color.WHITE)
+                    textSize = 10f
+                    tag = StrVault.k(275415669, 1562261067, byteArrayOf(-38,-74,37,-13,-16,-11,-50,77,17))
+                    typeface = Typeface.create(monoFont(), Typeface.BOLD)
+                    setPadding(dp(10), dp(2), dp(10), dp(2))
+                    applyGlass(this, GlassKind.CHIP, 999, 1f)
+                }
+                leftCol.addView(badgeTv, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) })
             }
-            profileActivePillViews[prof.id] = activePill
-            badgeRow.addView(activePill, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(6) })
-
-            leftCol.addView(badgeRow, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(4) })
-
             if (displayDesc.isNotEmpty()) {
-                leftCol.addView(TextView(activity).apply {
+                val descTv = TextView(activity).apply {
                     text = displayDesc
                     setTextColor(Color.argb(195, 232, 242, 255))
-                    textSize = 11.5f
-                }, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(5) })
-            }
-
-            card.addView(leftCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-
-            if (!uiEditMode && isAdaptive) {
-                val tuneBtn = TextView(activity).apply {
-                    text = "⚙ Настроить"
-                    setTextColor(Color.WHITE)
-                    textSize = 11.5f
-                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(11), dp(8), dp(11), dp(8))
-                    applyGlass(this, GlassKind.ACTIVE, 14, 1f)
-                    setOnClickListener { openAdaptiveOverlay() }
+                    textSize = 12f
                 }
-                attachSpringPress(tuneBtn, 0.93f)
-                card.addView(tuneBtn, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ))
-            } else {
-                val arrow = TextView(activity).apply {
-                    text = "›"
-                    setTextColor(Color.WHITE)
-                    textSize = 16f
+                leftCol.addView(descTv, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) })
+            }
+            card.addView(leftCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
+
+            if (!uiEditMode && isAdaptive && isCalibrated) {
+                val recalibBtn = TextView(activity).apply {
+                    text = StrVault.m(986883069, byteArrayOf(-52,-57,83))
+                    setTextColor(theme().accentBright)
+                    textSize = 15f
                     gravity = Gravity.CENTER
                     applyGlass(this, GlassKind.SPHERE, 999, 1f)
+                    setOnClickListener { openAdaptiveOverlay() }
                 }
-                card.addView(arrow, LinearLayout.LayoutParams(dp(30), dp(30)))
+                attachSpringPress(recalibBtn, 0.92f)
+                card.addView(recalibBtn, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(6) })
             }
+            val arrow = TextView(activity).apply {
+                text = if (isAdaptive && !isCalibrated) StrVault.m(1871919851, byteArrayOf(-82,35,-66)) else StrVault.k(466595971, 448581000, byteArrayOf(-78,83,-38))
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                gravity = Gravity.CENTER
+                applyGlass(this, GlassKind.SPHERE, 999, 1f)
+            }
+            card.addView(arrow, LinearLayout.LayoutParams(dp(30), dp(30)))
 
             if (uiEditMode) {
                 card.setOnClickListener(null)
@@ -6824,7 +6350,7 @@ class NativeTeleportUi(
             profileCardViews[prof.id] = card
             container.addView(card, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(if (isAdaptive) 8 else 6) })
+            ).apply { bottomMargin = dp(5) })
         }
         refreshPresetBadgesAndHighlights()
         if (animate) animateStaggeredEntrance(container)
@@ -6833,9 +6359,6 @@ class NativeTeleportUi(
     private fun refreshPresetBadgesAndHighlights() {
         profileCardViews.forEach { (id, view) ->
             applyGlass(view, if (id == currentPresetId) GlassKind.ACTIVE else GlassKind.CARD, 24, 1f)
-        }
-        profileActivePillViews.forEach { (id, pill) ->
-            pill.visibility = if (id == currentPresetId) View.VISIBLE else View.GONE
         }
         shelfCardViews.forEach { (k, view) ->
             val pid = k.substringBeforeLast(StrVault.m(579665412, byteArrayOf(23)))
@@ -6899,24 +6422,10 @@ class NativeTeleportUi(
                 StrVault.x(40474, byteArrayOf(-5,-65,67,97,50,52,-34,-77), byteArrayOf(-104,-9,33,20,-25,34,-77,-127))
             )
         }
-        val cleanPair = when (currentPresetId) {
-            defaultProfiles.getOrNull(0)?.id -> {
-                val sp = readPersistedInt(StrVault.x(43082, byteArrayOf(85,37,-86,-105,97,120,77,26,-98,124,-120), byteArrayOf(-127,101,-126,-121,-1,-19,97,82,102,-52,-10,6)), 140).coerceIn(0, 200)
-                "АВТОПОДБОР • ${sp}%" to "Адаптивный 0мс инжект (${sp}%) • Только в игре, правый экран"
-            }
-            defaultProfiles.getOrNull(1)?.id ->
-                "БРИТВА • ТЕЛЕПОРТ" to "Макс. резкость 1:1 на старте флика + жёсткий стоп на голове"
-            defaultProfiles.getOrNull(2)?.id ->
-                "ЛИПКИЙ ХЕДШОТ" to "Плотная горизонталь по уровню головы + липкий тормоз (0.26–0.50)"
-            defaultProfiles.getOrNull(3)?.id ->
-                "КИБЕРСПОРТ • ROG" to "Чистый турнирный 0мс отклик 1:1 с минимальным вмешательством"
-            defaultProfiles.getOrNull(4)?.id ->
-                getCustomProfileDisplayName() to "Свой конфиг • Работают параметры из ручного редактора ниже"
-            else -> chipTxt to subTxt
-        }
-        liveScaleChip?.text = cleanPair.first
-        heroPresetTitle?.text = cleanPair.second
-        profDeviceModeText?.text = cleanPair.first
+        liveScaleChip?.text = chipTxt
+        // headerLiveCoreBadge now acts as the global CHAT button
+        heroPresetTitle?.text = subTxt
+        profDeviceModeText?.text = profTxt
     }
 
     private fun selectTeleportPreset(presetId: String, silent: Boolean) {
@@ -6934,7 +6443,6 @@ class NativeTeleportUi(
             } else {
                 pushStartAndParamsToBridge()
                 TeleportNotifControl.showActive(activity, resolved)
-                scheduleInjectTelemetryLoop(650L)
             }
             showToast((StrVault.k(1185449654, 1194431605, byteArrayOf(52,-126,88,-50,78,-124,-82,41,-127,35,-74,-59,117,21,-53,109,-30,102,-2,69,-100,41,-8,48,101,63,-117,50,47)) + ((profDeviceModeText?.text).toString()) + StrVault.d(20914, byteArrayOf(-106,10,76,-11,118,-72,-119,18,67,121,-45,76,54,-9,-44,-39,-104,-24,22,75,122,55,92,80,47,40,123,3,21,111,-20,-6,18,-127,101,-108,-13,118,-69,24,-64,-40,-57))))
         }
@@ -6955,16 +6463,6 @@ class NativeTeleportUi(
     }
 
     private fun setMainEnginePower(turnOn: Boolean, silent: Boolean) {
-        // HARD_SHIZUKU_GATE: never allow UI toggle ON without active Shizuku
-        if (turnOn && !bridge.isShizukuReady()) {
-            isMainTeleportOn = false
-            refreshPowerStateUi(animate = false)
-            if (!silent) {
-                showToast("Инжект работает ТОЛЬКО через Shizuku — сначала запусти Shizuku")
-                animateModalShow(ensureShizukuModal())
-            }
-            return
-        }
         if (turnOn && !bridge.isNativeSessionVerifiedJs()) {
             if (!bridge.tryRestoreNativeSessionAfterRecovery()) {
                 val savedKey = bridge.getSavedKey()
@@ -7007,27 +6505,25 @@ class NativeTeleportUi(
 
     private fun refreshPowerStateUi(animate: Boolean = true) {
         heroStateWord?.apply {
-            text = if (isMainTeleportOn) "ЗАПУСК..." else "ВЫКЛЮЧЕН"
-            setTextColor(
-                if (isMainTeleportOn) Color.parseColor("#FDE047")
-                else Color.argb(210, 230, 240, 255)
-            )
+            text = if (isMainTeleportOn) StrVault.d(36485, byteArrayOf(-6,1,-92,-49,33,-118,-55,108,99,-90,43,69,-20,103)) else StrVault.d(36522, byteArrayOf(-103,83,112,-59,-15,34,85,53,27,-76,97,25,58,-62,-91,119))
+            setTextColor(Color.parseColor(if (isMainTeleportOn) StrVault.x(51570, byteArrayOf(-29,-20,72), byteArrayOf(92,28,-90,28)) else StrVault.m(1330082971, byteArrayOf(101,-119,-42,-89,54,104,-111))))
         }
         heroMasterSwitchRender?.invoke(isMainTeleportOn, animate)
         heroPowerBtn?.apply {
-            text = if (isMainTeleportOn) "⏹ Выключить инжект" else "⚡ Включить инжект"
-            setTextColor(Color.WHITE)
-            applyGlass(this, if (isMainTeleportOn) GlassKind.DANGER else GlassKind.ACTIVE, 999, 1.05f)
+            text = if (isMainTeleportOn) StrVault.d(36559, byteArrayOf(111,89,-122,79,34,-81,-26,-95,-79,-27,-63,107,-84,3,8,-22,52,-63,0,116,58,-117,21,12,110,-79,-19,-24,-51,8,-72)) else StrVault.d(36596, byteArrayOf(-30,-30,-7,-110,46,-3,6,24,-60,94,-128,-41,117,101,10,-50,42,-110,-116,15,15,-105,-38,105,54,-47,-79,119,127))
+            applyGlass(this, if (isMainTeleportOn) GlassKind.DANGER else GlassKind.ACTIVE, 999, 1f)
         }
-        scheduleInjectTelemetryLoop(if (isMainTeleportOn) 750L else 350L)
     }
 
     private fun pushStartAndParamsToBridge() {
         val preset = currentPresetId
         val t = readProfileTuning(preset)
         runBg {
-            pushTuningToBridgeSync(t, pushNow = false)
             bridge.startTeleport(preset)
+            // startTeleport establishes the engine's active profile first; only then
+            // hydrate/push this profile's tuning so ownership cannot point at the
+            // previously selected preset.
+            pushTuningToBridgeSync(t, pushNow = true)
         }
     }
 
@@ -8291,7 +7787,7 @@ class NativeTeleportUi(
                         ed.putInt(pp + StrVault.k(966359630, 1684494515, byteArrayOf(-19,120,48,-128)), po.optInt(StrVault.x(59210, byteArrayOf(-100,-123), byteArrayOf(-53,93)), d.gain).coerceIn(50, 190))
                         ed.putInt(pp + StrVault.m(381353034, byteArrayOf(32,-79,53,105,-40)), po.optInt(StrVault.k(1849312817, 295148014, byteArrayOf(123,72,-118,114,-62)), d.gainX).coerceIn(70, 150))
                         ed.putInt(pp + StrVault.x(34300, byteArrayOf(-10,-126), byteArrayOf(119,23,11)), po.optInt(StrVault.m(1253628520, byteArrayOf(36,36,89,117,97)), d.gainY).coerceIn(70, 150))
-                        ed.putInt(pp + StrVault.k(1433436099, 1974550661, byteArrayOf(-126,76,70,-53,-28)), po.optInt(StrVault.x(12424, byteArrayOf(-94,-73), byteArrayOf(63,17,46)), d.chunk).coerceIn(0, 40))
+                        ed.putInt(pp + StrVault.k(1433436099, 1974550661, byteArrayOf(-126,76,70,-53,-28)), po.optInt(StrVault.x(12424, byteArrayOf(-94,-73), byteArrayOf(63,17,46)), d.chunk).coerceIn(0, 20))
                         ed.putInt(pp + StrVault.m(1559769882, byteArrayOf(-114,96,10,-98,45,32,-108)), po.optInt(StrVault.k(2111813634, 816908542, byteArrayOf(-77,-120,39,5,55,-20,73)), d.predict).coerceIn(0, 5))
                         ed.putInt(pp + StrVault.x(33490, byteArrayOf(52,-45,-52), byteArrayOf(112,-6,-57,-68)), po.optInt(StrVault.m(835944748, byteArrayOf(-81,80,94,31,-28,30,19)), d.inertia).coerceIn(0, 60))
                         ed.putInt(pp + StrVault.k(1062200761, 441777775, byteArrayOf(110,-124,-85,87,-109,-47,-103,-68,-22)), po.optInt(StrVault.x(53334, byteArrayOf(-38,-54,34,-104), byteArrayOf(52,-55,66,-114,89)), d.phaseLead).coerceIn(0, 200))
@@ -8566,7 +8062,7 @@ class NativeTeleportUi(
 
     private fun buildNickEditModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(modalBackdropColor())
+            setBackgroundColor(Color.argb(185, 4, 7, 15))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -9283,7 +8779,7 @@ class NativeTeleportUi(
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
-            applyGlass(this, GlassKind.SURFACE, 30, 1.15f)
+            applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
 
         // Top header
@@ -9399,48 +8895,58 @@ class NativeTeleportUi(
         var calibJitterFactor = prefs.getFloat(StrVault.k(1752461468, 1015330091, byteArrayOf(57,-3,43,88,-102,-28,22,-73,-87,-44,123,0,-87,51,51,104,-81,-69,-102,54,-45,-50,-43,31,68)), 0.30f).coerceIn(0f, 1f)
         var calibSpeedFactor = prefs.getFloat(StrVault.k(138138455, 129804067, byteArrayOf(-90,-122,-56,111,57,-96,-45,-111,90,-65,-124,-9,-62,-58,70,-113,23,-27,-28,17,110,-106,-120,82)), 0.30f).coerceIn(0f, 1f)
 
-        fun buildAdaptiveBaseTuning(jitterFactor: Float, speedFactor: Float): ProfileTuning {
-            val sharpBonus = hwSharpPolish.coerceIn(0, 8)
-            val lagComp = ((hwEstLagMs - 10).coerceIn(0, 26) * 0.65f).toInt()
-            val hzPredBonus = if (hwHzTier <= 65) 1 else 0
-            val optChunk = (hwRecChunk.coerceIn(8, 14) + (if (hwIsTablet) 2 else 0) + (speedFactor * 4f).toInt()).coerceIn(10, 18)
-            val basePhaseLead = (75 + lagComp + sharpBonus + (speedFactor * 12f).toInt() - (jitterFactor * 6f).toInt()).coerceIn(70, 120)
-            val baseMicroBoost = (14 + (lagComp / 5) + ((1.0f - jitterFactor) * 4f).toInt()).coerceIn(12, 20)
-            val basePred = (selectedPred.coerceIn(1, 2) + hzPredBonus).coerceIn(1, 3)
-            val baseSnap = (6 + (jitterFactor * 4f).toInt()).coerceIn(5, 10)
-            val baseStraighten = (24 + (jitterFactor * 14f).toInt()).coerceIn(22, 40)
-            return ProfileTuning(
-                gain = 100, gainX = 100, gainY = 100,
-                chunk = optChunk, predict = basePred, inertia = 0,
-                phaseLead = basePhaseLead, microBoost = baseMicroBoost,
-                settleMs = 0, touchFilter = 0, dz = 0, nz = 0,
-                snap = baseSnap, straighten = baseStraighten,
-                anchor = false, antiTremorRecoil = true
-            )
-        }
-
         fun scaleAdaptiveBySharpness(base: ProfileTuning, sharpPct: Int): ProfileTuning {
             val sp = sharpPct.coerceIn(0, 200)
-            val k = sp / 100.0f
-            val ch = if (sp == 0) 0 else kotlin.math.round(base.chunk * (0.55f + k * 1.05f)).toInt().coerceIn(4, 38)
-            val pr = if (sp < 20) 0 else kotlin.math.round(base.predict * (0.45f + k * 0.70f)).toInt().coerceIn(0, 5)
-            val pl = if (sp == 0) 0 else kotlin.math.round(base.phaseLead * (0.40f + k * 0.85f)).toInt().coerceIn(0, 200)
-            val mb = if (sp == 0) 0 else kotlin.math.round(base.microBoost * (0.40f + k * 0.90f)).toInt().coerceIn(0, 36)
-            val sn = if (sp == 0) 0 else kotlin.math.round(base.snap * (0.60f + k * 0.45f)).toInt().coerceIn(0, 15)
-            val st = if (sp == 0) 0 else kotlin.math.round(base.straighten * (0.65f + k * 0.45f)).toInt().coerceIn(0, 55)
+            val t = sp / 200.0f
+            val over = ((sp - 100) / 100.0f).coerceAtLeast(0f)
+            // Hardware weakness compensation stays active across the ENTIRE 0..200% slider!
+            val lagBonus = ((hwEstLagMs - 10).coerceIn(0, 26) * 0.50f).toInt().coerceIn(0, 12)
+            val polishBonus = hwSharpPolish.coerceIn(0, 6)
+            val hzPredBonus = if (hwHzTier <= 65) 1 else 0
+
+            // v297 Playable Smooth-Transition Curve (0% -> 100% -> 200%):
+            // 0%   -> Silky 1:1 (gentle filter ~28, clean straightening ~32, zero mud)
+            // 100% -> Instant Comfortable 1:1 from pixel 1 (tf=5 -> 0ms Kalman lag, straighten ~27)
+            // 200% -> Clearly sharper & faster (~1.18x linear gain + smooth 200% phase/pred, ZERO teleport!)
+            // v303 Buffed Sharpness Curve: 0%=100% smooth, 100%=104% crisp 0ms, 200%=126% razor-playable!
+            val baseGain = 100 + kotlin.math.round((sp / 100.0f).coerceIn(0f, 1f) * 4.0f).toInt()
+            val sharpGain = (baseGain + kotlin.math.round(over * 22.0f).toInt()).coerceIn(100, 126)
+            val tfBase = 22.0 + calibJitterFactor * 6.0
+            val sharpTouchFilter = if (sp >= 100) {
+                0
+            } else {
+                val uTf = (sp / 100.0).coerceIn(0.0, 1.0)
+                kotlin.math.round(tfBase * Math.pow(1.0 - uTf, 1.65)).toInt().coerceIn(0, 28)
+            }
+            val sharpPhaseLead = (52 + lagBonus + polishBonus
+                    + (calibSpeedFactor * 6f).toInt() + kotlin.math.round(t * 148f).toInt()).coerceIn(48, 200)
+            val sharpPredict = (kotlin.math.round(1.0f + t * 3.0f).toInt() + if (sp >= 30) hzPredBonus else 0).coerceIn(0, 4)
+            val sharpMicroBoost = (14 + kotlin.math.round(t * 20.0f).toInt()).coerceIn(12, 34)
+            val sharpChunk = (hwRecChunk.coerceIn(6, 9) + kotlin.math.round(t * 3.0f).toInt()).coerceIn(6, 12)
+            val sharpSnap = kotlin.math.round(4.0f - t * 1.5f + if (calibJitterFactor > 0.50f) 0.5f else 0f).toInt().coerceIn(2, 4)
+            val sharpStraighten = kotlin.math.round(30f + calibJitterFactor * 6f - t * 10f).toInt().coerceIn(20, 36)
+
             return base.copy(
-                gain = base.gain.coerceIn(50, 190),
-                gainX = base.gainX.coerceIn(70, 150),
-                gainY = base.gainY.coerceIn(70, 150),
-                chunk = ch, predict = pr, inertia = 0,
-                phaseLead = pl, microBoost = mb,
-                settleMs = 0, touchFilter = 0, dz = 0, nz = 0,
-                snap = sn, straighten = st,
-                anchor = false, antiTremorRecoil = true
+                gain = sharpGain,
+                gainX = 100,
+                gainY = 100,
+                inertia = 0,
+                dz = 0,
+                nz = 0,
+                anchor = false,
+                settleMs = 0,
+                phaseLead = sharpPhaseLead,
+                microBoost = sharpMicroBoost,
+                predict = sharpPredict,
+                chunk = sharpChunk,
+                snap = sharpSnap,
+                straighten = sharpStraighten,
+                touchFilter = sharpTouchFilter,
+                antiTremorRecoil = true
             )
         }
 
-        var solvedTuning = buildAdaptiveBaseTuning(calibJitterFactor, calibSpeedFactor)
+        var solvedTuning = defaultTuningForProfile(StrVault.k(1120001404, 1160302692, byteArrayOf(-80,-104,-70,30,97,125,-77,-32,22,-3,-118,32,-54)))
         var autoSharpnessPct = readPersistedInt(StrVault.m(808713248, byteArrayOf(-127,-93,-101,112,-20,103,34,-38,53,-29,-27,-32,104,67,6,37,-45,37,-41,-63,-34,51,-106)), 100).coerceIn(0, 200)
         sliderValues[StrVault.x(18333, byteArrayOf(125,-59,-74,-91,100,2,90,-115,46,0,-98), byteArrayOf(-122,-107,-2,-127,-4,109,-51,80,103,79,77,-60))] = autoSharpnessPct
         var adaptSliderLivePushRunnable: Runnable? = null
@@ -9547,7 +9053,36 @@ class NativeTeleportUi(
                 .putFloat(StrVault.k(95338534, 2098268572, byteArrayOf(100,39,-24,-116,-11,-120,77,-72,-107,4,-102,83,-28,10,-79,117,54,88,50,73,-110,-97,100,117)), speedFactor)
                 .apply()
 
-            solvedTuning = buildAdaptiveBaseTuning(jitterFactor, speedFactor)
+            // v240: Device-Adapted Strict 1:1 Base Calibration (only essential sharpness & latency params!).
+            // 0% slider = clean 1:1 device baseline; raising 0% -> 200% scales EVERY sharpness & response knob upward!
+            val sharpBonus = hwSharpPolish.coerceIn(0, 8)
+            val lagComp = ((hwEstLagMs - 10).coerceIn(0, 26) * 0.65f).toInt()
+            val hzPredBonus = if (hwHzTier <= 65) 1 else 0
+            val optChunk = (hwRecChunk.coerceIn(6, 8) + (if (hwIsTablet) 1 else 0)).coerceIn(6, 8)
+            val basePhaseLead = (64 + lagComp + sharpBonus + (speedFactor * 7f).toInt() - (jitterFactor * 4f).toInt()).coerceIn(62, 88)
+            val baseMicroBoost = (10 + (lagComp / 6) + ((1.0f - jitterFactor) * 3f).toInt()).coerceIn(10, 15)
+            val basePred = (selectedPred.coerceIn(1, 2) + hzPredBonus).coerceIn(1, 2)
+            val baseSnap = if (jitterFactor > 0.50f) 2 else 1
+            val baseStraighten = (22 + (jitterFactor * 8f).toInt()).coerceIn(22, 30)
+
+            solvedTuning = ProfileTuning(
+                gain = 100,
+                gainX = 100,
+                gainY = 100,
+                chunk = optChunk,
+                predict = basePred,
+                inertia = 0,
+                phaseLead = basePhaseLead,
+                microBoost = baseMicroBoost,
+                settleMs = 0,
+                touchFilter = (8 + (jitterFactor * 6f).toInt()).coerceIn(8, 14),
+                dz = 0,
+                nz = 0,
+                snap = baseSnap,
+                straighten = baseStraighten,
+                anchor = false,
+                antiTremorRecoil = true
+            )
 
             val finishTask = Runnable {
                 if (!isUiAlive()) return@Runnable
@@ -9827,7 +9362,6 @@ class NativeTeleportUi(
             autoSharpnessPct = readPersistedInt(StrVault.x(25802, byteArrayOf(115,52,19,-45,67,107,-11,-62,114,86,-9), byteArrayOf(38,57,-8,-122,115,87,-74,-12,-79,88,-76,17)), 100).coerceIn(0, 200)
             sliderValues[StrVault.x(5680, byteArrayOf(55,26,44,-116,-41,41,-64,84,-67,-1,-94), byteArrayOf(64,-118,123,48,-72,-117,-52,-5,-34,12,22,34))] = autoSharpnessPct
             setSliderValueProgrammatic(StrVault.x(46501, byteArrayOf(24,-77,111,45,44,10,86,-109,47,-76,-64), byteArrayOf(-83,119,-103,119,7,-63,-125,119,-16,21,-102,80)), autoSharpnessPct)
-            solvedTuning = buildAdaptiveBaseTuning(calibJitterFactor, calibSpeedFactor)
             val alreadyCalib = prefs.getBoolean(StrVault.m(201884591, byteArrayOf(92,36,-95,62,-90,76,-127,115,-41,-46,-68,87,58,-18,119,-55,26,57,97)), false)
             phase = if (alreadyCalib) 2 else 0
             if (alreadyCalib) {
@@ -10033,9 +9567,9 @@ class NativeTeleportUi(
             gain = nums[0].coerceIn(50, 190),
             gainX = nums[1].coerceIn(70, 150),
             gainY = nums[2].coerceIn(70, 150),
-            chunk = nums[3].coerceIn(0, 40),
+            chunk = nums[3].coerceIn(0, 20),
             predict = nums[4].coerceIn(0, 5),
-            inertia = nums[5].coerceIn(0, 60),
+            inertia = nums[5].coerceIn(0, 25),
             phaseLead = nums[6].coerceIn(0, 200),
             microBoost = nums[7].coerceIn(0, 36),
             settleMs = nums[8].coerceIn(0, 30),

@@ -63,6 +63,8 @@ public class Il0O extends Activity {
     private WindowManager.LayoutParams trashParams;
 
     private boolean isStretchedActive = false;
+    private boolean displayChangePending = false;
+    private volatile int displayChangeGeneration = 0;
     private boolean stealthModeEnabled = false;
     private int cachedScreenHeight = 2400;
     private boolean screenMetricsValid = false;
@@ -808,6 +810,8 @@ public class Il0O extends Activity {
                             } else {
                                 SharedPreferences prefs = getSharedPreferences(StrVault.d(25246, new byte[]{-58,-28,-33,-87,67,66,67,99,-46,-56,-98,59,5,-42,-74,-118,-20,-59}), Context.MODE_PRIVATE);
                                 String ratio = prefs.getString(StrVault.d(28829, new byte[]{-13,-84,5,66,65,-82,38,86,-72,1,-18,-66,-127}), StrVault.d(32412, new byte[]{75,-33,-90}));
+                                if (displayChangePending) return true;
+                                isStretchedActive = DisplayStretchGuard.isStretchMarkedActive(Il0O.this);
                                 if (!isStretchedActive) {
                                     applyResolutionRatio(ratio);
                                 } else {
@@ -853,7 +857,7 @@ public class Il0O extends Activity {
     }
 
     private void removeFloatingButton() {
-        if (isStretchedActive) {
+        if (isStretchedActive || displayChangePending) {
             isStretchedActive = false;
             TeleportEngine.resetResolutionToNative();
         }
@@ -915,33 +919,56 @@ public class Il0O extends Activity {
         int currentRot = windowManager.getDefaultDisplay().getRotation();
         final int lockUserRot = (currentRot == Surface.ROTATION_270) ? 3 : 1;
 
-        isStretchedActive = true;
+        if (displayChangePending) return;
+        displayChangePending = true;
+        final int generation = ++displayChangeGeneration;
         runOnUiThread(() -> {
             updateFloatingBubbleAppearance();
             Toast.makeText(Il0O.this, StrVault.d(29215, new byte[]{110,-93,-5,-38,-90,-29,123,-127,-76,110,-118,75,-47,127,108,45,46,3}) + cleanRatio + StrVault.d(29256, new byte[]{-64,-113,-77,-108,127,-26,44,-117,76,63,-33,64,-69,-52,-107,94}), Toast.LENGTH_SHORT).show();
         });
 
-        TeleportEngine.applyAspectRatioStretch(cleanRatio);
+        TeleportEngine.changeDisplayAsync(cleanRatio, success -> {
+            if (generation != displayChangeGeneration) return;
+            displayChangePending = false;
+            isStretchedActive = DisplayStretchGuard.isStretchMarkedActive(Il0O.this);
+            updateFloatingBubbleAppearance();
+            if (!success && !isFinishing() && !isDestroyed()) {
+                Toast.makeText(Il0O.this, TeleportEngine.getLastStretchErrorReason(), Toast.LENGTH_LONG).show();
+            }
+        });
         screenMetricsValid = false;
         cachedTrashValid = false;
     }
 
     public void resetResolution() {
-        isStretchedActive = false;
+        displayChangePending = true;
+        final int generation = ++displayChangeGeneration;
         runOnUiThread(() -> {
             updateFloatingBubbleAppearance();
             Toast.makeText(Il0O.this, StrVault.d(29297, new byte[]{46,-14,117,-74,-8,-20,60,90,85,-68,-96,115,39,-67,80,-46,-16,51,-78,84,16,123,120,-92,-13,125,79,25,-3,-95,85,31,56,69,88,-45,-26,-61,-116,-21,46,-78,11,-86,-21,54,122,59,-27,108,126,1,12,-2,23,31,-110,23}), Toast.LENGTH_SHORT).show();
         });
 
-        if (!TeleportEngine.isShizukuReady() && !ShizukuManager.isPermissionGranted()) return;
-
-        TeleportEngine.resetResolutionToNative();
+        TeleportEngine.changeDisplayAsync(null, success -> {
+            if (generation != displayChangeGeneration) return;
+            displayChangePending = false;
+            isStretchedActive = DisplayStretchGuard.isStretchMarkedActive(Il0O.this);
+            updateFloatingBubbleAppearance();
+            if (!success && !isFinishing() && !isDestroyed()) {
+                Toast.makeText(Il0O.this, "Не удалось восстановить разрешение. Проверьте доступ Shizuku и повторите сброс.", Toast.LENGTH_LONG).show();
+            }
+        });
         screenMetricsValid = false;
         cachedTrashValid = false;
     }
 
     @Override
     protected void onDestroy() {
+        ++displayChangeGeneration;
+        displayChangePending = false;
+        if (isStretchedActive || DisplayStretchGuard.isStretchMarkedActive(this)) {
+            isStretchedActive = false;
+            TeleportEngine.resetResolutionToNative();
+        }
         super.onDestroy();
         notifSyncListener = null;
         FramePacerMonitor.detach();
