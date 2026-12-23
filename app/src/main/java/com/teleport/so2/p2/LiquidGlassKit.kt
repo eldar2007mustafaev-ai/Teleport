@@ -1541,12 +1541,12 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
 
         isCapturing = true
         try {
-            bar.getLocationInWindow(barLoc)
+            bar?.getLocationInWindow(barLoc)
             val winX = barLoc[0].toFloat() + left.toFloat() + translationX
             val winY = barLoc[1].toFloat() + top.toFloat() + translationY
             bc.save()
             bc.drawColor(theme.bgDeep1)
-            bar.drawLiveBackdropAligned(
+            bar?.drawLiveBackdropAligned(
                 bc, winX, winY,
                 bw.toFloat() / w.toFloat(), bh.toFloat() / h.toFloat(),
                 fastMode = true
@@ -1613,13 +1613,13 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
             isCapturing = true
             LiveCardBackdropBlurEngine.isNavBarCapturing = true
             try {
-                bar.getLocationInWindow(barLoc)
+                bar?.getLocationInWindow(barLoc)
                 val winX = barLoc[0].toFloat() + left.toFloat() + translationX
                 val winY = barLoc[1].toFloat() + top.toFloat() + translationY
                 val node = hwBlurHolder as? HardwareBackdropBlurNode
                 val lensZoom = if (isHeld) 1.12f else 1.04f
                 node?.recordAndDraw(canvas, width, height, theme.bgDeep1, zoom = lensZoom) { rc ->
-                    bar.drawLiveBackdropAligned(rc, winX, winY, 1f, 1f, fastMode = false)
+                    bar?.drawLiveBackdropAligned(rc, winX, winY, 1f, 1f, fastMode = false)
                 }
             } catch (_: Throwable) {
             } finally {
