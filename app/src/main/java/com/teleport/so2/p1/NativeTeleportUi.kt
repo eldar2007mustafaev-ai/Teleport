@@ -1340,12 +1340,12 @@ class NativeTeleportUi(
             savePersistedStr(StrVault.k(2024331729, 51533308, byteArrayOf(50,39,-88,-33,102,-22,4,87,98,57,61,-67,89,121,56,83)), blurryGfxRenderScale.toString())
             prefs.edit().putBoolean(StrVault.x(12394, byteArrayOf(-110,9,-104,121,-37,-100,-6,64,84,-63), byteArrayOf(-25,53,39,-80,-4,-7,-58,62,116,-51,83)), true).apply()
         }
-        if (!prefs.getBoolean("tp_teleport_v317_migrated", false)) {
+        if (!prefs.getBoolean("tp_teleport_v319_migrated", false)) {
             for (pid in injectProfileIds) {
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
             savePersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 200)
-            prefs.edit().putBoolean("tp_teleport_v317_migrated", true).apply()
+            prefs.edit().putBoolean("tp_teleport_v319_migrated", true).apply()
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
@@ -1573,12 +1573,7 @@ class NativeTeleportUi(
         return if (idx >= 0) idx else 0
     }
 
-    private fun readInitialTabIdx(): Int {
-        val tabNames = listOf(StrVault.m(1864406429, byteArrayOf(1,-59,-106,-16,54,117,39)), StrVault.k(2102141100, 213410760, byteArrayOf(-117,15,87,-125,-71,110,82,-57,58)), StrVault.x(40764, byteArrayOf(52,8,15,44), byteArrayOf(59,-84,-125,-32)), StrVault.m(463848020, byteArrayOf(-68,94,-86,-114,-88,-1,-22)), StrVault.k(7328578, 2024093767, byteArrayOf(98,-9,-121,100,65,64,86,50,56,113)))
-        val raw = readPersistedStr(StrVault.x(23608, byteArrayOf(63,-37,126,0,-104,21,-121), byteArrayOf(2,-77,-126,85,-35,-96,-128,-111)), StrVault.m(611478011, byteArrayOf(-2,-116,22,-119,-104,5,81)))
-        val idx = tabNames.indexOf(raw)
-        return if (idx >= 0) idx else prefs.getInt(StrVault.k(1652886357, 819651452, byteArrayOf(-77,-18,-10,47,49,-59,-100,111)), 0).coerceIn(0, 4)
-    }
+    private fun readInitialTabIdx(): Int = 0
 
 
     private fun theme(): LiquidTheme = CYBER_THEME
@@ -7871,7 +7866,7 @@ class NativeTeleportUi(
             bridge.loadFullConfigJson().takeIf { !it.isNullOrBlank() }
         } catch (_: Throwable) { null } ?: prefs.getString(StrVault.k(2119925877, 2075570623, byteArrayOf(-32,127,-119,-36,60,-73,96,113,-109,45,-54,-75,-66,11)), "") ?: ""
 
-        isMainTeleportOn = readPersistedStr(StrVault.x(62289, byteArrayOf(13,-82,-71,0,-65,0,35,-61), byteArrayOf(-118,106,105,-33,-53,27,75,119,-12)), StrVault.m(741191344, byteArrayOf(-10,73,-35))) == StrVault.k(1877149971, 857748826, byteArrayOf(42,-92))
+        isMainTeleportOn = false
         if (raw.isBlank()) return
         try {
             val cfg = JSONObject(raw)
@@ -12111,7 +12106,7 @@ class NativeTeleportUi(
                 if (!destroyed) refreshShizukuIndicator()
             }, 400L)
         }
-        isMainTeleportOn = readPersistedStr(StrVault.k(1508377297, 830525914, byteArrayOf(-1,-40,-92,-63,27,-54,-9,68,-92,58,-120,77,47,53,98,-117,-21)), StrVault.m(172476101, byteArrayOf(-112,-78,-46))) == StrVault.m(645017963, byteArrayOf(-95,62))
+        isMainTeleportOn = false
         refreshPowerStateUi(animate = false)
         runBg {
             val wantOn = readPersistedStr(StrVault.k(1832242375, 93533546, byteArrayOf(-116,-20,87,-90,73,9,-46,-104,94,87,-67,-26,-113,-109,117,-26,-43)), StrVault.m(559257186, byteArrayOf(119,-99,-80))) == StrVault.m(2100247337, byteArrayOf(41,84))

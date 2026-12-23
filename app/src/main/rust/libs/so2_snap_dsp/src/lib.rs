@@ -59,7 +59,7 @@ pub fn process_razor_delta(
     let is_rev = sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5
         && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.25;
 
-    // STRICT 1:1 LINEAR DISTANCE (0% acceleration, 0% onset multiplier!)
+    // 100% linear 1:1 distance (0% acceleration)
     let swapped = (surface_rot & 1) == 1;
     let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.50);
     let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.50);
@@ -76,15 +76,15 @@ pub fn process_razor_delta(
     sl.last_dx = t_dx; sl.last_dy = t_dy;
     breathe_contact_aux(sl, dev, now_ms);
 
-    // REAL 1:1 QUANTIZED TELEPORT CHUNKS (18..54px @1080p, iOS chunk<10 stays smooth 1:1)
+    // Crisp 1:1 Teleport Chunks (iOS chunk<10 stays smooth; max chunk=60 -> ~46px instant jump @1080p)
     let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
     let phase_norm = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
     let short_px = ((dev.max_x - dev.min_x).min(dev.max_y - dev.min_y) as f32 / cs).max(480.0);
-    let screen_scale = clamp_f(short_px / 1080.0, 0.85, 1.40);
-    let step = (18.0 + (chunk_val - 10.0).max(0.0) * 0.72) * screen_scale * cs;
-    let min_chunk_spd = 250.0 - phase_norm * 140.0;
-    let max_hold_ms = (15.0 + phase_norm * 11.0) as i64;
-    let slowing_stop = prev_spd_s >= 220.0 && raw_spd_s < (prev_spd_s * 0.65);
+    let screen_scale = clamp_f(short_px / 1080.0, 0.85, 1.35);
+    let step = (16.0 + (chunk_val - 10.0).max(0.0) * 0.60) * screen_scale * cs;
+    let min_chunk_spd = 210.0 - phase_norm * 120.0; // 90 px/s at max phaseLead -> instant teleport on flicks
+    let max_hold_ms = (12.0 + phase_norm * 4.0) as i64; // <=16ms max hold -> zero lag feel
+    let slowing_stop = prev_spd_s >= 200.0 && raw_spd_s < (prev_spd_s * 0.70);
 
     let accum_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
     let held_ms = if sl.last_emit_ms > 0 { now_ms - sl.last_emit_ms } else { 0 };
