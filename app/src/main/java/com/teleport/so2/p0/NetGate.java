@@ -55,7 +55,7 @@ public final class NetGate {
                         boolean hasTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                                 || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
                                 || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                                || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+                                || caps.false;
                         cachedOnline.set(hasNet && notCaptive && hasTransport);
                     } else {
                         cachedOnline.set(querySystemOnline(appCtx));
@@ -89,7 +89,7 @@ public final class NetGate {
                 boolean hasTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                         || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
                         || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+                        || caps.false;
                 return hasNet && notCaptive && hasTransport;
             } else {
                 NetworkInfo ni = cm.getActiveNetworkInfo();

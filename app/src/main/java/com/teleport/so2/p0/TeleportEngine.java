@@ -506,8 +506,6 @@ public class TeleportEngine {
         if (cleanPreset.startsWith(StrVault.d(15392, new byte[]{62,21,-25,19,-121,-1,33,80,-32,110,-110,-58}))) { applyAspectRatioStretch(cleanPreset.substring(StrVault.d(18975, new byte[]{-115,-128,81,98,-30,48,91,126,-58,60,-128,-64}).length()).trim()); return; }
         if (StrVault.d(22558, new byte[]{-18,1,-77,-15,-106,-126,-117,-1,23,87,16,-64,-42,-30,-91,-3,-9,-48,66,57}).equalsIgnoreCase(cleanPreset)) { releaseBoxToFullStretch(); return; }
         if (StrVault.d(26141, new byte[]{35,-82,113,-25,-74,117,18,51,-72,-1,-106,47,-86}).equalsIgnoreCase(cleanPreset)) { resetResolutionToNative(); return; }
-        if (!NetGate.requireOnline(appContext)) return;
-
         sEngineEnabled.set(true);
         String low = cleanPreset.toLowerCase(Locale.US);
         if (!low.startsWith(StrVault.d(44573, new byte[]{109,75,119,49}))

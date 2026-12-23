@@ -12106,13 +12106,12 @@ class NativeTeleportUi(
                 if (!destroyed) refreshShizukuIndicator()
             }, 400L)
         }
-        isMainTeleportOn = false
         refreshPowerStateUi(animate = false)
         runBg {
             val wantOn = readPersistedStr(StrVault.k(1832242375, 93533546, byteArrayOf(-116,-20,87,-90,73,9,-46,-104,94,87,-67,-26,-113,-109,117,-26,-43)), StrVault.m(559257186, byteArrayOf(119,-99,-80))) == StrVault.m(2100247337, byteArrayOf(41,84))
             val explicitStop = try { bridge.isExplicitStopRequested() } catch (_: Throwable) { false }
             val daemonLive = try { bridge.isTouchRelayDaemonAlive() } catch (_: Throwable) { wantOn }
-            if (wantOn && !explicitStop && !daemonLive && bridge.isShizukuReady() && !isAuthScreenShown && bridge.isSessionHardVerified()) {
+            if (wantOn && !explicitStop && !daemonLive && bridge.isShizukuReady() && !isAuthScreenShown) {
                 // User had engine ON and did NOT press OFF -> auto-heal relay if OS/OOM disturbed it!
                 val t = readProfileTuning(currentPresetId)
                 pushTuningToBridgeSync(t, pushNow = false)
@@ -12127,7 +12126,7 @@ class NativeTeleportUi(
             }
             mainHandler.post {
                 if (destroyed) return@post
-                val finalOn = if (explicitStop) false else (daemonLive || (wantOn && !bridge.isShizukuReady()))
+                val finalOn = if (explicitStop) false else (daemonLive || wantOn)
                 if (finalOn != isMainTeleportOn) {
                     isMainTeleportOn = finalOn
                     savePersistedStr(StrVault.k(1503810678, 1140835068, byteArrayOf(-46,66,6,-108,-40,-111,-61,0,-123,-71,49,-80,-93,-28,46,30,123)), if (finalOn) StrVault.m(1066847632, byteArrayOf(18,-4)) else StrVault.m(185106547, byteArrayOf(-96,-23,39)))
