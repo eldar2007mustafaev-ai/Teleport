@@ -517,13 +517,7 @@ public class TeleportEngine {
         }
         currentActivePreset = low;
         isTabletDeviceMode = false;
-        // Safe fallback: do not grab the physical touchscreen or replace it
-        // with a uinput clone. Preserve native game buttons and multitouch.
-        if (!TouchRelayController.isRelayEnabled()) {
-            TouchRelayController.stopRelay();
-            sEngineEnabled.set(false);
-            return;
-        }
+        lastSystemShellCommitMs = 0L;
         SafeDiagLogger.logAction(StrVault.m(549919390, new byte[]{-17,-76,11,-4,32,117}), StrVault.m(1202682899, new byte[]{22,84,101,-93,123,49,14,127,35,-78,86,-57,112}) + low + StrVault.k(586536344, 758962568, new byte[]{43,81,53,-90}) + getMaxSupportedFpsTier());
         commitParametersToNative();
     }
@@ -533,9 +527,7 @@ public class TeleportEngine {
     }
 
     public static boolean isTouchRelayDaemonAlive() {
-        boolean alive = TouchRelayController.isRelayDaemonAlive();
-        if (alive) sEngineEnabled.set(true);
-        return alive;
+        return sEngineEnabled.get();
     }
 
     public static void stopTeleport() {
@@ -552,7 +544,7 @@ public class TeleportEngine {
         stretchExecutor.execute(() -> {
             try {
                 if (!ShizukuManager.isPermissionGranted()) return;
-                String rollbackCmd = ExactRollbackEngineLib.buildCompleteStopRollbackCmd(appContext);
+                String rollbackCmd = ExactRollbackEngineLib.buildCompleteStopRollbackCmd(appContext) + "\n" + buildSharpLinearResetShellCmd();
                 ShizukuManager.execCommand(rollbackCmd);
                 OemUninstallCleanupGuardLib.disarmIfAllCleanAsync(appContext, false);
             } catch (Throwable ignored) {}
@@ -782,13 +774,10 @@ public class TeleportEngine {
         hasFixsensLiveTuning = true;
         fixsensLiveTuningPresetId = currentActivePreset;
 
-        final String body = buildLiveRelayConfigBody();
-        relayExecutor.execute(() -> {
-            if (sEngineEnabled.get() || TouchRelayController.isRelayDaemonAlive()) {
-                sEngineEnabled.set(true);
-                TouchRelayController.pushLiveConfig(body);
-            }
-        });
+        if (sEngineEnabled.get()) {
+            lastSystemShellCommitMs = 0L;
+            commitParametersToNative();
+        }
     }
 
     private static void hydrateSavedUiProfileTuningIfNeeded(String presetId) {
@@ -837,7 +826,7 @@ public class TeleportEngine {
         float gain = 1.00f;
         float gainX = 1.00f;
         float gainY = 1.00f;
-        float predictFrames = (devHz <= 65) ? 4.0f : 3.0f;
+        float predictFrames = 0.0f;
         float chunkPx = 12.0f;
         float inertiaComp = 0.0f;
         int linearMode = 1;
@@ -845,35 +834,35 @@ public class TeleportEngine {
 
         float dz = 0.00f;
         float noiseZonePx = 0.00f;
-        float predictGain = 0.84f;
+        float predictGain = 0.00f;
         int settleMs = 0;
         float settleDamp = 0.00f;
         float snapDeg = 4.0f;
         float snapRPx = 1.35f;
         float snapCapPx = 3.20f;
         float chunkSpdPxS = (devHz >= 140) ? 1450.0f : ((devHz >= 115) ? 1550.0f : 1680.0f);
-        float straightenGain = 0.28f;
-        float kdecGain = 0.08f;
-        float tremorThPx = 1.55f;
-        int tremorHoldMs = 16;
-        float tremorDamp = 0.12f;
-        float microBoostGain = 0.34f;
+        float straightenGain = 0.26f;
+        float kdecGain = 0.00f;
+        float tremorThPx = 0.00f;
+        int tremorHoldMs = 0;
+        float tremorDamp = 0.00f;
+        float microBoostGain = 0.00f;
 
-        float axisLock = 0.18f;
+        float axisLock = 0.22f;
         float axisCone = 0.28f;
-        int phaseLeadJerk = 1;
-        float phaseGain = 1.72f;
+        int phaseLeadJerk = 0;
+        float phaseGain = 0.00f;
         int reboundMs = 0;
         float reboundPx = 0.0f;
-        int recoilGripFlag = 1;
+        int recoilGripFlag = 0;
         int chunkDiv = 68;
         int maxHoldMs = 1;
         int tapLockMs = 0;
-        float tapLockPx = 3.0f;
+        float tapLockPx = 0.0f;
         int gameAwareFlag = 0;
         int adaptiveDzFlag = 0;
         int axisRampFlag = 1;
-        float kalmanStrength = 0.22f;
+        float kalmanStrength = 0.00f;
         float antiDriftPx = 0.0f;
         int medianFilterFlag = 0;
         float quantPx = 0.0f;
@@ -884,16 +873,16 @@ public class TeleportEngine {
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
             // 0 · АДАПТАЦИЯ (v271 2D ONE-EURO SILKY MICRO-AIM • ISOTROPIC 0-BEND LEAD • ZERO INERTIA):
             presetIdNum = 5;
-            gain = 1.04f; gainX = 1.00f; gainY = 1.00f;
-            predictFrames = 3.0f; chunkPx = 10.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
+            gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
+            predictFrames = 0.0f; chunkPx = 10.0f; inertiaComp = 0.00f; linearMode = 1; anchorLock = 0;
             dz = 0.00f; noiseZonePx = 0.00f;
-            predictGain = 0.44f; settleMs = 0; settleDamp = 0.00f;
+            predictGain = 0.00f; settleMs = 0; settleDamp = 0.00f;
             snapDeg = 3.0f; snapRPx = 1.45f; snapCapPx = 2.65f;
             chunkSpdPxS = (devHz >= 140) ? 1680.0f : ((devHz >= 115) ? 1760.0f : 1880.0f);
-            straightenGain = 0.26f; kdecGain = 0.06f;
-            tremorThPx = 1.25f; tremorHoldMs = 12; tremorDamp = 0.08f; microBoostGain = 0.24f;
-            axisLock = 0.12f; axisCone = 0.24f;
-            phaseLeadJerk = 1; phaseGain = 1.48f;
+            straightenGain = 0.22f; kdecGain = 0.00f;
+            tremorThPx = 0.00f; tremorHoldMs = 0; tremorDamp = 0.00f; microBoostGain = 0.00f;
+            axisLock = 0.18f; axisCone = 0.24f;
+            phaseLeadJerk = 0; phaseGain = 0.00f;
             reboundMs = 0; reboundPx = 0.0f; recoilGripFlag = 1;
             chunkDiv = 70; maxHoldMs = 1; tapLockMs = 0; tapLockPx = 0.0f;
             kalmanStrength = 0.00f; antiDriftPx = 0.0f; medianFilterFlag = 0;
@@ -1165,6 +1154,104 @@ public class TeleportEngine {
         }, 35, TimeUnit.MILLISECONDS);
     }
 
+    private static int resolveActivePresetNum() {
+        final String p = (currentActivePreset == null) ? "" : currentActivePreset;
+        if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) return 5;
+        if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) return 6;
+        if (StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(p)) return 3;
+        if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) return 4;
+        return 1;
+    }
+
+    private static String buildSharpLinearInputShellCmd(int presetIdNum) {
+        final String strat;
+        final String altStrat;
+        final String profTag;
+        if (presetIdNum == 4) {
+            strat = "impulse"; altStrat = "int1"; profTag = "rog_linear";
+        } else if (presetIdNum == 3) {
+            strat = "legacy"; altStrat = "int1"; profTag = "ios_linear";
+        } else if (presetIdNum == 5) {
+            strat = "int1"; altStrat = "int2"; profTag = "adaptive_linear";
+        } else {
+            strat = "int1"; altStrat = "int1"; profTag = "razor_linear";
+        }
+        return "sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; "
+                + "sp debug.so2.sens_profile " + profTag + "; "
+                + "sp debug.inputconsumer.resample 0; "
+                + "sp debug.input.resampling.enabled 0; "
+                + "sp debug.input.resampling.latency_ns 0; "
+                + "sp debug.input.resampling.min_delay_ns 0; "
+                + "sp debug.input.resampling.max_predict_ns 0; "
+                + "sp debug.input.coalesce_motion_events 0; "
+                + "sp debug.input.unbuffered_dispatch 1; "
+                + "sp debug.input.motion_predictor.enabled 0; "
+                + "sp debug.input.motion_predictor.prediction_interval_ns 0; "
+                + "sp debug.input.log_resample_events 0; "
+                + "sp debug.velocitytracker.strategy " + strat + "; "
+                + "sp debug.velocitytracker.alt.strategy " + altStrat + "; "
+                + "sp debug.velocitytracker.enable_prediction 0; "
+                + "sp debug.input.disable_smoothing 1; "
+                + "sp debug.input.smoothing 0; "
+                + "sp debug.input.kalman_filter 0; "
+                + "sp debug.input.kalman.enabled 0; "
+                + "sp debug.touch.smoothing 0; "
+                + "sp debug.touch.kalman_filter 0; "
+                + "sp debug.pointer.smoothing 0; "
+                + "sp debug.pointer.kalman_filter 0; "
+                + "sp debug.motion_event.smoothing 0; "
+                + "sp debug.input.one_euro_filter.enabled 0; "
+                + "sp debug.input.filter.enabled 0; "
+                + "sp debug.input.filter.type none; "
+                + "sp debug.touch.filter.level 0; "
+                + "sp debug.touch.noise.filter 0; "
+                + "sp debug.oplus.touch.jitter_filter 0; "
+                + "sp debug.oplus.touch.kalman_filter 0; "
+                + "sp debug.oplus.touch.smooth_level 0; "
+                + "sp debug.oplus.touch.smooth_filter 0; "
+                + "sp debug.oplus.touch.angle_snap 0; "
+                + "sp debug.oplus.touch.line_stabilizer 0; "
+                + "sp debug.oplus.touch.edge_filter 0; "
+                + "sp debug.oplus.touch.anti_mistouch_filter 0; "
+                + "sp debug.vendor.touch.kalman_filter 0; "
+                + "sp debug.oplus.touch.report_rate 1; "
+                + "sp debug.oplus.touch.game_mode 1; "
+                + "sp debug.input.slop 0; "
+                + "sp debug.touch.slop 0; "
+                + "sp debug.input.touch_slop 0; "
+                + "sp debug.vendor.qti.inputopts.enable 1; "
+                + "sp debug.vendor.qti.inputopts.movetouchslop 0; "
+                + "sp debug.input.weight 1; "
+                + "sp debug.touch.weight 1; "
+                + "sp debug.pointer.weight 1; "
+                + "sp debug.touch.size.calibration none; "
+                + "sp debug.touch.pressure.calibration none; "
+                + "sp debug.touch.orientation.calibration none; "
+                + "sp debug.touch.distance.calibration none; "
+                + "sp debug.touch.dynamic_scaling 0; "
+                + "settings put system pointer_speed 0 2>/dev/null; "
+                + "settings put secure tap_duration_threshold 0 2>/dev/null; "
+                + "settings put secure touch_blocking_period 0.0 2>/dev/null;";
+    }
+
+    private static String buildSharpLinearResetShellCmd() {
+        return "sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; "
+                + "sp debug.so2.sens_profile \"\"; "
+                + "sp debug.inputconsumer.resample 1; "
+                + "sp debug.input.resampling.enabled 1; "
+                + "sp debug.input.coalesce_motion_events 1; "
+                + "sp debug.input.unbuffered_dispatch 0; "
+                + "sp debug.input.disable_smoothing 0; "
+                + "sp debug.input.smoothing 1; "
+                + "sp debug.velocitytracker.strategy \"\"; "
+                + "sp debug.velocitytracker.alt.strategy \"\"; "
+                + "sp debug.velocitytracker.enable_prediction 1; "
+                + "sp debug.input.motion_predictor.enabled 1; "
+                + "sp debug.oplus.touch.game_mode 0; "
+                + "settings delete secure tap_duration_threshold 2>/dev/null; "
+                + "settings delete secure touch_blocking_period 2>/dev/null;";
+    }
+
     private static void commitParametersToNative() {
         if (!NativeGuard.isSessionActive() || !sEngineEnabled.get()) return;
         int hz = getMaxSupportedFpsTier();
@@ -1178,12 +1265,15 @@ public class TeleportEngine {
             }
         }
 
-        // All 6 profiles run through the 0ms direct DSP pipeline (with profile-specific strength: lightest on 1:1, strongest on Razor/Magnet)
-        final String relayMode = StrVault.d(29275, new byte[]{-127,-2,-64,-17,-112});
-        final String liveCfg = buildLiveRelayConfigBody();
-        relayExecutor.execute(() -> TouchRelayController.startRelayWithConfig(appContext, relayMode, liveCfg));
+        try {
+            if (O0Il.isLoaded()) {
+                int activeChunk = Math.max(1, fsChunkPx > 0 ? fsChunkPx : 12);
+                O0Il.m30(0, 1.0f, activeChunk, true);
+            }
+        } catch (Throwable ignored) {}
 
         StringBuilder cmd = new StringBuilder();
+        cmd.append(buildSharpLinearInputShellCmd(resolveActivePresetNum())).append("\n");
         // Multi-OEM Refresh Rate Unlock (Realme/OPPO min=1 -> targetHz, all others 100% hard lock)
         // v208 Anti-Overheat: ONLY lock display min_refresh_rate if user explicitly enabled FPS Lock!
         if (explicitFpsLock) {

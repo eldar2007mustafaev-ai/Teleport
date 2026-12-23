@@ -21,24 +21,12 @@ static inline float alpha_from_cutoff(float cutoffHz, float dtSec) {
     return 1.0f / (1.0f + tau / (dtSec > 0.0005f ? dtSec : 0.0005f));
 }
 
-static inline float filter_one_euro(OneEuroState &st, float x, float dtSec, float minCutoff, float beta) {
-    if (!st.initialized) {
-        st.prevVal = x;
-        st.prevDeriv = 0.0f;
-        st.initialized = true;
-        return x;
-    }
-    float dt = dtSec > 0.0005f ? dtSec : 0.0005f;
-    float dx = (x - st.prevVal) / dt;
-    float aD = alpha_from_cutoff(1.0f, dt);
-    float edx = aD * dx + (1.0f - aD) * st.prevDeriv;
-    st.prevDeriv = edx;
-
-    float cutoff = minCutoff + beta * std::fabs(edx);
-    float a = alpha_from_cutoff(cutoff, dt);
-    float out = a * x + (1.0f - a) * st.prevVal;
-    st.prevVal = out;
-    return out;
+static inline float filter_one_euro(OneEuroState &st, float x, float /*dtSec*/, float /*minCutoff*/, float /*beta*/) {
+    // Zero-lag passthrough: no smoothing float
+    st.prevVal = x;
+    st.prevDeriv = 0.0f;
+    st.initialized = true;
+    return x;
 }
 
 class InputDspEngine {
@@ -72,47 +60,24 @@ public:
             case 1: return "SNAP";
             case 2: return "FLICK_PRO";
             case 3: return "ONE_EURO";
-            default: return "SNAP";
+            default: return "LINEAR";
         }
     }
 
-    float map_delta(float rawDelta, OneEuroState &st, float dtSec) const {
-        int m = curveMode_.load();
-        float scale = impulseScale_.load();
-        float absD = std::fabs(rawDelta);
-        float sign = rawDelta < 0.0f ? -1.0f : 1.0f;
-
-        if (m == 0) {
-            return rawDelta * (1.0f + (scale - 1.0f) * 0.22f);
-        } else if (m == 1) {
-            float boost = 1.0f + (scale * 0.34f) / (1.0f + absD * 0.022f);
-            return rawDelta * boost;
-        } else if (m == 2) {
-            float norm = absD / 16.0f;
-            float accel = 1.0f + (scale - 1.0f) * 0.40f * (norm / (1.0f + norm));
-            return sign * absD * accel;
-        } else {
-            float filtered = filter_one_euro(st, rawDelta, dtSec, 1.6f, 0.040f * scale);
-            return filtered * (1.0f + (scale - 1.0f) * 0.20f);
-        }
+    float map_delta(float rawDelta, OneEuroState &st, float /*dtSec*/) const {
+        // Strict 1:1 linear mapping: zero velocity acceleration, zero smoothing lag
+        st.prevVal = rawDelta;
+        st.prevDeriv = 0.0f;
+        st.initialized = true;
+        return rawDelta;
     }
 
     void compute_teleport_jump(float rawDx, float rawDy,
                                OneEuroState &stX, OneEuroState &stY,
                                float dtSec, int maxSpanX, int maxSpanY,
                                int &outJumpX, int &outJumpY) const {
-        const bool instant = instantSnap_.load();
-        const float mappedX = instant ? rawDx : map_delta(rawDx, stX, dtSec);
-        const float mappedY = instant ? rawDy : map_delta(rawDy, stY, dtSec);
-        const int chunks = teleportChunks_.load();
-        // Instant snap is a direct 1:1 relocation: chunk count may tune the legacy
-        // amplified mode, but must never multiply a user's movement in snap mode.
-        const float chunkMult = instant
-                ? 1.0f
-                : 1.0f + (static_cast<float>(chunks) / 250.0f) * 4.8f;
-
-        float jx = mappedX * chunkMult;
-        float jy = mappedY * chunkMult;
+        float jx = map_delta(rawDx, stX, dtSec);
+        float jy = map_delta(rawDy, stY, dtSec);
 
         float limX = static_cast<float>(maxSpanX > 200 ? (maxSpanX * 45) / 100 : 480);
         float limY = static_cast<float>(maxSpanY > 200 ? (maxSpanY * 45) / 100 : 480);
@@ -161,9 +126,9 @@ public:
 
 private:
     InputDspEngine() = default;
-    std::atomic<int> curveMode_{1};
-    std::atomic<float> impulseScale_{6.5f};
-    std::atomic<int> teleportChunks_{75};
+    std::atomic<int> curveMode_{0};
+    std::atomic<float> impulseScale_{1.0f};
+    std::atomic<int> teleportChunks_{12};
     std::atomic<bool> instantSnap_{true};
 };
 

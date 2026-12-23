@@ -144,11 +144,8 @@ final class OemDynamicDeviceLib {
         RomAdaptiveRouter.RomSpec rom = RomAdaptiveRouter.detect();
         DeviceHardwareCatalogLib.PhoneSpec phone = DeviceHardwareCatalogLib.detect(detectedDisplayHz);
 
-        float dzScale = Math.max(0.62f, Math.min(1.00f, (hz.dzScale + rom.dzMultiplier) * 0.5f));
-        float phaseBoost = Math.max(0.95f, Math.min(1.18f, hz.phaseBoost));
-        float predScale = Math.max(0.95f, Math.min(1.24f, (hz.predictScale + rom.predictMultiplier) * 0.5f));
         int chunkBoost = Math.max(2, Math.min(10, hz.chunkDivBoost + phone.chunkBias));
-        return new DynamicDspHints(dzScale, phaseBoost, predScale, hz.maxHoldMs, chunkBoost, true);
+        return new DynamicDspHints(1.00f, 1.00f, 0.00f, 1, chunkBoost, true);
     }
 
     static String buildDynamicDeviceFixShellCmd() {
@@ -236,10 +233,10 @@ final class OemDynamicDeviceLib {
             }
 
             int estLagMs = Math.max(9, Math.min(40, (phone.stackLagMs + rom.stackLagMs) / 2));
-            int recChunk = Math.max(4, Math.min(14, hz.adaptiveBaseChunk + phone.chunkBias + rom.chunkOffset + padChunkBonus));
-            int recPredict = Math.max(1, Math.min(4, Math.round((hz.recommendedPredict + phone.predictHint) * 0.5f)));
-            float gainBias = Math.max(0.82f, Math.min(1.02f, hz.adaptiveGainBias * phone.gainBias * padGainScale));
-            int inertiaBias = Math.max(4, Math.min(34, hz.adaptiveInertiaBias + phone.inertiaBias + padInertiaBonus));
+            int recChunk = Math.max(8, Math.min(14, hz.adaptiveBaseChunk + phone.chunkBias + rom.chunkOffset + padChunkBonus));
+            int recPredict = 0;
+            float gainBias = 1.00f;
+            int inertiaBias = 0;
 
             JSONObject o = new JSONObject();
             o.put(StrVault.d(55445, new byte[]{28,21,-49,-121,105,88,112,-22}), isTablet);

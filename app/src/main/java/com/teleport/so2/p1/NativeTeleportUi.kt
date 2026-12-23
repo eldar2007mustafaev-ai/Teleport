@@ -137,29 +137,29 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 104, gainX = 100, gainY = 100, chunk = 10, predict = 3, inertia = 0,
-            phaseLead = 148, microBoost = 24, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 3, straighten = 26,
-            anchor = false, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 0, inertia = 0,
+            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 3, straighten = 22,
+            anchor = false, antiTremorRecoil = false
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 12, predict = 3, inertia = 0,
-            phaseLead = 172, microBoost = 34, settleMs = 0, touchFilter = 10, dz = 0, nz = 0, snap = 4, straighten = 28,
-            anchor = false, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 12, predict = 0, inertia = 0,
+            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 4, straighten = 26,
+            anchor = false, antiTremorRecoil = false
         )
         StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 4, predict = 1, inertia = 0,
-            phaseLead = 95, microBoost = 18, settleMs = 12, touchFilter = 62, dz = 0, nz = 0, snap = 5, straighten = 30,
-            anchor = true, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 6, predict = 0, inertia = 0,
+            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 4, straighten = 24,
+            anchor = false, antiTremorRecoil = false
         )
         StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 8, predict = 2, inertia = 0,
-            phaseLead = 115, microBoost = 24, settleMs = 12, touchFilter = 62, dz = 0, nz = 0, snap = 5, straighten = 24,
-            anchor = true, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 0, inertia = 0,
+            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 3, straighten = 22,
+            anchor = false, antiTremorRecoil = false
         )
         StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 8, predict = 2, inertia = 0,
-            phaseLead = 105, microBoost = 22, settleMs = 12, touchFilter = 40, dz = 0, nz = 0, snap = 4, straighten = 22,
-            anchor = true, antiTremorRecoil = true
+            gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 0, inertia = 0,
+            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 3, straighten = 20,
+            anchor = false, antiTremorRecoil = false
         )
         else -> defaultTuningForProfile(StrVault.x(14715, byteArrayOf(-76,42,62,2,-123,-7), byteArrayOf(37,119,-54,-76,114,-54)))
     }
@@ -464,6 +464,18 @@ class NativeTeleportUi(
     )
 
     private val avatarFile: File = File(activity.filesDir, StrVault.m(243963561, byteArrayOf(-13,-5,10,-91,-54,-109,-54,-89,-93,29,-29,-88,103,59,47,12,50,-30,4)))
+
+    private val CYBER_THEME = LiquidTheme(
+        name = "Cyber PRO",
+        bgBase = Color.parseColor("#030711"),
+        bgDeep1 = Color.parseColor("#061326"),
+        bgDeep2 = Color.parseColor("#071B33"),
+        accent = Color.parseColor("#22D3EE"),
+        accentBright = Color.parseColor("#67E8F9"),
+        sec = Color.parseColor("#3B82F6"),
+        dotStart = Color.parseColor("#22D3EE"),
+        dotEnd = Color.parseColor("#3B82F6")
+    )
 
     // Exact persisted visual & engine states matching index.html
     private var themeIndex: Int = readInitialThemeIdx()
@@ -1295,18 +1307,18 @@ class NativeTeleportUi(
             val tN = savedSharp / 200.0f
             val healedAd = ProfileTuning(
                 gain = 100, gainX = 100, gainY = 100,
-                chunk = (7 + (tN * 5f).toInt()).coerceIn(6, 12),
-                predict = (2 + (tN * 2.1f).toInt()).coerceIn(1, 4),
+                chunk = 10,
+                predict = 0,
                 inertia = 0,
-                phaseLead = (74 + (tN * 122f).toInt()).coerceIn(64, 196),
-                microBoost = (13 + (tN * 23f).toInt()).coerceIn(10, 36),
+                phaseLead = 0,
+                microBoost = 0,
                 settleMs = 0,
-                touchFilter = (12 - (tN * 4f).toInt()).coerceIn(8, 12),
+                touchFilter = 0,
                 dz = 0, nz = 0,
-                snap = (1 + (tN * 3.1f).toInt()).coerceIn(1, 4),
-                straighten = (10 + (tN * 18f).toInt()).coerceIn(8, 28),
+                snap = 3,
+                straighten = 22,
                 anchor = false,
-                antiTremorRecoil = true
+                antiTremorRecoil = false
             )
             saveTuningObjectForProfile(StrVault.x(54131, byteArrayOf(64,-85,87,33,38,-15), byteArrayOf(8,120,-37,100,38,-21,-70)), healedAd)
             saveTuningObjectForProfile(StrVault.m(1863874773, byteArrayOf(99,41,17,-35,-104,-91,-77,-57,53,7,112,28)), defaultTuningForProfile(StrVault.k(185137958, 2047330841, byteArrayOf(-85,-2,95,80,120,118,120,-41,-66,96,53,-1))))
@@ -1327,6 +1339,12 @@ class NativeTeleportUi(
             }
             savePersistedStr(StrVault.k(2024331729, 51533308, byteArrayOf(50,39,-88,-33,102,-22,4,87,98,57,61,-67,89,121,56,83)), blurryGfxRenderScale.toString())
             prefs.edit().putBoolean(StrVault.x(12394, byteArrayOf(-110,9,-104,121,-37,-100,-6,64,84,-63), byteArrayOf(-25,53,39,-80,-4,-7,-58,62,116,-51,83)), true).apply()
+        }
+        if (!prefs.getBoolean("tp_sharp_linear_v310_migrated", false)) {
+            for (pid in injectProfileIds) {
+                saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
+            }
+            prefs.edit().putBoolean("tp_sharp_linear_v310_migrated", true).apply()
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
@@ -1557,17 +1575,6 @@ class NativeTeleportUi(
         return if (idx >= 0) idx else prefs.getInt(StrVault.k(1652886357, 819651452, byteArrayOf(-77,-18,-10,47,49,-59,-100,111)), 0).coerceIn(0, 4)
     }
 
-    private val CYBER_THEME = LiquidTheme(
-        name = "Cyber PRO",
-        bgBase = Color.parseColor("#030711"),
-        bgDeep1 = Color.parseColor("#061326"),
-        bgDeep2 = Color.parseColor("#071B33"),
-        accent = Color.parseColor("#22D3EE"),
-        accentBright = Color.parseColor("#67E8F9"),
-        sec = Color.parseColor("#3B82F6"),
-        dotStart = Color.parseColor("#22D3EE"),
-        dotEnd = Color.parseColor("#3B82F6")
-    )
 
     private fun theme(): LiquidTheme = CYBER_THEME
 

@@ -157,59 +157,6 @@ jobs:
           printf '%s\n' "$final_key_pass" > app/keystore.keypass
           echo "Persistent signing keystore ready (alias: ${final_alias})."
 
-      - name: Cache Rust Cargo Crates & Relay Target
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            app/src/main/rust/so2_touch_relay/target
-          key: cargo-relay-${{ runner.os }}-${{ hashFiles('app/src/main/rust/**/Cargo.toml') }}
-          restore-keys: |
-            cargo-relay-${{ runner.os }}-
-
-      - name: Build Rust Touch Relay Engine (All Android ABIs)
-        run: |
-          export PATH="$HOME/.cargo/bin:$PATH"
-          if ! command -v rustup >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-          fi
-          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
-
-          NDK_DIR="/usr/local/lib/android/sdk/ndk/25.2.9519653"
-          if [ ! -d "$NDK_DIR" ]; then
-            yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "ndk;25.2.9519653" > /dev/null 2>&1 || true
-          fi
-          if [ ! -d "$NDK_DIR" ]; then
-            NDK_DIR=$(find /usr/local/lib/android/sdk/ndk -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
-          fi
-          NDK_BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "Using NDK toolchain: $NDK_BIN"
-
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android26-clang"
-          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_BIN/armv7a-linux-androideabi26-clang"
-          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$NDK_BIN/x86_64-linux-android26-clang"
-          export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$NDK_BIN/i686-linux-android26-clang"
-
-          pushd app/src/main/rust/so2_touch_relay
-          for pair in \
-            "aarch64-linux-android:arm64-v8a" \
-            "armv7-linux-androideabi:armeabi-v7a" \
-            "x86_64-linux-android:x86_64" \
-            "i686-linux-android:x86"; do
-            TARGET="${pair%%:*}"
-            ABI="${pair##*:}"
-            echo "Building Rust relay for $TARGET ($ABI)..."
-            cargo build --release --target "$TARGET"
-            mkdir -p "../../jniLibs/$ABI"
-            cp -f "target/$TARGET/release/so2_touch_relay" "../../jniLibs/$ABI/libso2_relay.so"
-            chmod 755 "../../jniLibs/$ABI/libso2_relay.so"
-          done
-          popd
-          ls -lh app/src/main/jniLibs/*/libso2_relay.so
-
       - name: Build Debug APK (Pass 1 + Pin DEX SHA-256 into libso2.so + Pass 2)
         run: |
           WDIR=$(mktemp -d) && touch "$WDIR/settings.gradle" && (cd "$WDIR" && gradle wrapper --gradle-version 8.5 --no-daemon) && cp -a "$WDIR/gradlew" "$WDIR/gradle" . && rm -rf "$WDIR"
@@ -319,93 +266,6 @@ jobs:
               sys.exit(f"APK SIZE EXCEEDED 48 MB TARGET: {apk_mb:.2f} MB")
           EOF
 
-          # Pass 3 (Layer 26 Mutual Attestation): Seal final libso2.so SHA-256 into 96-byte HMAC-authenticated SO2L89 trailer on libso2_relay.so
-          python3 - <<'EOF'
-          import hashlib, hmac, os, zipfile, sys
-
-          apk = "app/build/outputs/apk/debug/app-debug.apk"
-          enc_secret = [
-              0x61, 0x3b, 0xef, 0x05, 0x76, 0x26, 0x3d, 0x34,
-              0x6e, 0x15, 0xf3, 0xe7, 0xa8, 0x5c, 0x75, 0x6b,
-              0x78, 0xa6, 0x5b, 0x62, 0xe5, 0x45, 0x67, 0x89,
-              0x51, 0x03, 0x35, 0x89, 0x52, 0xb1, 0xda, 0x84,
-          ]
-          secret = bytes(enc_secret[i] ^ (0xA7 ^ ((i * 37 + 0x13) & 0xFF)) for i in range(32))
-          magic = b"SO2L89\x00\x01"
-
-          sealed_abis = 0
-          with zipfile.ZipFile(apk, "r") as z:
-              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"):
-                  so2_entry = f"lib/{abi}/libso2.so"
-                  relay_path = f"app/src/main/jniLibs/{abi}/libso2_relay.so"
-                  if so2_entry not in z.namelist() or not os.path.exists(relay_path):
-                      continue
-                  so2_sha = hashlib.sha256(z.read(so2_entry)).digest()
-                  enc_sha = bytes(so2_sha[i] ^ (secret[i] ^ ((i * 29 + 0x71) & 0xFF)) for i in range(32))
-                  mac = hmac.new(secret, magic + enc_sha, hashlib.sha256).digest()
-                  trailer = magic + enc_sha + mac + (b"\x00" * 24)
-                  assert len(trailer) == 96
-
-                  raw_relay = open(relay_path, "rb").read()
-                  if len(raw_relay) > 16384 + 96 and raw_relay[-96:-88] == magic:
-                      raw_relay = raw_relay[:-96]
-                  with open(relay_path, "wb") as rf:
-                      rf.write(raw_relay + trailer)
-                  sealed_abis += 1
-                  print(f"Layer 26 MutualSeal [{abi}]: pinned libso2.so={so2_sha.hex()[:16]}... into libso2_relay.so (+96B)")
-          assert sealed_abis >= 2, f"Expected >=2 sealed ABIs, got {sealed_abis}"
-          EOF
-
-          # Repackage final APK with sealed libso2_relay.so (libso2.so, DEX, Manifest, resources.arsc stay 100% identical!)
-          ./gradlew assembleDebug --no-daemon
-
-          python3 - <<'EOF'
-          import hashlib, hmac, os, zipfile, sys
-
-          apk = "app/build/outputs/apk/debug/app-debug.apk"
-          enc_secret = [
-              0x61, 0x3b, 0xef, 0x05, 0x76, 0x26, 0x3d, 0x34,
-              0x6e, 0x15, 0xf3, 0xe7, 0xa8, 0x5c, 0x75, 0x6b,
-              0x78, 0xa6, 0x5b, 0x62, 0xe5, 0x45, 0x67, 0x89,
-              0x51, 0x03, 0x35, 0x89, 0x52, 0xb1, 0xda, 0x84,
-          ]
-          secret = bytes(enc_secret[i] ^ (0xA7 ^ ((i * 37 + 0x13) & 0xFF)) for i in range(32))
-          magic = b"SO2L89\x00\x01"
-
-          with open("app/build/dex_pinned_sha256.txt", "r", encoding="utf-8") as pf:
-              exp_dex = sorted(l.strip() for l in pf if l.strip())
-          with open("app/build/manifest_pinned_sha256.txt", "r", encoding="utf-8") as mpf:
-              exp_man, exp_sh, exp_res = [l.strip() for l in mpf.read().splitlines() if l.strip()]
-
-          with zipfile.ZipFile(apk, "r") as z:
-              act_dex = sorted(hashlib.sha256(z.read(n)).hexdigest().lower() for n in z.namelist() if "/" not in n and n.startswith("classes") and n.endswith(".dex"))
-              if act_dex != exp_dex:
-                  sys.exit("PASS 3 DEX SEAL MISMATCH!")
-              if hashlib.sha256(z.read("AndroidManifest.xml")).hexdigest().lower() != exp_man:
-                  sys.exit("PASS 3 MANIFEST SEAL MISMATCH!")
-              if hashlib.sha256(z.read("assets/tp_shield.bin")).hexdigest().lower() != exp_sh:
-                  sys.exit("PASS 3 ASSET SEAL MISMATCH!")
-              if hashlib.sha256(z.read("resources.arsc")).hexdigest().lower() != exp_res:
-                  sys.exit("PASS 3 RES SEAL MISMATCH!")
-              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"):
-                  so2_e, rel_e = f"lib/{abi}/libso2.so", f"lib/{abi}/libso2_relay.so"
-                  if so2_e not in z.namelist() or rel_e not in z.namelist():
-                      continue
-                  rel_b = z.read(rel_e)
-                  tail = rel_b[-96:]
-                  if tail[:8] != magic:
-                      sys.exit(f"PASS 3 MISSING SO2L89 TRAILER IN {rel_e}!")
-                  if not hmac.compare_digest(hmac.new(secret, tail[:40], hashlib.sha256).digest(), tail[40:72]):
-                      sys.exit(f"PASS 3 TRAILER HMAC MISMATCH IN {rel_e}!")
-                  dec_sha = bytes(tail[8 + i] ^ (secret[i] ^ ((i * 29 + 0x71) & 0xFF)) for i in range(32))
-                  act_so2 = hashlib.sha256(z.read(so2_e)).digest()
-                  if not hmac.compare_digest(dec_sha, act_so2):
-                      sys.exit(f"PASS 3 LIBSO2 SHA-256 MISMATCH FOR {abi}!")
-          apk_mb = os.path.getsize(apk) / (1024.0 * 1024.0)
-          print(f"OK: Pass 3 Mutual C++<->Rust Attestation + ALL 6 SEALS verified 100%! Final APK = {apk_mb:.2f} MB")
-          if apk_mb > 48.0:
-              sys.exit(f"FINAL APK EXCEEDED 48 MB: {apk_mb:.2f} MB")
-          EOF
 
       - name: Verify APK Signature Matches ShieldSeal
         run: |
@@ -537,16 +397,6 @@ jobs:
           for fs in forbidden_strings:
               if fs in dex_blob:
                   sys.exit(f"NETWORK LEAK FAILURE: Plaintext string found in DEX: {fs.decode()}")
-
-          with zipfile.ZipFile(apk, "r") as z2:
-              names = set(z2.namelist())
-              for req_elf in ("lib/arm64-v8a/libso2_relay.so", "lib/armeabi-v7a/libso2_relay.so"):
-                  if req_elf not in names:
-                      sys.exit(f"BUILD FAILURE: Missing Shizuku touch relay binary in APK: {req_elf}")
-                  elf_blob = z2.read(req_elf)
-                  for bad_rs in (b"AUTH_DENIED", b"UINPUT_DENIED", b"EVIOCGRAB busy", b"RAZOR_2X_STOP", b"com.teleport.so2"):
-                      if bad_rs in elf_blob:
-                          sys.exit(f"RELAY LEAK FAILURE: Plaintext string {bad_rs.decode()} in {req_elf}")
 
           if len(homoglyph_pkgs) < 25:
               sys.exit(f"HOMOGLYPH OBFUSCATION FAILURE: expected >=25 Unicode Homoglyph folders, found {len(homoglyph_pkgs)}")

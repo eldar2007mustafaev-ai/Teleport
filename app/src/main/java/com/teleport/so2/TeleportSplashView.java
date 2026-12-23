@@ -519,19 +519,19 @@ public class TeleportSplashView extends View {
         while (start < normalized.length() && line < maxLines) {
             int end = normalized.length();
             boolean truncated = false;
-            while (end > start && paint.measureText(normalized, start, end) > maxWidth) {
+            while (end > start && textPaint.measureText(normalized, start, end) > maxWidth) {
                 end--;
                 truncated = true;
             }
             if (end <= start) break;
             String part = normalized.substring(start, end).trim();
             if (line == maxLines - 1 && (end < normalized.length() || truncated)) {
-                while (part.length() > 1 && paint.measureText(part + "…") > maxWidth) {
+                while (part.length() > 1 && textPaint.measureText(part + "…") > maxWidth) {
                     part = part.substring(0, part.length() - 1);
                 }
                 part = part + "…";
             }
-            canvas.drawText(part, x, y, paint);
+            canvas.drawText(part, x, y, textPaint);
             start = end;
             while (start < normalized.length() && normalized.charAt(start) == ' ') start++;
             line++;

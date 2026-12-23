@@ -1,8 +1,0 @@
-[package]
-name = "so2_kalman_stab"
-version = "141.0.0"
-edition = "2021"
-
-[dependencies]
-so2_evdev = { path = "../so2_evdev" }
-so2_ipc_cfg = { path = "../so2_ipc_cfg" }
