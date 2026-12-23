@@ -323,7 +323,7 @@ public class AndroidBridge {
         String[] parts = baseKey.split(StrVault.m(1997873174, new byte[]{23}));
         if (parts.length < 2 || parts.length > 3) return false;
         String prefix = parts[0];
-        boolean validPrefix = prefix.startsWith(StrVault.d(31300, new byte[]{-51,-42})) || StrVault.d(34883, new byte[]{-39,-72,19,-84,-99}).equals(prefix) || StrVault.d(38466, new byte[]{24,9,-34,-20,-102}).equals(prefix);
+        boolean validPrefix = prefix.startsWith(StrVault.d(31300, new byte[]{-51,-42})) || StrVault.d(34883, new byte[]{-39,-72,19,-84,-99}).equals(prefix) || StrVault.d(38466, new byte[]{24,9,-34,-20,-102}).equals(prefix) || "PROMO".equals(prefix);
         if (!validPrefix) return false;
         if (parts.length == 3) {
             if (parts[1].length() < 2 || parts[1].length() > 10) return false;
@@ -847,13 +847,12 @@ public class AndroidBridge {
                 candidates.add(keySpecific.trim().toLowerCase(Locale.US));
             }
         }
+        String drmHwid = getImmutableDrmId().toLowerCase(Locale.US);
+        candidates.add(drmHwid);
         String globalBound = prefs.getString(StrVault.d(8451, new byte[]{83,-6,121,50,34,121,60,-24,33,124,37,107,49,68,-93,-58,25,-87}), "");
         if (globalBound != null && !globalBound.isEmpty() && !isBlacklistedArtifact(globalBound)) {
             candidates.add(globalBound.trim().toLowerCase(Locale.US));
         }
-
-        String drmHwid = getImmutableDrmId().toLowerCase(Locale.US);
-        candidates.add(drmHwid);
 
         String drmHex = getRawDrmHex();
         String androidId = readAndroidIdSafe();
@@ -868,7 +867,6 @@ public class AndroidBridge {
             String noDrmVariant = computeHwidVariant("", androidId, boardInfo);
             if (!noDrmVariant.isEmpty()) candidates.add(noDrmVariant);
             candidates.add(androidId);
-            candidates.add(drmHwid + "|" + androidId);
         }
 
         StringBuilder sb = new StringBuilder();
@@ -1110,8 +1108,9 @@ public class AndroidBridge {
                             } // Ignore transient/non-authoritative server blips; only explicit isBlocked revokes key.
                         } catch (Exception ignored) {}
                         }
-                    } catch (Throwable ignored) {}
-                    mainHandler.postDelayed(self, 30000);
+                    } catch (Throwable ignored) {} finally {
+                        mainHandler.postDelayed(self, 30000);
+                    }
                 });
             }
         }, 30000);
@@ -2129,7 +2128,7 @@ public class AndroidBridge {
         try {
             Callable<String> task = () -> ApiManager.activateLicense(cleanKey, hwidCsv, nick);
             Future<String> future = networkExecutor.submit(task);
-            String raw = future.get(16500, TimeUnit.MILLISECONDS);
+            String raw = future.get(25000, TimeUnit.MILLISECONDS);
             JSONObject res = new JSONObject(raw);
             String status = res.optString(StrVault.d(14503, new byte[]{-65,33,-63,62,-43,73}), "");
 

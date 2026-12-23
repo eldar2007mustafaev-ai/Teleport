@@ -53,8 +53,8 @@ public class ApiManager {
     public static final int CLIENT_BUILD_VERSION = 403;
 
     private static final MediaType JSON_MEDIA_TYPE = MediaType.get(StrVault.d(10700, new byte[]{-15,-108,-84,49,61,107,-4,-35,-62,-31,36,76,-73,-100,-26,101,25,74,-48,84,18,76,4,72,-103,-79,64,120,-1,46,99}));
-    private static final Pattern KEY_EXTRACT_PATTERN = Pattern.compile(StrVault.d(14283, new byte[]{-102,4,67,-7,18,127,87,48,25,-14,-124,-101,33,72,-5,-95,-62,-113,84,-16,-23,16,91,6,-114,86,126,-86,-118,34,-126,40,76,57,18,75,80,124,47,3,20,76,25,-127,117,0,30,-115,-128,-4,-108,105,-51,82,72,-22,-12,-8,-113,-31,53,12,-21,35,55,17,54,-121,52}));
-    private static final Pattern KEY_NO_DASH_PATTERN = Pattern.compile(StrVault.d(17866, new byte[]{-26,-51,12,7,-118,-38,-19,-64,6,-114,-6,111,127,87,74,-106,-80,-7,117,-125,100,-78,48,-10,30,-19,121,-11,70,1,-106,-32,21,-43,-4,86,41,38,-2,48,-96,-7,22,-3,-32,117,-47,44,113,104,-22,100,106,-81,-22,119,111,-72,-105,-69,9,87,-78,-30,-15,-106,-19,6,-96,14,45,-89,96,37}));
+    private static final Pattern KEY_EXTRACT_PATTERN = Pattern.compile("((?:TP|TRIAL|UNLIM|PROMO)[A-Z0-9]*-[A-Z0-9]+(?:-[A-Z0-9]+)?(?:_[A-Z0-9]+)?)");
+    private static final Pattern KEY_NO_DASH_PATTERN = Pattern.compile("^(TP(?:1H|1D|7D|14D|21D|30D|50D|60D|90D|999D|LIFE|BP)?|TRIAL|UNLIM)([A-Z]{3})([0-9]{6})$");
 
     private static final ExecutorService raceExecutor = Executors.newCachedThreadPool();
 
@@ -471,8 +471,9 @@ public class ApiManager {
                                 set.add(s.trim().toLowerCase(Locale.US));
                             }
                         }
+                    } else if (trimmed.length() >= 6) {
+                        set.add(trimmed);
                     }
-                    set.add(trimmed);
                 }
             }
         }
@@ -610,7 +611,7 @@ public class ApiManager {
             }
             long nowSec = System.currentTimeMillis() / 1000L;
             long ts = sp.optLong(StrVault.d(63128, new byte[]{56,99}), 0L);
-            if (ts <= 0L || Math.abs(nowSec - ts) > 300L) {
+            if (ts <= 0L || Math.abs(nowSec - ts) > 1800L) {
                 SafeDiagLogger.logAction(StrVault.x(27630, new byte[]{6,75,99,83}, new byte[]{8,103,-3,37}), StrVault.d(54453, new byte[]{-38,-18,19,109,-45,-125,-80,58,104,54,-95,-52,-30,-104,-30,-99,101,-6,21,10,-102,108,7,117,19,65}) + (nowSec - ts) + "s");
                 return null;
             }
@@ -619,7 +620,7 @@ public class ApiManager {
             long expiresAt = sp.optLong(StrVault.k(1728421397, 2034419456, new byte[]{3,40,78,18,19,-41,85,-104,-49,-55}), 0L);
             long remainingSec = sp.optLong(StrVault.d(39404, new byte[]{-32,-123,-28,14,94,107,-27,47,-81,14,107,52,-122}), 0L);
             if (expiresAt > 0L) {
-                if (expiresAt <= nowSec) {
+                if (expiresAt <= ts) {
                     SafeDiagLogger.logAction(StrVault.m(1047906233, new byte[]{72,-81,62,-47,111,-116,-118,-32}), StrVault.x(35594, new byte[]{51,24,33,-24,65,14,-52,24,-1,-85,-33,-83,122,-55,25,94,-116}, new byte[]{-90,54,7,-124,5,13,111,16,-73,99,-81,-100,113,-3,113,107,-32,87}));
                     return null;
                 }
@@ -676,6 +677,7 @@ public class ApiManager {
         payload.put(StrVault.d(57889, new byte[]{29,93,-18,-44,-37,73,109,-85,68,113,-43,-109}), nonce);
         payload.put(StrVault.d(7300, new byte[]{23,-3,-46,26,126}), nonce);
         payload.put(StrVault.d(55935, new byte[]{108,-13,-43,-123,-92,-12,-104,33,-62}), clientTs);
+        payload.put("ts", clientTs);
         payload.put(StrVault.d(59518, new byte[]{42,-77,-71,-70,-69,55,54,21,22,-84,126,97,-52}), CLIENT_BUILD_VERSION);
         payload.put(StrVault.d(5101, new byte[]{-46,-85,124,17}), sha256(cleanKey + StrVault.k(1213179079, 2029748334, new byte[]{34}) + hwid + StrVault.m(715549378, new byte[]{117}) + CLIENT_BUILD_VERSION + StrVault.m(1829043850, new byte[]{-85}) + getClientSalt()));
         return payload;
@@ -732,7 +734,7 @@ public class ApiManager {
     private static String tryReadOnlyVerifyCandidate(String cleanKey, String candidateHwid, boolean preferRawAndroidId) {
         try {
             JSONObject vPayload = buildAuthPayload(StrVault.d(45743, new byte[]{-33,-48,28,28,-122,80}), cleanKey, candidateHwid, null, preferRawAndroidId);
-            HttpJsonResult vHttp = postFastOnKnownBase(NativeGuard.getSecretSlot(11), vPayload.toString());
+            HttpJsonResult vHttp = postSingleMutating(NativeGuard.getSecretSlot(11), vPayload.toString());
             String vRaw = (vHttp != null) ? vHttp.body : "";
             if (vRaw == null || vRaw.isEmpty() || vRaw.contains(StrVault.d(30090, new byte[]{-59,124,-15,41,-91,126,33,124,-9}))) {
                 return null;
@@ -749,6 +751,9 @@ public class ApiManager {
             }
             String st = vRes.optString(StrVault.d(21594, new byte[]{24,-26,115,95,-73,-30}), "");
             // Only abort across all candidates on key-wide expired/banned (NOT "blocked", which may be HWID mismatch!)
+            if ("not_activated".equalsIgnoreCase(st)) {
+                return "__NOT_ACTIVATED__";
+            }
             if (isKeyWideTerminalStatus(st)) {
                 return vRaw;
             }
@@ -781,6 +786,9 @@ public class ApiManager {
                 for (int i = 0; i < verifyLimit; i++) {
                     String cand = candidates.get(i);
                     String preVerified = tryReadOnlyVerifyCandidate(cleanKey, cand, i == 0);
+                    if ("__NOT_ACTIVATED__".equals(preVerified)) {
+                        break;
+                    }
                     if (preVerified != null) {
                         SafeDiagLogger.logAction(StrVault.d(31902, new byte[]{94,-84,35,52}), StrVault.x(30903, new byte[]{-91,-109,-122,13,50,68,77,-76,-30,110,-39,-20,73,-91,-109,-64,62,10,91,28}, new byte[]{-62,15,108,-29,-38,-91,-50,-84,-82,-22,-78,-72,74,-55,76,89,-51,-36,53,94,91}) + i + "/" + verifyLimit);
                         return preVerified;
@@ -848,8 +856,11 @@ public class ApiManager {
 
             List<String> candidates = parseCandidates(androidId);
             String firstHwid = candidates.get(0);
+            if (discoverWorkingBaseReadOnly(null, 6500L) == null) {
+                return "{\"status\":\"offline\",\"ok\":false,\"blocked\":false,\"message\":\"Ожидание связи с сервером\"}";
+            }
             JSONObject firstPayload = buildAuthPayload(StrVault.d(18761, new byte[]{-72,-70,18,-48,0,45}), cleanKey, firstHwid, null);
-            HttpJsonResult firstHttp = postSafeNetworkDiscovery(NativeGuard.getSecretSlot(11), firstPayload.toString());
+            HttpJsonResult firstHttp = postSingleMutating(NativeGuard.getSecretSlot(11), firstPayload.toString());
             String firstRaw = (firstHttp != null) ? firstHttp.body : "";
 
             if (firstRaw == null || firstRaw.isEmpty() || firstRaw.contains(StrVault.d(22344, new byte[]{115,89,-6,-1,82,-48,88,101,93}))) {
@@ -865,26 +876,34 @@ public class ApiManager {
                 return lastRes.toString();
             }
 
-            int limit = Math.min(candidates.size(), 6);
-            for (int i = 1; i < limit; i++) {
-                String candidateHwid = candidates.get(i);
-                try {
-                    JSONObject payload = buildAuthPayload(StrVault.d(36676, new byte[]{32,-80,35,-107,-21,22}), cleanKey, candidateHwid, null, false);
-                    HttpJsonResult http = postFastOnKnownBase(NativeGuard.getSecretSlot(11), payload.toString());
-                    String raw = (http != null) ? http.body : "";
-                    if (raw != null && raw.startsWith(StrVault.k(1815671244, 647825433, new byte[]{53})) && !raw.contains(StrVault.d(40259, new byte[]{-34,-128,81,-62,32,-35,-56,-126,-52}))) {
-                        JSONObject res = new JSONObject(raw);
-                        lastRes = res;
-                        JSONObject candSigned = isResponseSuccess(res) ? verifyAndSealInNative(cleanKey, candidateHwid, payload, http) : null;
-                        if (candSigned != null && O0Il.m16() && ((O0Il.m23() & 0x1FF) == 0x1FF)) {
-                            sessionVerified = true;
-                            applySignedClaimsToResponse(res, candSigned, candidateHwid);
-                            res.put(StrVault.d(53777, new byte[]{115,74,27,106,-72,-127,81,-40,-116,-12,-116,94,-33,-84}), lastIssuedNativeTicket);
-                            return res.toString();
+            JSONObject primaryErrorRes = lastRes;
+            String firstSt = lastRes.optString("status", "");
+            if (!isKeyWideTerminalStatus(firstSt) && !"not_activated".equalsIgnoreCase(firstSt)) {
+                int limit = Math.min(candidates.size(), 6);
+                for (int i = 1; i < limit; i++) {
+                    String candidateHwid = candidates.get(i);
+                    try {
+                        JSONObject payload = buildAuthPayload(StrVault.d(36676, new byte[]{32,-80,35,-107,-21,22}), cleanKey, candidateHwid, null, false);
+                        HttpJsonResult http = postSingleMutating(NativeGuard.getSecretSlot(11), payload.toString());
+                        String raw = (http != null) ? http.body : "";
+                        if (raw != null && raw.startsWith("{") && !raw.contains("\"offline\"")) {
+                            JSONObject res = new JSONObject(raw);
+                            JSONObject candSigned = isResponseSuccess(res) ? verifyAndSealInNative(cleanKey, candidateHwid, payload, http) : null;
+                            if (candSigned != null && O0Il.m16() && ((O0Il.m23() & 0x1FF) == 0x1FF)) {
+                                sessionVerified = true;
+                                applySignedClaimsToResponse(res, candSigned, candidateHwid);
+                                res.put(StrVault.d(53777, new byte[]{115,74,27,106,-72,-127,81,-40,-116,-12,-116,94,-33,-84}), lastIssuedNativeTicket);
+                                return res.toString();
+                            }
+                            if (isKeyWideTerminalStatus(res.optString("status", ""))) {
+                                primaryErrorRes = res;
+                                break;
+                            }
                         }
-                    }
-                } catch (Exception ignored) {}
+                    } catch (Exception ignored) {}
+                }
             }
+            lastRes = primaryErrorRes;
 
             String status = lastRes.optString(StrVault.d(54591, new byte[]{106,64,-123,106,17,50}), "");
             if (StrVault.d(58174, new byte[]{52,21,-68,16,-98,10,-36}).equalsIgnoreCase(status) || StrVault.d(3757, new byte[]{-3,47,-91,-105,61,72}).equalsIgnoreCase(status) || StrVault.d(7340, new byte[]{77,-101,-18,69,-54,-83,65}).equalsIgnoreCase(status)) {
@@ -914,21 +933,25 @@ public class ApiManager {
             payload.put(StrVault.d(28838, new byte[]{120,-8,98,50,-23,30}), StrVault.d(32421, new byte[]{-92,72,22,88,-4,36,-38,113,41,-110,-116,90,66,-1,114,68,52,-43,52}));
             payload.put(StrVault.d(36004, new byte[]{33,16,3}), normalizeKeyInput(key));
             payload.put(StrVault.d(39587, new byte[]{104,-58,-47,107,24,79,-114,-123,-101,41}), primaryHwid);
+            payload.put("hwid", primaryHwid);
+            payload.put("nonce", generateRequestNonce());
             payload.put(StrVault.d(43170, new byte[]{21,-78,-125,3,-76,49,103,-44,-105,117}), shareCode);
             payload.put(StrVault.d(46753, new byte[]{63,60,-34,120,39}), title == null ? StrVault.d(50336, new byte[]{111,-119,-6,67,-126,-124,-28,-80,-80,-99,76,79}) : title);
             payload.put(StrVault.d(53919, new byte[]{39,-82,52,93,41,-92}), presetJson);
             payload.put(StrVault.d(57502, new byte[]{25,-96,-74,-68,-63,122,-57,25,90,38,-33,62,-54}), CLIENT_BUILD_VERSION);
 
-            try {
-                HttpJsonResult upRes = postSingleMutating(NativeGuard.getSecretSlot(12), payload.toString());
-                String raw = (upRes != null) ? upRes.body : "";
-                if (raw != null && raw.startsWith(StrVault.k(1283362222, 221992254, new byte[]{-43}))) {
-                    JSONObject res = new JSONObject(raw);
-                    if (res.has(StrVault.d(61085, new byte[]{89,86,84,79,-118,-88,51,124,-52,-117}))) {
-                        shareCode = res.optString(StrVault.d(6668, new byte[]{-111,-58,-111,51,48,-22,-18,42,116,-2}), shareCode);
-                    }
-                }
-            } catch (Exception ignored) {}
+            HttpJsonResult upRes = postSingleMutating(NativeGuard.getSecretSlot(12), payload.toString());
+            String raw = (upRes != null) ? upRes.body : "";
+            if (raw == null || !raw.startsWith("{") || raw.contains("\"offline\"")) {
+                return "{\"status\":\"offline\",\"ok\":false,\"message\":\"Нет связи с сервером — конфиг не сохранён\"}";
+            }
+            JSONObject res = new JSONObject(raw);
+            if (!res.optBoolean("ok", false)) {
+                return raw;
+            }
+            if (res.has("share_code")) {
+                shareCode = res.optString("share_code", shareCode);
+            }
 
             JSONObject out = new JSONObject();
             out.put(StrVault.d(10251, new byte[]{86,122,58,43,16,-38}), StrVault.d(13834, new byte[]{49,104}));
@@ -948,6 +971,8 @@ public class ApiManager {
             payload.put(StrVault.d(28166, new byte[]{122,-119,9,-89,-127,39}), StrVault.d(31749, new byte[]{-107,24,91,40,-110,126,-57,68,7,-7,121,53,-61,-107,73,-118}));
             payload.put(StrVault.d(35332, new byte[]{27,41,-68}), normalizeKeyInput(key));
             payload.put(StrVault.d(38915, new byte[]{-125,-22,43,-85,-72,-48,70,-77,29,14}), candidates.get(0));
+            payload.put("hwid", candidates.get(0));
+            payload.put("nonce", generateRequestNonce());
             payload.put(StrVault.d(42498, new byte[]{43,-31,48,75,-89,-9,106,-73,45,62}), shareCode == null ? "" : shareCode.trim().toUpperCase(Locale.US));
             payload.put(StrVault.d(46081, new byte[]{115,31,26,-67,2,107,-58,-46,20,-121,56,109,-52}), CLIENT_BUILD_VERSION);
 
@@ -1222,6 +1247,11 @@ public class ApiManager {
             String srvSigHdr = resp.header(StrVault.d(57873, new byte[]{-84,-23,106,-18,-108,72,97,-7,-62,-72,-119,-92,61,45,34}));
             String cleanSigHdr = (srvSigHdr != null) ? srvSigHdr.trim() : "";
             String text = rb.string();
+            int httpCode = resp.code();
+            if (httpCode >= 500 || httpCode == 429) {
+                lastNetErrorCode = "HTTP_" + httpCode;
+                return HttpJsonResult.empty();
+            }
             if (isValidJsonObject(text)) {
                 if (!verifyAntiReplayResponse(text, sentNonce)) {
                     lastNetErrorCode = StrVault.d(15401, new byte[]{-68,124,78,92,-28,121});
