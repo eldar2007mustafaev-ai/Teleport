@@ -1164,92 +1164,96 @@ public class TeleportEngine {
     }
 
     private static String buildSharpLinearInputShellCmd(int presetIdNum) {
-        final String strat;
-        final String altStrat;
+        final String strat = (presetIdNum == 3) ? "int1" : "impulse";
         final String profTag;
-        if (presetIdNum == 4) {
-            strat = "impulse"; altStrat = "int1"; profTag = "rog_linear";
+        final int ptrSpeed, lpMs, mpMs;
+        if (presetIdNum == 6 && hasFixsensLiveTuning) {
+            profTag = "custom_free_sharp";
+            ptrSpeed = Math.max(-7, Math.min(7, Math.round((fsGainPct - 100) / 14.0f) + 3));
+            lpMs = 110; mpMs = 90;
+        } else if (presetIdNum == 4) {
+            profTag = "rog_free_sharp"; ptrSpeed = 4; lpMs = 110; mpMs = 90;
         } else if (presetIdNum == 3) {
-            strat = "legacy"; altStrat = "int1"; profTag = "ios_linear";
+            profTag = "ios_free_linear"; ptrSpeed = 0; lpMs = 160; mpMs = 120;
         } else if (presetIdNum == 5) {
-            strat = "int1"; altStrat = "int2"; profTag = "adaptive_linear";
+            profTag = "adaptive_free_sharp"; ptrSpeed = 3; lpMs = 120; mpMs = 100;
         } else {
-            strat = "int1"; altStrat = "int1"; profTag = "razor_linear";
+            profTag = "razor_free_sharp"; ptrSpeed = 5; lpMs = 100; mpMs = 80;
         }
         return "sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; "
+                + "dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
+                + "st() { settings put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
                 + "sp debug.so2.sens_profile " + profTag + "; "
-                + "sp debug.inputconsumer.resample 0; "
-                + "sp debug.input.resampling.enabled 0; "
-                + "sp debug.input.resampling.latency_ns 0; "
-                + "sp debug.input.resampling.min_delay_ns 0; "
-                + "sp debug.input.resampling.max_predict_ns 0; "
-                + "sp debug.input.coalesce_motion_events 0; "
-                + "sp debug.input.unbuffered_dispatch 1; "
-                + "sp debug.input.motion_predictor.enabled 0; "
+                + "sp debug.inputconsumer.resample 0; sp debug.input.no_resampling 1; "
+                + "sp debug.input.no_resampling_consumer 1; sp debug.input.resampling.enabled 0; "
+                + "sp debug.input.resampling.latency_ns 0; sp debug.input.resampling.min_delay_ns 0; "
+                + "sp debug.input.resampling.max_predict_ns 0; sp debug.input.coalesce_motion_events 0; "
+                + "sp debug.input.unbuffered_dispatch 1; sp debug.input.enable_motion_prediction 0; "
+                + "sp debug.input.enable_stylus_prediction 0; sp debug.input.motion_predictor.enabled 0; "
                 + "sp debug.input.motion_predictor.prediction_interval_ns 0; "
-                + "sp debug.input.log_resample_events 0; "
+                + "sp debug.input.log_events 0; sp debug.input.log_resample_events 0; "
+                + "sp debug.input.trace 0; sp debug.inputflinger.trace 0; "
+                + "dc input_native_boot velocitytracker_strategy " + strat + "; "
+                + "dc input_native_boot resampling_enabled false; "
+                + "dc input_native_boot motion_predictor_enabled false; "
+                + "dc input_native_boot deep_press_enabled false; "
                 + "sp debug.velocitytracker.strategy " + strat + "; "
-                + "sp debug.velocitytracker.alt.strategy " + altStrat + "; "
-                + "sp debug.velocitytracker.enable_prediction 0; "
-                + "sp debug.input.disable_smoothing 1; "
-                + "sp debug.input.smoothing 0; "
-                + "sp debug.input.kalman_filter 0; "
-                + "sp debug.input.kalman.enabled 0; "
-                + "sp debug.touch.smoothing 0; "
-                + "sp debug.touch.kalman_filter 0; "
-                + "sp debug.pointer.smoothing 0; "
-                + "sp debug.pointer.kalman_filter 0; "
-                + "sp debug.motion_event.smoothing 0; "
-                + "sp debug.input.one_euro_filter.enabled 0; "
-                + "sp debug.input.filter.enabled 0; "
-                + "sp debug.input.filter.type none; "
-                + "sp debug.touch.filter.level 0; "
-                + "sp debug.touch.noise.filter 0; "
-                + "sp debug.oplus.touch.jitter_filter 0; "
-                + "sp debug.oplus.touch.kalman_filter 0; "
-                + "sp debug.oplus.touch.smooth_level 0; "
-                + "sp debug.oplus.touch.smooth_filter 0; "
-                + "sp debug.oplus.touch.angle_snap 0; "
-                + "sp debug.oplus.touch.line_stabilizer 0; "
-                + "sp debug.oplus.touch.edge_filter 0; "
-                + "sp debug.oplus.touch.anti_mistouch_filter 0; "
-                + "sp debug.vendor.touch.kalman_filter 0; "
-                + "sp debug.oplus.touch.report_rate 1; "
-                + "sp debug.oplus.touch.game_mode 1; "
-                + "sp debug.input.slop 0; "
-                + "sp debug.touch.slop 0; "
-                + "sp debug.input.touch_slop 0; "
-                + "sp debug.vendor.qti.inputopts.enable 1; "
-                + "sp debug.vendor.qti.inputopts.movetouchslop 0; "
-                + "sp debug.input.weight 1; "
-                + "sp debug.touch.weight 1; "
-                + "sp debug.pointer.weight 1; "
-                + "sp debug.touch.size.calibration none; "
-                + "sp debug.touch.pressure.calibration none; "
-                + "sp debug.touch.orientation.calibration none; "
-                + "sp debug.touch.distance.calibration none; "
+                + "sp debug.velocitytracker.alt.strategy impulse; "
+                + "sp debug.velocitytracker.enable_prediction 0; sp debug.velocitytracker.smoothing 0; "
+                + "sp debug.velocitytracker.clamp 0; sp debug.velocitytracker.decay 0; "
+                + "sp debug.input.disable_smoothing 1; sp debug.input.smoothing 0; "
+                + "sp debug.touch.smoothing 0; sp debug.pointer.smoothing 0; sp debug.motion_event.smoothing 0; "
+                + "sp debug.input.kalman_filter 0; sp debug.input.kalman.enabled 0; "
+                + "sp debug.touch.kalman_filter 0; sp debug.pointer.kalman_filter 0; "
+                + "sp debug.input.one_euro_filter.enabled 0; sp debug.input.filter.enabled 0; "
+                + "sp debug.input.filter.type none; sp debug.touch.filter.level 0; sp debug.touch.noise.filter 0; "
+                + "sp debug.input.acceleration 0; sp debug.touch.acceleration 0; sp debug.pointer.acceleration 0; "
+                + "sp debug.input.deceleration 0; sp debug.touch.deceleration 0; "
+                + "sp debug.input.inertia 0; sp debug.touch.inertia 0; "
+                + "sp debug.input.damping 0; sp debug.touch.damping 0; "
+                + "sp debug.input.friction 0; sp debug.touch.friction 0; "
+                + "sp debug.input.slop 0; sp debug.touch.slop 0; sp debug.input.touch_slop 0; "
+                + "sp debug.touch.size.calibration none; sp debug.touch.pressure.calibration none; "
+                + "sp debug.touch.orientation.calibration none; sp debug.touch.distance.calibration none; "
                 + "sp debug.touch.dynamic_scaling 0; "
-                + "settings put system pointer_speed 0 2>/dev/null; "
-                + "settings put secure tap_duration_threshold 0 2>/dev/null; "
-                + "settings put secure touch_blocking_period 0.0 2>/dev/null;";
+                + "st system touch_sensitivity 1; st system sem_enhanced_cpu_responsiveness 1; "
+                + "sp debug.oplus.touch.game_mode 1; sp debug.oplus.touch.report_rate 4; "
+                + "sp debug.oplus.touch.smooth_level 0; sp debug.oplus.touch.smooth_filter 0; "
+                + "sp debug.oplus.touch.jitter_filter 0; sp debug.oplus.touch.kalman_filter 0; "
+                + "sp debug.oplus.touch.angle_snap 0; sp debug.oplus.touch.line_stabilizer 0; "
+                + "sp debug.oplus.touch.edge_filter 0; sp debug.oplus.touch.anti_mistouch_filter 0; "
+                + "sp debug.vendor.touch.kalman_filter 0; "
+                + "sp debug.vendor.qti.inputopts.enable 1; sp debug.vendor.qti.inputopts.movetouchslop 0; "
+                + "st system pointer_speed " + ptrSpeed + "; "
+                + "st secure tap_duration_threshold 0.0; st secure touch_blocking_period 0.0; "
+                + "st secure long_press_timeout " + lpMs + "; st secure multi_press_timeout " + mpMs + "; "
+                + "st global block_untrusted_touches 0; "
+                + "sp debug.sf.disable_backpressure true; sp debug.sf.enable_gl_backpressure false; "
+                + "sp debug.sf.latch_unsignaled 1; sp debug.sf.set_idle_timer_ms 0; "
+                + "sp debug.sf.set_touch_timer_ms 0; sp debug.sf.enable_transaction_tracing false; "
+                + "sp debug.sf.predict_hwc_composition_strategy false; "
+                + "sp debug.hwui.skip_empty_damage true; sp debug.hwui.use_buffer_age false; sp debug.hwui.profile false;";
     }
 
     private static String buildSharpLinearResetShellCmd() {
         return "sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; "
-                + "sp debug.so2.sens_profile \"\"; "
-                + "sp debug.inputconsumer.resample 1; "
-                + "sp debug.input.resampling.enabled 1; "
-                + "sp debug.input.coalesce_motion_events 1; "
-                + "sp debug.input.unbuffered_dispatch 0; "
-                + "sp debug.input.disable_smoothing 0; "
-                + "sp debug.input.smoothing 1; "
-                + "sp debug.velocitytracker.strategy \"\"; "
-                + "sp debug.velocitytracker.alt.strategy \"\"; "
-                + "sp debug.velocitytracker.enable_prediction 1; "
-                + "sp debug.input.motion_predictor.enabled 1; "
-                + "sp debug.oplus.touch.game_mode 0; "
-                + "settings delete secure tap_duration_threshold 2>/dev/null; "
-                + "settings delete secure touch_blocking_period 2>/dev/null;";
+                + "dcd() { cmd device_config delete \"$1\" \"$2\" 2>/dev/null; }; "
+                + "sp debug.so2.sens_profile \"\"; sp debug.inputconsumer.resample 1; "
+                + "sp debug.input.no_resampling 0; sp debug.input.no_resampling_consumer 0; "
+                + "sp debug.input.resampling.enabled 1; sp debug.input.coalesce_motion_events 1; "
+                + "sp debug.input.unbuffered_dispatch 0; sp debug.input.disable_smoothing 0; "
+                + "sp debug.input.smoothing 1; sp debug.velocitytracker.strategy \"\"; "
+                + "sp debug.velocitytracker.alt.strategy \"\"; sp debug.velocitytracker.enable_prediction 1; "
+                + "sp debug.input.enable_motion_prediction 1; sp debug.input.enable_stylus_prediction 1; "
+                + "sp debug.input.motion_predictor.enabled 1; sp debug.oplus.touch.game_mode 0; "
+                + "sp debug.sf.disable_backpressure false; sp debug.sf.enable_gl_backpressure true; "
+                + "sp debug.sf.latch_unsignaled 0; "
+                + "dcd input_native_boot velocitytracker_strategy; dcd input_native_boot resampling_enabled; "
+                + "dcd input_native_boot motion_predictor_enabled; dcd input_native_boot deep_press_enabled; "
+                + "settings put system pointer_speed 0 2>/dev/null; settings put system touch_sensitivity 0 2>/dev/null; "
+                + "settings delete secure tap_duration_threshold 2>/dev/null; settings delete secure touch_blocking_period 2>/dev/null; "
+                + "settings delete secure long_press_timeout 2>/dev/null; settings delete secure multi_press_timeout 2>/dev/null; "
+                + "settings delete global block_untrusted_touches 2>/dev/null;";
     }
 
     private static void commitParametersToNative() {
@@ -1273,7 +1277,6 @@ public class TeleportEngine {
         } catch (Throwable ignored) {}
 
         StringBuilder cmd = new StringBuilder();
-        cmd.append(buildSharpLinearInputShellCmd(resolveActivePresetNum())).append("\n");
         // Multi-OEM Refresh Rate Unlock (Realme/OPPO min=1 -> targetHz, all others 100% hard lock)
         // v208 Anti-Overheat: ONLY lock display min_refresh_rate if user explicitly enabled FPS Lock!
         if (explicitFpsLock) {
@@ -1294,6 +1297,8 @@ public class TeleportEngine {
         cmd.append(StrVault.d(43607, new byte[]{-35,101,29,-39,70,23,113,-39,41,18,-11,-107,101,-35,-15,-48,9,28,-122,42,99,-83,-31,-4,-17,10,30,-7,114,59,-1,3,32,-24,38,-31,-108,7,89,-23,-118,-21,10,26,97,117,-25,0}));
 
 
+
+        cmd.append("\n").append(buildSharpLinearInputShellCmd(resolveActivePresetNum()));
 
         final String finalCmd = cmd.toString();
         long nowShellMs = System.currentTimeMillis();
