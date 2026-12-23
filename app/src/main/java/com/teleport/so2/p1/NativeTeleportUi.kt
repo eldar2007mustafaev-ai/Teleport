@@ -137,27 +137,27 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 0, inertia = 0,
+            gain = 115, gainX = 100, gainY = 100, chunk = 10, predict = 0, inertia = 0,
             phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 12, predict = 0, inertia = 0,
+            gain = 125, gainX = 100, gainY = 100, chunk = 14, predict = 0, inertia = 0,
             phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 6, predict = 0, inertia = 0,
+            gain = 105, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0,
             phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 0, inertia = 0,
+            gain = 120, gainX = 100, gainY = 100, chunk = 12, predict = 0, inertia = 0,
             phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 0, inertia = 0,
+            gain = 125, gainX = 100, gainY = 100, chunk = 14, predict = 0, inertia = 0,
             phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
@@ -205,10 +205,10 @@ class NativeTeleportUi(
         }
         val p = (StrVault.d(1261, byteArrayOf(-12,57,115,-56,-89,103,17,-55,-7,-10)) + ((id).toString()) + "_")
         return ProfileTuning(
-            gain = prefs.getInt(p + StrVault.m(2050071678, byteArrayOf(-102,7,-17,107)), d.gain).coerceIn(50, 190),
+            gain = prefs.getInt(p + StrVault.m(2050071678, byteArrayOf(-102,7,-17,107)), d.gain).coerceIn(50, 250),
             gainX = prefs.getInt(p + StrVault.k(1096948481, 1360531141, byteArrayOf(52,46,67,-71,-4)), d.gainX).coerceIn(70, 150),
             gainY = prefs.getInt(p + StrVault.x(64221, byteArrayOf(-19,1), byteArrayOf(61,-118,-38)), d.gainY).coerceIn(70, 150),
-            chunk = prefs.getInt(p + StrVault.m(1366454439, byteArrayOf(-117,46,28,108,86)), d.chunk).coerceIn(0, 20),
+            chunk = prefs.getInt(p + StrVault.m(1366454439, byteArrayOf(-117,46,28,108,86)), d.chunk).coerceIn(0, 24),
             predict = prefs.getInt(p + StrVault.k(238726649, 324916753, byteArrayOf(-103,-12,-7,-26,-32,-87,-8)), d.predict).coerceIn(0, 5),
             inertia = prefs.getInt(p + StrVault.x(55588, byteArrayOf(-30,6,75), byteArrayOf(47,72,-8,-62)), d.inertia).coerceIn(0, 60),
             phaseLead = prefs.getInt(p + StrVault.m(781656442, byteArrayOf(0,-84,-15,102,-59,-67,99,-81,-121)), d.phaseLead).coerceIn(0, 200),
@@ -227,10 +227,10 @@ class NativeTeleportUi(
     private fun saveTuningObjectForProfile(id: String, t: ProfileTuning) {
         val p = (StrVault.d(39508, byteArrayOf(120,84,-89,98,-25,-104,88,8,1,69)) + ((id).toString()) + "_")
         prefs.edit()
-            .putInt(p + StrVault.k(25572551, 13577490, byteArrayOf(-28,50,84,80)), t.gain.coerceIn(50, 190))
+            .putInt(p + StrVault.k(25572551, 13577490, byteArrayOf(-28,50,84,80)), t.gain.coerceIn(50, 250))
             .putInt(p + StrVault.x(38436, byteArrayOf(19,-76), byteArrayOf(-114,-17,-58)), t.gainX.coerceIn(70, 150))
             .putInt(p + StrVault.m(1316319173, byteArrayOf(-19,71,-71,115,8)), t.gainY.coerceIn(70, 150))
-            .putInt(p + StrVault.k(727615970, 1021307229, byteArrayOf(-104,-3,39,120,-76)), t.chunk.coerceIn(0, 20))
+            .putInt(p + StrVault.k(727615970, 1021307229, byteArrayOf(-104,-3,39,120,-76)), t.chunk.coerceIn(0, 24))
             .putInt(p + StrVault.x(20750, byteArrayOf(54,6,-71), byteArrayOf(28,56,-54,27)), t.predict.coerceIn(0, 5))
             .putInt(p + StrVault.m(413185590, byteArrayOf(67,-16,-31,18,36,0,-55)), t.inertia.coerceIn(0, 60))
             .putInt(p + StrVault.k(976092242, 429006138, byteArrayOf(-24,64,41,-34,-73,114,-125,77,-1)), t.phaseLead.coerceIn(0, 200))
@@ -249,10 +249,10 @@ class NativeTeleportUi(
     private fun saveCurrentEditorTuningForProfile(id: String): ProfileTuning {
         val d = defaultTuningForProfile(id)
         val t = ProfileTuning(
-            gain = (sliderValues[StrVault.x(11984, byteArrayOf(-15,-116,-75,105,66), byteArrayOf(-46,-106,-83,-98,112))] ?: d.gain).coerceIn(50, 190),
+            gain = (sliderValues[StrVault.x(11984, byteArrayOf(-15,-116,-75,105,66), byteArrayOf(-46,-106,-83,-98,112))] ?: d.gain).coerceIn(50, 250),
             gainX = (sliderValues[StrVault.m(776368376, byteArrayOf(-100,-1,33,121,81,95,14,-74,11,34,-53,45))] ?: d.gainX).coerceIn(70, 150),
             gainY = (sliderValues[StrVault.k(1617009565, 1548764436, byteArrayOf(127,87,-126,-38,40,70,120,73,105,55,29,-36))] ?: d.gainY).coerceIn(70, 150),
-            chunk = (sliderValues[StrVault.x(36598, byteArrayOf(-78,31,-65,100,-43), byteArrayOf(59,111,70,-17,-10,53))] ?: d.chunk).coerceIn(0, 20),
+            chunk = (sliderValues[StrVault.x(36598, byteArrayOf(-78,31,-65,100,-43), byteArrayOf(59,111,70,-17,-10,53))] ?: d.chunk).coerceIn(0, 24),
             predict = (sliderValues[StrVault.m(2097561170, byteArrayOf(-31,-117,-48,8,-80,-26,116,110,18,-78,-8,-21,121))] ?: d.predict).coerceIn(0, 5),
             inertia = (sliderValues[StrVault.k(1942101780, 1012779321, byteArrayOf(84,-88,-93,-36,-72,-23,110,-57,-119,-64,69,2,55))] ?: d.inertia).coerceIn(0, 60),
             phaseLead = (sliderValues[StrVault.x(16964, byteArrayOf(-115,122,-118,2,-108,-49,-58,-75), byteArrayOf(115,-61,89,-21,45,-70,-109,-67))] ?: d.phaseLead).coerceIn(0, 200),
@@ -1238,6 +1238,14 @@ class NativeTeleportUi(
     @Volatile private var fpsLockOperationInProgress = false
     private var lastToggleAt = 0L
 
+    private val persistConfigRunnable = Runnable {
+        if (destroyed) return@Runnable
+        try {
+            val js = buildMasterConfigJson()
+            prefs.edit().putString(StrVault.x(59521, byteArrayOf(-24,-112,-94,-18,-73,-12,20), byteArrayOf(-110,-4,9,116,69,86,-67)), js).apply()
+            runBg { try { bridge.saveFullConfigJson(js) } catch (_: Throwable) {} }
+        } catch (_: Throwable) {}
+    }
     private val sliderPushRunnable = Runnable {
         persistMasterConfigSilent()
         pushCurrentSlidersToBridge()
@@ -1332,11 +1340,11 @@ class NativeTeleportUi(
             savePersistedStr(StrVault.k(2024331729, 51533308, byteArrayOf(50,39,-88,-33,102,-22,4,87,98,57,61,-67,89,121,56,83)), blurryGfxRenderScale.toString())
             prefs.edit().putBoolean(StrVault.x(12394, byteArrayOf(-110,9,-104,121,-37,-100,-6,64,84,-63), byteArrayOf(-25,53,39,-80,-4,-7,-58,62,116,-51,83)), true).apply()
         }
-        if (!prefs.getBoolean("tp_free_sharp_v311_migrated", false)) {
+        if (!prefs.getBoolean("tp_teleport_v312_migrated", false)) {
             for (pid in injectProfileIds) {
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
-            prefs.edit().putBoolean("tp_free_sharp_v311_migrated", true).apply()
+            prefs.edit().putBoolean("tp_teleport_v312_migrated", true).apply()
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
@@ -1402,6 +1410,7 @@ class NativeTeleportUi(
     }
 
     private fun readPersistedStr(key: String, fallback: String): String {
+        if (prefs.contains(key)) { try { prefs.getString(key, null)?.takeIf { it.isNotBlank() }?.let { return it } } catch (_: Throwable) {} }
         val v = try { bridge.loadUiStateNative(key, "") } catch (_: Throwable) { "" }
         if (v.isNotBlank()) return v
         return try {
@@ -1420,10 +1429,11 @@ class NativeTeleportUi(
 
     private fun savePersistedStr(key: String, value: String) {
         prefs.edit().putString(key, value).apply()
-        try { bridge.saveUiStateNative(key, value) } catch (_: Throwable) {}
+        runBg { try { bridge.saveUiStateNative(key, value) } catch (_: Throwable) {} }
     }
 
     private fun readPersistedBool(key: String, fallback: Boolean): Boolean {
+        if (prefs.contains(key)) { try { return prefs.getBoolean(key, fallback) } catch (_: Throwable) {} }
         val nv = try { bridge.loadUiStateNative((StrVault.m(240375966, byteArrayOf(119,93)) + ((key).toString())), "") } catch (_: Throwable) { "" }
         if (nv == StrVault.m(1640468771, byteArrayOf(67))) return true
         if (nv == StrVault.k(1765784638, 115504745, byteArrayOf(-50))) return false
@@ -1447,6 +1457,7 @@ class NativeTeleportUi(
     }
 
     private fun readPersistedInt(key: String, fallback: Int): Int {
+        if (prefs.contains(key)) { try { return prefs.getInt(key, fallback) } catch (_: Throwable) {} }
         val nv = try { bridge.loadUiStateNative((StrVault.d(18086, byteArrayOf(58,46)) + ((key).toString())), "") } catch (_: Throwable) { "" }
         nv.toIntOrNull()?.let { return it }
         return try {
@@ -1470,6 +1481,7 @@ class NativeTeleportUi(
     }
 
     private fun readPersistedFloat(key: String, fallback: Float): Float {
+        if (prefs.contains(key)) { try { return prefs.getFloat(key, fallback) } catch (_: Throwable) {} }
         val nv = try { bridge.loadUiStateNative((StrVault.k(437371781, 993648530, byteArrayOf(-50,-96)) + ((key).toString())), "") } catch (_: Throwable) { "" }
         nv.toFloatOrNull()?.let { return it }
         return try {
@@ -2544,7 +2556,6 @@ class NativeTeleportUi(
 
     private fun preparePagesForTransition() {
         val vp = tabViewport ?: return
-        if (vp.height > 0) vp.minimumHeight = vp.height
         val vpW = vp.width.takeIf { it > 0 } ?: viewportWidthPx
         val stride = (vpW + tabGapPx).toFloat()
         tabPages.forEachIndexed { idx, page ->
@@ -2563,6 +2574,7 @@ class NativeTeleportUi(
                 page.visibility = View.GONE
             }
         }
+        tabViewport?.requestLayout()
     }
 
     private fun morphLensScale(sx: Float, sy: Float, bouncy: Boolean = false) {
@@ -2630,6 +2642,10 @@ class NativeTeleportUi(
         val prevTab = currentTab
         val idx = targetIdx.coerceIn(0, 4)
         currentTab = idx
+        if (prevTab != idx && activeCardDragSession == null) {
+            savedMainScrollY = 0
+            mainScrollView?.scrollTo(0, 0)
+        }
         val tabNames = listOf(StrVault.k(712755865, 1515633283, byteArrayOf(-107,-70,86,-30,-89,-89,-16)), StrVault.x(28710, byteArrayOf(-50,-77,107,-53), byteArrayOf(-24,88,-4,-43,-85)), StrVault.m(1075499631, byteArrayOf(-17,-117,-58,-80,94,-38,-26,-20)), StrVault.k(732556, 179438987, byteArrayOf(-111,12,-2,125,-114,97,45)), StrVault.x(28503, byteArrayOf(-51,48,-85,60,73), byteArrayOf(127,-80,8,78,-25)))
         prefs.edit().putInt(StrVault.m(1486388141, byteArrayOf(127,-61,109,-93,-108,127,33,109)), idx).apply()
         savePersistedStr(StrVault.k(299071600, 23992669, byteArrayOf(-32,-21,60,26,102,71,-48,126,-18,-2,-17,3,-33,-68,-1)), tabNames[idx])
@@ -2657,7 +2673,11 @@ class NativeTeleportUi(
                         if (prevTab != idx) {
                             val activeDrag = activeCardDragSession
                             if (activeDrag == null) {
-                                mainScrollView?.smoothScrollTo(0, 0)
+                                savedMainScrollY = 0
+                                savedMainScrollY = 0
+                    mainScrollView?.scrollTo(0, 0)
+                    mainScrollView?.post { if (!destroyed && activeCardDragSession == null) mainScrollView?.scrollTo(0, 0) }
+                                mainScrollView?.post { if (!destroyed && activeCardDragSession == null) mainScrollView?.scrollTo(0, 0) }
                             } else {
                                 tabPages.getOrNull(idx)?.post {
                                     activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) }
@@ -2673,7 +2693,9 @@ class NativeTeleportUi(
             if (uiEditMode) syncEditModeHardwareLayers(true)
             if (prevTab != idx) {
                 if (activeCardDragSession == null) {
+                    savedMainScrollY = 0
                     mainScrollView?.scrollTo(0, 0)
+                    mainScrollView?.post { if (!destroyed && activeCardDragSession == null) mainScrollView?.scrollTo(0, 0) }
                 } else {
                     tabPages.getOrNull(idx)?.post {
                         activeCardDragSession?.let { checkFloatingCardVerticalSwap(it) }
@@ -3479,7 +3501,7 @@ class NativeTeleportUi(
             body.addView(createSectionEyebrow(StrVault.k(1206239073, 1469749571, byteArrayOf(43,28,33,73,110,-115,-120,104,-110,96,101,-10,-27,-84,47,118,-79,7,-61,13,-62,10,-77,-89,-34,-114,-113,-112,124,-94,-52,5,-60,-77,-92,53,114,-61,-58,119,82,-85,-118,-116,-19))))
 
             body.addView(createProSliderRow(
-                StrVault.x(28788, byteArrayOf(-116,-6,74,34,-72), byteArrayOf(-87,98,75,-113,-60)), StrVault.m(1669227648, byteArrayOf(116,16,-122,84,127,-106,-28,-42,-46,-66,-105,118,-24,-76,118,-19,-7,-105,83,20,-43,90,-83,-26,-34,119,66)), 50, 190, 1,
+                StrVault.x(28788, byteArrayOf(-116,-6,74,34,-72), byteArrayOf(-87,98,75,-113,-60)), StrVault.m(1669227648, byteArrayOf(116,16,-122,84,127,-106,-28,-42,-46,-66,-105,118,-24,-76,118,-19,-7,-105,83,20,-43,90,-83,-26,-34,119,66)), 50, 250, 1,
                 StrVault.k(91509286, 70639612, byteArrayOf(-112,-105,-22,1,103,-81,-88,0,-61,42,47,-4,4,1,-17,-26,31,19,-3,66,6,75,-105,87,102,5,-83,-62,-23,-108,43,124,-61,-61,74,83,46,-12,-22,-22,-12,-47,-85,54,24,17,-107,3,61,107,-73,-121,-10,-127,4,46,127,24,-73,94,-47,-26,-50,122,-110,127,6,-38,80,23,-117,-33,29,29,70,-62,93,-55,-81,-88,122,-31,-51,86,-81,-8,-8,23,83,-127,115,-111,45,9,100,120,81,91,-58,-63,58,28,-18,-85,-109,-101,6,55,5,63,29,-45,72,-105,-74,-31,-52,-4,99,15,-4,79)),
                 fmtDec2
             ) { markConfigEditorDirty() },
@@ -3500,7 +3522,7 @@ class NativeTeleportUi(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), StrVault.m(1500452166, byteArrayOf(74,8,105,-40,-65,-98,94,19,-68,43)), 0, 20, 1,
+                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), StrVault.m(1500452166, byteArrayOf(74,8,105,-40,-65,-98,94,19,-68,43)), 0, 24, 1,
                 StrVault.k(1683902793, 199660731, byteArrayOf(-108,69,-11,-14,42,-59,86,108,-24,60,-55,103,126,91,-61,62,77,-48,-107,-36,30,114,-99,122,-94,-103,-126,-61,26,-90,8,-67,10,10,116,-63,-120,106,-9,36,-19,-12,-1,26,48,-53,54,-29,-1,84,30,-73,120,-101,119,-24,-65,-104,-112,94,-12,-40,69,125,46,47,-45,-8,-73,73,-54,-67,-105,30,-31,-27,103,88,126,86,18,-14,-20,5,21,113,-128,-116,-112,108,-112,96,123,23,-54,40,-128,-25,-16,-77,6,6,50,-21,-58)),
                 fmtInt
             ) { markConfigEditorDirty() },
@@ -7797,13 +7819,8 @@ class NativeTeleportUi(
     }
 
     private fun persistMasterConfigSilent() {
-        try {
-            val js = buildMasterConfigJson()
-            prefs.edit().putString(StrVault.x(59521, byteArrayOf(-24,-112,-94,-18,-73,-12,20), byteArrayOf(-110,-4,9,116,69,86,-67)), js).apply()
-            runBg {
-                try { bridge.saveFullConfigJson(js) } catch (_: Throwable) {}
-            }
-        } catch (_: Throwable) {}
+        mainHandler.removeCallbacks(persistConfigRunnable)
+        mainHandler.postDelayed(persistConfigRunnable, 350L)
     }
 
     private fun persistMasterConfigNowSync() {
@@ -7857,10 +7874,10 @@ class NativeTeleportUi(
                     profsObj.optJSONObject(pid)?.let { po ->
                         val d = defaultTuningForProfile(pid)
                         val pp = (StrVault.k(421146674, 1405281456, byteArrayOf(13,-82,89,-24,-46,-25,74,-122,40,113)) + ((pid).toString()) + "_")
-                        ed.putInt(pp + StrVault.k(966359630, 1684494515, byteArrayOf(-19,120,48,-128)), po.optInt(StrVault.x(59210, byteArrayOf(-100,-123), byteArrayOf(-53,93)), d.gain).coerceIn(50, 190))
+                        ed.putInt(pp + StrVault.k(966359630, 1684494515, byteArrayOf(-19,120,48,-128)), po.optInt(StrVault.x(59210, byteArrayOf(-100,-123), byteArrayOf(-53,93)), d.gain).coerceIn(50, 250))
                         ed.putInt(pp + StrVault.m(381353034, byteArrayOf(32,-79,53,105,-40)), po.optInt(StrVault.k(1849312817, 295148014, byteArrayOf(123,72,-118,114,-62)), d.gainX).coerceIn(70, 150))
                         ed.putInt(pp + StrVault.x(34300, byteArrayOf(-10,-126), byteArrayOf(119,23,11)), po.optInt(StrVault.m(1253628520, byteArrayOf(36,36,89,117,97)), d.gainY).coerceIn(70, 150))
-                        ed.putInt(pp + StrVault.k(1433436099, 1974550661, byteArrayOf(-126,76,70,-53,-28)), po.optInt(StrVault.x(12424, byteArrayOf(-94,-73), byteArrayOf(63,17,46)), d.chunk).coerceIn(0, 20))
+                        ed.putInt(pp + StrVault.k(1433436099, 1974550661, byteArrayOf(-126,76,70,-53,-28)), po.optInt(StrVault.x(12424, byteArrayOf(-94,-73), byteArrayOf(63,17,46)), d.chunk).coerceIn(0, 24))
                         ed.putInt(pp + StrVault.m(1559769882, byteArrayOf(-114,96,10,-98,45,32,-108)), po.optInt(StrVault.k(2111813634, 816908542, byteArrayOf(-77,-120,39,5,55,-20,73)), d.predict).coerceIn(0, 5))
                         ed.putInt(pp + StrVault.x(33490, byteArrayOf(52,-45,-52), byteArrayOf(112,-6,-57,-68)), po.optInt(StrVault.m(835944748, byteArrayOf(-81,80,94,31,-28,30,19)), d.inertia).coerceIn(0, 60))
                         ed.putInt(pp + StrVault.k(1062200761, 441777775, byteArrayOf(110,-124,-85,87,-109,-47,-103,-68,-22)), po.optInt(StrVault.x(53334, byteArrayOf(-38,-54,34,-104), byteArrayOf(52,-55,66,-114,89)), d.phaseLead).coerceIn(0, 200))
@@ -8967,52 +8984,13 @@ class NativeTeleportUi(
 
         fun scaleAdaptiveBySharpness(base: ProfileTuning, sharpPct: Int): ProfileTuning {
             val sp = sharpPct.coerceIn(0, 200)
-            val t = sp / 200.0f
-            val over = ((sp - 100) / 100.0f).coerceAtLeast(0f)
-            // Hardware weakness compensation stays active across the ENTIRE 0..200% slider!
-            val lagBonus = ((hwEstLagMs - 10).coerceIn(0, 26) * 0.50f).toInt().coerceIn(0, 12)
-            val polishBonus = hwSharpPolish.coerceIn(0, 6)
-            val hzPredBonus = if (hwHzTier <= 65) 1 else 0
-
-            // v297 Playable Smooth-Transition Curve (0% -> 100% -> 200%):
-            // 0%   -> Silky 1:1 (gentle filter ~28, clean straightening ~32, zero mud)
-            // 100% -> Instant Comfortable 1:1 from pixel 1 (tf=5 -> 0ms Kalman lag, straighten ~27)
-            // 200% -> Clearly sharper & faster (~1.18x linear gain + smooth 200% phase/pred, ZERO teleport!)
-            // v303 Buffed Sharpness Curve: 0%=100% smooth, 100%=104% crisp 0ms, 200%=126% razor-playable!
-            val baseGain = 100 + kotlin.math.round((sp / 100.0f).coerceIn(0f, 1f) * 4.0f).toInt()
-            val sharpGain = (baseGain + kotlin.math.round(over * 22.0f).toInt()).coerceIn(100, 126)
-            val tfBase = 22.0 + calibJitterFactor * 6.0
-            val sharpTouchFilter = if (sp >= 100) {
-                0
-            } else {
-                val uTf = (sp / 100.0).coerceIn(0.0, 1.0)
-                kotlin.math.round(tfBase * Math.pow(1.0 - uTf, 1.65)).toInt().coerceIn(0, 28)
-            }
-            val sharpPhaseLead = (52 + lagBonus + polishBonus
-                    + (calibSpeedFactor * 6f).toInt() + kotlin.math.round(t * 148f).toInt()).coerceIn(48, 200)
-            val sharpPredict = (kotlin.math.round(1.0f + t * 3.0f).toInt() + if (sp >= 30) hzPredBonus else 0).coerceIn(0, 4)
-            val sharpMicroBoost = (14 + kotlin.math.round(t * 20.0f).toInt()).coerceIn(12, 34)
-            val sharpChunk = (hwRecChunk.coerceIn(6, 9) + kotlin.math.round(t * 3.0f).toInt()).coerceIn(6, 12)
-            val sharpSnap = kotlin.math.round(4.0f - t * 1.5f + if (calibJitterFactor > 0.50f) 0.5f else 0f).toInt().coerceIn(2, 4)
-            val sharpStraighten = kotlin.math.round(30f + calibJitterFactor * 6f - t * 10f).toInt().coerceIn(20, 36)
-
+            val sharpGain = (100 + kotlin.math.round((sp / 200.0f) * 55.0f).toInt()).coerceIn(100, 155)
+            val sharpChunk = kotlin.math.round((sp / 200.0f) * 18.0f).toInt().coerceIn(0, 18)
             return base.copy(
-                gain = sharpGain,
-                gainX = 100,
-                gainY = 100,
-                inertia = 0,
-                dz = 0,
-                nz = 0,
-                anchor = false,
-                settleMs = 0,
-                phaseLead = sharpPhaseLead,
-                microBoost = sharpMicroBoost,
-                predict = sharpPredict,
-                chunk = sharpChunk,
-                snap = sharpSnap,
-                straighten = sharpStraighten,
-                touchFilter = sharpTouchFilter,
-                antiTremorRecoil = true
+                gain = sharpGain, gainX = 100, gainY = 100, chunk = sharpChunk,
+                predict = 0, inertia = 0, phaseLead = 0, microBoost = 0,
+                settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
+                anchor = false, antiTremorRecoil = false
             )
         }
 
@@ -9634,10 +9612,10 @@ class NativeTeleportUi(
         if (nums.size < 16) return null
 
         val tuning = ProfileTuning(
-            gain = nums[0].coerceIn(50, 190),
+            gain = nums[0].coerceIn(50, 250),
             gainX = nums[1].coerceIn(70, 150),
             gainY = nums[2].coerceIn(70, 150),
-            chunk = nums[3].coerceIn(0, 20),
+            chunk = nums[3].coerceIn(0, 24),
             predict = nums[4].coerceIn(0, 5),
             inertia = nums[5].coerceIn(0, 25),
             phaseLead = nums[6].coerceIn(0, 200),

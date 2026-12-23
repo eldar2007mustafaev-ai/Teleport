@@ -527,7 +527,9 @@ public class TeleportEngine {
     }
 
     public static boolean isTouchRelayDaemonAlive() {
-        return sEngineEnabled.get();
+        boolean alive = TouchRelayController.isRelayDaemonAlive();
+        if (alive) sEngineEnabled.set(true);
+        return alive;
     }
 
     public static void stopTeleport() {
@@ -720,11 +722,11 @@ public class TeleportEngine {
             boolean tremorMicro,
             boolean recoilGrip
     ) {
-        fsGainPct = Math.max(50, Math.min(190, gainPct));
+        fsGainPct = Math.max(50, Math.min(250, gainPct));
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(20, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(24, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -756,11 +758,11 @@ public class TeleportEngine {
             boolean tremorMicro,
             boolean recoilGrip
     ) {
-        fsGainPct = Math.max(50, Math.min(190, gainPct));
+        fsGainPct = Math.max(50, Math.min(250, gainPct));
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(20, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(24, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -774,10 +776,13 @@ public class TeleportEngine {
         hasFixsensLiveTuning = true;
         fixsensLiveTuningPresetId = currentActivePreset;
 
-        if (sEngineEnabled.get()) {
-            lastSystemShellCommitMs = 0L;
-            commitParametersToNative();
-        }
+        final String body = buildLiveRelayConfigBody();
+        relayExecutor.execute(() -> {
+            if (sEngineEnabled.get() || TouchRelayController.isRelayDaemonAlive()) {
+                sEngineEnabled.set(true);
+                TouchRelayController.pushLiveConfig(body);
+            }
+        });
     }
 
     private static void hydrateSavedUiProfileTuningIfNeeded(String presetId) {
@@ -789,10 +794,10 @@ public class TeleportEngine {
             SharedPreferences up = appContext.getSharedPreferences(StrVault.d(49209, new byte[]{-45,-70,65,-76,-101,40,95,-103,120,-66,26,115,3,93,19,-9,-39}), Context.MODE_PRIVATE);
             String prefix = StrVault.x(58478, new byte[]{-36,61,-91,77,96}, new byte[]{42,79,117,-62,111}) + presetId + "_";
             if (!up.contains(prefix + StrVault.d(28851, new byte[]{92,-102,20,-19,36,-62,66,-109,-17})) && !up.contains(prefix + StrVault.d(25576, new byte[]{-42,40,114,122}))) return;
-            fsGainPct = Math.max(50, Math.min(190, up.getInt(prefix + StrVault.x(62597, new byte[]{-58,-102}, new byte[]{99,101}), 100)));
+            fsGainPct = Math.max(50, Math.min(250, up.getInt(prefix + StrVault.x(62597, new byte[]{-58,-102}, new byte[]{99,101}), 100)));
             fsGainXPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.m(1223777948, new byte[]{67,-64,27,-102,55}), 100)));
             fsGainYPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.d(42751, new byte[]{-98,73,18,82,-2}), 100)));
-            fsChunkPx = Math.max(0, Math.min(20, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
+            fsChunkPx = Math.max(0, Math.min(24, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
             fsPredictDeci = Math.max(0, Math.min(50, up.getInt(prefix + StrVault.k(1292476610, 90379859, new byte[]{69,40,-66,-27,3,108,109}), 2) * 10));
             fsInertiaPct = Math.max(0, Math.min(25, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
             fsPhaseLeadPct = Math.max(0, Math.min(200, up.getInt(prefix + StrVault.k(1276294510, 971497109, new byte[]{-127,-10,44,-112,114,81,-49,55,-45}), 115)));
@@ -993,80 +998,26 @@ public class TeleportEngine {
             }
         }
 
-        // Main sensitivity sliders were stored by updateParameters() but never
-        // fed into the relay profile. Apply them as transparent touch-gain
-        // multipliers (100.00 = neutral), preserving the device auto-detection.
-        final float userSharpScale = (float) Math.max(0.10, Math.min(1.90, currentSharp / 5000.0));
-        final float userXScale = (float) Math.max(0.10, Math.min(1.90, currentSx / 5000.0));
-        final float userYScale = (float) Math.max(0.10, Math.min(1.90, currentSy / 5000.0));
-        final float userAccelScale = (float) Math.max(0.50, Math.min(1.50, currentAccel / 5000.0));
-        if (presetIdNum == 5) {
-            // v270 Active Sawtooth-Free Adaptation:
-            // Respects user gain/gainX/gainY & editor sliders (NOT hardcoded to 1.00 only!) while keeping default 1.00 / inertia 0!
-            if (!hasFixsensLiveTuning) {
-                gain = Math.max(0.50f, Math.min(1.90f, gain * userSharpScale));
-                gainX = Math.max(0.70f, Math.min(1.50f, gainX * userXScale));
-                gainY = Math.max(0.70f, Math.min(1.50f, gainY * userYScale));
-                inertiaComp = 0.00f;
-            } else {
-                gain = Math.max(0.50f, Math.min(1.90f, gain));
-                gainX = Math.max(0.70f, Math.min(1.50f, gainX));
-                gainY = Math.max(0.70f, Math.min(1.50f, gainY));
-                inertiaComp = Math.max(0.00f, Math.min(0.25f, inertiaComp));
-            }
-            anchorLock = 0;
-            settleMs = 0;
-            settleDamp = 0.00f;
-            reboundMs = 0;
-            reboundPx = 0.0f;
-            tapLockMs = 0;
-            tremorThPx = Math.min(3.30f, tremorThPx);
-            tremorHoldMs = Math.min(28, tremorHoldMs);
-            tremorDamp = Math.min(0.80f, tremorDamp);
-            kalmanStrength = Math.min(0.72f, kalmanStrength);
-            phaseGain = Math.max(0.00f, Math.min(2.00f, phaseGain * userAccelScale));
-            phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0;
-            predictFrames = Math.max(0.0f, Math.min(4.0f, predictFrames));
-            predictGain = Math.min(0.88f, predictFrames * 0.22f);
-            microBoostGain = Math.max(0.00f, Math.min(0.36f, microBoostGain));
-            snapDeg = Math.max(0.0f, Math.min(6.0f, snapDeg));
-            axisLock = Math.min(0.30f, (snapDeg / 6.0f) * 0.30f);
-            straightenGain = Math.max(0.0f, Math.min(0.42f, straightenGain));
-            float sharpFrac = Math.max(0.0f, Math.min(1.0f, (phaseGain - 0.40f) / 1.50f));
-            float hzShift = (devHz >= 140) ? -120.0f : ((devHz <= 65) ? 120.0f : 0.0f);
-            chunkSpdPxS = Math.max(1350.0f, Math.min(2200.0f, (2100.0f - sharpFrac * 650.0f) + hzShift));
-            snapRPx = 1.55f - sharpFrac * 0.20f;
-            snapCapPx = 2.20f + sharpFrac * 0.95f;
-        } else if (presetIdNum == 1) {
-            // v240 БРИТВА PRO: keep 1:1 clean unless explicitly overridden in editor; razor zero-viscosity feel!
-            if (!hasFixsensLiveTuning) {
-                gain = 1.00f;
-                gainX = 1.00f;
-                gainY = 1.00f;
-            }
-            phaseGain = Math.max(0.50f, Math.min(2.00f, phaseGain * userAccelScale));
-            float hzShift = (devHz >= 140) ? -100.0f : ((devHz <= 65) ? 120.0f : 0.0f);
-            chunkSpdPxS = Math.max(1300.0f, Math.min(1850.0f, 1520.0f + hzShift));
-            snapRPx = 1.35f;
-            snapCapPx = 3.20f;
-        } else {
-            gain = Math.max(0.10f, Math.min(1.90f, gain * userSharpScale));
-            gainX = Math.max(0.10f, Math.min(1.90f, gainX * userXScale));
-            gainY = Math.max(0.10f, Math.min(1.90f, gainY * userYScale));
-            phaseGain = Math.max(0.10f, Math.min(2.00f, phaseGain * userAccelScale));
-            chunkSpdPxS = 1800.0f;
-            snapRPx = 1.45f;
-            snapCapPx = 3.00f;
+        // Pure Free-Glide Teleport Linear: respect user gain & chunk sliders, zero all brakes/filters/accel
+        if (!hasFixsensLiveTuning) {
+            if (presetIdNum == 1) { gain = 1.25f; chunkPx = 14.0f; }
+            else if (presetIdNum == 5) { gain = 1.15f; chunkPx = 10.0f; }
+            else if (presetIdNum == 4) { gain = 1.20f; chunkPx = 12.0f; }
+            else if (presetIdNum == 3) { gain = 1.05f; chunkPx = 0.0f; }
+            else { gain = 1.25f; chunkPx = 14.0f; }
         }
-
-        // Dynamic auto-adaptation for detected phone/chipset/ROM (keep inertia safely capped <= 0.25!)
-        inertiaComp = Math.max(0.0f, Math.min(0.25f, inertiaComp));
-        if (dz > 0.01f) dz = Math.max(0.02f, dz * dyn.deadzoneScale);
-        if (phaseGain > 0.01f) phaseGain = Math.min(2.00f, phaseGain * dyn.phaseGainBoost);
-        if (predictGain > 0.01f) predictGain = Math.min(0.90f, predictGain * dyn.predictScale);
-        maxHoldMs = Math.min(maxHoldMs, dyn.maxHoldMs);
-        chunkDiv = Math.min(84, chunkDiv + dyn.chunkDivBoost);
-        quantPx = 0.0f;
+        gain = Math.max(0.40f, Math.min(2.50f, gain));
+        gainX = Math.max(0.60f, Math.min(1.60f, gainX));
+        gainY = Math.max(0.60f, Math.min(1.60f, gainY));
+        chunkPx = Math.max(0.0f, Math.min(24.0f, chunkPx));
+        linearMode = 1; anchorLock = 0; crispChunkMode = 1;
+        predictFrames = 0.0f; predictGain = 0.0f; inertiaComp = 0.0f;
+        settleMs = 0; settleDamp = 0.0f; reboundMs = 0; reboundPx = 0.0f;
+        phaseLeadJerk = 0; phaseGain = 0.0f; microBoostGain = 0.0f;
+        tremorThPx = 0.0f; tremorHoldMs = 0; tremorDamp = 0.0f;
+        kalmanStrength = 0.0f; antiDriftPx = 0.0f; tapLockMs = 0;
+        snapDeg = 0.0f; axisLock = 0.0f; straightenGain = 0.0f;
+        quantPx = 0.0f; virtualIdleLiftMs = 0;
 
         return String.format(Locale.US,
                 StrVault.d(57044, new byte[]{-17,31,7,90,-9,22,-104,82,50,-80,105,63,-97}) +
@@ -1275,6 +1226,9 @@ public class TeleportEngine {
                 O0Il.m30(0, 1.0f, activeChunk, true);
             }
         } catch (Throwable ignored) {}
+
+        final String liveCfg = buildLiveRelayConfigBody();
+        relayExecutor.execute(() -> TouchRelayController.startRelayWithConfig(appContext, "direct", liveCfg));
 
         StringBuilder cmd = new StringBuilder();
         // Multi-OEM Refresh Rate Unlock (Realme/OPPO min=1 -> targetHz, all others 100% hard lock)

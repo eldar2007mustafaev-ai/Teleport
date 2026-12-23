@@ -940,7 +940,7 @@ object LiveCardBackdropBlurEngine {
     }
 
     fun markBackdropDirty(forceImmediate: Boolean) {
-        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return
+        return
         backdropDirty = true
         val now = android.os.SystemClock.uptimeMillis()
         if (forceImmediate) {
@@ -960,7 +960,7 @@ object LiveCardBackdropBlurEngine {
     }
 
     fun invalidateVisibleHosts() {
-        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS || invalidateScheduled) return
+        return
         invalidateScheduled = true
         try {
             android.view.Choreographer.getInstance().postFrameCallback(frameInvalidateCallback)
@@ -1111,7 +1111,7 @@ object LiveCardBackdropBlurEngine {
     }
 
     fun drawAlignedBackdrop(canvas: Canvas, host: View): Boolean {
-        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return false
+        return false
         if (isNavBarCapturing || isRecordingBg || FrostedGlassBlurEngine.isFastCapturePass) return false
         val bgV = bgRef?.get() ?: return false
         if (!bgV.isAttachedToWindow || bgV.width <= 0 || bgV.height <= 0 || !host.isAttachedToWindow) return false
@@ -1358,7 +1358,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
         val navBaseBg = if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) Color.BLACK else theme.bgDeep1
         if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) {
             canvas.drawRect(boundsRect, frostTintPaint)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated && hwBlurHolder != null && !isCapturing) {
+        } else if (false) {
             isCapturing = true
             LiveCardBackdropBlurEngine.isNavBarCapturing = true
             try {
@@ -1373,7 +1373,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
                 isCapturing = false
             }
         } else {
-            refreshSoftwareBlurFallback(w, h)
+            canvas.drawColor(Color.argb(214, 6, 17, 34))
             val bmp = blurBmp
             if (bmp != null && !bmp.isRecycled) {
                 canvas.drawBitmap(bmp, null, dstRect, blurPaint)
@@ -1609,7 +1609,7 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
         canvas.save()
         canvas.clipPath(dropPath)
         val bar = parentBarRef?.get()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated && hwBlurHolder != null && bar != null && !isCapturing) {
+        if (false) {
             isCapturing = true
             LiveCardBackdropBlurEngine.isNavBarCapturing = true
             try {
@@ -1627,7 +1627,7 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
                 isCapturing = false
             }
         } else {
-            refreshLightSoftwareFallback(width, height)
+            // fast droplet fill
             val bmp = blurBmp
             if (bmp != null && !bmp.isRecycled) {
                 val cropPct = if (isHeld) 0.08f else 0.04f
@@ -3068,7 +3068,7 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
     private fun scheduleChromeTick() {
         if (chromeReleased || chromePaused || chromeLoopScheduled || shaderId != StrVault.m(1784843696, byteArrayOf(12,69,-80,113,-103,-19,-45,26,52,-100,-105,-26,-106)) || !isAttachedToWindow) return
         chromeLoopScheduled = true
-        postOnAnimationDelayed(chromeTickRunnable, AutoGraphicsProfile.chromeTickMs())
+        // static chrome glow (zero background redraw lag)
     }
 
     private fun stopChromeTick() {
