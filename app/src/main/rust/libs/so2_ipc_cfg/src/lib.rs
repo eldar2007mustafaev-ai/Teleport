@@ -376,10 +376,10 @@ impl RelayTuningConfig {
         self.tremor_hold_ms = self.tremor_hold_ms.clamp(0, 45);
         self.tremor_damp = self.tremor_damp.clamp(0.0, 0.85);
         self.micro_boost_gain = self.micro_boost_gain.clamp(0.0, 0.36);
-        self.gain = self.gain.clamp(0.50, 1.90);
+        self.gain = self.gain.clamp(0.50, 2.60);
         self.gain_x = self.gain_x.clamp(0.70, 1.50);
         self.gain_y = self.gain_y.clamp(0.70, 1.50);
-        self.chunk_px = self.chunk_px.clamp(0.0, 20.0);
+        self.chunk_px = self.chunk_px.clamp(0.0, 36.0);
         self.predict_frames = self.predict_frames.clamp(0.0, 5.0);
         self.inertia_comp = self.inertia_comp.clamp(0.0, 0.25);
         self.snap_r_px = self.snap_r_px.clamp(0.4, 4.0);

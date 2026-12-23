@@ -726,7 +726,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(24, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(36, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -762,7 +762,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(24, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(36, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -797,7 +797,7 @@ public class TeleportEngine {
             fsGainPct = Math.max(50, Math.min(250, up.getInt(prefix + StrVault.x(62597, new byte[]{-58,-102}, new byte[]{99,101}), 100)));
             fsGainXPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.m(1223777948, new byte[]{67,-64,27,-102,55}), 100)));
             fsGainYPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.d(42751, new byte[]{-98,73,18,82,-2}), 100)));
-            fsChunkPx = Math.max(0, Math.min(24, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
+            fsChunkPx = Math.max(0, Math.min(36, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
             fsPredictDeci = Math.max(0, Math.min(50, up.getInt(prefix + StrVault.k(1292476610, 90379859, new byte[]{69,40,-66,-27,3,108,109}), 2) * 10));
             fsInertiaPct = Math.max(0, Math.min(25, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
             fsPhaseLeadPct = Math.max(0, Math.min(200, up.getInt(prefix + StrVault.k(1276294510, 971497109, new byte[]{-127,-10,44,-112,114,81,-49,55,-45}), 115)));
@@ -998,23 +998,24 @@ public class TeleportEngine {
             }
         }
 
-        // Pure Free-Glide Teleport Linear: respect user gain & chunk sliders, zero all brakes/filters/accel
+        // Pure Free-Glide Teleport Linear: full gain + chunk (0..36) + phaseLead (0..2.00), ZERO post-flick brakes!
         if (!hasFixsensLiveTuning) {
-            if (presetIdNum == 1) { gain = 1.25f; chunkPx = 14.0f; }
-            else if (presetIdNum == 5) { gain = 1.15f; chunkPx = 10.0f; }
-            else if (presetIdNum == 4) { gain = 1.20f; chunkPx = 12.0f; }
-            else if (presetIdNum == 3) { gain = 1.05f; chunkPx = 0.0f; }
-            else { gain = 1.25f; chunkPx = 14.0f; }
+            if (presetIdNum == 1) { gain = 1.40f; chunkPx = 24.0f; phaseGain = 2.00f; }
+            else if (presetIdNum == 5) { gain = 1.35f; chunkPx = 22.0f; phaseGain = 1.80f; }
+            else if (presetIdNum == 4) { gain = 1.30f; chunkPx = 20.0f; phaseGain = 1.60f; }
+            else if (presetIdNum == 3) { gain = 1.15f; chunkPx = 10.0f; phaseGain = 0.80f; }
+            else { gain = 1.40f; chunkPx = 24.0f; phaseGain = 2.00f; }
         }
         gain = Math.max(0.40f, Math.min(2.50f, gain));
         gainX = Math.max(0.60f, Math.min(1.60f, gainX));
         gainY = Math.max(0.60f, Math.min(1.60f, gainY));
-        chunkPx = Math.max(0.0f, Math.min(24.0f, chunkPx));
+        chunkPx = Math.max(0.0f, Math.min(36.0f, chunkPx));
+        phaseGain = Math.max(0.0f, Math.min(2.00f, phaseGain));
+        phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0;
         linearMode = 1; anchorLock = 0; crispChunkMode = 1;
         predictFrames = 0.0f; predictGain = 0.0f; inertiaComp = 0.0f;
         settleMs = 0; settleDamp = 0.0f; reboundMs = 0; reboundPx = 0.0f;
-        phaseLeadJerk = 0; phaseGain = 0.0f; microBoostGain = 0.0f;
-        tremorThPx = 0.0f; tremorHoldMs = 0; tremorDamp = 0.0f;
+        microBoostGain = 0.0f; tremorThPx = 0.0f; tremorHoldMs = 0; tremorDamp = 0.0f;
         kalmanStrength = 0.0f; antiDriftPx = 0.0f; tapLockMs = 0;
         snapDeg = 0.0f; axisLock = 0.0f; straightenGain = 0.0f;
         quantPx = 0.0f; virtualIdleLiftMs = 0;
@@ -1119,71 +1120,43 @@ public class TeleportEngine {
         final String profTag;
         final int ptrSpeed, lpMs, mpMs;
         if (presetIdNum == 6 && hasFixsensLiveTuning) {
-            profTag = "custom_free_sharp";
+            profTag = "custom_godmode";
             ptrSpeed = Math.max(-7, Math.min(7, Math.round((fsGainPct - 100) / 14.0f) + 3));
-            lpMs = 110; mpMs = 90;
+            lpMs = 100; mpMs = 80;
         } else if (presetIdNum == 4) {
-            profTag = "rog_free_sharp"; ptrSpeed = 4; lpMs = 110; mpMs = 90;
+            profTag = "rog_godmode"; ptrSpeed = 4; lpMs = 100; mpMs = 80;
         } else if (presetIdNum == 3) {
-            profTag = "ios_free_linear"; ptrSpeed = 0; lpMs = 160; mpMs = 120;
+            profTag = "ios_linear"; ptrSpeed = 0; lpMs = 150; mpMs = 110;
         } else if (presetIdNum == 5) {
-            profTag = "adaptive_free_sharp"; ptrSpeed = 3; lpMs = 120; mpMs = 100;
+            profTag = "adaptive_godmode"; ptrSpeed = 4; lpMs = 100; mpMs = 80;
         } else {
-            profTag = "razor_free_sharp"; ptrSpeed = 5; lpMs = 100; mpMs = 80;
+            profTag = "razor_godmode"; ptrSpeed = 5; lpMs = 100; mpMs = 80;
         }
-        return "sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; "
+        return "sp() { [ \"$(getprop \"$1\")\" = \"$2\" ] || setprop \"$1\" \"$2\" 2>/dev/null; }; "
                 + "dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
                 + "st() { settings put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
                 + "sp debug.so2.sens_profile " + profTag + "; "
-                + "sp debug.inputconsumer.resample 0; sp debug.input.no_resampling 1; "
-                + "sp debug.input.no_resampling_consumer 1; sp debug.input.resampling.enabled 0; "
-                + "sp debug.input.resampling.latency_ns 0; sp debug.input.resampling.min_delay_ns 0; "
-                + "sp debug.input.resampling.max_predict_ns 0; sp debug.input.coalesce_motion_events 0; "
-                + "sp debug.input.unbuffered_dispatch 1; sp debug.input.enable_motion_prediction 0; "
-                + "sp debug.input.enable_stylus_prediction 0; sp debug.input.motion_predictor.enabled 0; "
-                + "sp debug.input.motion_predictor.prediction_interval_ns 0; "
-                + "sp debug.input.log_events 0; sp debug.input.log_resample_events 0; "
-                + "sp debug.input.trace 0; sp debug.inputflinger.trace 0; "
+                + "sp debug.velocitytracker.strategy " + strat + "; "
+                + "sp debug.velocitytracker.alt.strategy impulse; "
+                + "sp debug.input.filter.type none; "
+                + "sp debug.touch.size.calibration none; sp debug.touch.pressure.calibration none; "
+                + "sp debug.touch.orientation.calibration none; sp debug.touch.distance.calibration none; "
+                + "sp debug.oplus.touch.report_rate 4; "
+                + "for k in debug.inputconsumer.resample debug.inputconsumer.smoothing debug.inputconsumer.batch debug.inputconsumer.filter debug.inputconsumer.prediction debug.inputconsumer.sync debug.inputconsumer.latency debug.input.resampling.enabled debug.input.resampling.latency_ns debug.input.resampling.min_delay_ns debug.input.resampling.max_predict_ns debug.input.coalesce_motion_events debug.input.enable_motion_prediction debug.input.enable_stylus_prediction debug.input.motion_predictor.enabled debug.input.motion_predictor.enable debug.input.motion_predictor.smoothing debug.input.motion_predictor.prediction_interval_ns debug.motion_predictor.smoothing debug.input.smoothing debug.input.smooth debug.input.sample_smoothing debug.input.move_smooth debug.input.swipe_smooth debug.input.pointer_smoothing debug.input.forward_smoothing debug.input.force_smoothing debug.input.ramp_up_smoothing debug.input.adaptive_smoothing debug.input.velocity_smoothing debug.input.trajectory_smoothing debug.input.smoothing_filter debug.input.angle_smoothing debug.input.path_smoothing debug.input.bezier_smoothing debug.input.kalman_filter debug.input.kalman.enabled debug.input.one_euro_filter.enabled debug.input.ema_filter debug.input.moving_average debug.input.averaging debug.input.multi_touch_averaging debug.input.velocity_averaging debug.input.filter debug.input.filter.enabled debug.input.filter_enable debug.input.filtering debug.input.accessibility_filter debug.input.window_filter debug.input.coordinate_correction_enabled debug.input.auto_correction debug.input.correction debug.input.arc_correction debug.input.curve_fitting debug.input.curve debug.input.stabilization debug.input.resample debug.input.prediction debug.input.interp debug.input.glide debug.input.float debug.input.acceleration debug.input.deceleration debug.input.inertia debug.input.damping debug.input.friction debug.input.decay debug.input.delay debug.input.scaling debug.input.adaptive debug.input.clipping debug.input.velocity_limit debug.input.deadzone debug.input.jitter debug.input.slop debug.input.tap_slop debug.input.touch_slop debug.input.raw_latency debug.input.dispatch_timeout_ms debug.input.blocking_timeout_ms debug.input.defer_dispatch debug.input.focus_request_timeout_ms debug.input.queue debug.input.queue_delay debug.input.vsync debug.input.sync debug.input.surface_sync debug.input.cushion_response debug.input.post_processing debug.input.subpixel_precision debug.input.log_events debug.input.log_resample_events debug.input.log_input_events debug.input.trace debug.inputflinger.trace debug.inputflinger.filter debug.inputflinger.lowpass_filter debug.inputflinger.lookahead_smoothing debug.inputflinger.contact_softening debug.inputflinger.history_averaging debug.input_reader.smoothing debug.input_reader.filter debug.input_reader.latency debug.input_reader.calibration debug.input_reader.resample debug.input_reader.prediction debug.input_reader.batch debug.inputreader.noise_filter debug.inputreader.soft_motion debug.inputreader.sample_averaging debug.input_dispatcher.smoothing debug.input_dispatcher.filter debug.input_dispatcher.latency debug.input_dispatcher.queue debug.input_dispatcher.sync debug.input_dispatcher.resample debug.input_dispatcher.prediction debug.input_manager.smoothing debug.input_manager.filter debug.input_transport.smoothing debug.input_transport.resample debug.input_transport.latency debug.input_transport.sync debug.input_channel.filter debug.input_channel.smoothing debug.input_channel.latency debug.input_channel.queue debug.motion_event.smoothing debug.motion_event.filter debug.motion_event.resample debug.motion_event.batch debug.motion_event.coalesce debug.motion_event.interp debug.motion_event.prediction debug.gameactivity.motion_filter debug.velocitytracker.enable_prediction debug.velocitytracker.prediction debug.velocitytracker.extrapolate debug.velocitytracker.smoothing debug.velocitytracker.weight debug.velocitytracker.filter debug.velocitytracker.inertia debug.velocitytracker.clamp debug.velocitytracker.decay debug.touch.smoothing debug.touch.smooth debug.touch.move_smooth debug.touch.swipe_smooth debug.touch.softness debug.touch.filter debug.touch.filter.level debug.touch.filter_enable debug.touch.filtering debug.touch.noise.filter debug.touch.kalman_filter debug.touch.ema_filter debug.touch.moving_average debug.touch.averaging debug.touch.adaptive_smoothing debug.touch.velocity_smoothing debug.touch.trajectory_smoothing debug.touch.smoothing_filter debug.touch.angle_smoothing debug.touch.path_smoothing debug.touch.bezier_smoothing debug.touch.correction debug.touch.arc_correction debug.touch.curve_fitting debug.touch.curve debug.touch.stabilization debug.touch.resample debug.touch.prediction debug.touch.interp debug.touch.glide debug.touch.float debug.touch.acceleration debug.touch.deceleration debug.touch.inertia debug.touch.damping debug.touch.friction debug.touch.decay debug.touch.delay debug.touch.scaling debug.touch.adaptive debug.touch.deadzone debug.touch.jitter debug.touch.slop debug.touch.sample_batch debug.touch.queue debug.touch.queue_delay debug.touch.vsync debug.touch.sync debug.touch.surface_sync debug.touch.window_filter debug.touch.post_processing debug.touch.dynamic_scaling debug.pointer.smoothing debug.pointer.smooth debug.pointer.filter debug.pointer.filtering debug.pointer.kalman_filter debug.pointer.smoothing_filter debug.pointer.velocity_smoothing debug.pointer.path_smoothing debug.pointer.averaging debug.pointer.correction debug.pointer.curve debug.pointer.stabilization debug.pointer.resample debug.pointer.prediction debug.pointer.interp debug.pointer.glide debug.pointer.float debug.pointer.acceleration debug.pointer.deceleration debug.pointer.inertia debug.pointer.damping debug.pointer.friction debug.pointer.delay debug.pointer.deadzone debug.pointer.jitter debug.pointer.coalesce debug.pointer.queue_delay debug.oplus.touch.smooth_level debug.oplus.touch.smooth_filter debug.oplus.touch.kalman_filter debug.oplus.touch.coord_averaging debug.oplus.touch.jitter_filter debug.oplus.touch.edge_filter debug.oplus.touch.anti_mistouch_filter debug.oplus.touch.adaptive_filter debug.oplus.touch.algo_postprocess debug.oplus.touch.service_filter debug.oplus.touch.middleware_enabled debug.oplus.touch.ahead_filter debug.oplus.touch.prediction_level debug.oplus.touch.damp_level debug.oplus.touch.friction_level debug.oplus.touch.inertia_level debug.oplus.touch.deadzone debug.oplus.touch.swipe_filter debug.oplus.touch.direction_filter debug.oplus.touch.release_filter debug.oplus.touch.angle_snap debug.oplus.touch.line_stabilizer debug.oplus.touch.log_level debug.vendor.touch.kalman_filter debug.vendor.touch.filter debug.vendor.touch.filter.enable debug.vendor.touch.postprocess debug.vendor.touch.algo_enabled debug.vendor.touch.log_level debug.vendor.qti.inputopts.movetouchslop; do sp \"$k\" 0; done; "
+                + "for k in debug.input.disable_smoothing debug.input.no_resampling debug.input.no_resampling_consumer debug.input.unbuffered_dispatch debug.input.unbuffered debug.touch.unbuffered debug.input.touch_filter_disabled debug.input.stabilizer_disabled debug.input.raw debug.touch.raw debug.pointer.raw debug.motion_event.raw debug.input.raw_events debug.touch.raw_events debug.pointer.raw_events debug.input_reader.raw debug.input_dispatcher.raw debug.input_manager.raw debug.inputconsumer.raw debug.inputflinger.raw debug.input_transport.raw debug.input_channel.raw debug.oplus.touch.raw debug.vendor.touch.raw debug.input.raw_coords debug.touch.raw_coords debug.input.raw_delta debug.touch.raw_delta debug.pointer.raw_delta debug.input.raw_input debug.touch.raw_input debug.input.raw_samples debug.touch.raw_samples debug.input.raw_tracking debug.touch.raw_tracking debug.input.bypass_processing debug.touch.bypass_processing debug.input.low_latency debug.touch.low_latency debug.input.native_input debug.touch.native_input debug.input.direct debug.touch.direct debug.input.fast_path debug.touch.fast_path debug.input.historical_samples debug.input.weight debug.touch.weight debug.pointer.weight debug.motion_event.weight debug.input.coord_weight debug.touch.coord_weight debug.input.event_weight debug.touch.event_weight debug.oplus.touch.game_mode debug.vendor.qti.inputopts.enable; do sp \"$k\" 1; done; "
                 + "dc input_native_boot velocitytracker_strategy " + strat + "; "
                 + "dc input_native_boot resampling_enabled false; "
                 + "dc input_native_boot motion_predictor_enabled false; "
                 + "dc input_native_boot deep_press_enabled false; "
-                + "sp debug.velocitytracker.strategy " + strat + "; "
-                + "sp debug.velocitytracker.alt.strategy impulse; "
-                + "sp debug.velocitytracker.enable_prediction 0; sp debug.velocitytracker.smoothing 0; "
-                + "sp debug.velocitytracker.clamp 0; sp debug.velocitytracker.decay 0; "
-                + "sp debug.input.disable_smoothing 1; sp debug.input.smoothing 0; "
-                + "sp debug.touch.smoothing 0; sp debug.pointer.smoothing 0; sp debug.motion_event.smoothing 0; "
-                + "sp debug.input.kalman_filter 0; sp debug.input.kalman.enabled 0; "
-                + "sp debug.touch.kalman_filter 0; sp debug.pointer.kalman_filter 0; "
-                + "sp debug.input.one_euro_filter.enabled 0; sp debug.input.filter.enabled 0; "
-                + "sp debug.input.filter.type none; sp debug.touch.filter.level 0; sp debug.touch.noise.filter 0; "
-                + "sp debug.input.acceleration 0; sp debug.touch.acceleration 0; sp debug.pointer.acceleration 0; "
-                + "sp debug.input.deceleration 0; sp debug.touch.deceleration 0; "
-                + "sp debug.input.inertia 0; sp debug.touch.inertia 0; "
-                + "sp debug.input.damping 0; sp debug.touch.damping 0; "
-                + "sp debug.input.friction 0; sp debug.touch.friction 0; "
-                + "sp debug.input.slop 0; sp debug.touch.slop 0; sp debug.input.touch_slop 0; "
-                + "sp debug.touch.size.calibration none; sp debug.touch.pressure.calibration none; "
-                + "sp debug.touch.orientation.calibration none; sp debug.touch.distance.calibration none; "
-                + "sp debug.touch.dynamic_scaling 0; "
                 + "st system touch_sensitivity 1; st system sem_enhanced_cpu_responsiveness 1; "
-                + "sp debug.oplus.touch.game_mode 1; sp debug.oplus.touch.report_rate 4; "
-                + "sp debug.oplus.touch.smooth_level 0; sp debug.oplus.touch.smooth_filter 0; "
-                + "sp debug.oplus.touch.jitter_filter 0; sp debug.oplus.touch.kalman_filter 0; "
-                + "sp debug.oplus.touch.angle_snap 0; sp debug.oplus.touch.line_stabilizer 0; "
-                + "sp debug.oplus.touch.edge_filter 0; sp debug.oplus.touch.anti_mistouch_filter 0; "
-                + "sp debug.vendor.touch.kalman_filter 0; "
-                + "sp debug.vendor.qti.inputopts.enable 1; sp debug.vendor.qti.inputopts.movetouchslop 0; "
                 + "st system pointer_speed " + ptrSpeed + "; "
                 + "st secure tap_duration_threshold 0.0; st secure touch_blocking_period 0.0; "
+                + "st secure touch_slop 0; st global touch_slop 0; "
                 + "st secure long_press_timeout " + lpMs + "; st secure multi_press_timeout " + mpMs + "; "
                 + "st global block_untrusted_touches 0; "
                 + "sp debug.sf.disable_backpressure true; sp debug.sf.enable_gl_backpressure false; "
-                + "sp debug.sf.latch_unsignaled 1; sp debug.sf.set_idle_timer_ms 0; "
-                + "sp debug.sf.set_touch_timer_ms 0; sp debug.sf.enable_transaction_tracing false; "
-                + "sp debug.sf.predict_hwc_composition_strategy false; "
-                + "sp debug.hwui.skip_empty_damage true; sp debug.hwui.use_buffer_age false; sp debug.hwui.profile false;";
+                + "sp debug.sf.latch_unsignaled 1; sp debug.sf.set_idle_timer_ms 0; sp debug.sf.set_touch_timer_ms 0; "
+                + "sp debug.hwui.skip_empty_damage true; sp debug.hwui.use_buffer_age false;";
     }
 
     private static String buildSharpLinearResetShellCmd() {
@@ -1203,6 +1176,7 @@ public class TeleportEngine {
                 + "dcd input_native_boot motion_predictor_enabled; dcd input_native_boot deep_press_enabled; "
                 + "settings put system pointer_speed 0 2>/dev/null; settings put system touch_sensitivity 0 2>/dev/null; "
                 + "settings delete secure tap_duration_threshold 2>/dev/null; settings delete secure touch_blocking_period 2>/dev/null; "
+                + "settings delete secure touch_slop 2>/dev/null; settings delete global touch_slop 2>/dev/null; "
                 + "settings delete secure long_press_timeout 2>/dev/null; settings delete secure multi_press_timeout 2>/dev/null; "
                 + "settings delete global block_untrusted_touches 2>/dev/null;";
     }
