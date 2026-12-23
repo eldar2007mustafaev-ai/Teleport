@@ -672,7 +672,7 @@ public class TeleportEngine {
 
     public static void setExtendedDspParams(int inertiaPct, int phaseLeadPct, int microBoostPct) {
         fsInertiaPct = Math.max(0, Math.min(60, inertiaPct));
-        fsPhaseLeadPct = (phaseLeadPct < 0) ? -1 : Math.max(0, Math.min(200, phaseLeadPct));
+        fsPhaseLeadPct = (phaseLeadPct < 0) ? -1 : Math.max(0, Math.min(400, phaseLeadPct));
         fsMicroBoostPct = (microBoostPct < 0) ? -1 : Math.max(0, Math.min(36, microBoostPct));
     }
 
@@ -726,7 +726,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(36, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(60, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -762,7 +762,7 @@ public class TeleportEngine {
         fsGainXPct = Math.max(70, Math.min(150, gainXPct));
         fsGainYPct = Math.max(70, Math.min(150, gainYPct));
         fsPredictDeci = Math.max(0, Math.min(50, predictDeci));
-        fsChunkPx = Math.max(0, Math.min(36, chunkPx));
+        fsChunkPx = Math.max(0, Math.min(60, chunkPx));
         fsDzCenti = Math.max(0, Math.min(400, dzCenti));
         fsNzCenti = Math.max(0, Math.min(800, nzCenti));
         fsSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
@@ -797,10 +797,10 @@ public class TeleportEngine {
             fsGainPct = Math.max(50, Math.min(250, up.getInt(prefix + StrVault.x(62597, new byte[]{-58,-102}, new byte[]{99,101}), 100)));
             fsGainXPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.m(1223777948, new byte[]{67,-64,27,-102,55}), 100)));
             fsGainYPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.d(42751, new byte[]{-98,73,18,82,-2}), 100)));
-            fsChunkPx = Math.max(0, Math.min(36, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
+            fsChunkPx = Math.max(0, Math.min(60, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
             fsPredictDeci = Math.max(0, Math.min(50, up.getInt(prefix + StrVault.k(1292476610, 90379859, new byte[]{69,40,-66,-27,3,108,109}), 2) * 10));
             fsInertiaPct = Math.max(0, Math.min(25, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
-            fsPhaseLeadPct = Math.max(0, Math.min(200, up.getInt(prefix + StrVault.k(1276294510, 971497109, new byte[]{-127,-10,44,-112,114,81,-49,55,-45}), 115)));
+            fsPhaseLeadPct = Math.max(0, Math.min(400, up.getInt(prefix + StrVault.k(1276294510, 971497109, new byte[]{-127,-10,44,-112,114,81,-49,55,-45}), 115)));
             fsMicroBoostPct = Math.max(0, Math.min(36, up.getInt(prefix + StrVault.d(49307, new byte[]{61,38,-28,67,40,-115,16,-106,-119,-20}), 18)));
             fsSettleMs = Math.max(0, Math.min(35, up.getInt(prefix + StrVault.x(40476, new byte[]{-49,36,-115,-36}, new byte[]{13,-18,-83,-73}), 0)));
             fsSettleDampPct = Math.max(0, Math.min(90, up.getInt(prefix + StrVault.d(5675, new byte[]{38,-126,-23,8,107,-92,-12,46,58,-43,71}), 24)));
@@ -998,19 +998,16 @@ public class TeleportEngine {
             }
         }
 
-        // Pure 1:1 Linear Teleport Chunks: ZERO acceleration, ZERO post-flick brakes!
+        // Pure 1:1 Ultra Teleport Chunks: ALL presets except iOS at MAX (chunk=60, phase=4.00), ZERO stop!
         if (!hasFixsensLiveTuning) {
-            if (presetIdNum == 5) { gain = 1.00f; chunkPx = 32.0f; phaseGain = 2.00f; }       // Автоподбор (макс до 36)
-            else if (presetIdNum == 1) { gain = 1.00f; chunkPx = 28.0f; phaseGain = 1.80f; }  // БРИТВА PRO
-            else if (presetIdNum == 4) { gain = 1.00f; chunkPx = 20.0f; phaseGain = 1.40f; }  // ROG PHONE
-            else if (presetIdNum == 3) { gain = 1.00f; chunkPx = 8.0f; phaseGain = 0.60f; }   // iOS Плавный
-            else { gain = 1.00f; chunkPx = 28.0f; phaseGain = 1.80f; }                        // Свой конфиг
+            if (presetIdNum == 3) { gain = 1.00f; chunkPx = 8.0f; phaseGain = 0.60f; }          // iOS Плавный
+            else { gain = 1.00f; chunkPx = 60.0f; phaseGain = 4.00f; }                          // Все остальные: МАКС
         }
         gain = Math.max(0.50f, Math.min(2.50f, gain));
         gainX = Math.max(0.70f, Math.min(1.50f, gainX));
         gainY = Math.max(0.70f, Math.min(1.50f, gainY));
-        chunkPx = Math.max(0.0f, Math.min(36.0f, chunkPx));
-        phaseGain = Math.max(0.0f, Math.min(2.00f, phaseGain));
+        chunkPx = Math.max(0.0f, Math.min(60.0f, chunkPx));
+        phaseGain = Math.max(0.0f, Math.min(4.00f, phaseGain));
         phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0;
         linearMode = 1; anchorLock = 0; crispChunkMode = 1;
         predictFrames = 0.0f; predictGain = 0.0f; inertiaComp = 0.0f;

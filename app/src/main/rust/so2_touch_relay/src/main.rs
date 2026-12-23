@@ -465,7 +465,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let mut short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
     let calc_chunk = |span: i32, c: &RelayTuningConfig, cs: f32| -> f32 {
         if c.chunk_px >= 1.0 {
-            return (c.chunk_px * cs).clamp(2.0 * cs, 36.0 * cs);
+            return (c.chunk_px * cs).clamp(2.0 * cs, 60.0 * cs);
         }
         let min_c = (12.0 * cs).round() as i32;
         let max_c = (34.0 * cs).round() as i32;
@@ -601,7 +601,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // Zero-stop chunk flush (works even while left thumb strafes on joystick!)
-                    let chunk_flush_ms = (16.0 + cfg.chunk_px.clamp(0.0, 36.0) * 0.40) as i64;
+                    let chunk_flush_ms = 18i64;
                     if sl.last_hw_move_ms > 0
                         && (now_ms - sl.last_hw_move_ms) >= chunk_flush_ms
                         && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)

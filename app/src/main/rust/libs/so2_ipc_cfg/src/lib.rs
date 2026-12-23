@@ -284,7 +284,7 @@ impl Default for RelayTuningConfig {
             axis_cone_ratio: 0.38,
             strict_1x_distance: true,
             phase_lead_jerk: true,
-            phase_lead_gain: 1.80,
+            phase_lead_gain: 4.00,
             launch_breakaway: true,
             hard_brake: false,
             rebound_clamp_ms: 0,
@@ -327,12 +327,12 @@ impl Default for RelayTuningConfig {
             tremor_hold_ms: 24,
             tremor_damp: 0.68,
             micro_boost_gain: 0.30,
-            gain: 1.35,
+            gain: 1.00,
             gain_x: 1.00,
             gain_y: 1.00,
             linear_mode: true,
             anchor_lock: false,
-            chunk_px: 20.0,
+            chunk_px: 60.0,
             predict_frames: 3.0,
             inertia_comp: 0.0,
             snap_r_px: 1.40,
@@ -348,7 +348,7 @@ impl RelayTuningConfig {
         self.deadzone_px = self.deadzone_px.clamp(0.0, 4.0);
         self.axis_lock_factor = self.axis_lock_factor.clamp(0.0, 1.00);
         self.axis_cone_ratio = self.axis_cone_ratio.clamp(0.15, 0.55);
-        self.phase_lead_gain = self.phase_lead_gain.clamp(0.0, 2.00);
+        self.phase_lead_gain = self.phase_lead_gain.clamp(0.0, 4.00);
         self.rebound_clamp_ms = self.rebound_clamp_ms.clamp(0, 45);
         self.rebound_clamp_px = self.rebound_clamp_px.clamp(0.5, 6.0);
         self.chunk_divisor = self.chunk_divisor.clamp(32, 120);
@@ -379,7 +379,7 @@ impl RelayTuningConfig {
         self.gain = self.gain.clamp(0.50, 3.60);
         self.gain_x = self.gain_x.clamp(0.70, 1.50);
         self.gain_y = self.gain_y.clamp(0.70, 1.50);
-        self.chunk_px = self.chunk_px.clamp(0.0, 36.0);
+        self.chunk_px = self.chunk_px.clamp(0.0, 60.0);
         self.predict_frames = self.predict_frames.clamp(0.0, 5.0);
         self.inertia_comp = self.inertia_comp.clamp(0.0, 0.25);
         self.snap_r_px = self.snap_r_px.clamp(0.4, 4.0);

@@ -137,13 +137,13 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 32, predict = 0, inertia = 0,
-            phaseLead = 200, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 60, predict = 0, inertia = 0,
+            phaseLead = 400, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 28, predict = 0, inertia = 0,
-            phaseLead = 180, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 60, predict = 0, inertia = 0,
+            phaseLead = 400, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) -> ProfileTuning(
@@ -152,13 +152,13 @@ class NativeTeleportUi(
             anchor = false, antiTremorRecoil = false
         )
         StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0,
-            phaseLead = 140, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 60, predict = 0, inertia = 0,
+            phaseLead = 400, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 28, predict = 0, inertia = 0,
-            phaseLead = 180, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
+            gain = 100, gainX = 100, gainY = 100, chunk = 60, predict = 0, inertia = 0,
+            phaseLead = 400, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         else -> defaultTuningForProfile(StrVault.x(14715, byteArrayOf(-76,42,62,2,-123,-7), byteArrayOf(37,119,-54,-76,114,-54)))
@@ -208,11 +208,11 @@ class NativeTeleportUi(
             gain = prefs.getInt(p + StrVault.m(2050071678, byteArrayOf(-102,7,-17,107)), d.gain).coerceIn(50, 250),
             gainX = prefs.getInt(p + StrVault.k(1096948481, 1360531141, byteArrayOf(52,46,67,-71,-4)), d.gainX).coerceIn(70, 150),
             gainY = prefs.getInt(p + StrVault.x(64221, byteArrayOf(-19,1), byteArrayOf(61,-118,-38)), d.gainY).coerceIn(70, 150),
-            chunk = prefs.getInt(p + StrVault.m(1366454439, byteArrayOf(-117,46,28,108,86)), d.chunk).coerceIn(0, 36),
+            chunk = prefs.getInt(p + StrVault.m(1366454439, byteArrayOf(-117,46,28,108,86)), d.chunk).coerceIn(0, 60),
             predict = prefs.getInt(p + StrVault.k(238726649, 324916753, byteArrayOf(-103,-12,-7,-26,-32,-87,-8)), d.predict).coerceIn(0, 5),
             inertia = prefs.getInt(p + StrVault.x(55588, byteArrayOf(-30,6,75), byteArrayOf(47,72,-8,-62)), d.inertia).coerceIn(0, 60),
-            phaseLead = prefs.getInt(p + StrVault.m(781656442, byteArrayOf(0,-84,-15,102,-59,-67,99,-81,-121)), d.phaseLead).coerceIn(0, 200),
-            microBoost = prefs.getInt(p + StrVault.k(1957728081, 677883505, byteArrayOf(-89,53,-76,-41,-59,-11,-104,84,15,-120)), d.microBoost).coerceIn(0, 36),
+            phaseLead = prefs.getInt(p + StrVault.m(781656442, byteArrayOf(0,-84,-15,102,-59,-67,99,-81,-121)), d.phaseLead).coerceIn(0, 400),
+            microBoost = prefs.getInt(p + StrVault.k(1957728081, 677883505, byteArrayOf(-89,53,-76,-41,-59,-11,-104,84,15,-120)), d.microBoost).coerceIn(0, 60),
             settleMs = prefs.getInt(p + StrVault.x(59087, byteArrayOf(46,104,-85,-53), byteArrayOf(-71,-36,-98,58)), d.settleMs).coerceIn(0, 30),
             touchFilter = prefs.getInt(p + StrVault.m(5053132, byteArrayOf(43,99,21,-2,42,-96,-31,97,51,-21,125)), d.touchFilter).coerceIn(0, 90),
             dz = prefs.getInt(p + StrVault.k(922097238, 1062171334, byteArrayOf(-97,102)), d.dz).coerceIn(0, 200),
@@ -230,11 +230,11 @@ class NativeTeleportUi(
             .putInt(p + StrVault.k(25572551, 13577490, byteArrayOf(-28,50,84,80)), t.gain.coerceIn(50, 250))
             .putInt(p + StrVault.x(38436, byteArrayOf(19,-76), byteArrayOf(-114,-17,-58)), t.gainX.coerceIn(70, 150))
             .putInt(p + StrVault.m(1316319173, byteArrayOf(-19,71,-71,115,8)), t.gainY.coerceIn(70, 150))
-            .putInt(p + StrVault.k(727615970, 1021307229, byteArrayOf(-104,-3,39,120,-76)), t.chunk.coerceIn(0, 36))
+            .putInt(p + StrVault.k(727615970, 1021307229, byteArrayOf(-104,-3,39,120,-76)), t.chunk.coerceIn(0, 60))
             .putInt(p + StrVault.x(20750, byteArrayOf(54,6,-71), byteArrayOf(28,56,-54,27)), t.predict.coerceIn(0, 5))
             .putInt(p + StrVault.m(413185590, byteArrayOf(67,-16,-31,18,36,0,-55)), t.inertia.coerceIn(0, 60))
-            .putInt(p + StrVault.k(976092242, 429006138, byteArrayOf(-24,64,41,-34,-73,114,-125,77,-1)), t.phaseLead.coerceIn(0, 200))
-            .putInt(p + StrVault.x(33176, byteArrayOf(-28,-94,-83,-113,-13), byteArrayOf(117,59,9,55,-47)), t.microBoost.coerceIn(0, 36))
+            .putInt(p + StrVault.k(976092242, 429006138, byteArrayOf(-24,64,41,-34,-73,114,-125,77,-1)), t.phaseLead.coerceIn(0, 400))
+            .putInt(p + StrVault.x(33176, byteArrayOf(-28,-94,-83,-113,-13), byteArrayOf(117,59,9,55,-47)), t.microBoost.coerceIn(0, 60))
             .putInt(p + StrVault.m(1364438467, byteArrayOf(64,116,-125,38,-86,-126,-14,-65)), t.settleMs.coerceIn(0, 30))
             .putInt(p + StrVault.k(713538451, 142634882, byteArrayOf(-2,94,62,35,55,-95,59,69,-44,53,36)), t.touchFilter.coerceIn(0, 90))
             .putInt(p + StrVault.m(1933873503, byteArrayOf(117,-112)), t.dz.coerceIn(0, 200))
@@ -252,11 +252,11 @@ class NativeTeleportUi(
             gain = (sliderValues[StrVault.x(11984, byteArrayOf(-15,-116,-75,105,66), byteArrayOf(-46,-106,-83,-98,112))] ?: d.gain).coerceIn(50, 250),
             gainX = (sliderValues[StrVault.m(776368376, byteArrayOf(-100,-1,33,121,81,95,14,-74,11,34,-53,45))] ?: d.gainX).coerceIn(70, 150),
             gainY = (sliderValues[StrVault.k(1617009565, 1548764436, byteArrayOf(127,87,-126,-38,40,70,120,73,105,55,29,-36))] ?: d.gainY).coerceIn(70, 150),
-            chunk = (sliderValues[StrVault.x(36598, byteArrayOf(-78,31,-65,100,-43), byteArrayOf(59,111,70,-17,-10,53))] ?: d.chunk).coerceIn(0, 36),
+            chunk = (sliderValues[StrVault.x(36598, byteArrayOf(-78,31,-65,100,-43), byteArrayOf(59,111,70,-17,-10,53))] ?: d.chunk).coerceIn(0, 60),
             predict = (sliderValues[StrVault.m(2097561170, byteArrayOf(-31,-117,-48,8,-80,-26,116,110,18,-78,-8,-21,121))] ?: d.predict).coerceIn(0, 5),
             inertia = (sliderValues[StrVault.k(1942101780, 1012779321, byteArrayOf(84,-88,-93,-36,-72,-23,110,-57,-119,-64,69,2,55))] ?: d.inertia).coerceIn(0, 60),
-            phaseLead = (sliderValues[StrVault.x(16964, byteArrayOf(-115,122,-118,2,-108,-49,-58,-75), byteArrayOf(115,-61,89,-21,45,-70,-109,-67))] ?: d.phaseLead).coerceIn(0, 200),
-            microBoost = (sliderValues[StrVault.m(1918816894, byteArrayOf(-57,-99,-27,-14,-35,76,79,-92,-5,-71,104,-52,44,-26,-2,-46,-69))] ?: d.microBoost).coerceIn(0, 36),
+            phaseLead = (sliderValues[StrVault.x(16964, byteArrayOf(-115,122,-118,2,-108,-49,-58,-75), byteArrayOf(115,-61,89,-21,45,-70,-109,-67))] ?: d.phaseLead).coerceIn(0, 400),
+            microBoost = (sliderValues[StrVault.m(1918816894, byteArrayOf(-57,-99,-27,-14,-35,76,79,-92,-5,-71,104,-52,44,-26,-2,-46,-69))] ?: d.microBoost).coerceIn(0, 60),
             settleMs = (sliderValues[StrVault.k(2129733381, 1203552074, byteArrayOf(0,51,39,-48,-32,80,-70,-103,-6,27,-16,47,-119,105,-85))] ?: d.settleMs).coerceIn(0, 30),
             touchFilter = (sliderValues[StrVault.x(36768, byteArrayOf(25,0,123,-118,-40,-71,-71,107,-10), byteArrayOf(67,4,-3,-58,-90,-26,-45,-66,-2))] ?: d.touchFilter).coerceIn(0, 90),
             dz = (sliderValues[StrVault.m(1580557824, byteArrayOf(-79,7,-22,-56,80,28,115,9))] ?: d.dz).coerceIn(0, 200),
@@ -1340,11 +1340,12 @@ class NativeTeleportUi(
             savePersistedStr(StrVault.k(2024331729, 51533308, byteArrayOf(50,39,-88,-33,102,-22,4,87,98,57,61,-67,89,121,56,83)), blurryGfxRenderScale.toString())
             prefs.edit().putBoolean(StrVault.x(12394, byteArrayOf(-110,9,-104,121,-37,-100,-6,64,84,-63), byteArrayOf(-25,53,39,-80,-4,-7,-58,62,116,-51,83)), true).apply()
         }
-        if (!prefs.getBoolean("tp_teleport_v316_migrated", false)) {
+        if (!prefs.getBoolean("tp_teleport_v317_migrated", false)) {
             for (pid in injectProfileIds) {
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
-            prefs.edit().putBoolean("tp_teleport_v316_migrated", true).apply()
+            savePersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 200)
+            prefs.edit().putBoolean("tp_teleport_v317_migrated", true).apply()
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
@@ -3530,7 +3531,7 @@ class NativeTeleportUi(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), StrVault.m(1500452166, byteArrayOf(74,8,105,-40,-65,-98,94,19,-68,43)), 0, 36, 1,
+                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), StrVault.m(1500452166, byteArrayOf(74,8,105,-40,-65,-98,94,19,-68,43)), 0, 60, 1,
                 StrVault.k(1683902793, 199660731, byteArrayOf(-108,69,-11,-14,42,-59,86,108,-24,60,-55,103,126,91,-61,62,77,-48,-107,-36,30,114,-99,122,-94,-103,-126,-61,26,-90,8,-67,10,10,116,-63,-120,106,-9,36,-19,-12,-1,26,48,-53,54,-29,-1,84,30,-73,120,-101,119,-24,-65,-104,-112,94,-12,-40,69,125,46,47,-45,-8,-73,73,-54,-67,-105,30,-31,-27,103,88,126,86,18,-14,-20,5,21,113,-128,-116,-112,108,-112,96,123,23,-54,40,-128,-25,-16,-77,6,6,50,-21,-58)),
                 fmtInt
             ) { markConfigEditorDirty() },
@@ -3560,7 +3561,7 @@ class NativeTeleportUi(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.m(93931289, byteArrayOf(29,29,65,-2,-23,-55,121,7,116,-115,101,-109,98,-38,-11,-16,-22)), StrVault.k(1507258175, 1584397227, byteArrayOf(44,-61,-103,74,117,78,80,-10,102,126,26,40,-61,113,-118,67,-5,-23,-17,-31,24,-13,25,-6,-126,126,19,78,-124,-103,64,-109,-28,-106,6,35,118,-113,-64,-65,85)), 0, 36, 1,
+                StrVault.m(93931289, byteArrayOf(29,29,65,-2,-23,-55,121,7,116,-115,101,-109,98,-38,-11,-16,-22)), StrVault.k(1507258175, 1584397227, byteArrayOf(44,-61,-103,74,117,78,80,-10,102,126,26,40,-61,113,-118,67,-5,-23,-17,-31,24,-13,25,-6,-126,126,19,78,-124,-103,64,-109,-28,-106,6,35,118,-113,-64,-65,85)), 0, 60, 1,
                 StrVault.x(29487, byteArrayOf(-93,-39,-64,79,-90,-63,11,-127,-79,-73,-113,38,-115,100,-38,-95,28,61,61,-114,-5,57,-60,-40,-114,-36,-76,-98,1,103,-43,52,42,-124,-42,10,-106,123,56,7,34,49,110,83,-111,84,-84,106,-121,-40,116,-8,-94,-45,64,47), byteArrayOf(-117,91,16,52,-25,42,31,-69,-32,-127,123,-17,66,45,26,-58,39,40,-82,-18,3,28,-63,34,83,-82,-43,18,-66,30,5,-42,11,-76,105,78,-95,-13,100,-50,21,-118,60,2,-89,-46,25,90,-127,77,-56,-99,-97,33,18,49)),
                 fmtDec2
             ) { markConfigEditorDirty() },
@@ -7901,11 +7902,11 @@ class NativeTeleportUi(
                         ed.putInt(pp + StrVault.k(966359630, 1684494515, byteArrayOf(-19,120,48,-128)), po.optInt(StrVault.x(59210, byteArrayOf(-100,-123), byteArrayOf(-53,93)), d.gain).coerceIn(50, 250))
                         ed.putInt(pp + StrVault.m(381353034, byteArrayOf(32,-79,53,105,-40)), po.optInt(StrVault.k(1849312817, 295148014, byteArrayOf(123,72,-118,114,-62)), d.gainX).coerceIn(70, 150))
                         ed.putInt(pp + StrVault.x(34300, byteArrayOf(-10,-126), byteArrayOf(119,23,11)), po.optInt(StrVault.m(1253628520, byteArrayOf(36,36,89,117,97)), d.gainY).coerceIn(70, 150))
-                        ed.putInt(pp + StrVault.k(1433436099, 1974550661, byteArrayOf(-126,76,70,-53,-28)), po.optInt(StrVault.x(12424, byteArrayOf(-94,-73), byteArrayOf(63,17,46)), d.chunk).coerceIn(0, 36))
+                        ed.putInt(pp + StrVault.k(1433436099, 1974550661, byteArrayOf(-126,76,70,-53,-28)), po.optInt(StrVault.x(12424, byteArrayOf(-94,-73), byteArrayOf(63,17,46)), d.chunk).coerceIn(0, 60))
                         ed.putInt(pp + StrVault.m(1559769882, byteArrayOf(-114,96,10,-98,45,32,-108)), po.optInt(StrVault.k(2111813634, 816908542, byteArrayOf(-77,-120,39,5,55,-20,73)), d.predict).coerceIn(0, 5))
                         ed.putInt(pp + StrVault.x(33490, byteArrayOf(52,-45,-52), byteArrayOf(112,-6,-57,-68)), po.optInt(StrVault.m(835944748, byteArrayOf(-81,80,94,31,-28,30,19)), d.inertia).coerceIn(0, 60))
-                        ed.putInt(pp + StrVault.k(1062200761, 441777775, byteArrayOf(110,-124,-85,87,-109,-47,-103,-68,-22)), po.optInt(StrVault.x(53334, byteArrayOf(-38,-54,34,-104), byteArrayOf(52,-55,66,-114,89)), d.phaseLead).coerceIn(0, 200))
-                        ed.putInt(pp + StrVault.m(708572293, byteArrayOf(18,98,-7,3,2,103,13,84,12,50)), po.optInt(StrVault.k(1408101509, 1235193259, byteArrayOf(-37,-115,-2,63,-112,-63,-108,-58,-69,67)), d.microBoost).coerceIn(0, 36))
+                        ed.putInt(pp + StrVault.k(1062200761, 441777775, byteArrayOf(110,-124,-85,87,-109,-47,-103,-68,-22)), po.optInt(StrVault.x(53334, byteArrayOf(-38,-54,34,-104), byteArrayOf(52,-55,66,-114,89)), d.phaseLead).coerceIn(0, 400))
+                        ed.putInt(pp + StrVault.m(708572293, byteArrayOf(18,98,-7,3,2,103,13,84,12,50)), po.optInt(StrVault.k(1408101509, 1235193259, byteArrayOf(-37,-115,-2,63,-112,-63,-108,-58,-69,67)), d.microBoost).coerceIn(0, 60))
                         ed.putInt(pp + StrVault.x(8727, byteArrayOf(32,101,44,-112), byteArrayOf(111,-71,37,107)), po.optInt(StrVault.m(97455896, byteArrayOf(109,122,-19,40,-86,-106,62,-37)), d.settleMs).coerceIn(0, 30))
                         ed.putInt(pp + StrVault.k(686514903, 1744434202, byteArrayOf(59,-112,100,-56,-109,-2,-87,-79,-32,-96,69)), po.optInt(StrVault.x(10027, byteArrayOf(-41,49,-66,-24,57), byteArrayOf(-63,-79,88,69,52,107)), d.touchFilter).coerceIn(0, 90))
                         ed.putInt(pp + StrVault.m(859957720, byteArrayOf(-127,105)), po.optInt(StrVault.k(1667945645, 937977486, byteArrayOf(92,46)), d.dz).coerceIn(0, 200))
@@ -9009,8 +9010,8 @@ class NativeTeleportUi(
         fun scaleAdaptiveBySharpness(base: ProfileTuning, sharpPct: Int): ProfileTuning {
             val sp = sharpPct.coerceIn(0, 200)
             val t = sp / 200.0f
-            val sharpChunk = (8 + kotlin.math.round(t * 28.0f).toInt()).coerceIn(8, 36)
-            val sharpPhase = (60 + kotlin.math.round(t * 140.0f).toInt()).coerceIn(60, 200)
+            val sharpChunk = (24 + kotlin.math.round(t * 36.0f).toInt()).coerceIn(24, 60)
+            val sharpPhase = (180 + kotlin.math.round(t * 220.0f).toInt()).coerceIn(180, 400)
             return base.copy(
                 gain = 100, gainX = 100, gainY = 100, chunk = sharpChunk,
                 predict = 0, inertia = 0, phaseLead = sharpPhase, microBoost = 0,
@@ -9640,11 +9641,11 @@ class NativeTeleportUi(
             gain = nums[0].coerceIn(50, 250),
             gainX = nums[1].coerceIn(70, 150),
             gainY = nums[2].coerceIn(70, 150),
-            chunk = nums[3].coerceIn(0, 36),
+            chunk = nums[3].coerceIn(0, 60),
             predict = nums[4].coerceIn(0, 5),
             inertia = nums[5].coerceIn(0, 25),
-            phaseLead = nums[6].coerceIn(0, 200),
-            microBoost = nums[7].coerceIn(0, 36),
+            phaseLead = nums[6].coerceIn(0, 400),
+            microBoost = nums[7].coerceIn(0, 60),
             settleMs = nums[8].coerceIn(0, 30),
             touchFilter = nums[9].coerceIn(0, 90),
             dz = nums[10].coerceIn(0, 200),
