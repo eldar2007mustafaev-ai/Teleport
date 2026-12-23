@@ -804,7 +804,7 @@ public class ApiManager {
                 if (firstRaw == null || firstRaw.isEmpty() || firstRaw.contains(StrVault.d(2993, new byte[]{14,80,-38,24,-42,101,-54,103,25}))) {
                     if (firstRaw != null && firstRaw.contains(StrVault.x(48404, new byte[]{23,-10,37,56,95,-13,-11,-29}, new byte[]{-118,33,111,-96,-14,-52,-58,-48}))) {
                         String afterTimeout = tryReadOnlyVerifyCandidate(cleanKey, firstHwid, true);
-                        if (afterTimeout != null) {
+                        if (afterTimeout != null && !"__NOT_ACTIVATED__".equals(afterTimeout)) {
                             SafeDiagLogger.logAction(StrVault.k(225393807, 895678879, new byte[]{99,85,-10,113}), StrVault.d(3546, new byte[]{93,-128,84,-41,-52,65,-73,114,87,84,31,37,-103,0,-47,-5,-93,-112,68,-74,-24,-44,80,-80,46,0,74,68,122,-19,-49,-102,-63,97,-65,-122,2,-73,-127,-21,-15,-46,-67,98,64,-76,-11,4,97,22,-68,-21,-30,95,78}));
                             return afterTimeout;
                         }
