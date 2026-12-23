@@ -38,8 +38,6 @@ pub fn process_razor_delta(
     } else { default_dt };
     let raw_spd_s = (raw_mag / cs) / dt_sec;
     let prev_spd_s = sl.last_spd_s;
-
-    if sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 24 { sl.total_travel_px = 0.0; }
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
 
     if cfg.spike_filter {
@@ -61,16 +59,10 @@ pub fn process_razor_delta(
     let is_rev = sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5
         && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.25;
 
-    // Phase Lead (0..4.00): flat linear crispness (NO speed curve) + 1-frame flick breakaway snap
-    let phase_norm = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
-    let phase_linear = 1.0 + phase_norm * 0.35;
-    let start_snap = if phase_norm > 0.05 && (is_rev || (raw_spd_s >= 220.0 && (!sl.moved_once || sl.total_travel_px <= (30.0 * cs)))) {
-        1.0 + phase_norm * 0.45
-    } else { 1.0 };
-
+    // STRICT 1:1 LINEAR DISTANCE (0% acceleration, 0% onset multiplier!)
     let swapped = (surface_rot & 1) == 1;
-    let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x * phase_linear, 0.50, 3.60) * start_snap;
-    let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y * phase_linear, 0.50, 3.60) * start_snap;
+    let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.50);
+    let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.50);
     let (t_dx, t_dy) = if swapped { ((raw_dx as f32) * gy, (raw_dy as f32) * gx) } else { ((raw_dx as f32) * gx, (raw_dy as f32) * gy) };
 
     if is_rev {
@@ -84,19 +76,20 @@ pub fn process_razor_delta(
     sl.last_dx = t_dx; sl.last_dy = t_dy;
     breathe_contact_aux(sl, dev, now_ms);
 
-    // ULTRA QUANTIZED TELEPORT CHUNKS (0..60) + instant 0ms decel/reversal flush (zero end-of-flick stop)
+    // REAL 1:1 QUANTIZED TELEPORT CHUNKS (18..54px @1080p, iOS chunk<10 stays smooth 1:1)
     let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
+    let phase_norm = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
     let short_px = ((dev.max_x - dev.min_x).min(dev.max_y - dev.min_y) as f32 / cs).max(480.0);
-    let screen_scale = clamp_f(short_px / 1080.0, 0.85, 1.50);
-    let step = (14.0 + chunk_val * 3.20) * screen_scale * cs;
-    let min_chunk_spd = 240.0 - phase_norm * 115.0;
-    let max_hold_ms = (14.0 + chunk_val * 0.25 + phase_norm * 6.0) as i64;
-    let slowing_stop = prev_spd_s >= 260.0 && raw_spd_s < (prev_spd_s * 0.60);
+    let screen_scale = clamp_f(short_px / 1080.0, 0.85, 1.40);
+    let step = (18.0 + (chunk_val - 10.0).max(0.0) * 0.72) * screen_scale * cs;
+    let min_chunk_spd = 250.0 - phase_norm * 140.0;
+    let max_hold_ms = (15.0 + phase_norm * 11.0) as i64;
+    let slowing_stop = prev_spd_s >= 220.0 && raw_spd_s < (prev_spd_s * 0.65);
 
     let accum_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
     let held_ms = if sl.last_emit_ms > 0 { now_ms - sl.last_emit_ms } else { 0 };
 
-    let (sx, sy, fired_chunk) = if chunk_val >= 1.0 && raw_spd_s >= min_chunk_spd && !is_rev && !slowing_stop {
+    let (sx, sy, fired_chunk) = if chunk_val >= 10.0 && raw_spd_s >= min_chunk_spd && !is_rev && !slowing_stop {
         if accum_mag >= step {
             let emit_mag = (accum_mag / step).floor() * step;
             let r = emit_mag / accum_mag.max(1e-4);
@@ -112,7 +105,7 @@ pub fn process_razor_delta(
     if sx != 0 || sy != 0 {
         sl.moved_once = true; sl.last_emit_ms = now_ms;
         dec.should_emit = true; dec.step_x = sx; dec.step_y = sy;
-        dec.fired_jerk = fired_chunk || start_snap > 1.01; dec.sub_chunks = 1;
+        dec.fired_jerk = fired_chunk; dec.sub_chunks = 1;
     }
     dec
 }
