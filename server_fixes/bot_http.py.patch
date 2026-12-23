@@ -1,0 +1,53 @@
+--- a/so2_bot/bot.py
++++ b/so2_bot/bot.py
+@@ -2674,16 +2674,23 @@
+     sec_info = get_public_key_info()
+     print(f"🛡 Security signer: {alg} | pub_fp={sec_info['fingerprint_sha256'][:16] or 'hmac'}", flush=True)
+ 
+-    ssl_ctx = None
+-    if SSL_CERT_FILE and SSL_KEY_FILE and os.path.exists(SSL_CERT_FILE) and os.path.exists(SSL_KEY_FILE):
+-        ssl_ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+-        ssl_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+-        ssl_ctx.load_cert_chain(SSL_CERT_FILE, SSL_KEY_FILE)
++    require_https = os.getenv("REQUIRE_HTTPS", "1").strip() == "1"
++
++    def _make_ssl_ctx():
++        if not (SSL_CERT_FILE and SSL_KEY_FILE and os.path.exists(SSL_CERT_FILE) and os.path.exists(SSL_KEY_FILE)):
++            return None
++        ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
++        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
++        ctx.load_cert_chain(SSL_CERT_FILE, SSL_KEY_FILE)
+         if SSL_CA_FILE and os.path.exists(SSL_CA_FILE) and os.getenv("REQUIRE_MTLS", "0").strip() == "1":
+-            ssl_ctx.load_verify_locations(SSL_CA_FILE)
+-            ssl_ctx.verify_mode = ssl.CERT_OPTIONAL
++            ctx.load_verify_locations(SSL_CA_FILE)
++            ctx.verify_mode = ssl.CERT_OPTIONAL
+         else:
+-            ssl_ctx.verify_mode = ssl.CERT_NONE
++            ctx.verify_mode = ssl.CERT_NONE
++        return ctx
++
++    ssl_ctx = _make_ssl_ctx() if require_https else None
++    if ssl_ctx:
+         print(f"🔒 Прямой HTTPS (TLS 1.2+) включён: {SSL_CERT_FILE}", flush=True)
+ 
+     runner = web.AppRunner(app)
+@@ -2696,6 +2703,18 @@
+     except OSError as e:
+         print(f"⚠️ Ошибка запуска сервера (порт {API_PORT} занят?): {e}", flush=True)
+ 
++    if not require_https:
++        https_port = int(os.getenv("API_HTTPS_PORT", "9443") or "0")
++        if https_port and https_port != API_PORT:
++            https_ctx = _make_ssl_ctx()
++            if https_ctx:
++                try:
++                    https_site = web.TCPSite(runner, API_HOST, https_port, ssl_context=https_ctx)
++                    await https_site.start()
++                    print(f"🔒 Доп. HTTPS слушатель: https://{API_HOST}:{https_port}", flush=True)
++                except OSError as e:
++                    print(f"⚠️ Не удалось запустить HTTPS порт {https_port}: {e}", flush=True)
++
+ async def main():
+     await start_web()
+     asyncio.create_task(ensure_telegraph_docs())

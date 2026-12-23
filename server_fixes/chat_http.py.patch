@@ -1,0 +1,12 @@
+--- a/so2_bot/chat_server.py
++++ b/so2_bot/chat_server.py
+@@ -12,7 +12,8 @@
+ DB_PATH = os.environ.get("DB_PATH", "/root/so2_teleport.db").strip() or "/root/so2_teleport.db"
+ AVATARS_DIR = "/root/chat_avatars"
+ API_PORT = int(os.environ.get("API_PORT", "9999"))
+-_SSL_ON = bool(os.environ.get("SSL_CERT_FILE", "").strip() and os.environ.get("SSL_KEY_FILE", "").strip())
++_REQUIRE_HTTPS = os.environ.get("REQUIRE_HTTPS", "1").strip() == "1"
++_SSL_ON = _REQUIRE_HTTPS and bool(os.environ.get("SSL_CERT_FILE", "").strip() and os.environ.get("SSL_KEY_FILE", "").strip())
+ LOCAL_VERIFY_URL = f"{'https' if _SSL_ON else 'http'}://127.0.0.1:{API_PORT}/api/verify"
+ 
+ try:

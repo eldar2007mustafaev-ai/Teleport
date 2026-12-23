@@ -28,16 +28,52 @@ else
 fi
 
 PARENT="$(dirname "$BOT_DIR")"
-apply_patch() { # файл-маркер патч
+apply_patch() { # маркер-файл патч
     if grep -q "$1" "$2"; then
-        echo "== $2 уже пропатчен, пропускаю"
+        echo "== $2 уже пропатчен ($1), пропускаю"
     else
         patch -N -p1 -d "$PARENT" < "$3"
     fi
 }
-apply_patch "_canon_key_full"       "$BOT_DIR/bot.py"           "$HERE/bot.py.patch"
+# bot.py: свежий bot.py.patch (кумулятивный) или bot_http.py.patch поверх старого фикса
+if grep -q "_make_ssl_ctx" "$BOT_DIR/bot.py"; then
+    echo "== bot.py уже с HTTP/HTTPS патчем, пропускаю"
+elif grep -q "_canon_key_full" "$BOT_DIR/bot.py"; then
+    patch -N -p1 -d "$PARENT" < "$HERE/bot_http.py.patch"
+else
+    patch -N -p1 -d "$PARENT" < "$HERE/bot.py.patch"
+fi
+# chat_server.py: то же самое
+if grep -q "_REQUIRE_HTTPS" "$BOT_DIR/chat_server.py"; then
+    echo "== chat_server.py уже с HTTP/HTTPS патчем, пропускаю"
+elif grep -q "_canon_key_full" "$BOT_DIR/chat_server.py"; then
+    patch -N -p1 -d "$PARENT" < "$HERE/chat_http.py.patch"
+else
+    patch -N -p1 -d "$PARENT" < "$HERE/chat_server.py.patch"
+fi
 apply_patch "ABEEIIKMHOPCTYX"       "$BOT_DIR/admin_support.py" "$HERE/admin_support.py.patch"
-apply_patch "_canon_key_full"       "$BOT_DIR/chat_server.py"   "$HERE/chat_server.py.patch"
+
+# Приложение ходит на http://<IP>:9999, поэтому основной порт — HTTP,
+# а HTTPS остаётся дополнительным слушателем (API_HTTPS_PORT, по умолчанию 9443).
+if [ -f "$BOT_DIR/.env" ]; then
+    cp -p "$BOT_DIR/.env" "$BOT_DIR/.env.bak-$STAMP"
+    "$PY" - "$BOT_DIR/.env" <<'PYEOF'
+import sys
+p = sys.argv[1]
+lines = open(p, encoding="utf-8").read().splitlines()
+found = False
+out = []
+for line in lines:
+    if line.startswith("REQUIRE_HTTPS="):
+        line = "REQUIRE_HTTPS=0"
+        found = True
+    out.append(line)
+if not found:
+    out.append("REQUIRE_HTTPS=0")
+open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
+PYEOF
+    echo "== .env: REQUIRE_HTTPS=0 (HTTP :9999 + HTTPS :9443)"
+fi
 
 "$PY" -m py_compile "$BOT_DIR/bot.py" "$BOT_DIR/admin_support.py" "$BOT_DIR/chat_server.py"
 echo "== Синтаксис OK"

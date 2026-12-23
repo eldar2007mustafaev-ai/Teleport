@@ -8,10 +8,23 @@
 
 | Файл | Куда |
 |---|---|
-| `bot.py.patch` | `$BOT_DIR/bot.py` |
+| `bot.py.patch` | `$BOT_DIR/bot.py` (кумулятивный) |
+| `bot_http.py.patch` | `$BOT_DIR/bot.py` (дельта, если старые фиксы уже стоят) |
 | `admin_support.py.patch` | `$BOT_DIR/admin_support.py` |
-| `chat_server.py.patch` | `$BOT_DIR/chat_server.py` |
+| `chat_server.py.patch` | `$BOT_DIR/chat_server.py` (кумулятивный) |
+| `chat_http.py.patch` | `$BOT_DIR/chat_server.py` (дельта) |
 | `fix_keys_db.py` | запускать из любого каталога: `python fix_keys_db.py <БД> [--apply]` |
+
+`apply_fixes.sh` сам выбирает нужный патч, ставит `REQUIRE_HTTPS=0` в `.env`
+(приложение ходит на `http://<IP>:9999`), а HTTPS остаётся на порту `9443`
+(можно изменить через `API_HTTPS_PORT`).
+
+## Важно про приложение
+
+Сборки до v306 (и старая ветка v306 из репозитория) были жёстко привязаны к
+старому серверу `45.10.165.75` и его Ed25519-ключу. Серверные фиксы не могут
+перенаправить уже установленный APK — нужна новая сборка (v307+), в которой
+адрес `45.134.14.55` и публичный ключ нового сервера зашиты в native-код.
 
 ## Termux, шаг за шагом
 

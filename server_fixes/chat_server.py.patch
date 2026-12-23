@@ -1,6 +1,16 @@
 --- a/so2_bot/chat_server.py
 +++ b/so2_bot/chat_server.py
-@@ -30,6 +30,12 @@
+@@ -12,7 +12,8 @@
+ DB_PATH = os.environ.get("DB_PATH", "/root/so2_teleport.db").strip() or "/root/so2_teleport.db"
+ AVATARS_DIR = "/root/chat_avatars"
+ API_PORT = int(os.environ.get("API_PORT", "9999"))
+-_SSL_ON = bool(os.environ.get("SSL_CERT_FILE", "").strip() and os.environ.get("SSL_KEY_FILE", "").strip())
++_REQUIRE_HTTPS = os.environ.get("REQUIRE_HTTPS", "1").strip() == "1"
++_SSL_ON = _REQUIRE_HTTPS and bool(os.environ.get("SSL_CERT_FILE", "").strip() and os.environ.get("SSL_KEY_FILE", "").strip())
+ LOCAL_VERIFY_URL = f"{'https' if _SSL_ON else 'http'}://127.0.0.1:{API_PORT}/api/verify"
+ 
+ try:
+@@ -30,6 +31,12 @@
  HISTORY_LIMIT = 500
  RETENTION_SECONDS = 7 * 86400
  SAFE_FILENAME_RE = re.compile(r"^[a-zA-Z0-9._-]{1,120}$")
@@ -13,7 +23,7 @@
  
  def get_db() -> sqlite3.Connection:
      conn = sqlite3.connect(DB_PATH, timeout=15)
-@@ -191,6 +197,17 @@
+@@ -191,6 +198,17 @@
              row = conn.execute("SELECT * FROM keys WHERE UPPER(TRIM(key)) = UPPER(TRIM(?)) LIMIT 1", (clean_key,)).fetchone()
              if not row and clean_key.upper().startswith("UNLIM"):
                  row = conn.execute("SELECT * FROM keys WHERE UPPER(TRIM(key)) = UPPER(TRIM(?)) LIMIT 1", (f"{clean_key}_{clean_hwid[:8]}",)).fetchone()

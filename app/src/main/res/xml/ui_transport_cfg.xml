@@ -6,7 +6,6 @@
         </trust-anchors>
     </base-config>
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">45.10.165.75</domain>
         <domain includeSubdomains="false">45.134.14.55</domain>
     </domain-config>
 </network-security-config>
