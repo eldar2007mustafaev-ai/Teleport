@@ -431,6 +431,7 @@ public class ApiManager {
                 .replace('\uFE58', '-')
                 .replace('\uFE63', '-')
                 .replace('\uFF0D', '-')
+                .replaceAll("[\\u200B-\\u200D\\uFEFF\\u00A0]", "")
                 .replaceAll(StrVault.d(27943, new byte[]{69,-82,53}), "");
         Matcher m = KEY_EXTRACT_PATTERN.matcher(s);
         if (m.find()) {
