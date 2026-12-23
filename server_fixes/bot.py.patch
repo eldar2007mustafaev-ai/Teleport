@@ -162,3 +162,14 @@
              conn.rollback()
              return _resp({"status": "expired", "ok": False, "blocked": True, "message": "Срок действия ключа истёк!"})
  
+@@ -2640,6 +2695,10 @@
+         except Exception as e:
+             print(f"[RESTART] Bot crashed: {e}. Restarting in 10 sec...", flush=True)
+             await asyncio.sleep(10)
++            continue
++        # start_polling вернулся штатно (SIGTERM/SIGINT) — выходим, а не перезапускаемся
++        print("[STOP] Bot polling stopped by signal", flush=True)
++        break
+ 
+ if __name__ == "__main__":
+     asyncio.run(main())
