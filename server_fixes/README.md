@@ -10,10 +10,16 @@
 |---|---|
 | `bot.py.patch` | `$BOT_DIR/bot.py` (кумулятивный) |
 | `bot_http.py.patch` | `$BOT_DIR/bot.py` (дельта, если старые фиксы уже стоят) |
-| `admin_support.py.patch` | `$BOT_DIR/admin_support.py` |
+| `admin_support.py.patch` | `$BOT_DIR/admin_support.py` (кумулятивный) |
+| `admin_support_promo.py.patch` | `$BOT_DIR/admin_support.py` (дельта: фикс создания промо-ключей) |
 | `chat_server.py.patch` | `$BOT_DIR/chat_server.py` (кумулятивный) |
 | `chat_http.py.patch` | `$BOT_DIR/chat_server.py` (дельта) |
 | `fix_keys_db.py` | запускать из любого каталога: `python fix_keys_db.py <БД> [--apply]` |
+
+Фикс промо-ключей: `/shop` → ввод `НАЗВАНИЕ СРОК` теперь принимает несколько
+пар через запятую/перенос строки (`igg 1d, Tghh 30m`), кириллицу в названии и
+сроке (`1д`, `30м`, `2ч`), лишние запятые и пробелы. `apply_fixes.sh` сам
+выбирает кумулятивный или дельта-патч для `admin_support.py`.
 
 `apply_fixes.sh` сам выбирает нужный патч, ставит `REQUIRE_HTTPS=0` в `.env`
 (приложение ходит на `http://<IP>:9999`), а HTTPS остаётся на порту `9443`

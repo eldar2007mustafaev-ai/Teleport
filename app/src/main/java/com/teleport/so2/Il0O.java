@@ -44,6 +44,7 @@ import java.util.List;
 public class Il0O extends Activity {
 
     private NativeTeleportUi nativeUi;
+    private TeleportSplashView splashView;
     private AndroidBridge activeBridge;
     private TeleportNotifControl.UiStateSyncListener notifSyncListener;
     private volatile boolean replayReqInFlight = false;
@@ -211,7 +212,9 @@ public class Il0O extends Activity {
         bootStatus.setTextSize(14f);
         bootStatus.setGravity(Gravity.CENTER);
         bootStatus.setText(StrVault.d(29010, new byte[]{-109,-42,-54,-44,61,-98,-29,113,-118,75,80,-11,39,21,112,-69,91,-33,52,-46,-32,125,-21,63,-4,21,36,26,-69,-112,49,-48,-113,113,-39,-88,-74,23,26,-26,-78,45}));
-        rootContainer.addView(bootStatus, new FrameLayout.LayoutParams(
+        final TeleportSplashView splash = new TeleportSplashView(this);
+        splashView = splash;
+        rootContainer.addView(splash, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
@@ -262,19 +265,31 @@ public class Il0O extends Activity {
                 }
                 if (!StrVault.d(27262, new byte[]{-91,23}).equals(guardReason) || !O0Il.isLoaded() || ((O0Il.m23() & 0x177) != 0x177)) {
                     final String finalReason = guardReason;
+                    final String errMsg = StrVault.d(34428, new byte[]{-118,-87,9,-39,118,93,93,-13,26,94,-121,-82,-29,67,120,-21,-12}) + finalReason + StrVault.m(1436743239, new byte[]{-110});
                     runOnUiThread(() -> {
                         bootStatus.setTextColor(Color.parseColor(StrVault.d(30845, new byte[]{-21,-7,12,-5,-114,-117,118})));
-                        bootStatus.setText(StrVault.d(34428, new byte[]{-118,-87,9,-39,118,93,93,-13,26,94,-121,-82,-29,67,120,-21,-12}) + finalReason + StrVault.m(1436743239, new byte[]{-110}));
+                        bootStatus.setText(errMsg);
+                        if (splashView != null) splashView.showError(errMsg);
                     });
                     return;
                 }
 
                 SecurityShield.startBackgroundGuard(Il0O.this);
                 TeleportEngine.init(Il0O.this);
+                final boolean shizukuReady = TeleportEngine.isShizukuReady() || ShizukuManager.isPermissionGranted();
+                runOnUiThread(() -> {
+                    if (splashView != null) splashView.setStage(1, "Проверка Shizuku [" + (shizukuReady ? "ВКЛ" : "ВЫКЛ") + "]");
+                });
                 final AndroidBridge bridge = new AndroidBridge(Il0O.this);
                 activeBridge = bridge;
 
                 runOnUiThread(() -> {
+                    if (splashView != null) splashView.setStage(2, null);
+                });
+                try { Thread.sleep(150L); } catch (InterruptedException ignored) {}
+
+                runOnUiThread(() -> {
+                    if (splashView != null) splashView.setStage(3, null);
                     try {
                         nativeUi = new NativeTeleportUi(Il0O.this, bridge);
                         notifSyncListener = (running, paused, pid) -> {
@@ -292,15 +307,37 @@ public class Il0O extends Activity {
                                 nativeUi.onServerPulseStateChanged(reachable, reason);
                             }
                         });
-                        rootContainer.removeAllViews();
-                        rootContainer.addView(nativeUi.getRootView(), new FrameLayout.LayoutParams(
+                        final View mainView = nativeUi.getRootView();
+                        final FrameLayout.LayoutParams mainLp = new FrameLayout.LayoutParams(
                                 FrameLayout.LayoutParams.MATCH_PARENT,
                                 FrameLayout.LayoutParams.MATCH_PARENT
-                        ));
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
-                            try { rootContainer.requestApplyInsets(); } catch (Throwable ignored) {}
+                        );
+                        Runnable revealMain = () -> {
+                            try {
+                                if (mainView.getParent() == null) {
+                                    rootContainer.addView(mainView, 0, mainLp);
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+                                    try { rootContainer.requestApplyInsets(); } catch (Throwable ignored) {}
+                                }
+                                try { toggleFloatingButton(false); } catch (Throwable ignored) {}
+                                if (splash != null && splash.getParent() == rootContainer) {
+                                    splash.animate().alpha(0f).setDuration(300L).withEndAction(() -> {
+                                        try { rootContainer.removeView(splash); } catch (Throwable ignored) {}
+                                    }).start();
+                                }
+                            } catch (Throwable ignored) {}
+                        };
+                        if (splash != null && !splash.isErrorShown() && splash.getParent() == rootContainer && mainView.getParent() == null) {
+                            splash.complete(revealMain);
+                        } else {
+                            rootContainer.removeAllViews();
+                            rootContainer.addView(mainView, mainLp);
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+                                try { rootContainer.requestApplyInsets(); } catch (Throwable ignored) {}
+                            }
+                            try { toggleFloatingButton(false); } catch (Throwable ignored) {}
                         }
-                        try { toggleFloatingButton(false); } catch (Throwable ignored) {}
                     } catch (Throwable t) {
                         String topFrame = "";
                         try {
@@ -309,17 +346,21 @@ public class Il0O extends Activity {
                                 topFrame = StrVault.m(1291033099, new byte[]{106}) + st[0].getClassName() + StrVault.k(184300520, 1346659983, new byte[]{96}) + st[0].getMethodName() + StrVault.m(1501699421, new byte[]{32}) + st[0].getLineNumber();
                             }
                         } catch (Throwable ignored) {}
+                        final String errMsg = StrVault.d(48760, new byte[]{77,-9,21,-46,-50,-92,96,55,5,-63,49,-102,-27,-17,43}) + t.getClass().getSimpleName() + StrVault.d(52343, new byte[]{12,-41}) + t.getMessage() + topFrame;
                         bootStatus.setTextColor(Color.parseColor(StrVault.d(45177, new byte[]{93,-94,-52,38,-75,38,42})));
-                        bootStatus.setText(StrVault.d(48760, new byte[]{77,-9,21,-46,-50,-92,96,55,5,-63,49,-102,-27,-17,43}) + t.getClass().getSimpleName() + StrVault.d(52343, new byte[]{12,-41}) + t.getMessage() + topFrame);
+                        bootStatus.setText(errMsg);
+                        if (splashView != null) splashView.showError(errMsg);
                     }
                 });
 
                 TeleportEngine.requestShizukuPermissionIfNeeded();
                 healBrokenTouchTimeouts();
             } catch (Throwable t) {
+                final String errMsg = StrVault.d(59509, new byte[]{15,11,33,-24,38,8,-100,33,67,-90,-103,-103}) + t.getClass().getSimpleName() + StrVault.d(5092, new byte[]{-96,92}) + t.getMessage();
                 runOnUiThread(() -> {
                     bootStatus.setTextColor(Color.parseColor(StrVault.d(55926, new byte[]{-17,-40,80,52,-62,126,-110})));
-                    bootStatus.setText(StrVault.d(59509, new byte[]{15,11,33,-24,38,8,-100,33,67,-90,-103,-103}) + t.getClass().getSimpleName() + StrVault.d(5092, new byte[]{-96,92}) + t.getMessage());
+                    bootStatus.setText(errMsg);
+                    if (splashView != null) splashView.showError(errMsg);
                 });
             }
         }, StrVault.d(8675, new byte[]{63,-106,-14,47,49,68,30,-33}));

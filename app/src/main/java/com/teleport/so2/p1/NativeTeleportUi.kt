@@ -1707,6 +1707,9 @@ class NativeTeleportUi(
         rootLayout.addView(snowBg, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        rootLayout.addView(CyberBackdropView(activity), FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
 
         // Foreground Responsive Container (.app-container max-width 500dp / 760dp tablet)
         contentLayer.removeAllViews()
@@ -1991,10 +1994,16 @@ class NativeTeleportUi(
     private fun buildTopBrandHeader(): View {
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(14))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             clipChildren = false
             applyGlass(this, GlassKind.SURFACE, 28, 1f, extraTopGreenery = winterThemeEnabled)
         }
+        header.addView(View(activity).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(CyberBrand.CYAN, Color.parseColor("#3B82F6"), Color.argb(0, 59, 130, 246))
+            ).apply { cornerRadius = dpf(999f) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)).apply { bottomMargin = dp(11) })
 
         // Row 1: .top-brand-row
         val topRow = LinearLayout(activity).apply {
@@ -2032,6 +2041,7 @@ class NativeTeleportUi(
             text = titleSpan
             setTextColor(Color.WHITE)
             textSize = 17f
+            letterSpacing = 0.05f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -3241,6 +3251,45 @@ class NativeTeleportUi(
             setPadding(dp(16), dp(16), dp(16), dp(16))
             applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
+        hub.addView(View(activity).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(CyberBrand.CYAN, Color.parseColor("#3B82F6"), Color.argb(0, 59, 130, 246))
+            ).apply { cornerRadius = dpf(999f) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)).apply { bottomMargin = dp(11) })
+
+        val hubBrandRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        hubBrandRow.addView(CyberEmblemView(activity), LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(7) })
+        hubBrandRow.addView(TextView(activity).apply {
+            text = "TELEPORT ENGINE  //  CONTROL HUB"
+            setTextColor(CyberBrand.CYAN_SOFT)
+            textSize = 9.5f
+            letterSpacing = 0.11f
+            typeface = Typeface.create(monoFont(), Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        hubBrandRow.addView(TextView(activity).apply {
+            text = "PRO"
+            setTextColor(Color.WHITE)
+            textSize = 9f
+            letterSpacing = 0.12f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#0E7490"), Color.parseColor("#1D4ED8"))
+            ).apply {
+                cornerRadius = dpf(999f)
+                setStroke(dp(1), Color.argb(140, 103, 232, 249))
+            }
+        })
+        hub.addView(hubBrandRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
 
         val topBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -5854,17 +5903,48 @@ class NativeTeleportUi(
 
     private fun buildAuthOverlay(): FrameLayout {
         val overlay = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(215, 4, 7, 16))
+            setBackgroundColor(CyberBrand.DEEP)
             visibility = View.GONE
             isClickable = true
             isFocusable = true
         }
 
+        overlay.addView(CyberBackdropView(activity), FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
         val wrap = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
+            setPadding(dp(20), dp(26), dp(20), dp(24))
         }
+
+        wrap.addView(CyberEmblemView(activity), LinearLayout.LayoutParams(dp(102), dp(102)).apply {
+            bottomMargin = dp(4)
+        })
+
+        val brandTitle = SpannableString("TELEPORT PRO").apply {
+            setSpan(ForegroundColorSpan(Color.WHITE), 0, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(CyberBrand.CYAN), 9, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        wrap.addView(TextView(activity).apply {
+            text = brandTitle
+            textSize = 25f
+            letterSpacing = 0.12f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        wrap.addView(TextView(activity).apply {
+            text = "MOBILE GAMING UTILITY  •  OPTIMIZER"
+            setTextColor(CyberBrand.CYAN_SOFT)
+            textSize = 9.5f
+            letterSpacing = 0.14f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(3)
+            bottomMargin = dp(10)
+        })
 
         val badge = TextView(activity).apply {
             text = StrVault.m(1654505258, byteArrayOf(-128,20,14,-112,127,-125,-62,-86,-88,-77,-113,-38,-61,1,-36,-75,-28,-67,125,44,14,34,-17,-44,-78,-104,-76,-2,-8,86,97,-75,-26,25,-92))
@@ -5882,14 +5962,23 @@ class NativeTeleportUi(
         wrap.addView(TextView(activity).apply {
             text = titleSpan
             setTextColor(Color.WHITE)
-            textSize = 27f
+            textSize = 16.5f
+            letterSpacing = 0.04f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) })
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
 
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(20), dp(18), dp(20))
-            applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.argb(244, 8, 22, 40), Color.argb(238, 4, 12, 24))
+            ).apply {
+                cornerRadius = dpf(28f)
+                setStroke(dp(1), Color.argb(110, 34, 211, 238))
+            }
+            elevation = dpf(10f)
         }
         card.addView(TextView(activity).apply {
             text = StrVault.d(34598, byteArrayOf(-79,40,30,-49,98,-17,-5,-70,-2,-104,4,107,127,80,-9,-66,57,44,-93,16,29,-109,21,-1,-43,95,-43,-67,-65,91,-39,-128,93,-114,-117,-53,-42,-103,45,-108,6,-8,113,-34,-43,-98,-49,-26,-13,-49,36,95,64,-122,29,2,-115,-111,-51,117,58,50,67,-117,-45,23,-50,124,-24,40,-10,-102,-118,-72,-74,34,-79))
@@ -5913,12 +6002,19 @@ class NativeTeleportUi(
             val w = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(10), dp(14), dp(10))
-                applyGlass(this, GlassKind.CARD, 22, 1f)
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.argb(230, 10, 27, 46), Color.argb(230, 6, 17, 31))
+                ).apply {
+                    cornerRadius = dpf(18f)
+                    setStroke(dp(1), Color.argb(120, 56, 189, 248))
+                }
             }
             w.addView(TextView(activity).apply {
                 text = lbl
-                setTextColor(theme().accentBright)
-                textSize = 11f
+                setTextColor(CyberBrand.CYAN_SOFT)
+                textSize = 10.5f
+                letterSpacing = 0.08f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
             })
             val inp = EditText(activity).apply {
@@ -6005,6 +6101,11 @@ class NativeTeleportUi(
             }
         }
         authSubmitBtn = submitBtn
+        submitBtn.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#0891B2"), Color.parseColor("#2563EB"))
+        ).apply { cornerRadius = dpf(999f) }
+        submitBtn.elevation = dpf(8f)
         card.addView(submitBtn)
 
         wrap.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })

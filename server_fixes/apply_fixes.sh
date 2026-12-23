@@ -51,7 +51,13 @@ elif grep -q "_canon_key_full" "$BOT_DIR/chat_server.py"; then
 else
     patch -N -p1 -d "$PARENT" < "$HERE/chat_server.py.patch"
 fi
-apply_patch "ABEEIIKMHOPCTYX"       "$BOT_DIR/admin_support.py" "$HERE/admin_support.py.patch"
+if grep -q "_parse_promo_entries" "$BOT_DIR/admin_support.py"; then
+    echo "== admin_support.py уже с фиксом промо-ключей"
+elif grep -q "ABEEIIKMHOPCTYX" "$BOT_DIR/admin_support.py"; then
+    patch -N -p1 -d "$PARENT" < "$HERE/admin_support_promo.py.patch"
+else
+    patch -N -p1 -d "$PARENT" < "$HERE/admin_support.py.patch"
+fi
 
 # Приложение ходит на http://<IP>:9999, поэтому основной порт — HTTP,
 # а HTTPS остаётся дополнительным слушателем (API_HTTPS_PORT, по умолчанию 9443).
