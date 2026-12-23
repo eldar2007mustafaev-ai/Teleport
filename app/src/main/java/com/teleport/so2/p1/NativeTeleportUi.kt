@@ -496,6 +496,7 @@ class NativeTeleportUi(
         if (isValidProfileId(it)) it else StrVault.k(13389867, 1498098334, byteArrayOf(-74,113,16,-10,-114,-52,-10,-114,-56,45,126,29))
     }
     private var isMainTeleportOn: Boolean = false
+    private var userExplicitlyTurnedOff = false
     private var isPadModeEnabled: Boolean = false
     private var currentStretchRatio: String = readPersistedStr(StrVault.x(28583, byteArrayOf(-34,5,25,-124,108,8), byteArrayOf(-72,-71,-22,44,-101,42,82)), StrVault.m(1426210145, byteArrayOf(78,-116,-73)))
     private var ratioTabIsShrink: Boolean = readPersistedBool(StrVault.k(1815426637, 1062754597, byteArrayOf(50,17,82,-112,59,43,9,94,127,20,-116,61,107,-3,25,-122)), currentStretchRatio.startsWith(StrVault.x(53068, byteArrayOf(-17,21,123), byteArrayOf(-75,99,82,122))))
@@ -6578,6 +6579,7 @@ class NativeTeleportUi(
     }
 
     private fun setMainEnginePower(turnOn: Boolean, silent: Boolean) {
+        if (turnOn) userExplicitlyTurnedOff = false else if (!silent) userExplicitlyTurnedOff = true
         if (turnOn && !bridge.isNativeSessionVerifiedJs()) {
             if (!bridge.tryRestoreNativeSessionAfterRecovery()) {
                 val savedKey = bridge.getSavedKey()
@@ -12111,7 +12113,7 @@ class NativeTeleportUi(
             val wantOn = readPersistedStr(StrVault.k(1832242375, 93533546, byteArrayOf(-116,-20,87,-90,73,9,-46,-104,94,87,-67,-26,-113,-109,117,-26,-43)), StrVault.m(559257186, byteArrayOf(119,-99,-80))) == StrVault.m(2100247337, byteArrayOf(41,84))
             val explicitStop = try { bridge.isExplicitStopRequested() } catch (_: Throwable) { false }
             val daemonLive = try { bridge.isTouchRelayDaemonAlive() } catch (_: Throwable) { wantOn }
-            if (wantOn && !explicitStop && !daemonLive && bridge.isShizukuReady() && !isAuthScreenShown) {
+            if (!userExplicitlyTurnedOff && !daemonLive && bridge.isShizukuReady() && !isAuthScreenShown) {
                 // User had engine ON and did NOT press OFF -> auto-heal relay if OS/OOM disturbed it!
                 val t = readProfileTuning(currentPresetId)
                 pushTuningToBridgeSync(t, pushNow = false)
@@ -12126,7 +12128,7 @@ class NativeTeleportUi(
             }
             mainHandler.post {
                 if (destroyed) return@post
-                val finalOn = if (explicitStop) false else (daemonLive || wantOn)
+                val finalOn = if (userExplicitlyTurnedOff) false else true
                 if (finalOn != isMainTeleportOn) {
                     isMainTeleportOn = finalOn
                     savePersistedStr(StrVault.k(1503810678, 1140835068, byteArrayOf(-46,66,6,-108,-40,-111,-61,0,-123,-71,49,-80,-93,-28,46,30,123)), if (finalOn) StrVault.m(1066847632, byteArrayOf(18,-4)) else StrVault.m(185106547, byteArrayOf(-96,-23,39)))
