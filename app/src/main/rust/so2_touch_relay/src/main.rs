@@ -621,6 +621,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.kalman_res_y = 0.0;
                             sl.boost_ema = 0.0;
                             sl.last_spd_s = 0.0;
+                            sl.total_travel_px = 0.0;
                             sl.last_hw_move_us = 0;
                             sl.v_intent_accum = 0.0;
                             sl.smooth_dir_x = 0.0;
@@ -956,6 +957,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                     // STEP 2: Atomic MT Protocol B frame assembly
                     for s in 0..16 {
+                        let other_virt_active = slots.iter().enumerate().any(|(j, st)| j != s && st.active && !st.virtually_lifted);
                         let sl = &mut slots[s];
 
                         if sl.pending_lift {
@@ -1178,13 +1180,66 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                     }
                                 }
                             } else {
-                                sl.virt_x += dec.step_x;
-                                sl.virt_y += dec.step_y;
-                                ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                                emit_cached_aux(&mut batch, ufd, sl);
-                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-                                chunks_sent += 1;
+                                let target_x = sl.virt_x + dec.step_x;
+                                let target_y = sl.virt_y + dec.step_y;
+                                let sp_x = (dev.max_x - dev.min_x).max(100);
+                                let sp_y = (dev.max_y - dev.min_y).max(100);
+                                let mg_x = (sp_x / 32).max(16);
+                                let mg_y = (sp_y / 32).max(16);
+                                let hit_wall = (dec.step_x > 0 && target_x >= dev.max_x - mg_x)
+                                    || (dec.step_x < 0 && target_x <= dev.min_x + mg_x)
+                                    || (dec.step_y > 0 && target_y >= dev.max_y - mg_y)
+                                    || (dec.step_y < 0 && target_y <= dev.min_y + mg_y);
+                                if hit_wall && (now_ms - sl.down_ms) >= 18 {
+                                    let mid_y = dev.min_y + sp_y / 2;
+                                    let re_x = clamp_i(sl.down_x, dev.min_x + sp_x / 5, dev.max_x - sp_x / 5);
+                                    let re_y = if (cur_rot & 1) == 1 {
+                                        if sl.down_y >= mid_y {
+                                            clamp_i(sl.down_y, mid_y + sp_y / 10, dev.max_y - sp_y / 8)
+                                        } else {
+                                            clamp_i(sl.down_y, dev.min_y + sp_y / 8, mid_y - sp_y / 10)
+                                        }
+                                    } else {
+                                        clamp_i(sl.down_y, dev.min_y + sp_y / 5, dev.max_y - sp_y / 5)
+                                    };
+                                    if batch.count > 0 { batch.flush(ufd, true); }
+                                    ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                    batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+                                    if !other_virt_active && virt_touch_down {
+                                        batch.push(ufd, EV_KEY, BTN_TOUCH, 0);
+                                        if dev.has_btn_tool_finger { batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 0); }
+                                        virt_touch_down = false;
+                                    }
+                                    batch.flush(ufd, true);
+
+                                    next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
+                                    sl.virt_tid = next_virt_tid;
+                                    sl.virt_x = re_x;
+                                    sl.virt_y = re_y;
+                                    sl.down_ms = now_ms;
+                                    ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                    batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, sl.virt_tid);
+                                    emit_down_aux(&mut batch, ufd, &dev, sl);
+                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                                    if !virt_touch_down {
+                                        batch.push(ufd, EV_KEY, BTN_TOUCH, 1);
+                                        if dev.has_btn_tool_finger { batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 1); }
+                                        virt_touch_down = true;
+                                    }
+                                    batch.flush(ufd, true);
+                                }
+                                let nx = clamp_i(sl.virt_x + dec.step_x, dev.min_x + 1, dev.max_x - 1);
+                                let ny = clamp_i(sl.virt_y + dec.step_y, dev.min_y + 1, dev.max_y - 1);
+                                if nx != sl.virt_x || ny != sl.virt_y {
+                                    sl.virt_x = nx;
+                                    sl.virt_y = ny;
+                                    ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                    emit_cached_aux(&mut batch, ufd, sl);
+                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                                    chunks_sent += 1;
+                                }
                             }
                             if dec.fired_jerk {
                                 jerks_fired += 1;

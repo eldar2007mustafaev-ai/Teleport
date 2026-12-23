@@ -284,10 +284,10 @@ impl Default for RelayTuningConfig {
             axis_cone_ratio: 0.38,
             strict_1x_distance: true,
             phase_lead_jerk: true,
-            phase_lead_gain: 0.56,
+            phase_lead_gain: 1.80,
             launch_breakaway: true,
-            hard_brake: true,
-            rebound_clamp_ms: 22,
+            hard_brake: false,
+            rebound_clamp_ms: 0,
             rebound_clamp_px: 3.0,
             micro_snap: true,
             recoil_grip: true,
@@ -318,8 +318,8 @@ impl Default for RelayTuningConfig {
             aim_zone_mode: 1,
             noise_zone_px: 0.00,
             predict_gain: 0.56,
-            settle_ms: 20,
-            settle_damp: 0.78,
+            settle_ms: 0,
+            settle_damp: 0.0,
             snap_deg: 10.0,
             straighten_gain: 0.38,
             kdec_gain: 0.14,
@@ -327,12 +327,12 @@ impl Default for RelayTuningConfig {
             tremor_hold_ms: 24,
             tremor_damp: 0.68,
             micro_boost_gain: 0.30,
-            gain: 1.00,
+            gain: 1.35,
             gain_x: 1.00,
             gain_y: 1.00,
             linear_mode: true,
-            anchor_lock: true,
-            chunk_px: 10.0,
+            anchor_lock: false,
+            chunk_px: 20.0,
             predict_frames: 3.0,
             inertia_comp: 0.0,
             snap_r_px: 1.40,
@@ -376,7 +376,7 @@ impl RelayTuningConfig {
         self.tremor_hold_ms = self.tremor_hold_ms.clamp(0, 45);
         self.tremor_damp = self.tremor_damp.clamp(0.0, 0.85);
         self.micro_boost_gain = self.micro_boost_gain.clamp(0.0, 0.36);
-        self.gain = self.gain.clamp(0.50, 2.60);
+        self.gain = self.gain.clamp(0.50, 3.00);
         self.gain_x = self.gain_x.clamp(0.70, 1.50);
         self.gain_y = self.gain_y.clamp(0.70, 1.50);
         self.chunk_px = self.chunk_px.clamp(0.0, 36.0);

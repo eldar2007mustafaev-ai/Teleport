@@ -21,9 +21,8 @@ pub fn shape_axis_and_deadzone(
     raw_dx: f32, raw_dy: f32, effective_dz: f32,
     _cfg: &RelayTuningConfig, _cs: f32, _swapped: bool, _v_scale: f32,
 ) -> (f32, f32) {
-    if effective_dz > 0.001 {
-        let mag = (raw_dx * raw_dx + raw_dy * raw_dy).sqrt();
-        if mag < effective_dz { return (0.0, 0.0); }
+    if effective_dz > 0.001 && (raw_dx * raw_dx + raw_dy * raw_dy).sqrt() < effective_dz {
+        return (0.0, 0.0);
     }
     (raw_dx, raw_dy)
 }
@@ -32,7 +31,7 @@ pub fn shape_axis_and_deadzone(
 pub fn process_razor_delta(
     sl: &mut SlotState, dev: &TouchDevice, cfg: &RelayTuningConfig,
     raw_dx: i32, raw_dy: i32, now_ms: i64, sample_us: i64,
-    hw_interval_ms: f32, razor_chunk_px: f32, surface_rot: u8,
+    hw_interval_ms: f32, _razor_chunk_px: f32, surface_rot: u8,
 ) -> SnapDecision {
     let mut dec = SnapDecision::default();
     if raw_dx == 0 && raw_dy == 0 { return dec; }
@@ -45,6 +44,11 @@ pub fn process_razor_delta(
         if (400..=250_000).contains(&dus) { clamp_f((dus as f32) * 1e-6_f32, 0.0015, 0.025) } else { default_dt }
     } else { default_dt };
     let raw_spd_s = (raw_mag / cs) / dt_sec;
+
+    // Reset flick travel after brief pause on target so next flick fires full teleport kick
+    if sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 32 {
+        sl.total_travel_px = 0.0;
+    }
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
 
     if cfg.spike_filter {
@@ -55,7 +59,7 @@ pub fn process_razor_delta(
         }
     }
 
-    // Zero brakes, zero settle, zero inertia
+    // Zero brakes, zero settle, zero inertia, zero lockouts
     sl.tap_lock_broken = true; sl.anchor_broken = true;
     sl.brake_until_ms = 0; sl.settle_until_ms = 0;
     sl.pending_hard_brake = false; sl.need_pause_brake = false;
@@ -67,19 +71,20 @@ pub fn process_razor_delta(
     // Instant 180-deg reversal check
     let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
     let is_rev = sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5
-        && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.35;
+        && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.25;
 
-    // Start-of-flick snap ("Стартовый рывок / Фаза"): boosts only start/reversal, NEVER drops below 1.0!
-    let phase_norm = if cfg.phase_lead_jerk { clamp_f(cfg.phase_lead_gain / 2.0, 0.0, 1.0) } else { 0.0 };
-    let onset_boost = if phase_norm > 0.01 && (!sl.moved_once || is_rev || sl.total_travel_px < (22.0 * cs)) {
-        1.0 + phase_norm * 0.38
+    // Universal always-on Teleport Engine (active on ALL presets regardless of sliders!)
+    let eff_gain = (cfg.gain * 1.15).clamp(1.22, 2.80);
+    let eff_phase = clamp_f(cfg.phase_lead_gain.max(1.20) / 2.0, 0.60, 1.0);
+    let onset_kick = if !sl.moved_once || is_rev || sl.total_travel_px <= (24.0 * cs) {
+        1.0 + eff_phase * 0.40
     } else {
         1.0
     };
 
     let swapped = (surface_rot & 1) == 1;
-    let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.40, 2.60) * onset_boost;
-    let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.40, 2.60) * onset_boost;
+    let gx = clamp_f(eff_gain * cfg.gain_x * cfg.axis_scale_x, 0.80, 3.00) * onset_kick;
+    let gy = clamp_f(eff_gain * cfg.gain_y * cfg.axis_scale_y, 0.80, 3.00) * onset_kick;
     let (t_dx, t_dy) = if swapped {
         ((raw_dx as f32) * gy, (raw_dy as f32) * gx)
     } else {
@@ -95,16 +100,15 @@ pub fn process_razor_delta(
     sl.last_hw_move_us = sample_us;
     breathe_contact_aux(sl, dev, now_ms);
 
-    // Crisp Teleport Chunks ("Чанки" up to 36px): instant jump on flicks, free glide on micro-aim
-    let chunk_px = clamp_f(razor_chunk_px, 0.0, 36.0);
+    // Zero-Stop Teleport Chunking (single cs multiply, ONLY on fast flicks >= 520 px/s, instant flush on slow-down!)
+    let eff_chunk_px = cfg.chunk_px.max(16.0).clamp(16.0, 36.0);
     let accum_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
-    let (sx, sy, fired_chunk) = if chunk_px >= 1.5 && raw_spd_s >= 180.0 {
-        let step = chunk_px * cs;
+    let slowing_down = sl.last_spd_s > 0.0 && raw_spd_s < (sl.last_spd_s * 0.85);
+    let (sx, sy, fired_chunk) = if raw_spd_s >= 520.0 && !slowing_down && !is_rev {
+        let step = eff_chunk_px * cs;
         if accum_mag >= step {
-            let emit_mag = (accum_mag / step).floor() * step;
-            let r = emit_mag / accum_mag.max(1e-4);
-            ((sl.accum_x * r).round() as i32, (sl.accum_y * r).round() as i32, true)
-        } else if !sl.moved_once || (now_ms - sl.last_emit_ms) >= 5 {
+            (sl.accum_x.round() as i32, sl.accum_y.round() as i32, true)
+        } else if !sl.moved_once || (now_ms - sl.last_emit_ms) >= 4 {
             (sl.accum_x.round() as i32, sl.accum_y.round() as i32, false)
         } else {
             return dec;
@@ -116,9 +120,7 @@ pub fn process_razor_delta(
     sl.accum_x -= sx as f32;
     sl.accum_y -= sy as f32;
 
-    let nx = clamp_i(sl.virt_x + sx, dev.min_x + 1, dev.max_x - 1);
-    let ny = clamp_i(sl.virt_y + sy, dev.min_y + 1, dev.max_y - 1);
-    if nx != sl.virt_x || ny != sl.virt_y {
+    if sx != 0 || sy != 0 {
         sl.moved_once = true;
         sl.prev_speed = sl.last_speed;
         sl.last_speed = raw_mag;
@@ -128,9 +130,9 @@ pub fn process_razor_delta(
         sl.last_emit_ms = now_ms;
 
         dec.should_emit = true;
-        dec.step_x = nx - sl.virt_x;
-        dec.step_y = ny - sl.virt_y;
-        dec.fired_jerk = fired_chunk || onset_boost > 1.01;
+        dec.step_x = sx;
+        dec.step_y = sy;
+        dec.fired_jerk = fired_chunk || onset_kick > 1.01;
         dec.sub_chunks = 1;
     }
     dec
