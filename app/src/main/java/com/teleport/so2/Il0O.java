@@ -237,23 +237,10 @@ public class Il0O extends Activity {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            List<String> needed = new ArrayList<>();
-            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                needed.add(android.Manifest.permission.RECORD_AUDIO);
-            }
-            if (Build.VERSION.SDK_INT >= 33) {
-                if (checkSelfPermission(StrVault.d(20096, new byte[]{-47,-79,115,16,66,-87,-123,-84,-87,-55,97,12,124,-8,-32,-48,33,57,-41,-6,18,114,74,52,14,-114,-96,54,108,59,-113,0,90,47,-71,-35,116})) != PackageManager.PERMISSION_GRANTED) {
-                    needed.add(StrVault.d(23679, new byte[]{-20,-121,82,12,115,63,-11,-107,-21,33,100,103,-15,-110,46,-54,-38,-106,51,21,-94,-78,67,-98,88,121,85,-1,-81,-17,-29,-109,-5,-87,11,45,-86}));
-                }
-            }
-            if (Build.VERSION.SDK_INT < 29) {
-                if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                    needed.add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
-                }
-            }
-            if (!needed.isEmpty()) {
-                requestPermissions(needed.toArray(new String[0]), 2002);
-            }
+            // v309: runtime permissions are no longer requested at cold start.
+            // The in-app UI asks for each permission one by one, in its own
+            // cyber-styled explanation window, only after the license key is
+            // entered and the session is activated.
             SafeDiagLogger.init(Il0O.this);
         }
 
@@ -353,7 +340,8 @@ public class Il0O extends Activity {
                     }
                 });
 
-                TeleportEngine.requestShizukuPermissionIfNeeded();
+                // v309: do not trigger Shizuku permission at boot; it is part of
+                // the post-activation sequential permission onboarding.
                 healBrokenTouchTimeouts();
             } catch (Throwable t) {
                 final String errMsg = StrVault.d(59509, new byte[]{15,11,33,-24,38,8,-100,33,67,-90,-103,-103}) + t.getClass().getSimpleName() + StrVault.d(5092, new byte[]{-96,92}) + t.getMessage();
@@ -444,6 +432,9 @@ public class Il0O extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         ShizukuManager.onAndroidPermissionResult(requestCode, grantResults);
+        if (nativeUi != null && (requestCode == 3101 || requestCode == 3102 || requestCode == 3103)) {
+            nativeUi.onRuntimePermissionResult(requestCode, permissions, grantResults);
+        }
         if (requestCode == 3012) {
             launchScreenCaptureConsent();
         }
@@ -465,6 +456,8 @@ public class Il0O extends Activity {
             } else {
                 if (nativeUi != null) nativeUi.onReplayPermissionResult(false);
             }
+        } else if (requestCode == 3104) {
+            if (nativeUi != null) nativeUi.onOverlayPermissionResult();
         }
     }
 

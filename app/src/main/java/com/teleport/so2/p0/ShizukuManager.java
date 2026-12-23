@@ -272,6 +272,10 @@ public class ShizukuManager {
     }
 
     public static void requestPermissionIfNeeded() {
+        // v309: never trigger the Shizuku system dialog at cold start or before
+        // the license key is activated. Post-activation onboarding calls
+        // requestPermissionSmart() explicitly at the proper step.
+        if (!NativeGuard.isSessionActive()) return;
         requestPermissionSmart(null);
     }
 

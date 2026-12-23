@@ -473,7 +473,8 @@ class NativeTeleportUi(
     private var shaderIndex: Int = 0
     private var uiStyleMode: UiStyleMode = if (readPersistedStr(StrVault.k(942386282, 359467895, byteArrayOf(54,-115,-23,79,-79,-92,87,104,-70,84,-52,60,-90,-120,58,-94,-119,17)), StrVault.m(858922829, byteArrayOf(110,-97,98))) == StrVault.m(100044690, byteArrayOf(59,117))) UiStyleMode.MATERIAL3 else UiStyleMode.IOS
     private var fontIndex: Int = readInitialOptionIdx(StrVault.m(1914159042, byteArrayOf(-39,41,53,72,17,-32,36,-42,-16,-3)), LiquidGlassCatalog.FONTS.map { it.id })
-    private var winterThemeEnabled: Boolean = readPersistedBool(StrVault.k(99616490, 1522467224, byteArrayOf(-13,-55,66,42,-22,-83,65,-29,107,-51,-105,-95,21,-87,86,103,-103,-76,-67,-118)), true)
+    // v309: winter decoration permanently disabled (snow, pine, Santa, icicles removed).
+    private val winterThemeEnabled: Boolean = false
 
     private var currentTab: Int = readInitialTabIdx()
     private var currentFloatTab: Float = currentTab.toFloat()
@@ -834,6 +835,17 @@ class NativeTeleportUi(
     private var authErrorText: TextView? = null
     private var authSubmitBtn: TextView? = null
     private var shizukuModal: FrameLayout? = null
+    // v309: sequential post-activation permission onboarding
+    private var onboardingOverlay: FrameLayout? = null
+    private val onboardingQueue = ArrayList<Int>()
+    private var onboardingStepPos: Int = 0
+    private var onboardingActiveStep: Int = -1
+    private var onboardingAwaitingSystem: Boolean = false
+    private val PERM_STEP_NOTIFICATIONS = 1
+    private val PERM_STEP_MICROPHONE = 2
+    private val PERM_STEP_STORAGE = 3
+    private val PERM_STEP_OVERLAY = 4
+    private val PERM_STEP_SHIZUKU = 5
     private var avatarPickerModal: FrameLayout? = null
     private var screenCalibOverlay: FrameLayout? = null
     private var touchTestOverlay: FrameLayout? = null
@@ -1324,6 +1336,12 @@ class NativeTeleportUi(
             if (destroyed) return@setUiStateListener
             val wasReady = cachedShizukuReady
             val readyNow = refreshShizukuIndicator()
+            if (onboardingAwaitingSystem && onboardingActiveStep == PERM_STEP_SHIZUKU) {
+                if (readyNow || granted || explicitDeny || !binderAlive) {
+                    advancePermissionOnboarding(PERM_STEP_SHIZUKU)
+                    return@setUiStateListener
+                }
+            }
             if (readyNow || granted) {
                 shizukuModal?.visibility = View.GONE
                 if (!wasReady) {
@@ -1539,8 +1557,19 @@ class NativeTeleportUi(
         return if (idx >= 0) idx else prefs.getInt(StrVault.k(1652886357, 819651452, byteArrayOf(-77,-18,-10,47,49,-59,-100,111)), 0).coerceIn(0, 4)
     }
 
-    private fun theme(): LiquidTheme =
-        LiquidGlassCatalog.THEMES[themeIndex.coerceIn(0, LiquidGlassCatalog.THEMES.lastIndex)]
+    private val CYBER_THEME = LiquidTheme(
+        name = "Cyber PRO",
+        bgBase = Color.parseColor("#030711"),
+        bgDeep1 = Color.parseColor("#061326"),
+        bgDeep2 = Color.parseColor("#071B33"),
+        accent = Color.parseColor("#22D3EE"),
+        accentBright = Color.parseColor("#67E8F9"),
+        sec = Color.parseColor("#3B82F6"),
+        dotStart = Color.parseColor("#22D3EE"),
+        dotEnd = Color.parseColor("#3B82F6")
+    )
+
+    private fun theme(): LiquidTheme = CYBER_THEME
 
     private fun activeFont(): Typeface {
         val id = LiquidGlassCatalog.FONTS[fontIndex.coerceIn(0, LiquidGlassCatalog.FONTS.lastIndex)].id
@@ -1695,18 +1724,9 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
 
-        // Background Layer 4: Animated New Year Falling Snow + Pretzels/Cookies (only when winter theme enabled)
-        val snowBg = NewYearSnowBgView(activity)
-        val effectiveBgMode = if (winterThemeEnabled) {
-            LiquidGlassCatalog.HD_BGS[hdBgIndex.coerceIn(0, LiquidGlassCatalog.HD_BGS.lastIndex)].id
-        } else {
-            StrVault.m(1061085, byteArrayOf(-43,-52,36))
-        }
-        snowBg.setBackgroundMode(effectiveBgMode)
-        snowBgView = snowBg
-        rootLayout.addView(snowBg, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
+        // Background Layer 4 (v309): winter snow/pretzels layer removed. Only the
+        // transparent cyber HUD backdrop (glows, blueprint grid, scanlines) is drawn.
+        snowBgView = null
         rootLayout.addView(CyberBackdropView(activity), FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -1809,12 +1829,8 @@ class NativeTeleportUi(
 
         // Exact Floating Bottom Nav Bar with 60-120 FPS GPU live frosted blur + expanding liquid droplet lens!
         val nav = buildFloatingBottomNavBar()
-        LiveCardBackdropBlurEngine.bindSources(animBg, hdBg, shFx, snowBg)
-        (nav as? FrostedNavBarLayout)?.bindBlurSources(animBg, hdBg, shFx, snowBg, outerScroll)
-        snowBg.onVisualFrameTick = {
-            requestNavBlurThrottled()
-            LiveCardBackdropBlurEngine.markBackdropDirty(forceImmediate = false)
-        }
+        LiveCardBackdropBlurEngine.bindSources(animBg, hdBg, shFx, null)
+        (nav as? FrostedNavBarLayout)?.bindBlurSources(animBg, hdBg, shFx, null, outerScroll)
         bottomNavBar = nav
         centeredShell.addView(nav, FrameLayout.LayoutParams(
             (containerW - dp(44)).coerceAtMost(dp(372)),
@@ -2060,8 +2076,8 @@ class NativeTeleportUi(
         }
         topPlayerNick = nickTv
         val subTv = TextView(activity).apply {
-            text = StrVault.d(25940, byteArrayOf(43,-105,49,-63,15,25,74,65,63,121,-13,-101,50,-62))
-            setTextColor(Color.parseColor(StrVault.m(1003615476, byteArrayOf(-100,-94,48,-44,57,40,80))))
+            text = "CYBER ENGINE  •  TELEPORT PRO"
+            setTextColor(CyberBrand.CYAN_SOFT)
             textSize = 12f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
@@ -2138,9 +2154,9 @@ class NativeTeleportUi(
             return chip to tv
         }
 
-        val (bgChip, bgLbl) = makeM3Chip(5, (StrVault.k(1531780961, 295079651, byteArrayOf(89,-72,-85,100,108,-95,9,-57)) + ((activeBgOption().label).toString()))) { cycleHdBackground() }
-        val (shChip, shLbl) = makeM3Chip(6, (StrVault.x(37620, byteArrayOf(-118,-101,16,-12,-68,-127), byteArrayOf(93,-101,-100,-51,29,11)) + ((uiStyleMode.label).toString()))) { cycleUiStyleMode() }
-        val (fnChip, fnLbl) = makeM3Chip(7, (StrVault.d(1176, byteArrayOf(34,-14,-26,-84,-48,-124,106,-33,-13,2,-14,-19)) + ((LiquidGlassCatalog.FONTS[fontIndex].label).toString()))) { cycleLocalFont() }
+        val (bgChip, bgLbl) = makeM3Chip(5, "Фон") { cycleHdBackground() }
+        val (shChip, shLbl) = makeM3Chip(6, "Стиль") { cycleUiStyleMode() }
+        val (fnChip, fnLbl) = makeM3Chip(7, "Шрифт") { cycleLocalFont() }
         m3BgLabel = bgLbl
         m3ShaderLabel = shLbl
         m3FontLabel = fnLbl
@@ -2165,7 +2181,7 @@ class NativeTeleportUi(
         }
 
         val coreTv = TextView(activity).apply {
-            text = StrVault.m(192002365, byteArrayOf(-122,90,-36,18,35,48,-70,56,-16,48,106))
+            text = "ЧАТ"
             setTextColor(Color.WHITE)
             textSize = 11.5f
             gravity = Gravity.CENTER
@@ -5455,50 +5471,8 @@ class NativeTeleportUi(
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Left 50%: Зимнее оформление
-        val winterVal = readPersistedBool(StrVault.d(40821, byteArrayOf(-59,-118,-41,-111,95,94,-126,-32,57,-14,-93,123,-44,-46,61,-49,101,127,39,12)), true)
-        prefs.edit().putBoolean(StrVault.d(39753, byteArrayOf(79,8,-36,-93,29,-24,-32,23,-52,116,-96,-58,96,-68,-99,116,-103,-98,102,28)), winterVal).apply()
-        val winterTile = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            applyGlass(this, if (winterVal) GlassKind.ACTIVE else GlassKind.CARD, 20, 1f)
-        }
-        val wTop = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        wTop.addView(TextView(activity).apply {
-            text = StrVault.d(26246, byteArrayOf(-113,88,47,-97,-119,-10,10,83,-113,-127,88,104))
-            setTextColor(Color.WHITE)
-            textSize = 12.5f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        val (wTrack, wRender) = createGlassSwitchPill(winterVal, 42, 24)
-        syncedSwitchRenderers.getOrPut(StrVault.d(5207, byteArrayOf(23,47,-51,-17,-128,65,-73,-64,75,-111,-117,22,84,77,-107,68,39,-69,-111,12))) { ArrayList() }.add(wRender)
-        wTop.addView(wTrack, LinearLayout.LayoutParams(dp(42), dp(24)))
-        winterTile.addView(wTop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        winterTile.addView(TextView(activity).apply {
-            text = if (winterVal) StrVault.d(61627, byteArrayOf(-117,26,-28,91,-89,-112,-79,109,-123,-115,73,102,-96,31,-53,9,119,102,66,-98,15,-80,-79,86,97,39,126,-11)) else StrVault.d(6836, byteArrayOf(-85,125,98,30,-72,99,44,50,38,111,-88,14,-121,-31,-107,-13,114,-86,92,-110,-16,25,-110,2,-118,-20,-47,-70,-3,-6))
-            setTextColor(Color.argb(195, 232, 242, 255))
-            textSize = 10.5f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-        attachSpringPress(winterTile, 0.96f)
-        winterTile.setOnClickListener {
-            val next = !readPersistedBool(StrVault.d(15035, byteArrayOf(50,-117,29,57,-60,26,97,-101,-17,102,78,-38,121,-119,-41,-81,87,-112,9,57)), true)
-            winterThemeEnabled = next
-            LiquidGlassCatalog.winterThemeEnabled = next
-            savePersistedBool(StrVault.d(51865, byteArrayOf(-42,14,-89,115,125,99,15,-126,-49,-72,-58,-84,-102,47,39,120,-61,111,-62,-16)), next)
-            syncedSwitchRenderers[StrVault.d(36517, byteArrayOf(42,-19,72,51,-32,70,10,-98,101,-44,-92,47,114,13,95,19,-48,-36,114,-27))]?.forEach { r -> r(next, true) }
-            persistMasterConfigSilent()
-            buildFullInterface()
-            showToast(if (next) StrVault.d(3638, byteArrayOf(79,30,1,101,26,125,10,-55,-18,-125,65,24,-16,89,70,68,50,30,25,-107,99,95,-73,76,17,37,-53,2,27,113,89,127,-5,-23,-128,-41,-53,-23,34,1,5)) else StrVault.d(28480, byteArrayOf(100,-25,-51,-17,100,-35,111,-22,1,56,-19,120,112,-96,-109,-65,106,0,-23,-74,-63,-122,-19,24,47,91,-114,-72,27,27,114,-43,-84,-78,-100,-108,-64,-6,-106,-42,90,-77,-36)))
-        }
-        profSplitRow.addView(winterTile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) })
-
+        // v309: winter decoration tile removed from settings. Only the replay
+        // recording tile remains (full width).
         // Right 50%: Откат 60с (1080p 60fps H.264 + звук внутри)
         val rActiveNow = ReplayBufferEngine.isRunning()
         val replayTile = LinearLayout(activity).apply {
@@ -5947,7 +5921,7 @@ class NativeTeleportUi(
         })
 
         val badge = TextView(activity).apply {
-            text = StrVault.m(1654505258, byteArrayOf(-128,20,14,-112,127,-125,-62,-86,-88,-77,-113,-38,-61,1,-36,-75,-28,-67,125,44,14,34,-17,-44,-78,-104,-76,-2,-8,86,97,-75,-26,25,-92))
+            text = "CYBER ENGINE  •  ED25519 LICENSE"
             setTextColor(Color.WHITE)
             textSize = 11f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -5956,8 +5930,9 @@ class NativeTeleportUi(
         }
         wrap.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
-        val titleSpan = SpannableString(StrVault.k(1842652660, 1956669332, byteArrayOf(-47,104,71,-4,92,5,66,-110,125,80,-54,-28))).apply {
-            setSpan(ForegroundColorSpan(theme().accentBright), 9, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val authTitle = "АКТИВАЦИЯ КЛЮЧА"
+        val titleSpan = SpannableString(authTitle).apply {
+            setSpan(ForegroundColorSpan(CyberBrand.CYAN), 10, authTitle.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         wrap.addView(TextView(activity).apply {
             text = titleSpan
@@ -5981,7 +5956,7 @@ class NativeTeleportUi(
             elevation = dpf(10f)
         }
         card.addView(TextView(activity).apply {
-            text = StrVault.d(34598, byteArrayOf(-79,40,30,-49,98,-17,-5,-70,-2,-104,4,107,127,80,-9,-66,57,44,-93,16,29,-109,21,-1,-43,95,-43,-67,-65,91,-39,-128,93,-114,-117,-53,-42,-103,45,-108,6,-8,113,-34,-43,-98,-49,-26,-13,-49,36,95,64,-122,29,2,-115,-111,-51,117,58,50,67,-117,-45,23,-50,124,-24,40,-10,-102,-118,-72,-74,34,-79))
+            text = "Введите лицензионный ключ из Telegram-бота, чтобы разблокировать движок и защиту аккаунта."
             setTextColor(Color.argb(199, 232, 242, 255))
             textSize = 13f
             gravity = Gravity.CENTER
@@ -6089,10 +6064,8 @@ class NativeTeleportUi(
                         }
                         showToast(StrVault.d(34931, byteArrayOf(-115,-57,-27,66,51,-51,-37,-81,44,78,-16,-74,89,-126,3,53,-56,104,49,48,117,10,13,91,66,82,-122,-128,84,-59,-6,60,115,77,-21,97,-114,-37,-78,103,-125)))
                         mainHandler.postDelayed({
-                            if (!destroyed && !refreshShizukuIndicator()) {
-                                ensureShizukuModal().visibility = View.VISIBLE
-                            }
-                        }, 500L)
+                            if (!destroyed) startPostActivationPermissionOnboarding()
+                        }, 280L)
                     } else {
                         errView.text = res.substringAfter(StrVault.m(577303195, byteArrayOf(-55)), StrVault.d(34968, byteArrayOf(-66,-72,-105,91,57,-118,14,112,-78,-24,89,113,-122,-116,10,56,122,-15,-89,16,-41,-69,-53,91,59,113,-44,-23,58,20,-67,50,92,22,-22,-113,-1,125,6,-2,45,-48,123,52,114,47,-12,25,-34,87,56,76,-23,-70,-40,127,5,-104,-123,-62,23,29,113,51,53,-75,-20,2,-20,43,63,-76,-86,72,-90,-116,-10,-72,43,101,-125,22,-8,-50,-3,-79,-10,8,-85)))
                         errView.visibility = View.VISIBLE
@@ -7971,11 +7944,8 @@ class NativeTeleportUi(
                 fpsLockTarget = snapToDeviceFpsTier(fl)
                 savePersistedStr(StrVault.k(754259169, 987414991, byteArrayOf(123,25,48,85,-76,-67,-5,-25,-71,104,65,-25,10,114,-96)), fpsLockTarget.toString())
             }
-            if (cfg.has(StrVault.x(2864, byteArrayOf(-121,42,-88,79,26,50,-92,-78,117), byteArrayOf(114,53,-49,-106,-102,-110,54,61,83)))) {
-                winterThemeEnabled = cfg.optBoolean(StrVault.m(389391530, byteArrayOf(-87,53,10,88,104,-61,25,-87,103,58,-109,22,113,-119,-21,81,-58,67)), true)
-                LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
-                savePersistedBool(StrVault.k(539632515, 1391680324, byteArrayOf(-104,101,-45,-11,-52,-63,-67,75,-22,87,-8,-97,-113,-50,-18,-75,-89,79,-37,55)), winterThemeEnabled)
-            }
+            // v309: ignore any persisted winter flag from older versions.
+            LiquidGlassCatalog.winterThemeEnabled = false
             if (cfg.has(StrVault.x(17517, byteArrayOf(69,5,-48,69,-118), byteArrayOf(-123,-18,-70,99,82)))) {
                 val ti = cfg.optInt(StrVault.m(492998668, byteArrayOf(120,-97,37,8,-99,-14,50,-59,84,-96)), themeIndex)
                 if (ti in LiquidGlassCatalog.THEMES.indices) {
@@ -11533,6 +11503,369 @@ class NativeTeleportUi(
         }
     }
 
+    // =========================================================================
+    // v309 SEQUENTIAL POST-ACTIVATION PERMISSION ONBOARDING
+    // Every runtime permission is explained in its own cyber-styled window and
+    // requested strictly after the user entered the license key and the session
+    // was verified. System dialogs are launched one at a time.
+    // =========================================================================
+    private fun startPostActivationPermissionOnboarding() {
+        if (destroyed || isUiPaused) return
+        if (isAuthScreenShown) return
+        val verified = try { bridge.isSessionHardVerified() && NativeGuard.isSessionActive() } catch (_: Throwable) { false }
+        if (!verified) return
+        onboardingQueue.clear()
+        onboardingStepPos = 0
+        onboardingAwaitingSystem = false
+        onboardingActiveStep = -1
+        removePermissionOnboardingOverlay()
+
+        if (Build.VERSION.SDK_INT >= 33 && !hasRuntimePermission("android.permission.POST_NOTIFICATIONS")) {
+            onboardingQueue.add(PERM_STEP_NOTIFICATIONS)
+        }
+        if (!hasRuntimePermission("android.permission.RECORD_AUDIO")) {
+            onboardingQueue.add(PERM_STEP_MICROPHONE)
+        }
+        if (Build.VERSION.SDK_INT < 29 && !hasRuntimePermission("android.permission.WRITE_EXTERNAL_STORAGE")) {
+            onboardingQueue.add(PERM_STEP_STORAGE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !canDrawOverlayPermission()) {
+            onboardingQueue.add(PERM_STEP_OVERLAY)
+        }
+        if (!isShizukuPermissionGranted() && isShizukuBinderAlive()) {
+            onboardingQueue.add(PERM_STEP_SHIZUKU)
+        }
+        if (onboardingQueue.isEmpty()) {
+            showToast("Все разрешения уже выданы. Teleport PRO готов к работе.")
+            return
+        }
+        showNextPermissionOnboarding()
+    }
+
+    private fun hasRuntimePermission(permission: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return try {
+            activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        } catch (_: Throwable) { false }
+    }
+
+    private fun canDrawOverlayPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return try { android.provider.Settings.canDrawOverlays(activity) } catch (_: Throwable) { false }
+    }
+
+    private fun isShizukuPermissionGranted(): Boolean {
+        return try { ShizukuManager.isPermissionGranted() } catch (_: Throwable) { false }
+    }
+
+    private fun isShizukuBinderAlive(): Boolean {
+        return try { ShizukuManager.isBinderAlive() } catch (_: Throwable) { false }
+    }
+
+    private fun showNextPermissionOnboarding() {
+        if (destroyed || !isUiAlive()) return
+        removePermissionOnboardingOverlay()
+        onboardingActiveStep = -1
+        if (onboardingStepPos >= onboardingQueue.size) {
+            onboardingAwaitingSystem = false
+            onboardingQueue.clear()
+            refreshShizukuIndicator()
+            showToast("Настройка завершена. Teleport PRO готов к работе.")
+            return
+        }
+        val step = onboardingQueue[onboardingStepPos]
+        val overlay = buildPermissionStepOverlay(
+            step = step,
+            position = onboardingStepPos,
+            total = onboardingQueue.size,
+            onAllow = { launchPermissionStep(step) },
+            onSkip = {
+                if (!onboardingAwaitingSystem) {
+                    onboardingStepPos++
+                    showNextPermissionOnboarding()
+                }
+            }
+        )
+        onboardingActiveStep = step
+        onboardingOverlay = overlay
+        rootLayout.addView(overlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        animateModalShow(overlay)
+    }
+
+    private fun buildPermissionStepOverlay(
+        step: Int,
+        position: Int,
+        total: Int,
+        onAllow: () -> Unit,
+        onSkip: () -> Unit
+    ): FrameLayout {
+        val isLast = position + 1 >= total
+        val title: String
+        val subtitle: String
+        val body: String
+        val actionLabel: String
+        val chipLabel: String
+        when (step) {
+            PERM_STEP_NOTIFICATIONS -> {
+                title = "Уведомления"
+                subtitle = "СТАТУС ЗАЩИТЫ И ЛИЦЕНЗИИ"
+                body = "Разрешите Teleport PRO показывать сервисные уведомления: статус активного движка, срок действия ключа и важные события защиты. Рекламных рассылок нет."
+                actionLabel = "Разрешить уведомления"
+                chipLabel = "СЛУЖЕБНЫЕ ОПОВЕЩЕНИЯ"
+            }
+            PERM_STEP_MICROPHONE -> {
+                title = "Микрофон"
+                subtitle = "ЗВУК ДЛЯ МГНОВЕННОГО ПОВТОРА"
+                body = "Доступ к микрофону нужен для записи игрового звука вместе с мгновенным повтором (60 секунд) и голосового чата. Запись начинается только после вашего действия."
+                actionLabel = "Разрешить микрофон"
+                chipLabel = "ТОЛЬКО ВО ВРЕМЯ ЗАПИСИ"
+            }
+            PERM_STEP_STORAGE -> {
+                title = "Хранилище"
+                subtitle = "СОХРАНЕНИЕ ПОВТОРОВ И ЛОГОВ"
+                body = "Разрешите сохранение файлов, чтобы мгновенные повторы и экспортированные диагностические отчёты попадали в папку Загрузки устройства."
+                actionLabel = "Разрешить хранилище"
+                chipLabel = "ЗАГРУЗКИ УСТРОЙСТВА"
+            }
+            PERM_STEP_OVERLAY -> {
+                title = "Поверх других приложений"
+                subtitle = "ПРИЦЕЛ, HUD И ПЛАВАЮЩАЯ КНОПКА"
+                body = "Чтобы показывать прицел, HUD и плавающую кнопку Teleport PRO поверх игры, откройте настройки Android и включите пункт «Поверх других приложений». После возвращения приложение продолжит настройку."
+                actionLabel = "Открыть настройки"
+                chipLabel = "СИСТЕМНОЕ РАЗРЕШЕНИЕ"
+            }
+            PERM_STEP_SHIZUKU -> {
+                title = "Shizuku"
+                subtitle = "РАСШИРЕННЫЕ НАСТРОЙКИ БЕЗ ROOT"
+                body = "Shizuku даёт движку доступ к системным параметрам графики и разрешения без root. Подтвердите запрос Shizuku, чтобы включить максимум возможностей. Этот шаг можно пропустить и подключить позже."
+                actionLabel = "Подключить Shizuku"
+                chipLabel = "ДОПОЛНИТЕЛЬНЫЕ ВОЗМОЖНОСТИ"
+            }
+            else -> {
+                title = "Разрешение"
+                subtitle = "НАСТРОЙКА ДОСТУПА"
+                body = "Выдайте разрешение, чтобы Teleport PRO работал со всеми функциями."
+                actionLabel = "Разрешить"
+                chipLabel = "TELEPORT PRO"
+            }
+        }
+
+        val overlay = FrameLayout(activity).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Color.parseColor("#030711"),
+                    Color.parseColor("#061326"),
+                    Color.parseColor("#071B33"),
+                    Color.parseColor("#02050D")
+                )
+            )
+            isClickable = true
+            isFocusable = true
+            visibility = View.GONE
+        }
+
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(22), dp(22), dp(20))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.argb(248, 9, 25, 46), Color.argb(248, 4, 12, 25))
+            ).apply {
+                cornerRadius = dpf(28f)
+                setStroke(dp(1), Color.argb(140, 34, 211, 238))
+            }
+            elevation = dpf(14f)
+            isClickable = true
+        }
+
+        box.addView(View(activity).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(CyberBrand.CYAN, CyberBrand.BLUE, Color.TRANSPARENT)
+            ).apply { cornerRadius = dpf(999f) }
+        }, LinearLayout.LayoutParams(dp(88), dp(3)).apply { bottomMargin = dp(12) })
+
+        box.addView(CyberEmblemView(activity), LinearLayout.LayoutParams(dp(86), dp(86)))
+
+        box.addView(TextView(activity).apply {
+            text = "РАЗРЕШЕНИЕ  ${position + 1} / $total"
+            setTextColor(CyberBrand.CYAN_SOFT)
+            textSize = 10.5f
+            letterSpacing = 0.14f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(10)
+        })
+
+        box.addView(TextView(activity).apply {
+            text = title
+            setTextColor(Color.WHITE)
+            textSize = 21f
+            letterSpacing = 0.02f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        box.addView(TextView(activity).apply {
+            text = subtitle
+            setTextColor(CyberBrand.CYAN)
+            textSize = 10.5f
+            letterSpacing = 0.10f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(5)
+            bottomMargin = dp(14)
+        })
+
+        val infoCard = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.argb(235, 10, 27, 48), Color.argb(235, 6, 17, 32))
+            ).apply {
+                cornerRadius = dpf(18f)
+                setStroke(dp(1), Color.argb(105, 56, 189, 248))
+            }
+        }
+        infoCard.addView(TextView(activity).apply {
+            text = chipLabel
+            setTextColor(CyberBrand.CYAN_SOFT)
+            textSize = 9.5f
+            letterSpacing = 0.12f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        infoCard.addView(TextView(activity).apply {
+            text = body
+            setTextColor(Color.argb(220, 226, 242, 255))
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setLineSpacing(dpf(3f), 1f)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.addView(infoCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(12)
+        })
+
+        box.addView(TextView(activity).apply {
+            text = "Разрешение можно изменить в любой момент в настройках Android."
+            setTextColor(Color.argb(150, 143, 169, 199))
+            textSize = 10.5f
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(14)
+        })
+
+        val allowBtn = createPrimaryButton(actionLabel, onAllow)
+        allowBtn.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(CyberBrand.CYAN, CyberBrand.BLUE)
+        ).apply { cornerRadius = dpf(999f) }
+        allowBtn.elevation = dpf(8f)
+        box.addView(allowBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(9)
+        })
+
+        val skipBtn = createSecondaryButton(if (isLast) "Пропустить и закрыть" else "Пропустить", onSkip)
+        box.addView(skipBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val sv = SpringOverscrollScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            clipToPadding = false
+        }
+        sv.addView(box, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        ))
+        overlay.addView(sv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return overlay
+    }
+
+    private fun launchPermissionStep(step: Int) {
+        if (destroyed) return
+        removePermissionOnboardingOverlay()
+        onboardingAwaitingSystem = true
+        try {
+            when (step) {
+                PERM_STEP_NOTIFICATIONS -> activity.requestPermissions(
+                    arrayOf("android.permission.POST_NOTIFICATIONS"), 3101
+                )
+                PERM_STEP_MICROPHONE -> activity.requestPermissions(
+                    arrayOf("android.permission.RECORD_AUDIO"), 3102
+                )
+                PERM_STEP_STORAGE -> activity.requestPermissions(
+                    arrayOf("android.permission.WRITE_EXTERNAL_STORAGE"), 3103
+                )
+                PERM_STEP_OVERLAY -> {
+                    val intent = Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + activity.packageName)
+                    )
+                    activity.startActivityForResult(intent, 3104)
+                }
+                PERM_STEP_SHIZUKU -> {
+                    val state = try {
+                        bridge.requestShizukuPermissionSmart()
+                    } catch (_: Throwable) {
+                        ShizukuManager.REQ_BINDER_DEAD
+                    }
+                    if (state != ShizukuManager.REQ_DIALOG_LAUNCHED) {
+                        advancePermissionOnboarding(PERM_STEP_SHIZUKU)
+                    }
+                }
+                else -> advancePermissionOnboarding(step)
+            }
+        } catch (_: Throwable) {
+            advancePermissionOnboarding(step)
+        }
+    }
+
+    private fun advancePermissionOnboarding(step: Int) {
+        if (!onboardingAwaitingSystem || onboardingActiveStep != step) return
+        onboardingAwaitingSystem = false
+        onboardingStepPos++
+        showNextPermissionOnboarding()
+    }
+
+    fun onRuntimePermissionResult(requestCode: Int, permissions: Array<out String>?, grantResults: IntArray?) {
+        if (!onboardingAwaitingSystem) return
+        val step = when (requestCode) {
+            3101 -> PERM_STEP_NOTIFICATIONS
+            3102 -> PERM_STEP_MICROPHONE
+            3103 -> PERM_STEP_STORAGE
+            else -> return
+        }
+        advancePermissionOnboarding(step)
+    }
+
+    fun onOverlayPermissionResult() {
+        if (!onboardingAwaitingSystem || onboardingActiveStep != PERM_STEP_OVERLAY) return
+        advancePermissionOnboarding(PERM_STEP_OVERLAY)
+    }
+
+    private fun removePermissionOnboardingOverlay() {
+        val ov = onboardingOverlay
+        onboardingOverlay = null
+        if (ov != null) {
+            try { (ov.parent as? ViewGroup)?.removeView(ov) } catch (_: Throwable) {}
+        }
+    }
+
+    private fun dismissPermissionOnboarding() {
+        onboardingAwaitingSystem = false
+        onboardingQueue.clear()
+        onboardingActiveStep = -1
+        removePermissionOnboardingOverlay()
+    }
+
     fun showAuthScreen(reason: String) {
         if (destroyed || isUiPaused) return
         isAuthScreenShown = true
@@ -11680,6 +12013,12 @@ class NativeTeleportUi(
         if (isAuthScreenShown) {
             return true
         }
+        onboardingOverlay?.let { ov ->
+            if (ov.visibility == View.VISIBLE) {
+                dismissPermissionOnboarding()
+                return true
+            }
+        }
         val modals = listOf(uiEditSaveModal, configHoldPromptModal, configImportModal, configExportModal, diagLogModal, nickEditModal, chatOverlay, adaptiveOverlay, avatarPickerModal, screenCalibOverlay, touchTestOverlay, customColorModal, shizukuModal)
         for (m in modals) {
             if (m != null && m.visibility == View.VISIBLE) {
@@ -11796,6 +12135,9 @@ class NativeTeleportUi(
 
     fun onDestroy() {
         destroyed = true
+        onboardingAwaitingSystem = false
+        onboardingQueue.clear()
+        removePermissionOnboardingOverlay()
         ShizukuManager.setUiStateListener(null)
         ReplayBufferEngine.setUiListener(null)
         unregisterGyroSensor()

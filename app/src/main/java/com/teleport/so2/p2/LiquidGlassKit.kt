@@ -157,8 +157,8 @@ object M3DesignSystem {
 }
 
 object LiquidGlassCatalog {
-    // User-toggleable winter decor switch (Profile tab): turns off snow caps, icicles, pine greenery, Santa hat & snowfall
-    @Volatile var winterThemeEnabled: Boolean = true
+    // v309: winter decoration removed everywhere; kept as a hard-off flag for legacy code paths.
+    @Volatile var winterThemeEnabled: Boolean = false
     // v283 Global UI style switch: iOS (Liquid Glass) vs Material 3 (AMOLED black + theme-colored outlines & lines)
     @Volatile var uiStyleMode: UiStyleMode = UiStyleMode.IOS
 
@@ -2301,13 +2301,13 @@ class LiquidGlassDrawable(
 
         when (kind) {
             GlassKind.SURFACE -> {
-                // v288 Clear Frosted Glass Glaze over real GPU blurred backdrop so background lines shine visibly through!
-                basePaint.color = Color.argb(52, 14, 18, 32)
+                // v309 Cyber HUD panel: deep navy translucent glass + neon cyan hairline.
+                basePaint.color = Color.argb(196, 5, 16, 33)
                 tintPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
                     intArrayOf(
-                        Color.argb(26, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accent, 0.08f),
+                        LiquidGlassCatalog.withAlpha(accent, 0.13f),
+                        LiquidGlassCatalog.withAlpha(accent, 0.06f),
                         LiquidGlassCatalog.withAlpha(sec, 0.11f)
                     ),
                     floatArrayOf(0f, 0.48f, 1f),
@@ -2316,7 +2316,7 @@ class LiquidGlassDrawable(
                 sheenPaint.shader = LinearGradient(
                     0f, 0f, 0f, h * 0.24f,
                     intArrayOf(
-                        Color.argb(18, 255, 255, 255),
+                        Color.argb(22, 103, 232, 249),
                         Color.TRANSPARENT
                     ),
                     null,
@@ -2325,82 +2325,82 @@ class LiquidGlassDrawable(
                 borderPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
                     intArrayOf(
-                        Color.argb(132, 255, 255, 255),
-                        Color.argb(54, 255, 255, 255),
-                        Color.argb(40, 255, 255, 255)
+                        Color.argb(160, 34, 211, 238),
+                        Color.argb(86, 56, 189, 248),
+                        Color.argb(54, 59, 130, 246)
                     ),
-                    floatArrayOf(0f, 0.36f, 1f),
+                    floatArrayOf(0f, 0.42f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
             GlassKind.CARD -> {
-                // v288 Harmonized Nested Card Glass: lighter translucent layer so blurred backdrop stays crisp!
-                basePaint.color = Color.argb(54, 20, 24, 42)
+                // v309 Nested cyber card: slightly lighter navy + cyan-blue outline.
+                basePaint.color = Color.argb(176, 7, 21, 41)
                 tintPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
                     intArrayOf(
-                        Color.argb(24, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accent, 0.09f),
-                        LiquidGlassCatalog.withAlpha(sec, 0.10f)
+                        LiquidGlassCatalog.withAlpha(accent, 0.10f),
+                        LiquidGlassCatalog.withAlpha(accent, 0.045f),
+                        LiquidGlassCatalog.withAlpha(sec, 0.09f)
                     ),
                     floatArrayOf(0f, 0.50f, 1f),
                     Shader.TileMode.CLAMP
                 )
                 sheenPaint.shader = LinearGradient(
                     0f, 0f, 0f, h * 0.22f,
-                    intArrayOf(Color.argb(16, 255, 255, 255), Color.TRANSPARENT),
+                    intArrayOf(Color.argb(14, 103, 232, 249), Color.TRANSPARENT),
                     null,
                     Shader.TileMode.CLAMP
                 )
                 borderPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
                     intArrayOf(
-                        Color.argb(138, 255, 255, 255),
-                        Color.argb(56, 255, 255, 255),
-                        Color.argb(38, 255, 255, 255)
+                        Color.argb(126, 34, 211, 238),
+                        Color.argb(62, 56, 189, 248),
+                        Color.argb(40, 59, 130, 246)
                     ),
-                    floatArrayOf(0f, 0.35f, 1f),
+                    floatArrayOf(0f, 0.40f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
             GlassKind.ACTIVE -> {
-                // v286 Balanced Vertical Accent Glass over real GPU blurred backdrop
-                basePaint.color = Color.argb(92, 18, 22, 38)
+                // v309 Active cyan-blue cyber glass (selected tabs, primary actions).
+                basePaint.color = Color.argb(196, 8, 34, 58)
                 tintPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
                     intArrayOf(
-                        LiquidGlassCatalog.withAlpha(accentBright, 0.58f),
-                        LiquidGlassCatalog.withAlpha(accent, 0.54f),
-                        LiquidGlassCatalog.withAlpha(sec, 0.58f)
+                        LiquidGlassCatalog.withAlpha(accentBright, 0.40f),
+                        LiquidGlassCatalog.withAlpha(accent, 0.34f),
+                        LiquidGlassCatalog.withAlpha(sec, 0.46f)
                     ),
                     floatArrayOf(0f, 0.52f, 1f),
                     Shader.TileMode.CLAMP
                 )
                 sheenPaint.shader = LinearGradient(
                     0f, 0f, 0f, h * 0.38f,
-                    intArrayOf(Color.argb(38, 255, 255, 255), Color.argb(8, 255, 255, 255), Color.TRANSPARENT),
+                    intArrayOf(Color.argb(36, 230, 250, 255), Color.argb(8, 230, 250, 255), Color.TRANSPARENT),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP
                 )
                 borderPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
                     intArrayOf(
-                        Color.argb(205, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accentBright, 0.68f),
-                        Color.argb(82, 255, 255, 255)
+                        Color.argb(224, 34, 211, 238),
+                        LiquidGlassCatalog.withAlpha(accentBright, 0.82f),
+                        Color.argb(118, 59, 130, 246)
                     ),
                     floatArrayOf(0f, 0.55f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
             GlassKind.BTN_DARK -> {
-                // v275 Clean Dark Glass Pill (uniform frosted tone, zero muddy black bottom!)
-                basePaint.color = Color.argb(96, 18, 22, 38)
+                // v309 Dark cyber pill with blue rim.
+                basePaint.color = Color.argb(196, 5, 17, 34)
                 tintPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
                     intArrayOf(
-                        Color.argb(24, 255, 255, 255),
-                        LiquidGlassCatalog.withAlpha(accent, 0.11f),
+                        LiquidGlassCatalog.withAlpha(accent, 0.10f),
+                        LiquidGlassCatalog.withAlpha(accent, 0.06f),
                         LiquidGlassCatalog.withAlpha(sec, 0.13f)
                     ),
                     floatArrayOf(0f, 0.48f, 1f),
@@ -2408,13 +2408,13 @@ class LiquidGlassDrawable(
                 )
                 sheenPaint.shader = LinearGradient(
                     0f, 0f, 0f, h * 0.30f,
-                    intArrayOf(Color.argb(18, 255, 255, 255), Color.TRANSPARENT),
+                    intArrayOf(Color.argb(18, 103, 232, 249), Color.TRANSPARENT),
                     null,
                     Shader.TileMode.CLAMP
                 )
                 borderPaint.shader = LinearGradient(
                     0f, 0f, 0f, h,
-                    intArrayOf(Color.argb(136, 255, 255, 255), Color.argb(50, 255, 255, 255)),
+                    intArrayOf(Color.argb(140, 34, 211, 238), Color.argb(66, 59, 130, 246)),
                     null,
                     Shader.TileMode.CLAMP
                 )
