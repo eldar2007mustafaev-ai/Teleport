@@ -94,7 +94,56 @@
      dur, label = parse_period(args[2])
      if not dur:
          return await message.answer("❌ Срок в формате 5m, 1h или 1d")
-@@ -1980,9 +2024,9 @@
+@@ -1864,29 +1908,42 @@
+     args = message.text.split()
+     if len(args) < 2:
+         return await message.answer("Использование: <code>/reset_hwid КЛЮЧ</code>", parse_mode="HTML")
+-    k = args[1].strip().upper()
++    k = normalize_key_input(args[1]) or args[1].strip().upper()
+     conn = get_db()
+     c = conn.cursor()
++    row = _lookup_key_row(c, k, "key")
++    db_key = str(row[0]).strip() if row else ""
++    if not db_key and k.startswith("TPBP-"):
++        bp = c.execute("SELECT key_code FROM bp_keys WHERE UPPER(TRIM(key_code))=?", (k,)).fetchone()
++        db_key = str(bp[0]).strip() if bp else ""
++    if not db_key:
++        conn.close()
++        return await message.answer(
++            f"❌ Ключ <code>{k}</code> не найден в базе — сбрасывать нечего.\n"
++            "Скопируйте ключ из карточки ключа в админке и повторите.",
++            parse_mode="HTML",
++        )
++    uk = db_key.upper()
+     c.execute(
+         "UPDATE keys SET android_id='', hwid='', hwid_tokens='', device_info='', last_ip='', "
+         "rebind_count=0, last_rebind_at=0 WHERE UPPER(key)=? OR UPPER(key) LIKE ?",
+-        (k, k + "_%"),
++        (uk, uk + "_%"),
+     )
+     cnt = c.rowcount
+-    if k.startswith("TPBP-"):
++    if uk.startswith("TPBP-"):
+         try:
+             c.execute(
+                 "UPDATE bp_keys SET hwid='', hwid_tokens='', device_info='', last_ip='', "
+                 "rebind_count=0, last_rebind_at=0 WHERE UPPER(key_code)=?",
+-                (k,),
++                (uk,),
+             )
+             cnt += c.rowcount
+         except Exception:
+             pass
+-    c.execute("DELETE FROM promo_activations WHERE UPPER(key)=? OR UPPER(key) LIKE ?", (k, k + "_%"))
++    c.execute("DELETE FROM promo_activations WHERE UPPER(key)=? OR UPPER(key) LIKE ?", (uk, uk + "_%"))
+     conn.commit()
+     conn.close()
+-    await message.answer(f"🔄 Привязка HWID у ключа <code>{k}</code> сброшена! (затронуто: {cnt})", parse_mode="HTML")
++    await message.answer(f"🔄 Привязка HWID у ключа <code>{db_key}</code> сброшена! (затронуто: {cnt})", parse_mode="HTML")
+ 
+ @dp.message(Command("reset_all_hwid"))
+ async def cmd_reset_all_hwid(message):
+@@ -1980,9 +2037,9 @@
          err_bp = str((res or {}).get("error") or "")
          if err_bp == "bp_key_expired":
              return _resp({"status": "expired", "ok": False, "blocked": True, "message": "Срок действия БП-ключа истёк!"})
@@ -107,7 +156,7 @@
  
      conn = get_db()
      act_tg = 0
-@@ -1998,6 +2042,7 @@
+@@ -1998,6 +2055,7 @@
          if not row:
              c.execute("INSERT INTO activation_log (key,hwid,nickname,success,attempt_at) VALUES (?,?,?,0,?)", (key, ph, nick, now))
              conn.commit()
@@ -115,7 +164,7 @@
              if not is_valid_key_format(key):
                  return _resp({"status": "error", "ok": False, "message": "Неверный формат ключа! Пример: TP-ABC-123456"})
              return _resp({"status": "error", "ok": False, "message": "Ключ не найден в базе!"})
-@@ -2065,7 +2110,8 @@
+@@ -2065,7 +2123,8 @@
                      "message": "Ключ уже привязан к другому устройству (1 ключ = 1 HWID). Сброс доступен в боте: Кабинет -> Сброс HWID.",
                  })
  
@@ -125,7 +174,7 @@
                  ef = now + (dur or 2592000)
                  c.execute(
                      "UPDATE keys SET status='active',android_id=?,hwid=?,hwid_tokens=?,device_info=?,last_ip=?,nickname=?,activated_at=?,expires_at=? WHERE key=?",
-@@ -2150,9 +2196,13 @@
+@@ -2150,9 +2209,13 @@
              return _resp({"status": "not_activated", "ok": False, "message": "БП-ключ не активирован. Выполните активацию."})
          if err_bp == "hwid_mismatch":
              return _resp({"status": "device_mismatch", "ok": False, "blocked": True, "message": "БП-ключ привязан к другому устройству!"})
@@ -141,7 +190,7 @@
  
      conn = get_db()
      try:
-@@ -2164,6 +2214,7 @@
+@@ -2164,6 +2227,7 @@
          row = _lookup_key_row(c, key, sel_cols)
          if not row:
              conn.rollback()
@@ -149,7 +198,7 @@
              return _resp({"status": "blocked", "ok": False, "blocked": True, "message": "Ключ не существует или удалён!"})
  
          db_key, status, bound, dur, exp, is_promo, db_hwid, act_at = row
-@@ -2227,7 +2278,11 @@
+@@ -2227,7 +2291,11 @@
              conn.rollback()
              return _resp({"status": "not_activated", "ok": False, "message": "Ключ не активирован или недействителен. Повторите активацию."})
  
@@ -162,7 +211,7 @@
              conn.rollback()
              return _resp({"status": "expired", "ok": False, "blocked": True, "message": "Срок действия ключа истёк!"})
  
-@@ -2640,6 +2695,10 @@
+@@ -2640,6 +2708,10 @@
          except Exception as e:
              print(f"[RESTART] Bot crashed: {e}. Restarting in 10 sec...", flush=True)
              await asyncio.sleep(10)
