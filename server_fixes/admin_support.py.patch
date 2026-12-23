@@ -1,0 +1,11 @@
+--- a/so2_bot/admin_support.py
++++ b/so2_bot/admin_support.py
+@@ -1313,7 +1313,7 @@
+                 p = text.split()
+                 if len(p) < 2:
+                     return await message.answer("❌ Формат: <code>НАЗВАНИЕ СРОК</code> (напр. <code>STREAM 1d</code>)", parse_mode="HTML")
+-                pn, (dur, lbl) = re.sub(r"[^A-Z0-9_-]", "", p[0].upper())[:24], _parse_period_str(p[1])
++                pn, (dur, lbl) = re.sub(r"[^A-Z0-9_-]", "", p[0].upper().translate(str.maketrans("АВЕЁІЇКМНОРСТУХ", "ABEEIIKMHOPCTYX")))[:24], _parse_period_str(p[1])
+                 if not pn or not dur:
+                     return await message.answer("❌ Проверьте название и срок (<code>30m</code>, <code>3h</code>, <code>1d</code>).", parse_mode="HTML")
+                 nk, conn = f"PROMO-{pn}", get_db()

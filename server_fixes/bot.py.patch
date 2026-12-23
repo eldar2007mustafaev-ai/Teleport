@@ -1,0 +1,164 @@
+--- a/so2_bot/bot.py
++++ b/so2_bot/bot.py
+@@ -536,21 +536,44 @@
+     return fc, fn, ""
+ 
+ _SAFE_KEY_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ"
++_KEY_TRANSLIT = str.maketrans("АВЕЁІЇКМНОРСТУХ", "ABEEIIKMHOPCTYX")
+ def gen_key(prefix="TP"):
+-    return f"{prefix}-{''.join(random.choices(_SAFE_KEY_LETTERS, k=3))}-{''.join(random.choices(string.digits, k=6))}"
++    p = re.sub(r"[^A-Z0-9]", "", (prefix or "TP").upper().translate(_KEY_TRANSLIT)) or "TP"
++    return f"{p}-{''.join(random.choices(_SAFE_KEY_LETTERS, k=3))}-{''.join(random.choices(string.digits, k=6))}"
+ 
+ def _canon_confusable_key(k: str) -> str:
+-    return (k or "").strip().upper().replace("0", "O").replace("1", "I").replace("L", "I")
++    return (k or "").strip().upper().translate(_KEY_TRANSLIT).replace("0", "O").replace("1", "I").replace("L", "I")
++
++def _canon_key_full(k: str) -> str:
++    """Максимально терпимая канонизация ключа: кириллица-гомоглифы, 0/O, 1/I/L и все разделители."""
++    s = (k or "").strip().upper().translate(_KEY_TRANSLIT)
++    s = s.replace("0", "O").replace("1", "I").replace("L", "I")
++    return re.sub(r"[^A-Z0-9]", "", s)
++
++_KEY_STATUS_RANK = {"active": 0, "unused": 1, "expired": 2, "blocked": 3, "banned": 4}
+ 
+ def _lookup_key_row(cursor, key: str, sel_cols: str):
++    """Ищет ключ в таблице keys максимально терпимо.
++
++    Порядок: точное совпадение -> базовый UNLIM -> суффикс _hwid -> сравнение
++    канонических форм (гомоглифы/разделители/кириллица) по всей таблице.
++    """
+     k = (key or "").strip().upper()
+     if not k:
+         return None
+     cursor.execute(f"SELECT {sel_cols} FROM keys WHERE UPPER(TRIM(key))=?", (k,))
+     row = cursor.fetchone()
+-    if not row and "_" in k and k.startswith("UNLIM"):
++    if not row and k.startswith("UNLIM"):
+         cursor.execute(f"SELECT {sel_cols} FROM keys WHERE UPPER(TRIM(key))=?", (k.split("_")[0],))
+         row = cursor.fetchone()
++    if not row and "_" not in k:
++        # ключ мог быть размножен старым кодом как <key>_<hwid8>
++        cursor.execute(
++            f"SELECT {sel_cols} FROM keys WHERE UPPER(TRIM(key)) LIKE ? ESCAPE '\\' "
++            f"ORDER BY COALESCE(expires_at,0) DESC, rowid DESC LIMIT 1",
++            (k.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "\\_%",),
++        )
++        row = cursor.fetchone()
+     if not row:
+         ck = _canon_confusable_key(k)
+         cursor.execute(
+@@ -558,11 +581,30 @@
+             (ck,),
+         )
+         row = cursor.fetchone()
+-        if not row and "_" in k and k.startswith("UNLIM"):
+-            cursor.execute(
+-                f"SELECT {sel_cols} FROM keys WHERE REPLACE(REPLACE(REPLACE(UPPER(TRIM(key)),'0','O'),'1','I'),'L','I')=? LIMIT 1",
+-                (_canon_confusable_key(k.split("_")[0]),),
++    if not row:
++        # последний шанс: полный проход по таблице со сравнением канонических форм
++        target = _canon_key_full(k)
++        base_target = _canon_key_full(k.split("_")[0]) if k.startswith("UNLIM") else target
++        best = None
++        cursor.execute("SELECT rowid, key, COALESCE(status,''), COALESCE(expires_at,0) FROM keys")
++        for rid, dbk, st, exp in cursor.fetchall():
++            cand = _canon_key_full(dbk)
++            if cand != target and cand != base_target:
++                continue
++            try:
++                exp_num = int(float(exp or 0))
++            except (TypeError, ValueError):
++                exp_num = 0
++            prio = (
++                _KEY_STATUS_RANK.get(str(st or "").lower(), 5),
++                -exp_num,
++                -int(rid),
+             )
++            if best is None or prio < best[0]:
++                best = (prio, rid, dbk)
++        if best:
++            print(f"[KEY LOOKUP] fuzzy match in={k} db={best[2]} rowid={best[1]}", flush=True)
++            cursor.execute(f"SELECT {sel_cols} FROM keys WHERE rowid=?", (best[1],))
+             row = cursor.fetchone()
+     return row
+ 
+@@ -1750,7 +1792,9 @@
+     args = message.text.split()
+     if len(args) < 3:
+         return await message.answer("📝 <b>Использование:</b> <code>/gen_promo НАЗВАНИЕ СРОК</code>\nПример: <code>/gen_promo TEST 5m</code>, <code>/gen_promo TEST 1h</code> или <code>/gen_promo FREE1DAY 1d</code>", parse_mode="HTML")
+-    promo_name = args[1].strip().upper()
++    promo_name = re.sub(r"[^A-Z0-9_-]", "", args[1].strip().upper().translate(_KEY_TRANSLIT))[:24]
++    if not promo_name:
++        return await message.answer("❌ Название промокода должно содержать латинские буквы или цифры")
+     dur, label = parse_period(args[2])
+     if not dur:
+         return await message.answer("❌ Срок в формате 5m, 1h или 1d")
+@@ -1980,9 +2024,9 @@
+         err_bp = str((res or {}).get("error") or "")
+         if err_bp == "bp_key_expired":
+             return _resp({"status": "expired", "ok": False, "blocked": True, "message": "Срок действия БП-ключа истёк!"})
+-        if err_bp == "invalid_bp_key":
+-            return _resp({"status": "error", "ok": False, "message": "БП-ключ не найден в базе!"})
+-        return _resp({"status": "device_mismatch", "ok": False, "blocked": True, "message": "БП-ключ привязан к другому HWID"})
++        if err_bp != "invalid_bp_key":
++            return _resp({"status": "device_mismatch", "ok": False, "blocked": True, "message": "БП-ключ привязан к другому HWID"})
++        # invalid_bp_key: возможно это обычный ключ из таблицы keys с префиксом TPBP- — идём дальше
+ 
+     conn = get_db()
+     act_tg = 0
+@@ -1998,6 +2042,7 @@
+         if not row:
+             c.execute("INSERT INTO activation_log (key,hwid,nickname,success,attempt_at) VALUES (?,?,?,0,?)", (key, ph, nick, now))
+             conn.commit()
++            print(f"[API ACTIVATE] key NOT FOUND key={key!r} db={DB_PATH} fmt_ok={is_valid_key_format(key)}", flush=True)
+             if not is_valid_key_format(key):
+                 return _resp({"status": "error", "ok": False, "message": "Неверный формат ключа! Пример: TP-ABC-123456"})
+             return _resp({"status": "error", "ok": False, "message": "Ключ не найден в базе!"})
+@@ -2065,7 +2110,8 @@
+                     "message": "Ключ уже привязан к другому устройству (1 ключ = 1 HWID). Сброс доступен в боте: Кабинет -> Сброс HWID.",
+                 })
+ 
+-            if status == "unused":
++            if status == "unused" or (status == "active" and not exp):
++                # unused, либо битая «активная» строка без срока: запускаем срок заново
+                 ef = now + (dur or 2592000)
+                 c.execute(
+                     "UPDATE keys SET status='active',android_id=?,hwid=?,hwid_tokens=?,device_info=?,last_ip=?,nickname=?,activated_at=?,expires_at=? WHERE key=?",
+@@ -2150,9 +2196,13 @@
+             return _resp({"status": "not_activated", "ok": False, "message": "БП-ключ не активирован. Выполните активацию."})
+         if err_bp == "hwid_mismatch":
+             return _resp({"status": "device_mismatch", "ok": False, "blocked": True, "message": "БП-ключ привязан к другому устройству!"})
++        if err_bp == "hwid_mismatch":
++            return _resp({"status": "device_mismatch", "ok": False, "blocked": True, "message": "БП-ключ привязан к другому устройству!"})
+         if err_bp == "invalid_bp_key":
+-            return _resp({"status": "blocked", "ok": False, "blocked": True, "message": "БП-ключ не существует!"})
+-        return _resp({"status": "expired", "ok": False, "blocked": True, "message": "Срок действия БП-ключа истёк!"})
++            # возможно это обычный ключ из таблицы keys с префиксом TPBP- — проверяем дальше
++            pass
++        else:
++            return _resp({"status": "expired", "ok": False, "blocked": True, "message": "Срок действия БП-ключа истёк!"})
+ 
+     conn = get_db()
+     try:
+@@ -2164,6 +2214,7 @@
+         row = _lookup_key_row(c, key, sel_cols)
+         if not row:
+             conn.rollback()
++            print(f"[API VERIFY] key NOT FOUND key={key!r} db={DB_PATH}", flush=True)
+             return _resp({"status": "blocked", "ok": False, "blocked": True, "message": "Ключ не существует или удалён!"})
+ 
+         db_key, status, bound, dur, exp, is_promo, db_hwid, act_at = row
+@@ -2227,7 +2278,11 @@
+             conn.rollback()
+             return _resp({"status": "not_activated", "ok": False, "message": "Ключ не активирован или недействителен. Повторите активацию."})
+ 
+-        if not exp or now >= exp:
++        if not exp:
++            # битая строка без срока (старые активации): не блокируем, даём приложению выполнить активацию заново
++            conn.rollback()
++            return _resp({"status": "not_activated", "ok": False, "message": "Ключ без срока действия. Выполните активацию заново."})
++        if now >= exp:
+             conn.rollback()
+             return _resp({"status": "expired", "ok": False, "blocked": True, "message": "Срок действия ключа истёк!"})
+ 

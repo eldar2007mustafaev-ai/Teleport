@@ -38,6 +38,14 @@ except Exception:
 logger = logging.getLogger("so2_chat")
 
 DB_PATH = os.environ.get("SO2_DB_PATH", "/root/so2_teleport.db")
+_KEY_TRANSLIT = str.maketrans("АВЕЁІЇКМНОРСТУХ", "ABEEIIKMHOPCTYX")
+
+
+def _canon_key_full(k: str) -> str:
+    """Canonical key form: Cyrillic homoglyphs, 0/O, 1/I/L and all separators removed."""
+    s = (k or "").strip().upper().translate(_KEY_TRANSLIT)
+    s = s.replace("0", "O").replace("1", "I").replace("L", "I")
+    return re.sub(r"[^A-Z0-9]", "", s)
 AVATAR_DIR = os.environ.get("SO2_CHAT_AVATAR_DIR", "/root/chat_avatars")
 VERIFY_LOCAL_URL = os.environ.get("SO2_VERIFY_LOCAL_URL", "http://127.0.0.1:9999/api/verify")
 ADMIN_TG_ID = int(os.environ.get("SO2_ADMIN_TG_ID", "5139758935"))
@@ -202,6 +210,19 @@ def _verify_key_in_sqlite(key: str, hwid: str) -> Tuple[bool, str, str]:
             f"SELECT * FROM keys WHERE upper({key_col}) = upper(?) LIMIT 1",
             (clean_key,),
         ).fetchone()
+        if not row and "_" not in clean_key:
+            # legacy code duplicated keys as <key>_<hwid8>
+            row = conn.execute(
+                f"SELECT * FROM keys WHERE upper({key_col}) LIKE ? ESCAPE '\\' "
+                f"ORDER BY rowid DESC LIMIT 1",
+                (clean_key.upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "\\_%",),
+            ).fetchone()
+        if not row:
+            target = _canon_key_full(clean_key)
+            for cand in conn.execute(f"SELECT * FROM keys WHERE {key_col} IS NOT NULL"):
+                if _canon_key_full(cand[key_col]) == target:
+                    row = cand
+                    break
         if not row:
             return False, "auth_failed", "Ключ не найден"
 

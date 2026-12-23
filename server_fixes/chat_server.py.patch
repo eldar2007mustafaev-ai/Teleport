@@ -1,0 +1,33 @@
+--- a/so2_bot/chat_server.py
++++ b/so2_bot/chat_server.py
+@@ -30,6 +30,12 @@
+ HISTORY_LIMIT = 500
+ RETENTION_SECONDS = 7 * 86400
+ SAFE_FILENAME_RE = re.compile(r"^[a-zA-Z0-9._-]{1,120}$")
++_KEY_TRANSLIT = str.maketrans("АВЕЁІЇКМНОРСТУХ", "ABEEIIKMHOPCTYX")
++
++def _canon_key_full(k: str) -> str:
++    s = (k or "").strip().upper().translate(_KEY_TRANSLIT)
++    s = s.replace("0", "O").replace("1", "I").replace("L", "I")
++    return re.sub(r"[^A-Z0-9]", "", s)
+ 
+ def get_db() -> sqlite3.Connection:
+     conn = sqlite3.connect(DB_PATH, timeout=15)
+@@ -191,6 +197,17 @@
+             row = conn.execute("SELECT * FROM keys WHERE UPPER(TRIM(key)) = UPPER(TRIM(?)) LIMIT 1", (clean_key,)).fetchone()
+             if not row and clean_key.upper().startswith("UNLIM"):
+                 row = conn.execute("SELECT * FROM keys WHERE UPPER(TRIM(key)) = UPPER(TRIM(?)) LIMIT 1", (f"{clean_key}_{clean_hwid[:8]}",)).fetchone()
++            if not row and "_" not in clean_key:
++                row = conn.execute(
++                    "SELECT * FROM keys WHERE UPPER(TRIM(key)) LIKE ? ESCAPE '\\' ORDER BY COALESCE(expires_at,0) DESC, rowid DESC LIMIT 1",
++                    (clean_key.upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "\\_%",),
++                ).fetchone()
++            if not row:
++                target = _canon_key_full(clean_key)
++                for cand in conn.execute("SELECT * FROM keys").fetchall():
++                    if _canon_key_full(cand["key"]) == target:
++                        row = cand
++                        break
+             if not row:
+                 return False, "Ключ не найден"
+             cols = row.keys()
