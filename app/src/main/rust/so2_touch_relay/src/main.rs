@@ -499,10 +499,12 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         || st.last_speed > 0.0
                         || st.lead_debt_x.abs() > 0.03
                         || st.lead_debt_y.abs() > 0.03
+                        || st.accum_x.abs() > 0.45
+                        || st.accum_y.abs() > 0.45
                 )
             });
             let timeout_ms = if need_fast_timer {
-                8
+                4
             } else if active_finger_count > 0 {
                 120
             } else {
@@ -596,6 +598,33 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                     if sl.virtually_lifted {
                         continue;
+                    }
+
+                    // Zero-stop chunk flush (works even while left thumb strafes on joystick!)
+                    let chunk_flush_ms = (16.0 + cfg.chunk_px.clamp(0.0, 36.0) * 0.40) as i64;
+                    if sl.last_hw_move_ms > 0
+                        && (now_ms - sl.last_hw_move_ms) >= chunk_flush_ms
+                        && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
+                    {
+                        let rx = sl.accum_x.round() as i32;
+                        let ry = sl.accum_y.round() as i32;
+                        if rx != 0 || ry != 0 {
+                            sl.accum_x -= rx as f32;
+                            sl.accum_y -= ry as f32;
+                            let nx = clamp_i(sl.virt_x + rx, dev.min_x + 1, dev.max_x - 1);
+                            let ny = clamp_i(sl.virt_y + ry, dev.min_y + 1, dev.max_y - 1);
+                            if nx != sl.virt_x || ny != sl.virt_y {
+                                sl.virt_x = nx;
+                                sl.virt_y = ny;
+                                sl.last_emit_ms = now_ms;
+                                ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                emit_cached_aux(&mut batch, ufd, sl);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                                chunks_sent += 1;
+                                did_timer_emit = true;
+                            }
+                        }
                     }
 
                     if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {

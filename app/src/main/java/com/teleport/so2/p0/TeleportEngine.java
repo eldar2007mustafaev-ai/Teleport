@@ -998,17 +998,17 @@ public class TeleportEngine {
             }
         }
 
-        // Pure Free-Glide Teleport Linear: full gain + chunk (0..36) + phaseLead (0..2.00), ZERO post-flick brakes!
+        // Pure 1:1 Linear Teleport Chunks: ZERO acceleration, ZERO post-flick brakes!
         if (!hasFixsensLiveTuning) {
-            if (presetIdNum == 1) { gain = 1.60f; chunkPx = 28.0f; phaseGain = 2.00f; }
-            else if (presetIdNum == 5) { gain = 1.55f; chunkPx = 26.0f; phaseGain = 2.00f; }
-            else if (presetIdNum == 4) { gain = 1.50f; chunkPx = 24.0f; phaseGain = 1.90f; }
-            else if (presetIdNum == 3) { gain = 1.35f; chunkPx = 20.0f; phaseGain = 1.60f; }
-            else { gain = 1.60f; chunkPx = 28.0f; phaseGain = 2.00f; }
+            if (presetIdNum == 5) { gain = 1.00f; chunkPx = 32.0f; phaseGain = 2.00f; }       // Автоподбор (макс до 36)
+            else if (presetIdNum == 1) { gain = 1.00f; chunkPx = 28.0f; phaseGain = 1.80f; }  // БРИТВА PRO
+            else if (presetIdNum == 4) { gain = 1.00f; chunkPx = 20.0f; phaseGain = 1.40f; }  // ROG PHONE
+            else if (presetIdNum == 3) { gain = 1.00f; chunkPx = 8.0f; phaseGain = 0.60f; }   // iOS Плавный
+            else { gain = 1.00f; chunkPx = 28.0f; phaseGain = 1.80f; }                        // Свой конфиг
         }
-        gain = Math.max(0.40f, Math.min(3.50f, gain));
-        gainX = Math.max(0.60f, Math.min(1.60f, gainX));
-        gainY = Math.max(0.60f, Math.min(1.60f, gainY));
+        gain = Math.max(0.50f, Math.min(2.50f, gain));
+        gainX = Math.max(0.70f, Math.min(1.50f, gainX));
+        gainY = Math.max(0.70f, Math.min(1.50f, gainY));
         chunkPx = Math.max(0.0f, Math.min(36.0f, chunkPx));
         phaseGain = Math.max(0.0f, Math.min(2.00f, phaseGain));
         phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0;
@@ -1124,13 +1124,13 @@ public class TeleportEngine {
             ptrSpeed = Math.max(-7, Math.min(7, Math.round((fsGainPct - 100) / 14.0f) + 3));
             lpMs = 100; mpMs = 80;
         } else if (presetIdNum == 4) {
-            profTag = "rog_godmode"; ptrSpeed = 4; lpMs = 100; mpMs = 80;
+            profTag = "rog_teleport"; ptrSpeed = 0; lpMs = 100; mpMs = 80;
         } else if (presetIdNum == 3) {
-            profTag = "ios_linear"; ptrSpeed = 0; lpMs = 150; mpMs = 110;
+            profTag = "ios_teleport"; ptrSpeed = 0; lpMs = 150; mpMs = 110;
         } else if (presetIdNum == 5) {
-            profTag = "adaptive_godmode"; ptrSpeed = 4; lpMs = 100; mpMs = 80;
+            profTag = "adaptive_teleport"; ptrSpeed = 0; lpMs = 100; mpMs = 80;
         } else {
-            profTag = "razor_godmode"; ptrSpeed = 5; lpMs = 100; mpMs = 80;
+            profTag = "razor_teleport"; ptrSpeed = 0; lpMs = 100; mpMs = 80;
         }
         return "sp() { [ \"$(getprop \"$1\")\" = \"$2\" ] || setprop \"$1\" \"$2\" 2>/dev/null; }; "
                 + "dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "

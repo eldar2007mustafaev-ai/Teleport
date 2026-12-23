@@ -44,10 +44,6 @@ pub fn process_razor_delta(
         if (400..=250_000).contains(&dus) { clamp_f((dus as f32) * 1e-6_f32, 0.0015, 0.025) } else { default_dt }
     } else { default_dt };
     let raw_spd_s = (raw_mag / cs) / dt_sec;
-
-    if sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 26 {
-        sl.total_travel_px = 0.0;
-    }
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
 
     if cfg.spike_filter {
@@ -58,7 +54,7 @@ pub fn process_razor_delta(
         }
     }
 
-    // Zero brakes, zero settle, zero inertia
+    // Zero brakes, zero settle, zero inertia, zero lockouts
     sl.tap_lock_broken = true; sl.anchor_broken = true;
     sl.brake_until_ms = 0; sl.settle_until_ms = 0;
     sl.pending_hard_brake = false; sl.need_pause_brake = false;
@@ -69,50 +65,60 @@ pub fn process_razor_delta(
 
     let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
     let is_rev = sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5
-        && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.20;
+        && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.25;
 
-    // MAX-POWER always-on Teleport Engine (all presets, linear + explosive flick start, ZERO post-flick stop)
-    let eff_gain = (cfg.gain * 1.50).clamp(1.75, 3.60);
-    let eff_phase = clamp_f(cfg.phase_lead_gain.max(1.50) / 2.0, 0.75, 1.0);
-    let onset_kick = if !sl.moved_once || is_rev || (raw_spd_s >= 300.0 && sl.total_travel_px <= (52.0 * cs)) {
-        1.0 + eff_phase * 0.65
-    } else {
-        1.0
-    };
-
+    // 100% PURE LINEAR GAIN (ZERO speed acceleration, ZERO onset kick!)
     let swapped = (surface_rot & 1) == 1;
-    let gx = clamp_f(eff_gain * cfg.gain_x * cfg.axis_scale_x, 1.00, 4.20) * onset_kick;
-    let gy = clamp_f(eff_gain * cfg.gain_y * cfg.axis_scale_y, 1.00, 4.20) * onset_kick;
+    let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.50);
+    let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.50);
     let (t_dx, t_dy) = if swapped {
         ((raw_dx as f32) * gy, (raw_dy as f32) * gx)
     } else {
         ((raw_dx as f32) * gx, (raw_dy as f32) * gy)
     };
 
-    if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
-    if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
+    if is_rev {
+        if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
+        if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
+    }
 
     sl.accum_x += t_dx;
     sl.accum_y += t_dy;
     sl.last_hw_move_ms = now_ms;
     sl.last_hw_move_us = sample_us;
+    sl.prev_speed = sl.last_speed;
+    sl.last_speed = raw_mag;
+    sl.last_spd_s = raw_spd_s;
+    sl.last_dx = t_dx;
+    sl.last_dy = t_dy;
     breathe_contact_aux(sl, dev, now_ms);
 
-    // True 1-frame Teleport Chunks on fast flicks (>= 340 px/s, max 9ms hold);
-    // instant 0ms flush on slow-down/reversal -> zero stop after flick!
-    let eff_chunk_px = cfg.chunk_px.max(24.0).clamp(24.0, 36.0);
+    // TRUE QUANTIZED TELEPORT CHUNKS ("куски"):
+    // Bundles 2-4 ticks into 1 instant frame jump of size `step`, ZERO acceleration, ZERO end-of-flick stop!
+    let chunk_val = clamp_f(cfg.chunk_px, 0.0, 36.0);
+    let phase_norm = clamp_f(cfg.phase_lead_gain / 2.0, 0.0, 1.0);
+    let short_px = ((dev.max_x - dev.min_x).min(dev.max_y - dev.min_y) as f32 / cs).max(480.0);
+    let screen_scale = clamp_f(short_px / 1080.0, 0.85, 1.50);
+    let jump_px = (12.0 + chunk_val * 2.50) * screen_scale;
+    let step = jump_px * cs;
+    let min_chunk_spd = 260.0 - phase_norm * 140.0;
+    let max_hold_ms = (16.0 + chunk_val * 0.45 + phase_norm * 6.0) as i64;
+
     let accum_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
-    let slowing_down = sl.last_spd_s > 0.0 && raw_spd_s < (sl.last_spd_s * 0.88);
-    let (sx, sy, fired_chunk) = if raw_spd_s >= 340.0 && !slowing_down && !is_rev {
-        let step = eff_chunk_px * cs;
+    let held_ms = if sl.last_emit_ms > 0 { now_ms - sl.last_emit_ms } else { 0 };
+
+    let (sx, sy, fired_chunk) = if chunk_val >= 1.0 && raw_spd_s >= min_chunk_spd && !is_rev {
         if accum_mag >= step {
+            let emit_mag = (accum_mag / step).floor() * step;
+            let r = emit_mag / accum_mag.max(1e-4);
+            ((sl.accum_x * r).round() as i32, (sl.accum_y * r).round() as i32, true)
+        } else if held_ms >= max_hold_ms {
             (sl.accum_x.round() as i32, sl.accum_y.round() as i32, true)
-        } else if !sl.moved_once || (now_ms - sl.last_emit_ms) >= 9 {
-            (sl.accum_x.round() as i32, sl.accum_y.round() as i32, false)
         } else {
             return dec;
         }
     } else {
+        // Slow micro-aim or 180-deg reversal: immediate 0ms free movement!
         (sl.accum_x.round() as i32, sl.accum_y.round() as i32, false)
     };
 
@@ -121,17 +127,11 @@ pub fn process_razor_delta(
 
     if sx != 0 || sy != 0 {
         sl.moved_once = true;
-        sl.prev_speed = sl.last_speed;
-        sl.last_speed = raw_mag;
-        sl.last_spd_s = raw_spd_s;
-        sl.last_dx = t_dx;
-        sl.last_dy = t_dy;
         sl.last_emit_ms = now_ms;
-
         dec.should_emit = true;
         dec.step_x = sx;
         dec.step_y = sy;
-        dec.fired_jerk = fired_chunk || onset_kick > 1.01;
+        dec.fired_jerk = fired_chunk;
         dec.sub_chunks = 1;
     }
     dec
@@ -144,7 +144,7 @@ pub fn settle_exact_remainder(
     let _ = drain_kalman_residual(sl);
     let rx = sl.accum_x.round() as i32;
     let ry = sl.accum_y.round() as i32;
-    let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 18;
+    let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 45;
     sl.accum_x = 0.0; sl.accum_y = 0.0;
     if !recent || (rx == 0 && ry == 0) { return None; }
     let nx = clamp_i(sl.virt_x + rx, dev.min_x + 1, dev.max_x - 1);
