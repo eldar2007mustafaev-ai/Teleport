@@ -45,21 +45,20 @@ pub fn process_razor_delta(
     } else { default_dt };
     let raw_spd_s = (raw_mag / cs) / dt_sec;
 
-    // Reset flick travel after brief pause on target so next flick fires full teleport kick
-    if sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 32 {
+    if sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 26 {
         sl.total_travel_px = 0.0;
     }
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
 
     if cfg.spike_filter {
         let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y) as f32;
-        if raw_mag > (short_span / 4.5).max(200.0 * cs) && sl.last_speed < (raw_mag * 0.35) {
+        if raw_mag > (short_span / 3.8).max(240.0 * cs) && sl.last_speed < (raw_mag * 0.30) {
             dec.blocked_spike = true;
             return dec;
         }
     }
 
-    // Zero brakes, zero settle, zero inertia, zero lockouts
+    // Zero brakes, zero settle, zero inertia
     sl.tap_lock_broken = true; sl.anchor_broken = true;
     sl.brake_until_ms = 0; sl.settle_until_ms = 0;
     sl.pending_hard_brake = false; sl.need_pause_brake = false;
@@ -68,23 +67,22 @@ pub fn process_razor_delta(
     sl.pred_debt_x = 0.0; sl.pred_debt_y = 0.0;
     sl.micro_debt_x = 0.0; sl.micro_debt_y = 0.0;
 
-    // Instant 180-deg reversal check
     let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
     let is_rev = sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5
-        && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.25;
+        && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.20;
 
-    // Universal always-on Teleport Engine (active on ALL presets regardless of sliders!)
-    let eff_gain = (cfg.gain * 1.15).clamp(1.22, 2.80);
-    let eff_phase = clamp_f(cfg.phase_lead_gain.max(1.20) / 2.0, 0.60, 1.0);
-    let onset_kick = if !sl.moved_once || is_rev || sl.total_travel_px <= (24.0 * cs) {
-        1.0 + eff_phase * 0.40
+    // MAX-POWER always-on Teleport Engine (all presets, linear + explosive flick start, ZERO post-flick stop)
+    let eff_gain = (cfg.gain * 1.50).clamp(1.75, 3.60);
+    let eff_phase = clamp_f(cfg.phase_lead_gain.max(1.50) / 2.0, 0.75, 1.0);
+    let onset_kick = if !sl.moved_once || is_rev || (raw_spd_s >= 300.0 && sl.total_travel_px <= (52.0 * cs)) {
+        1.0 + eff_phase * 0.65
     } else {
         1.0
     };
 
     let swapped = (surface_rot & 1) == 1;
-    let gx = clamp_f(eff_gain * cfg.gain_x * cfg.axis_scale_x, 0.80, 3.00) * onset_kick;
-    let gy = clamp_f(eff_gain * cfg.gain_y * cfg.axis_scale_y, 0.80, 3.00) * onset_kick;
+    let gx = clamp_f(eff_gain * cfg.gain_x * cfg.axis_scale_x, 1.00, 4.20) * onset_kick;
+    let gy = clamp_f(eff_gain * cfg.gain_y * cfg.axis_scale_y, 1.00, 4.20) * onset_kick;
     let (t_dx, t_dy) = if swapped {
         ((raw_dx as f32) * gy, (raw_dy as f32) * gx)
     } else {
@@ -100,15 +98,16 @@ pub fn process_razor_delta(
     sl.last_hw_move_us = sample_us;
     breathe_contact_aux(sl, dev, now_ms);
 
-    // Zero-Stop Teleport Chunking (single cs multiply, ONLY on fast flicks >= 520 px/s, instant flush on slow-down!)
-    let eff_chunk_px = cfg.chunk_px.max(16.0).clamp(16.0, 36.0);
+    // True 1-frame Teleport Chunks on fast flicks (>= 340 px/s, max 9ms hold);
+    // instant 0ms flush on slow-down/reversal -> zero stop after flick!
+    let eff_chunk_px = cfg.chunk_px.max(24.0).clamp(24.0, 36.0);
     let accum_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
-    let slowing_down = sl.last_spd_s > 0.0 && raw_spd_s < (sl.last_spd_s * 0.85);
-    let (sx, sy, fired_chunk) = if raw_spd_s >= 520.0 && !slowing_down && !is_rev {
+    let slowing_down = sl.last_spd_s > 0.0 && raw_spd_s < (sl.last_spd_s * 0.88);
+    let (sx, sy, fired_chunk) = if raw_spd_s >= 340.0 && !slowing_down && !is_rev {
         let step = eff_chunk_px * cs;
         if accum_mag >= step {
             (sl.accum_x.round() as i32, sl.accum_y.round() as i32, true)
-        } else if !sl.moved_once || (now_ms - sl.last_emit_ms) >= 4 {
+        } else if !sl.moved_once || (now_ms - sl.last_emit_ms) >= 9 {
             (sl.accum_x.round() as i32, sl.accum_y.round() as i32, false)
         } else {
             return dec;

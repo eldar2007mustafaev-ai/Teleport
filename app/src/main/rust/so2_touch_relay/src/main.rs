@@ -138,8 +138,8 @@ fn spawn_display_and_game_monitor() {
                         6  // 1.2s fast rotation pickup when launching game from portrait UI
                     } else {
                         match idle_streak {
-                            0 => 25,  // 5.0s
-                            _ => 50,  // 10.0s
+                            0 => 6,   // 1.2s
+                            _ => 12,  // 2.4s
                         }
                     };
                     for tick in 0..target_ticks {
@@ -517,9 +517,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 last_cfg_poll_ms = now_ms;
                 if cfg_watcher.poll_reload(sig_reload, &mut cfg) {
                     if !cfg.dep_chain_ok { cfg.degrade_trap = true; }
-                    if apply_pulse_degrade(cfg.server_pulse_ok, host_lib_tampered, &mut cfg.degrade_trap) {
-                        G_STOP.store(true, Ordering::Relaxed);
-                    }
+                    let _ = apply_pulse_degrade(cfg.server_pulse_ok, host_lib_tampered, &mut cfg.degrade_trap);
                     razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
                     G_MONITOR_NEEDED.store(is_razor_mode, Ordering::Relaxed);
                     G_GAME_AWARE_ENABLED.store(cfg.game_aware, Ordering::Relaxed);
@@ -534,9 +532,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!
             if active_finger_count == 0 && (now_ms - last_stat_write_ms >= 20_000) && (last_touch_mono_ms <= 0 || (now_ms - last_touch_mono_ms) >= 1500) {
                 if is_relay_being_traced() { host_lib_tampered = true; }
-                if should_halt_on_pulse_loss(cfg.server_pulse_ok) {
-                    G_STOP.store(true, Ordering::Relaxed);
-                }
+                let _ = should_halt_on_pulse_loss(cfg.server_pulse_ok);
                 if evaluate_trap_matrix(host_lib_tampered) { host_lib_tampered = true; cfg.degrade_trap = true; }
                 let est_hz = if hw_interval_ms > 0.5 {
                     (1000.0 / hw_interval_ms).round() as u32

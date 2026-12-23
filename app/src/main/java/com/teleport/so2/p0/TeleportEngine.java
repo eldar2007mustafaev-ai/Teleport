@@ -1000,13 +1000,13 @@ public class TeleportEngine {
 
         // Pure Free-Glide Teleport Linear: full gain + chunk (0..36) + phaseLead (0..2.00), ZERO post-flick brakes!
         if (!hasFixsensLiveTuning) {
-            if (presetIdNum == 1) { gain = 1.40f; chunkPx = 24.0f; phaseGain = 2.00f; }
-            else if (presetIdNum == 5) { gain = 1.35f; chunkPx = 22.0f; phaseGain = 1.80f; }
-            else if (presetIdNum == 4) { gain = 1.30f; chunkPx = 20.0f; phaseGain = 1.60f; }
-            else if (presetIdNum == 3) { gain = 1.15f; chunkPx = 10.0f; phaseGain = 0.80f; }
-            else { gain = 1.40f; chunkPx = 24.0f; phaseGain = 2.00f; }
+            if (presetIdNum == 1) { gain = 1.60f; chunkPx = 28.0f; phaseGain = 2.00f; }
+            else if (presetIdNum == 5) { gain = 1.55f; chunkPx = 26.0f; phaseGain = 2.00f; }
+            else if (presetIdNum == 4) { gain = 1.50f; chunkPx = 24.0f; phaseGain = 1.90f; }
+            else if (presetIdNum == 3) { gain = 1.35f; chunkPx = 20.0f; phaseGain = 1.60f; }
+            else { gain = 1.60f; chunkPx = 28.0f; phaseGain = 2.00f; }
         }
-        gain = Math.max(0.40f, Math.min(2.50f, gain));
+        gain = Math.max(0.40f, Math.min(3.50f, gain));
         gainX = Math.max(0.60f, Math.min(1.60f, gainX));
         gainY = Math.max(0.60f, Math.min(1.60f, gainY));
         chunkPx = Math.max(0.0f, Math.min(36.0f, chunkPx));

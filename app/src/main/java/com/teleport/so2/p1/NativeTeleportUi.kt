@@ -137,27 +137,27 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 135, gainX = 100, gainY = 100, chunk = 22, predict = 0, inertia = 0,
+            gain = 155, gainX = 100, gainY = 100, chunk = 26, predict = 0, inertia = 0,
             phaseLead = 180, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
-            gain = 140, gainX = 100, gainY = 100, chunk = 24, predict = 0, inertia = 0,
+            gain = 160, gainX = 100, gainY = 100, chunk = 28, predict = 0, inertia = 0,
             phaseLead = 200, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) -> ProfileTuning(
-            gain = 115, gainX = 100, gainY = 100, chunk = 10, predict = 0, inertia = 0,
+            gain = 135, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0,
             phaseLead = 80, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> ProfileTuning(
-            gain = 130, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0,
+            gain = 150, gainX = 100, gainY = 100, chunk = 24, predict = 0, inertia = 0,
             phaseLead = 160, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
         StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) -> ProfileTuning(
-            gain = 140, gainX = 100, gainY = 100, chunk = 24, predict = 0, inertia = 0,
+            gain = 160, gainX = 100, gainY = 100, chunk = 28, predict = 0, inertia = 0,
             phaseLead = 200, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
             anchor = false, antiTremorRecoil = false
         )
@@ -1340,11 +1340,11 @@ class NativeTeleportUi(
             savePersistedStr(StrVault.k(2024331729, 51533308, byteArrayOf(50,39,-88,-33,102,-22,4,87,98,57,61,-67,89,121,56,83)), blurryGfxRenderScale.toString())
             prefs.edit().putBoolean(StrVault.x(12394, byteArrayOf(-110,9,-104,121,-37,-100,-6,64,84,-63), byteArrayOf(-25,53,39,-80,-4,-7,-58,62,116,-51,83)), true).apply()
         }
-        if (!prefs.getBoolean("tp_teleport_v313_migrated", false)) {
+        if (!prefs.getBoolean("tp_teleport_v315_migrated", false)) {
             for (pid in injectProfileIds) {
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
-            prefs.edit().putBoolean("tp_teleport_v313_migrated", true).apply()
+            prefs.edit().putBoolean("tp_teleport_v315_migrated", true).apply()
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
@@ -2995,6 +2995,14 @@ class NativeTeleportUi(
             textSize = 13.5f
             typeface = Typeface.create(activeFont(), Typeface.NORMAL)
             isSingleLine = true
+            isCursorVisible = true
+            highlightColor = Color.argb(120, 34, 211, 238)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                textCursorDrawable = GradientDrawable().apply {
+                    setColor(Color.parseColor("#22D3EE"))
+                    setSize(dp(2), dp(20))
+                }
+            }
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(14), dp(11), dp(14), dp(11))
             applyGlass(this, GlassKind.CARD, 18, 1f)
@@ -3062,8 +3070,8 @@ class NativeTeleportUi(
                     sy.animateToFinalPosition(restThumbScale)
                 }
                 SpringAnimation(thumb, DynamicAnimation.TRANSLATION_X, tx).apply {
-                    spring.stiffness = 360f
-                    spring.dampingRatio = 0.78f
+                    spring.stiffness = 460f
+                    spring.dampingRatio = 0.84f
                     addEndListener { _, _, _, _ ->
                         sx.animateToFinalPosition(restThumbScale)
                         sy.animateToFinalPosition(restThumbScale)
@@ -6015,11 +6023,20 @@ class NativeTeleportUi(
             })
             val inp = EditText(activity).apply {
                 hint = hintTxt
-                setHintTextColor(Color.argb(128, 205, 222, 250))
+                setHintTextColor(Color.argb(145, 205, 222, 250))
                 setTextColor(Color.WHITE)
                 textSize = 15.5f
                 background = null
                 isSingleLine = true
+                isCursorVisible = true
+                highlightColor = Color.argb(120, 34, 211, 238)
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    textCursorDrawable = GradientDrawable().apply {
+                        setColor(Color.parseColor("#22D3EE"))
+                        setSize(dp(2), dp(20))
+                    }
+                }
                 if (mono) {
                     tag = StrVault.x(11603, byteArrayOf(99,-91,-29,37), byteArrayOf(-97,118,92,5,9))
                     typeface = monoFont()
@@ -6027,6 +6044,13 @@ class NativeTeleportUi(
                 }
             }
             w.addView(inp, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            w.setOnClickListener {
+                inp.requestFocus()
+                inp.setSelection(inp.text?.length ?: 0)
+                try {
+                    (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(inp, InputMethodManager.SHOW_IMPLICIT)
+                } catch (_: Throwable) {}
+            }
             return w to inp
         }
 
@@ -11856,9 +11880,18 @@ class NativeTeleportUi(
         } else {
             authErrorText?.visibility = View.GONE
         }
+        contentLayer.visibility = View.INVISIBLE
+        animatedBgView?.pause(); hdBgView?.pause(); shaderFxView?.pause(); snowBgView?.pause()
         ov.visibility = View.VISIBLE
         ov.alpha = 0f
-        ov.animate().alpha(1f).setDuration(220L).start()
+        ov.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        runImmuneTween(
+            key = ov,
+            durationMs = 220L,
+            interpolator = IosSpringPhysics.iosEaseOutFast(),
+            onUpdate = { p -> ov.alpha = p },
+            onEnd = { ov.alpha = 1f; ov.setLayerType(View.LAYER_TYPE_NONE, null) }
+        )
     }
 
     private fun hideAuthScreen(immediate: Boolean = false) {
@@ -11868,6 +11901,8 @@ class NativeTeleportUi(
             return
         }
         isAuthScreenShown = false
+        contentLayer.visibility = View.VISIBLE
+        animatedBgView?.resume(); hdBgView?.resume(); shaderFxView?.resume(); snowBgView?.resume()
         try { bridge.setStealthOverlayMode(false) } catch (_: Throwable) {}
         if (bridge.isShizukuReady() && (!deviceCaps.probed || !deviceCaps.shizukuReady)) {
             refreshAllCapabilities(forceRefresh = true)
@@ -12040,8 +12075,8 @@ class NativeTeleportUi(
         gyroRadarView?.pause()
         finishActiveFloatingCardDrag(commitSave = true)
         stopDragAutoScroll()
-        saveUiLayoutAndProfileOrder(syncCommit = true)
-        persistMasterConfigNowSync()
+        saveUiLayoutAndProfileOrder(syncCommit = false)
+        runBg { try { persistMasterConfigNowSync() } catch (_: Throwable) {} }
     }
 
     fun onResume() {

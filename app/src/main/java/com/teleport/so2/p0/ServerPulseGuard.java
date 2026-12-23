@@ -43,6 +43,7 @@ public final class ServerPulseGuard {
     });
 
     private static volatile Context appCtx;
+    private static volatile long lastForegroundResumeMs = 0L;
     private static volatile WeakReference<PulseListener> listenerRef = new WeakReference<>(null);
 
     private ServerPulseGuard() {}
@@ -69,11 +70,11 @@ public final class ServerPulseGuard {
 
     public static void setForeground(boolean fg) {
         appForeground.set(fg);
-        // Inform C++ pulse core immediately so background gameplay in Standoff 2 NEVER trips foreground timeout!
-        NativeGuard.reportServerPulse(serverReachable.get(), fg);
+        NativeGuard.reportServerPulse(true, fg);
         if (fg) {
+            lastForegroundResumeMs = System.currentTimeMillis();
             consecutiveFailures.set(0);
-            triggerImmediateCheck();
+            scheduler.schedule(ServerPulseGuard::runPulseCheck, 4000L, TimeUnit.MILLISECONDS);
         }
     }
 
@@ -111,7 +112,7 @@ public final class ServerPulseGuard {
             boolean fg = appForeground.get();
             // CRITICAL GAMEPLAY FIX: NEVER probe or kill the engine while Teleport PRO is in the background!
             // Android Game Mode / Doze blocks background sockets for Teleport PRO while playing Standoff 2.
-            if (!fg) {
+            if (!fg || (System.currentTimeMillis() - lastForegroundResumeMs) < 4000L) {
                 return;
             }
 
@@ -131,7 +132,7 @@ public final class ServerPulseGuard {
                 NativeGuard.reportServerPulse(true, fg);
             } else {
                 int fails = consecutiveFailures.incrementAndGet();
-                if (fails < 3 && NetGate.isOnline(ctx)) {
+                if (fails < 5) {
                     // Single transient network blip while online -> keep session alive and re-check next cycle
                     return;
                 }
