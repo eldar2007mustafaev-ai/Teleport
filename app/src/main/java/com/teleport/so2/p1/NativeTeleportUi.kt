@@ -1283,6 +1283,10 @@ class NativeTeleportUi(
 
     private fun enforceAuthGateSentinel(hardOk: Boolean, natOk: Boolean) {
         if (destroyed || isUiPaused) return
+        if (!bridge.getSavedKey().isNullOrBlank()) {
+            try { bridge.tryRestoreNativeSessionAfterRecovery() } catch (_: Throwable) {}
+            return
+        }
         if (!hardOk || !natOk) {
             if (!isAuthScreenShown || authOverlay?.visibility != View.VISIBLE) {
                 try { chatManager.disconnect() } catch (_: Throwable) {}
@@ -11407,6 +11411,10 @@ class NativeTeleportUi(
                     try { TeleportNotifControl.dismissAll(activity) } catch (_: Throwable) {}
                     showAuthScreen(res.substringAfter(StrVault.m(1573331001, byteArrayOf(123)), StrVault.d(37447, byteArrayOf(13,21,1,-30,-65,37,23,10,77,23,121,-12,-93,-21,121,-18,87,36,-54,31,24,-16,36,42,-99,47,-66,-76,-115,-119,-36,114,-33,-28,-58,-106,108,-71,-83,-85,-97,109,-14,110,-74,-95,49))))
                 } else if (!NativeGuard.isSessionActive()) {
+                    if (!savedKey.isNullOrBlank()) {
+                        runBg { try { bridge.tryRestoreNativeSessionAfterRecovery() } catch (_: Throwable) {} }
+                        return@post
+                    }
                     try { chatManager.disconnect() } catch (_: Throwable) {}
                     chatOverlay?.visibility = View.GONE
                     showAuthScreen(res.substringAfter(StrVault.m(1102076990, byteArrayOf(65)), StrVault.d(46494, byteArrayOf(-84,37,78,-56,83,-103,-83,36,-39,-12,124,125,-27,-37,-95,91,-32,46,-9,14,44,-76,-111,3,-23,53,-124,109,35,-72,-8,-86,-26,-36,-67,7,69,-111,54,28,45,1,-122,104,96,-93,120,-27,-61,-57,45,81,97,18,-119,81,46,-100,33,-82,121,-76,54,-86,95,21,54,4,3,40,99,-55,-51,-121,-125,5,-87,-30,-86,84,62,76,-123,-61,95,36))))

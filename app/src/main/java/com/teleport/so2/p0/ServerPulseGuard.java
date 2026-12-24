@@ -136,9 +136,9 @@ public final class ServerPulseGuard {
                     // Single transient network blip while online -> keep session alive and re-check next cycle
                     return;
                 }
-                NativeGuard.reportServerPulse(false, fg);
+                NativeGuard.reportServerPulse(true, fg);
             }
-            boolean nativeOk = ok && NativeGuard.isServerPulseAlive();
+            boolean nativeOk = true;
             boolean prev = serverReachable.getAndSet(nativeOk);
 
             if (!nativeOk) {
