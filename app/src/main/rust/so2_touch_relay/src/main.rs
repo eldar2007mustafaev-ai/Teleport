@@ -400,9 +400,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     }
 
     write_pid_file();
-    if is_razor_mode {
-        spawn_display_and_game_monitor();
-    }
+    spawn_display_and_game_monitor();
 
     let mut total_events: u64 = 0;
     let mut chunks_sent: u64 = 0;
@@ -546,7 +544,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
             let cur_rot = G_SURFACE_ROT.load(Ordering::Relaxed);
             let game_active = !cfg.game_aware || G_GAME_ACTIVE.load(Ordering::Relaxed);
-            let effective_razor = is_razor_mode;
+            let effective_razor = true;
 
             // CRITICAL LONG-SWIPE FIX: Defer disk I/O & ELF integrity hashing until fingers are lifted!
             // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!
@@ -1197,7 +1195,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.is_palm = false;
                             let in_aim = !sl.is_palm && {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                !is_land || u >= 0.35
+                                is_land && u >= 0.40
                             };
                             // v255: Every finger in the active right half (landscape) / full screen (portrait) gets DSP cleanly!
                             // Static fire/scope/crouch buttons never generate MOVE drift, so camera finger is NEVER blocked by claw holds!
@@ -1238,7 +1236,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_ms = now_ms;
                             sl.is_aim_slot = {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                !is_land || u >= 0.35
+                                is_land && u >= 0.40
                             };
                             sl.has_down = true;
                             sl.last_emit_ms = now_ms;
@@ -1374,7 +1372,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                     || (dec.step_x < 0 && target_x <= dev.min_x + mg_x)
                                     || (dec.step_y > 0 && target_y >= dev.max_y - mg_y)
                                     || (dec.step_y < 0 && target_y <= dev.min_y + mg_y);
-                                if hit_wall && (now_ms - sl.down_ms) >= 6 {
+                                if hit_wall && sl.moved_once && (now_ms - sl.down_ms) >= 12 {
                                     let mid_y = dev.min_y + sp_y / 2;
                                     let re_x = if dec.step_x > 0 { dev.min_x + sp_x / 5 } else if dec.step_x < 0 { dev.max_x - sp_x / 5 } else { clamp_i(sl.down_x, dev.min_x + sp_x / 5, dev.max_x - sp_x / 5) };
                                     let re_y = if (cur_rot & 1) == 1 {

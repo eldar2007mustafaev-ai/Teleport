@@ -1004,6 +1004,7 @@ public class TeleportEngine {
         gain = Math.max(0.50f, Math.min(2.50f, gain));
         gainX = Math.max(0.70f, Math.min(1.50f, gainX));
         gainY = Math.max(0.70f, Math.min(1.50f, gainY));
+        if (presetIdNum != 3 && chunkPx < 10.0f) { chunkPx = 48.0f; phaseGain = Math.max(phaseGain, 3.20f); }
         chunkPx = Math.max(0.0f, Math.min(60.0f, chunkPx));
         phaseGain = Math.max(0.0f, Math.min(4.00f, phaseGain));
         phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0;
