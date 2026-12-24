@@ -17,6 +17,11 @@ public final class TouchRelayController {
     /** Safe input mode: the relay grabs the physical touchscreen and can
      * interfere with game buttons on OEM kernels. */
     private static final boolean TOUCH_RELAY_ENABLED = true;
+    private static volatile boolean sUserRelayEnabled = true;
+    private static volatile boolean sPresetAllowsRelay = true;
+    public static void setUserRelayEnabled(boolean enabled) { sUserRelayEnabled = enabled; }
+    public static boolean isUserRelayEnabled() { return sUserRelayEnabled; }
+    public static void setPresetAllowsRelay(boolean allowed) { sPresetAllowsRelay = allowed; }
 
     private static final String TMP_BIN     = StrVault.d(38144, new byte[]{-30,104,7,69,100,86,-48,71,-91,-96,-98,108,-71,76,-26,-16,109,-63,23,34,34,-13,-107,-118,71,20,1,-59});
     private static final String TMP_NEW     = StrVault.d(38173, new byte[]{26,-7,-25,-93,50,-86,-119,-78,-40,108,52,40,-49,-60,-37,49,-58,-46,-54,92,95,-73,75,92,14,-78,-126,-119,-115,-122,-69,0});
@@ -143,7 +148,7 @@ public final class TouchRelayController {
     }
 
     static void pushLiveConfig(String cfgBody) {
-        if (cfgBody == null || cfgBody.isEmpty()) return;
+        if (!TOUCH_RELAY_ENABLED || !sUserRelayEnabled || !sPresetAllowsRelay || cfgBody == null || cfgBody.isEmpty()) return;
         String encrypted = NativeGuard.encryptRelayConfig(cfgBody);
         if (encrypted == null || !encrypted.startsWith(StrVault.d(53520, new byte[]{-69,116,54,88,-102,-30,101,-48}))) return;
         lastConfigBody = encrypted;
@@ -177,7 +182,7 @@ public final class TouchRelayController {
     }
 
     static String startRelay(Context ctx, String mode) {
-        if (!TOUCH_RELAY_ENABLED) {
+        if (!TOUCH_RELAY_ENABLED || !sUserRelayEnabled || !sPresetAllowsRelay) {
             explicitStopRequested = true;
             return "";
         }
@@ -256,7 +261,7 @@ public final class TouchRelayController {
     }
 
     static boolean isRelayDaemonAlive() {
-        if (!TOUCH_RELAY_ENABLED) return false;
+        if (!TOUCH_RELAY_ENABLED || !sUserRelayEnabled || !sPresetAllowsRelay) return false;
         if (explicitStopRequested) return false;
         if (!ShizukuManager.isPermissionGranted()) return false;
         synchronized (relayLock) {

@@ -514,10 +514,35 @@ public class TeleportEngine {
             low = StrVault.d(47639, new byte[]{-89,-69,90,120,-102,-16,-54,-65,84,-123,78,-39});
         }
         currentActivePreset = low;
+        boolean isIosNow = isIosPresetId(low);
+        TouchRelayController.setPresetAllowsRelay(!isIosNow);
+        if (isIosNow || !TouchRelayController.isUserRelayEnabled()) {
+            TouchRelayController.markExplicitStopRequested();
+            relayExecutor.execute(TouchRelayController::stopRelay);
+        }
         isTabletDeviceMode = false;
         lastSystemShellCommitMs = 0L;
         SafeDiagLogger.logAction(StrVault.m(549919390, new byte[]{-17,-76,11,-4,32,117}), StrVault.m(1202682899, new byte[]{22,84,101,-93,123,49,14,127,35,-78,86,-57,112}) + low + StrVault.k(586536344, 758962568, new byte[]{43,81,53,-90}) + getMaxSupportedFpsTier());
         commitParametersToNative();
+    }
+
+    public static boolean isIosPresetId(String id) {
+        return id != null && StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(id.trim().toLowerCase(Locale.US));
+    }
+
+    public static boolean isChunkDaemonEnabled() {
+        return TouchRelayController.isUserRelayEnabled();
+    }
+
+    public static void setChunkDaemonEnabled(boolean enabled) {
+        TouchRelayController.setUserRelayEnabled(enabled);
+        if (!enabled) {
+            TouchRelayController.markExplicitStopRequested();
+            relayExecutor.execute(TouchRelayController::stopRelay);
+        } else if (sEngineEnabled.get() && !isIosPresetId(currentActivePreset)) {
+            TouchRelayController.setPresetAllowsRelay(true);
+            commitParametersToNative();
+        }
     }
 
     public static boolean isEngineRunning() {
@@ -838,7 +863,7 @@ public class TeleportEngine {
         int phaseLeadJerk = 1; float phaseGain = 2.80f;
         int reboundMs = 10; float reboundPx = 2.0f; int recoilGripFlag = 1;
         int chunkDiv = 68, maxHoldMs = 1, tapLockMs = 0; float tapLockPx = 0.0f;
-        int gameAwareFlag = 0, adaptiveDzFlag = 0, axisRampFlag = 1;
+        int gameAwareFlag = 1, adaptiveDzFlag = 0, axisRampFlag = 1;
         float kalmanStrength = 0.00f, antiDriftPx = 0.0f; int medianFilterFlag = 0;
         float quantPx = 0.0f; int crispChunkMode = 1, virtualIdleLiftMs = 0, aimZoneMode = 1;
 

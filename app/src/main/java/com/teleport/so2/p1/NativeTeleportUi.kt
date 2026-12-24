@@ -392,6 +392,7 @@ class NativeTeleportUi(
         setSliderValueProgrammatic(StrVault.m(1133126620, byteArrayOf(-48,-122,-71,1,-48,70,90,-110,-38,-78,-63,-65,-84,20,-10,-71)), t.straighten)
         setSyncedToggleProgrammatic(StrVault.k(1349888907, 1080766515, byteArrayOf(37,69,114,14,-97,33,1,-39,86,106)), t.anchor)
         setSyncedToggleProgrammatic(StrVault.x(15753, byteArrayOf(-117,67,100,30,31,58,126,-10,-35,-73), byteArrayOf(-8,97,-58,71,41,2,-22,-8,45,108)), t.antiTremorRecoil)
+        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", chunkDaemonEnabled && !isIosPresetId(id))
         activeConfigEditorBadge?.text = shortProfileLabel(id)
         activeConfigEditorHeader?.text = (StrVault.m(82061257, byteArrayOf(-80,-94,97,54,16,101,-23,55,16,-17,84,74,-35,90,94,88,50,47,-121,29,52,52,49,102,-125,-69,-54,-84,-53,37,-56)) + ((shortProfileLabel(id)).toString()) + StrVault.k(348545797, 1295490206, byteArrayOf(107,78,-36,-28,-27,-84,10,32,-94,-101,-6,-71,36,86,2,-55,-112,73,-74,111,-57,-106,108,-74,-13,-64,-15,-50,-128,106,112,-18,77,126,-64,64,28,-28,21,-120,38,-95,-17,15,86,37,-115,2,-25,86,-94,64,-10,-37,-70,105,-61,-97,-101,23,-48,-39,-55,-120)))
         hasPendingConfigChanges = false
@@ -496,6 +497,8 @@ class NativeTeleportUi(
         if (isValidProfileId(it)) it else StrVault.k(13389867, 1498098334, byteArrayOf(-74,113,16,-10,-114,-52,-10,-114,-56,45,126,29))
     }
     private var isMainTeleportOn: Boolean = false
+    private var chunkDaemonEnabled: Boolean = readPersistedBool("tp_chunk_daemon_pref", true)
+    private fun isIosPresetId(id: String): Boolean = (id == StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)))
     private var userExplicitlyTurnedOff = false
     private var isPadModeEnabled: Boolean = false
     private var currentStretchRatio: String = readPersistedStr(StrVault.x(28583, byteArrayOf(-34,5,25,-124,108,8), byteArrayOf(-72,-71,-22,44,-101,42,82)), StrVault.m(1426210145, byteArrayOf(78,-116,-73)))
@@ -1318,6 +1321,7 @@ class NativeTeleportUi(
         tabGapPx = dp(16)
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
+        com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(chunkDaemonEnabled && !isIosPresetId(currentPresetId))
         if (!prefs.getBoolean(StrVault.m(1284733160, byteArrayOf(-112,67,-75,114,-115,-93,-3,-118,-90,66,114,49,-10,45,-47,-117,-123,-68,-124,89,82,-86,40,27,70,4)), false)) {
             val savedSharp = readPersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 100).coerceIn(0, 200)
             val tN = savedSharp / 200.0f
@@ -3450,6 +3454,25 @@ class NativeTeleportUi(
             badgeText = StrVault.k(2116261188, 1765938282, byteArrayOf(31,75,-73,97,-109,-127,125,39,33,19,23,-95)),
             defaultOpen = true
         ) { body ->
+            body.addView(createSyncedToggleRow(
+                "Демон · Куски",
+                "Куски (прицел телепортируется при фликах) · выкл на iOS",
+                "tp_chunk_daemon_ui",
+                chunkDaemonEnabled && !isIosPresetId(currentPresetId)
+            ) { on ->
+                if (on && isIosPresetId(currentPresetId)) {
+                    setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
+                    showToast("На конфиге iOS демон отключён — выбери Резкую, Ультра или ROG")
+                    return@createSyncedToggleRow
+                }
+                chunkDaemonEnabled = on
+                savePersistedBool("tp_chunk_daemon_pref", on)
+                runBg { com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(on) }
+                showToast(if (on) "Демон кусков включён (работает только в Standoff 2)" else "Демон кусков выключен")
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
+
             val container = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 clipChildren = false
@@ -6663,8 +6686,11 @@ class NativeTeleportUi(
 
     private fun pushStartAndParamsToBridge() {
         val preset = currentPresetId
+        val wantDaemon = chunkDaemonEnabled && !isIosPresetId(preset)
+        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", wantDaemon)
         val t = readProfileTuning(preset)
         runBg {
+            com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(wantDaemon)
             bridge.startTeleport(preset)
             // startTeleport establishes the engine's active profile first; only then
             // hydrate/push this profile's tuning so ownership cannot point at the

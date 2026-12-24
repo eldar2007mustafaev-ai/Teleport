@@ -111,7 +111,7 @@ class UiverseInsetFieldDrawable(
 ) : Drawable() {
     private val rect = RectF(); private val clipPath = Path(); private val radius = 24f * dp
     private var isFocusedState = false
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(145, 16, 16, 20); style = Paint.Style.FILL }
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(66, 20, 24, 34); style = Paint.Style.FILL }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.15f * dp }
@@ -128,7 +128,7 @@ class UiverseInsetFieldDrawable(
         clipPath.reset(); clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
         shadowPaint.shader = LinearGradient(
             rect.left, rect.top, rect.left + rect.width() * 0.14f, rect.top + 15f * dp,
-            intArrayOf(Color.argb(190, 4, 4, 7), Color.argb(65, 4, 4, 7), Color.TRANSPARENT),
+            intArrayOf(Color.argb(95, 4, 6, 12), Color.argb(30, 4, 6, 12), Color.TRANSPARENT),
             floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
         )
         glossPaint.shader = LinearGradient(
@@ -156,27 +156,27 @@ class UiverseInsetFieldDrawable(
 
 object UiverseAuthStyles {
     private fun glassLayer(dp: Float, rDp: Float, topCol: Int, botCol: Int, strokeCol: Int): Drawable {
-        val base = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(topCol, botCol)).apply {
-            cornerRadius = rDp * dp; setStroke((1.05f * dp).toInt().coerceAtLeast(1), strokeCol)
+        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(topCol, botCol)).apply {
+            cornerRadius = rDp * dp; setStroke((1.1f * dp).toInt().coerceAtLeast(1), strokeCol)
         }
-        val spec = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(54, 255, 255, 255), Color.TRANSPARENT)).apply {
+        val spec = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(72, 255, 255, 255), Color.TRANSPARENT)).apply {
             cornerRadius = rDp * dp
         }
-        return LayerDrawable(arrayOf(base, spec)).apply { setLayerInset(1, (1f * dp).toInt(), (1f * dp).toInt(), (1f * dp).toInt(), (22f * dp).toInt()) }
+        return LayerDrawable(arrayOf(base, spec)).apply { setLayerInset(1, (1f * dp).toInt(), (1f * dp).toInt(), (1f * dp).toInt(), (20f * dp).toInt()) }
     }
 
     fun liquidGlassButton(dp: Float, accent: Int, primary: Boolean = false, dangerPress: Boolean = false) = StateListDrawable().apply {
         val ar = Color.red(accent); val ag = Color.green(accent); val ab = Color.blue(accent)
-        val normal = if (primary) glassLayer(dp, 14f, Color.argb(175, (ar * 0.35f + 36).toInt(), (ag * 0.35f + 36).toInt(), (ab * 0.35f + 42).toInt()), Color.argb(185, 24, 24, 30), Color.argb(110, 255, 255, 255))
-        else glassLayer(dp, 14f, Color.argb(145, 42, 42, 48), Color.argb(165, 20, 20, 24), Color.argb(72, 255, 255, 255))
-        val pressed = if (dangerPress) glassLayer(dp, 14f, Color.argb(215, 220, 38, 38), Color.argb(225, 140, 20, 24), Color.argb(160, 254, 202, 202))
-        else glassLayer(dp, 14f, Color.argb(210, (ar * 0.45f + 50).toInt(), (ag * 0.45f + 50).toInt(), (ab * 0.45f + 56).toInt()), Color.argb(220, 12, 12, 16), Color.argb(165, 255, 255, 255))
+        val normal = if (primary) glassLayer(dp, 18f, Color.argb(96, (ar * 0.4f + 150).toInt().coerceAtMost(255), (ag * 0.4f + 150).toInt().coerceAtMost(255), (ab * 0.4f + 155).toInt().coerceAtMost(255)), Color.argb(64, 34, 40, 54), Color.argb(175, 255, 255, 255))
+        else glassLayer(dp, 18f, Color.argb(58, 255, 255, 255), Color.argb(68, 22, 26, 36), Color.argb(110, 255, 255, 255))
+        val pressed = if (dangerPress) glassLayer(dp, 18f, Color.argb(175, 239, 68, 68), Color.argb(150, 153, 27, 27), Color.argb(190, 254, 202, 202))
+        else glassLayer(dp, 18f, Color.argb(135, 255, 255, 255), Color.argb(92, 48, 54, 68), Color.argb(215, 255, 255, 255))
         addState(intArrayOf(android.R.attr.state_pressed), pressed); addState(intArrayOf(), normal)
     }
 
     fun subtleLiquidPill(dp: Float, accent: Int) = StateListDrawable().apply {
-        val n = glassLayer(dp, 16f, Color.argb(125, 34, 34, 40), Color.argb(145, 16, 16, 20), Color.argb(58, 255, 255, 255))
-        val p = glassLayer(dp, 16f, Color.argb(165, Color.red(accent) / 3 + 38, Color.green(accent) / 3 + 38, Color.blue(accent) / 3 + 42), Color.argb(180, 22, 22, 28), Color.argb(125, 255, 255, 255))
+        val n = glassLayer(dp, 18f, Color.argb(46, 255, 255, 255), Color.argb(62, 18, 22, 32), Color.argb(95, 255, 255, 255))
+        val p = glassLayer(dp, 18f, Color.argb(92, Color.red(accent) / 2 + 125, Color.green(accent) / 2 + 125, Color.blue(accent) / 2 + 125), Color.argb(84, 28, 34, 46), Color.argb(165, 255, 255, 255))
         addState(intArrayOf(android.R.attr.state_pressed), p); addState(intArrayOf(), n)
     }
 }
@@ -241,13 +241,7 @@ class Uiverse3dGlassLinearLayout @JvmOverloads constructor(
         invalidate()
     }
 
-    private fun startSheen() {
-        if (sheenAnim?.isRunning == true) return
-        sheenAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 5600L; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
-            addUpdateListener { sheenPhase = it.animatedValue as Float; invalidate() }; start()
-        }
-    }
+    private fun startSheen() { sheenAnim?.cancel(); sheenAnim = null }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); if (visibility == VISIBLE) startSheen() }
     override fun onDetachedFromWindow() { sheenAnim?.cancel(); sheenAnim = null; super.onDetachedFromWindow() }
     override fun onVisibilityChanged(v: View, vis: Int) { super.onVisibilityChanged(v, vis); if (vis == VISIBLE && isAttachedToWindow) startSheen() else { sheenAnim?.cancel(); sheenAnim = null } }
@@ -262,7 +256,7 @@ class Uiverse3dGlassLinearLayout @JvmOverloads constructor(
     private fun rebuildShaders(w: Float, h: Float) {
         bgPaint.shader = LinearGradient(
             0f, 0f, w, h,
-            intArrayOf(blend(themeBgBase, themeAccent, 0.22f, 198), blend(Color.rgb(20, 20, 25), themeAccent, 0.12f, 186), Color.argb(198, 12, 12, 16)),
+            intArrayOf(blend(Color.rgb(255, 255, 255), themeAccent, 0.20f, 52), blend(Color.rgb(22, 26, 36), themeAccent, 0.10f, 78), blend(Color.rgb(235, 242, 255), themeBright, 0.18f, 38)),
             floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
         )
         glassFillPaint.shader = LinearGradient(
@@ -317,9 +311,7 @@ class Uiverse3dGlassLinearLayout @JvmOverloads constructor(
         canvas.drawRoundRect(glassRect, innerR, innerR, glassBorderPaint)
 
         // Subtle animated liquid glass sheen sweep
-        val sx = -w * 0.4f + sheenPhase * (w * 1.8f)
-        sheenPaint.shader = LinearGradient(sx - w * 0.28f, 0f, sx + w * 0.28f, h * 0.55f, intArrayOf(Color.TRANSPARENT, Color.argb(34, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-        canvas.drawRect(outerRect, sheenPaint)
+        
 
         // Interactive radial touch refraction
         if (liftProgress > 0.02f && touchX >= 0f) {

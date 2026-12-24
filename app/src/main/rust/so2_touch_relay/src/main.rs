@@ -36,7 +36,7 @@ use std::time::Duration;
 static G_STOP: AtomicBool = AtomicBool::new(false);
 static G_RELOAD_CFG: AtomicBool = AtomicBool::new(false);
 static G_SURFACE_ROT: AtomicU8 = AtomicU8::new(1); // Default ROTATION_90 (standard landscape shooter hold)
-static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(true);
+static G_GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
 static G_GAME_AWARE_ENABLED: AtomicBool = AtomicBool::new(false);
 static G_FINGERS_DOWN: AtomicI32 = AtomicI32::new(0);
 static G_TOUCH_EPOCH: AtomicU32 = AtomicU32::new(0);
@@ -100,7 +100,7 @@ fn parse_rotation_token(line: &str) -> Option<u8> {
             }
         }
     }
-    for key in ["mCurrentRotation=", "mCurrentOrientation=", "currentRotation="] {
+    for key in ["mCurrentRotation=", "mCurrentOrientation=", "currentRotation=", "orientation="] {
         if let Some(pos) = line.find(key) {
             let rest = line[pos + key.len()..].trim();
             if let Some(ch) = rest.chars().next() {
@@ -133,7 +133,7 @@ fn spawn_display_and_game_monitor() {
                     // - If finger was down during last check, recheck quickly in 400ms (2 ticks) once lifted
                     // - While in portrait (0 or 2), check every 1.2s (waking at 0.8s on new touch) so entering game syncs fast!
                     // - Once in landscape (1 or 3), stay calm (5s -> 10s) for zero gameplay stutter.
-                    let in_portrait = (last_rot & 1) == 0;
+                    let in_portrait = (last_rot & 1) == 0 || !G_GAME_ACTIVE.load(Ordering::Relaxed);
                     let target_ticks: u8 = if deferred_by_finger {
                         2  // 0.4s retry after finger lifts
                     } else if in_portrait {
@@ -172,43 +172,34 @@ fn spawn_display_and_game_monitor() {
                 let had_touch = cur_epoch != last_epoch;
                 last_epoch = cur_epoch;
                 // v296: Fast rotation query with dumpsys input SurfaceOrientation fallback (MIUI/Android 12 reliable!)
-                let need_focus = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
-                let mon_cmd = if need_focus {
-                    r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi; dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp'"#
-                } else {
-                    r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi"#
-                };
-                let out = Command::new("sh")
-                    .args(["-c", mon_cmd])
-                    .output();
+                let mon_cmd = r#"R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; echo "ROT:$R"; dumpsys activity activities 2>/dev/null | grep -m2 -E 'topResumedActivity|mResumedActivity'; dumpsys window 2>/dev/null | grep -m4 -E 'mFocusedApp=|mCurrentFocus=' "#;
+                let out = Command::new("sh").args(["-c", mon_cmd]).output();
                 let mut rot_changed = false;
                 if let Ok(o) = out {
                     let text = String::from_utf8_lossy(&o.stdout);
-                    let mut found_non_game = false;
                     let mut saw_focus = false;
+                    let mut in_game = false;
                     let mut rot_set = false;
                     for raw_line in text.lines() {
                         let line = raw_line.trim();
-                        if !rot_set {
+                        if !rot_set && line.starts_with("ROT:") {
                             if let Some(r) = parse_rotation_token(line) {
-                                if r != last_rot {
-                                    last_rot = r;
-                                    rot_changed = true;
-                                }
+                                if r != last_rot { last_rot = r; rot_changed = true; }
                                 G_SURFACE_ROT.store(r, Ordering::Relaxed);
                                 rot_set = true;
                             }
+                            continue;
                         }
-                        if line.contains("mCurrentFocus") || line.contains("mFocusedApp") {
+                        if line.contains("ResumedActivity") || line.contains("mFocusedApp") || line.contains("mCurrentFocus") {
                             saw_focus = true;
                             let low = line.to_ascii_lowercase();
-                            if is_non_game_window(&low) {
-                                found_non_game = true;
+                            if low.contains("standoff2") || low.contains("axlebolt") {
+                                in_game = true;
                             }
                         }
                     }
                     if saw_focus {
-                        G_GAME_ACTIVE.store(!found_non_game, Ordering::Relaxed);
+                        G_GAME_ACTIVE.store(in_game, Ordering::Relaxed);
                     }
                 }
                 if rot_changed {
@@ -543,8 +534,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             }
 
             let cur_rot = G_SURFACE_ROT.load(Ordering::Relaxed);
-            let game_active = !cfg.game_aware || G_GAME_ACTIVE.load(Ordering::Relaxed);
-            let effective_razor = true;
+            let game_active = G_GAME_ACTIVE.load(Ordering::Relaxed);
+            let effective_razor = game_active && cfg.preset_id != 3 && cfg.chunk_px >= 1.0;
 
             // CRITICAL LONG-SWIPE FIX: Defer disk I/O & ELF integrity hashing until fingers are lifted!
             // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!
@@ -1013,7 +1004,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         let mut pre_lift_flushed = false;
                         for s in 0..16 {
                             let sl = &mut slots[s];
-                            if sl.pending_lift && sl.active && sl.is_aim_slot && !sl.virtually_lifted {
+                            if sl.pending_lift && sl.active && sl.is_aim_slot && sl.moved_once && !sl.virtually_lifted {
                                 if let Some((nx, ny)) = settle_exact_remainder(sl, &dev, cfg.strict_1x_distance, now_ms) {
                                     sl.virt_x = nx;
                                     sl.virt_y = ny;

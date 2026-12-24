@@ -165,15 +165,15 @@ object LiquidGlassCatalog {
     // Exact 7 IOS27_LIQUID_THEMES from index.html
     val THEMES = listOf(
         LiquidTheme(
-            name = "Обсидиан",
-            bgBase = Color.parseColor("#07080B"),
-            bgDeep1 = Color.parseColor("#0D0E13"),
-            bgDeep2 = Color.parseColor("#14161D"),
+            name = "Жидкое стекло",
+            bgBase = Color.parseColor("#0D1017"),
+            bgDeep1 = Color.parseColor("#161B26"),
+            bgDeep2 = Color.parseColor("#212838"),
             accent = Color.parseColor("#FFFFFF"),
-            accentBright = Color.parseColor("#FFFFFF"),
-            sec = Color.parseColor("#A1A1AA"),
+            accentBright = Color.parseColor("#F8FAFC"),
+            sec = Color.parseColor("#CBD5E1"),
             dotStart = Color.parseColor("#FFFFFF"),
-            dotEnd = Color.parseColor("#D4D4D8")
+            dotEnd = Color.parseColor("#E2E8F0")
         ),
         LiquidTheme(
             name = StrVault.d(33680, byteArrayOf(96,125,-99,-44,-71,-10,-16,-99,51,20,14,10,-105,57,49,68,107,-103,-33,49,-6,111,13,-62,10,-49,90,43,96,53,58,-47,81,-92,-13,70,83,37,-94,-63,-27,115,48,110,-22,70)),
@@ -1777,6 +1777,9 @@ class LiquidGlassDrawable(
     }
 
     private var lastW = 0f
+    private var lgW = -1f
+    private var lgH = -1f
+    private var lgAcc = 0
     private var lastH = 0f
     private var lastAccent = 0
     private var lastSec = 0
@@ -2581,31 +2584,48 @@ class LiquidGlassDrawable(
             canvas.restore()
         }
 
-        // 2. Crisp dark translucent glass (clear obsidian + subtle theme tint, zero milky haze)
+        // 2. True translucent crystal Liquid Glass (zero milky haze, zero dark plastic, 0 alloc/frame)
         if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS) {
-            val ar = Color.red(theme.accent); val ag = Color.green(theme.accent); val ab = Color.blue(theme.accent)
-            val isNeutral = (ar > 220 && ag > 220 && ab > 220)
-            val tMix = if (isNeutral) 0.0f else when (kind) { GlassKind.ACTIVE -> 0.16f; GlassKind.SURFACE -> 0.05f; else -> 0.07f }
-            val fillA = when (kind) {
-                GlassKind.SURFACE -> 188; GlassKind.CARD -> 168; GlassKind.ACTIVE -> 212
-                GlassKind.BTN_DARK -> 196; GlassKind.DANGER -> 210; GlassKind.NAV_BAR -> 212
-                GlassKind.NAV_LENS -> 92; GlassKind.CHIP, GlassKind.M3_CHIP -> 152; else -> 178
+            if (lgW != w || lgH != h || lgAcc != theme.accent) {
+                lgW = w; lgH = h; lgAcc = theme.accent
+                val ar = Color.red(theme.accent); val ag = Color.green(theme.accent); val ab = Color.blue(theme.accent)
+                val isNeutral = (ar > 220 && ag > 220 && ab > 220)
+                val mix = if (isNeutral) 0.0f else when (kind) { GlassKind.ACTIVE -> 0.34f; GlassKind.SURFACE -> 0.10f; else -> 0.14f }
+                fun tint(r0: Int, g0: Int, b0: Int, a: Int) = Color.argb(
+                    a,
+                    (r0 * (1f - mix) + ar * mix).toInt().coerceIn(0, 255),
+                    (g0 * (1f - mix) + ag * mix).toInt().coerceIn(0, 255),
+                    (b0 * (1f - mix) + ab * mix).toInt().coerceIn(0, 255)
+                )
+                basePaint.shader = when (kind) {
+                    GlassKind.SURFACE -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,44), tint(24,28,38,76), tint(230,238,255,34)), floatArrayOf(0f,0.48f,1f), Shader.TileMode.CLAMP)
+                    GlassKind.CARD -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,34), tint(20,24,32,64), tint(225,235,250,26)), floatArrayOf(0f,0.52f,1f), Shader.TileMode.CLAMP)
+                    GlassKind.ACTIVE -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,88), tint(210,222,240,56), tint(255,255,255,72)), floatArrayOf(0f,0.52f,1f), Shader.TileMode.CLAMP)
+                    GlassKind.DANGER -> LinearGradient(0f, 0f, w, h, intArrayOf(Color.argb(122,239,68,68), Color.argb(82,153,27,27)), null, Shader.TileMode.CLAMP)
+                    GlassKind.NAV_BAR -> LinearGradient(0f, 0f, 0f, h, intArrayOf(tint(255,255,255,54), tint(22,26,36,102)), null, Shader.TileMode.CLAMP)
+                    GlassKind.NAV_LENS -> LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.argb(96,255,255,255), Color.argb(38,255,255,255)), null, Shader.TileMode.CLAMP)
+                    GlassKind.CHIP, GlassKind.M3_CHIP -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,46), tint(28,32,42,68)), null, Shader.TileMode.CLAMP)
+                    else -> LinearGradient(0f, 0f, 0f, h, intArrayOf(tint(255,255,255,44), tint(22,26,34,74)), null, Shader.TileMode.CLAMP)
+                }
+                sheenPaint.shader = LinearGradient(
+                    0f, 0f, 0f, (h * 0.42f).coerceAtLeast(16f),
+                    intArrayOf(Color.argb(if (kind == GlassKind.ACTIVE || kind == GlassKind.NAV_LENS) 72 else 46, 255, 255, 255), Color.TRANSPARENT),
+                    null, Shader.TileMode.CLAMP
+                )
+                borderPaint.shader = LinearGradient(
+                    0f, 0f, w, h,
+                    intArrayOf(
+                        Color.argb(if (kind == GlassKind.ACTIVE || kind == GlassKind.NAV_BAR) 195 else 130, 255, 255, 255),
+                        Color.argb(34, 255, 255, 255),
+                        Color.argb(if (kind == GlassKind.ACTIVE) 165 else 92, ar, ag, ab)
+                    ),
+                    floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+                )
             }
-            val br = if (kind == GlassKind.DANGER) 64 else (14 + ar * tMix).toInt().coerceAtMost(255)
-            val bg = if (kind == GlassKind.DANGER) 16 else (15 + ag * tMix).toInt().coerceAtMost(255)
-            val bb = if (kind == GlassKind.DANGER) 20 else (19 + ab * tMix).toInt().coerceAtMost(255)
-            basePaint.shader = null
-            basePaint.color = Color.argb(fillA, br, bg, bb)
             canvas.drawRoundRect(rect, r, r, basePaint)
+            canvas.drawRoundRect(rect, r, r, sheenPaint)
             val half = strokePx * 0.5f
             borderRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
-            borderPaint.shader = null
-            borderPaint.color = when (kind) {
-                GlassKind.ACTIVE -> Color.argb(210, ar, ag, ab)
-                GlassKind.DANGER -> Color.argb(190, 248, 113, 113)
-                GlassKind.SURFACE, GlassKind.NAV_BAR -> Color.argb(95, 255, 255, 255)
-                else -> Color.argb(58, 255, 255, 255)
-            }
             canvas.drawRoundRect(borderRect, (r - half).coerceAtLeast(0f), (r - half).coerceAtLeast(0f), borderPaint)
         } else {
             if (basePaint.color != Color.TRANSPARENT) canvas.drawRoundRect(rect, r, r, basePaint)

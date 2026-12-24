@@ -38,7 +38,7 @@ pub fn process_razor_delta(
 
     // 100% HUD button protection: short taps pass 1:1 raw without holding
     let from_d = (((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32));
-    if !sl.moved_once && from_d < (short_span * 0.0075) {
+    if !sl.moved_once && from_d < (short_span * 0.015) {
         dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
         return dec;
     }
