@@ -53,8 +53,8 @@ public class ApiManager {
     public static final int CLIENT_BUILD_VERSION = 403;
 
     private static final MediaType JSON_MEDIA_TYPE = MediaType.get(StrVault.d(10700, new byte[]{-15,-108,-84,49,61,107,-4,-35,-62,-31,36,76,-73,-100,-26,101,25,74,-48,84,18,76,4,72,-103,-79,64,120,-1,46,99}));
-    private static final Pattern KEY_EXTRACT_PATTERN = Pattern.compile("((?:TP|TRIAL|UNLIM|PROMO)[A-Z0-9]*-[A-Z0-9]+(?:-[A-Z0-9]+)?(?:_[A-Z0-9]+)?)");
-    private static final Pattern KEY_NO_DASH_PATTERN = Pattern.compile("^(TP(?:1H|1D|7D|14D|21D|30D|50D|60D|90D|999D|LIFE|BP)?|TRIAL|UNLIM)([A-Z]{3})([0-9]{6})$");
+    private static final Pattern KEY_EXTRACT_PATTERN = Pattern.compile("([A-Z0-9]{2,16}(?:-[A-Z0-9]{2,16}){1,4}(?:_[A-Z0-9]+)?)");
+    private static final Pattern KEY_NO_DASH_PATTERN = Pattern.compile("^(TP(?:[0-9]+[HDMY]|LIFE|BP)?|TRIAL|UNLIM|PROMO|VIP|SO2)([A-Z]{3})([0-9]{6})$");
 
     private static final ExecutorService raceExecutor = Executors.newCachedThreadPool();
 

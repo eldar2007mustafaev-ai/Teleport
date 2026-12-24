@@ -36,10 +36,9 @@ pub fn process_razor_delta(
     let short_span = sp_x.min(sp_y);
     let cs = dev.coord_scale.max(0.5);
 
-    // 100% HUD button protection: tiny taps never hold or recenter
-    let fdx = (sl.real_x - sl.down_x) as f32;
-    let fdy = (sl.real_y - sl.down_y) as f32;
-    if !sl.moved_once && (fdx * fdx + fdy * fdy).sqrt() < (short_span * 0.0085) {
+    // 100% HUD button protection: short taps pass 1:1 raw without holding
+    let from_d = (((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32));
+    if !sl.moved_once && from_d < (short_span * 0.0075) {
         dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
         return dec;
     }
@@ -52,52 +51,78 @@ pub fn process_razor_delta(
     } else { default_dt };
     let norm_spd = (raw_mag / short_span) / dt_sec;
 
-    if cfg.spike_filter && raw_mag > (short_span / 2.0) && sl.last_speed < (raw_mag * 0.22) {
+    if cfg.spike_filter && raw_mag > (short_span * 0.48) && sl.last_speed < (raw_mag * 0.22) {
         dec.blocked_spike = true; return dec;
     }
 
-    let prev_mag = (sl.last_dx * sl.last_dx + sl.last_dy * sl.last_dy).sqrt();
-    let is_rev = sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5
-        && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.20;
-    if is_rev {
-        sl.accum_x = 0.0; sl.accum_y = 0.0; sl.brake_until_ms = 0; sl.last_emit_ms = 0;
+    // Deadzone (dz) & start noise gate (nz)
+    if cfg.deadzone_px > 0.01 && raw_mag < (cfg.deadzone_px * cs) {
+        sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us; return dec;
+    }
+    if !sl.anchor_broken && cfg.noise_zone_px > 0.05 && from_d < (cfg.noise_zone_px * cs * 1.5) {
+        sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us; return dec;
+    }
+    sl.anchor_broken = true;
+
+    // Instant clear on sharp reversal (zero lag on 180 flip)
+    let prev_mag = sl.last_dx.hypot(sl.last_dy);
+    if sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5 {
+        let dot = ((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag);
+        if dot < -0.22 {
+            sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0;
+            sl.brake_until_ms = 0; sl.last_emit_ms = 0;
+        }
     }
 
-    let pid = cfg.preset_id; // 1=Резкая, 3=iOS, 4=ROG Phone, 5=Ультра, 6=Свой
-    let dz_px = cfg.deadzone_px * cs;
-    if dz_px > 0.05 && raw_mag < dz_px {
-        sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us;
-        return dec;
-    }
-
-    let swapped = (surface_rot & 1) == 1;
-    let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.80);
-    let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.80);
-    let (mut t_dx, mut t_dy) = if swapped {
-        ((raw_dx as f32) * gy, (raw_dy as f32) * gx)
-    } else {
-        ((raw_dx as f32) * gx, (raw_dy as f32) * gy)
-    };
-
+    let prev_spd = sl.last_spd_s;
     sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us;
     sl.prev_speed = sl.last_speed; sl.last_speed = raw_mag; sl.last_spd_s = norm_spd;
     sl.last_dx = raw_dx as f32; sl.last_dy = raw_dy as f32;
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
     breathe_contact_aux(sl, dev, now_ms);
 
-    let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
+    // Anchor lock toggle: dead-still crosshair during micro-taps
+    if cfg.anchor_lock && norm_spd < 0.15 && raw_mag < (short_span * 0.0030) { return dec; }
 
-    // === 3 · iOS (Smooth 1:1 with silky micro-tremor stabilization, zero chunks) ===
-    if pid == 3 || chunk_val < 10.0 {
-        let alpha = clamp_f(0.42 + norm_spd * 0.48, 0.42, 1.0);
-        let fx = sl.ema_vx + (t_dx - sl.ema_vx) * alpha;
-        let fy = sl.ema_vy + (t_dy - sl.ema_vy) * alpha;
+    // Gain + X/Y + MicroBoost (slow aim) + InertiaComp (fast launch)
+    let swapped = (surface_rot & 1) == 1;
+    let micro_k = if cfg.micro_boost_gain > 0.005 && norm_spd < 0.55 {
+        1.0 + cfg.micro_boost_gain * (1.0 - norm_spd / 0.55)
+    } else { 1.0 };
+    let inertia_k = if cfg.inertia_comp > 0.005 && norm_spd > (prev_spd * 1.15) {
+        1.0 + cfg.inertia_comp * 0.65
+    } else { 1.0 };
+    let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x * micro_k * inertia_k, 0.50, 3.20);
+    let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y * micro_k * inertia_k, 0.50, 3.20);
+    let (mut t_dx, mut t_dy) = if swapped {
+        ((raw_dx as f32) * gy, (raw_dy as f32) * gx)
+    } else {
+        ((raw_dx as f32) * gx, (raw_dy as f32) * gy)
+    };
+
+    // Post-flick settle brake (ONLY if settle_ms slider > 0)
+    if cfg.settle_ms > 0 && sl.brake_until_ms > now_ms && norm_spd < 1.10 {
+        t_dx *= 0.22; t_dy *= 0.22;
+    }
+
+    // Smoothing / TouchFilter (STRICTLY 0 on sharp presets; works when user raises slider or on iOS)
+    let smooth_k = clamp_f(cfg.kalman_strength.max(cfg.tremor_damp * 0.60), 0.0, 0.85);
+    if smooth_k > 0.01 {
+        let a = clamp_f((1.0 - smooth_k * 0.72) + norm_spd * 0.35, 0.22, 1.0);
+        let fx = sl.ema_vx + (t_dx - sl.ema_vx) * a;
+        let fy = sl.ema_vy + (t_dy - sl.ema_vy) * a;
         sl.ema_vx = fx; sl.ema_vy = fy;
         sl.kalman_res_x += t_dx - fx; sl.kalman_res_y += t_dy - fy;
-        let drain = if norm_spd < 0.25 { 0.18 } else { 0.55 };
-        let rx = sl.kalman_res_x * drain; let ry = sl.kalman_res_y * drain;
+        let dr = if norm_spd < 0.25 { 0.16 } else { 0.55 };
+        let rx = sl.kalman_res_x * dr; let ry = sl.kalman_res_y * dr;
         sl.kalman_res_x -= rx; sl.kalman_res_y -= ry;
-        sl.accum_x += fx + rx; sl.accum_y += fy + ry;
+        t_dx = fx + rx; t_dy = fy + ry;
+    }
+
+    let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
+    // Smooth 1:1 mode ONLY when chunk == 0 (iOS or user sets Chunks = 0)
+    if chunk_val < 1.0 {
+        sl.accum_x += t_dx; sl.accum_y += t_dy;
         let sx = sl.accum_x.trunc() as i32; let sy = sl.accum_y.trunc() as i32;
         sl.accum_x -= sx as f32; sl.accum_y -= sy as f32;
         if sx != 0 || sy != 0 {
@@ -107,59 +132,50 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // Post-flick stop window (Резкая / Свой with settle_ms): locks crosshair on head
-    if sl.brake_until_ms > now_ms && norm_spd < 1.35 {
-        t_dx *= 0.18; t_dy *= 0.18;
-    }
-    // Dead-still tap lock for Резкая & Ультра (zero crosshair float while tapping)
-    if (pid == 1 || pid == 5) && norm_spd < 0.14 && raw_mag < (short_span * 0.0028) {
-        return dec;
-    }
-    // ROG Phone micro-aim boost on slow fine tracking
-    if pid == 4 && norm_spd < 0.45 {
-        t_dx *= 1.16; t_dy *= 1.16;
-    }
+    // === TRUE CHARGE-ACCUMULATOR TELEPORT CHUNKS (chunk 1..60) ===
+    // Holds crosshair while charging impulse, then fires ENTIRE chunk in 1 frame
+    // either at full charge OR immediately on post-flick deceleration / finger lift!
+    sl.accum_x += t_dx;
+    sl.accum_y += t_dy;
+    if norm_spd > sl.boost_ema { sl.boost_ema = norm_spd; }
 
-    sl.accum_x += t_dx; sl.accum_y += t_dy;
-    let chunk_norm = clamp_f((chunk_val - 10.0) / 50.0, 0.0, 1.0);
-    let phase_norm = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
+    let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
+    let max_safe = short_span * 0.28;
+    let step_h = short_span * (0.018 + cn * 0.165); // 2% .. 18.3% short_span (Unity-safe!)
 
-    // Per-preset physics: (min_step, span_step, max_step, flick_th, flick_boost, v_rail, v_recoil_k, stop_ms)
-    let (s_min, s_add, max_s, f_th, f_boost, v_rail, v_rec, stop_ms): (f32, f32, f32, f32, f32, f32, f32, i64) = match pid {
-        4 => (0.09, 0.10, 0.28, 2.00, 1.60 + phase_norm * 0.45, 0.52, 0.30, 0),   // ROG Phone
-        1 => (0.15, 0.15, 0.40, 2.15, 2.05 + phase_norm * 0.70, 0.28, 0.28, 16),  // Резкая
-        5 => (0.22, 0.24, 0.54, 1.90, 2.35 + phase_norm * 0.85, 0.30, 0.28, 10),  // Ультра
-        _ => (0.06, 0.38, 0.50, 2.20 - phase_norm * 0.45, 1.25 + phase_norm * 1.45, 0.38, 0.30, cfg.settle_ms as i64),
-    };
-
-    let max_step = short_span * max_s;
-    let step_h = (short_span * (s_min + chunk_norm * s_add + phase_norm * 0.04)).min(max_step);
     let (acc_h, acc_v) = if swapped { (sl.accum_y, sl.accum_x) } else { (sl.accum_x, sl.accum_y) };
-    let pure_vert = acc_v.abs() > (acc_h.abs() * 1.40);
-    let req_step = if pure_vert { step_h * v_rec } else { step_h };
-    let accum_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
+    let pure_vert = cfg.recoil_grip && acc_v.abs() > (acc_h.abs() * 1.35);
+    let req_step = if pure_vert { step_h * 0.20 } else { step_h };
+    let accum_mag = sl.accum_x.hypot(sl.accum_y);
 
-    let flick_trig = short_span * (0.055 + chunk_norm * 0.025);
-    let flick_ready = !sl.moved_once || sl.last_emit_ms == 0 || (now_ms - sl.last_emit_ms) >= 52;
-    let is_flick = !pure_vert && flick_ready && norm_spd >= f_th && accum_mag >= flick_trig;
-
-    if !is_flick && accum_mag < req_step { return dec; }
+    let flick_end = !pure_vert && sl.boost_ema >= 1.35 && norm_spd < (sl.boost_ema * 0.45) && accum_mag >= (req_step * 0.28);
+    if accum_mag < req_step && !flick_end { return dec; }
 
     let (mut ex, mut ey) = (sl.accum_x, sl.accum_y);
-    if is_flick && accum_mag > 1e-4 {
-        let tgt = (accum_mag * f_boost).max(step_h * 0.92).min(max_step);
-        let k = tgt / accum_mag; ex *= k; ey *= k;
-        if stop_ms > 0 { sl.brake_until_ms = now_ms + stop_ms; }
-    } else if accum_mag > max_step && accum_mag > 1e-4 {
-        let k = max_step / accum_mag; ex *= k; ey *= k;
+
+    // Flick punch multiplier from PhaseLead + Predict sliders
+    if !pure_vert && sl.boost_ema >= 1.25 && accum_mag > 1e-4 {
+        let punch = 1.0 + clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0) * 0.58 + clamp_f(cfg.predict_gain, 0.0, 1.0) * 0.42;
+        let tgt = (accum_mag * punch).min(max_safe);
+        let k = tgt / accum_mag;
+        ex *= k; ey *= k;
+    } else if accum_mag > max_safe && accum_mag > 1e-4 {
+        let k = max_safe / accum_mag; ex *= k; ey *= k;
     }
 
-    if !pure_vert && acc_h.abs() > (acc_v.abs() * 2.3) {
-        if swapped { ex *= v_rail; } else { ey *= v_rail; }
+    // Head-level horizontal rail driven by SnapDeg + Straighten sliders
+    if !pure_vert && (cfg.snap_deg > 0.5 || cfg.straighten_gain > 0.01) && acc_h.abs() > 1.0 {
+        let cone = (cfg.snap_deg.clamp(1.0, 20.0)).to_radians().tan();
+        if (acc_v.abs() / acc_h.abs()) <= cone.max(0.18) {
+            let keep = 1.0 - clamp_f(cfg.axis_lock_factor + cfg.straighten_gain * 0.80, 0.0, 0.85);
+            if swapped { ex *= keep; } else { ey *= keep; }
+        }
     }
 
     let sx = ex.round() as i32; let sy = ey.round() as i32;
-    sl.accum_x = 0.0; sl.accum_y = 0.0;
+    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0;
+    if cfg.settle_ms > 0 { sl.brake_until_ms = now_ms + cfg.settle_ms; }
+
     if sx != 0 || sy != 0 {
         sl.moved_once = true; sl.last_emit_ms = now_ms;
         dec.should_emit = true; dec.step_x = sx; dec.step_y = sy;
@@ -169,8 +185,18 @@ pub fn process_razor_delta(
 }
 
 #[inline]
-pub fn settle_exact_remainder(sl: &mut SlotState, _dev: &TouchDevice, _strict_1x: bool, _now_ms: i64) -> Option<(i32, i32)> {
+pub fn settle_exact_remainder(sl: &mut SlotState, dev: &TouchDevice, _strict_1x: bool, now_ms: i64) -> Option<(i32, i32)> {
     let _ = drain_kalman_residual(sl);
-    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.ema_vx = 0.0; sl.ema_vy = 0.0;
-    None
+    let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(480) as f32;
+    let mag = sl.accum_x.hypot(sl.accum_y);
+    let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 65;
+    let (ax, ay) = (sl.accum_x, sl.accum_y);
+    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.ema_vx = 0.0; sl.ema_vy = 0.0;
+    // Release remaining charged flick impulse right on finger lift!
+    if !recent || mag < (short_span * 0.010) { return None; }
+    let cap = short_span * 0.28;
+    let k = if mag > cap { cap / mag } else { 1.0 };
+    let nx = clamp_i(sl.virt_x + (ax * k).round() as i32, dev.min_x + 1, dev.max_x - 1);
+    let ny = clamp_i(sl.virt_y + (ay * k).round() as i32, dev.min_y + 1, dev.max_y - 1);
+    if nx != sl.virt_x || ny != sl.virt_y { Some((nx, ny)) } else { None }
 }

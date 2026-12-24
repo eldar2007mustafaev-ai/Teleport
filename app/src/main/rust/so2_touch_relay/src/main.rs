@@ -174,9 +174,9 @@ fn spawn_display_and_game_monitor() {
                 // v296: Fast rotation query with dumpsys input SurfaceOrientation fallback (MIUI/Android 12 reliable!)
                 let need_focus = G_GAME_AWARE_ENABLED.load(Ordering::Relaxed);
                 let mon_cmd = if need_focus {
-                    r#"R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi; dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp'"#
+                    r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi; dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp'"#
                 } else {
-                    r#"R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi"#
+                    r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -n "$R" ]; then echo "$R"; else dumpsys display 2>/dev/null | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='; fi"#
                 };
                 let out = Command::new("sh")
                     .args(["-c", mon_cmd])
@@ -617,7 +617,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // Zero-stop chunk flush (works even while left thumb strafes on joystick!)
-                    let chunk_flush_ms: i64 = if cfg.chunk_px >= 10.0 { 999_999 } else { 25 };
+                    let chunk_flush_ms: i64 = if cfg.chunk_px >= 1.0 { 999_999 } else { 25 };
                     if sl.last_hw_move_ms > 0
                         && (now_ms - sl.last_hw_move_ms) >= chunk_flush_ms
                         && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
@@ -1195,7 +1195,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.is_palm = false;
                             let in_aim = !sl.is_palm && {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                is_land && u >= 0.40
+                                (!is_land || u >= 0.30)
                             };
                             // v255: Every finger in the active right half (landscape) / full screen (portrait) gets DSP cleanly!
                             // Static fire/scope/crouch buttons never generate MOVE drift, so camera finger is NEVER blocked by claw holds!
@@ -1236,7 +1236,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_ms = now_ms;
                             sl.is_aim_slot = {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                is_land && u >= 0.40
+                                (!is_land || u >= 0.30)
                             };
                             sl.has_down = true;
                             sl.last_emit_ms = now_ms;

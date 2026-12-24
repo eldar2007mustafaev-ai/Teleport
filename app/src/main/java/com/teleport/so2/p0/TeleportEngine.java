@@ -797,9 +797,9 @@ public class TeleportEngine {
             fsGainYPct = Math.max(70, Math.min(150, up.getInt(prefix + StrVault.d(42751, new byte[]{-98,73,18,82,-2}), 100)));
             fsChunkPx = Math.max(0, Math.min(60, up.getInt(prefix + StrVault.m(1126994831, new byte[]{118,121,-123,-77,-102}), 9)));
             fsPredictDeci = Math.max(0, Math.min(50, up.getInt(prefix + StrVault.k(1292476610, 90379859, new byte[]{69,40,-66,-27,3,108,109}), 2) * 10));
-            fsInertiaPct = Math.max(0, Math.min(25, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
+            fsInertiaPct = Math.max(0, Math.min(60, up.getInt(prefix + StrVault.m(1080103979, new byte[]{-29,99,109,91,66,86,79}), 0)));
             fsPhaseLeadPct = Math.max(0, Math.min(400, up.getInt(prefix + StrVault.k(1276294510, 971497109, new byte[]{-127,-10,44,-112,114,81,-49,55,-45}), 115)));
-            fsMicroBoostPct = Math.max(0, Math.min(36, up.getInt(prefix + StrVault.d(49307, new byte[]{61,38,-28,67,40,-115,16,-106,-119,-20}), 18)));
+            fsMicroBoostPct = Math.max(0, Math.min(60, up.getInt(prefix + StrVault.d(49307, new byte[]{61,38,-28,67,40,-115,16,-106,-119,-20}), 18)));
             fsSettleMs = Math.max(0, Math.min(35, up.getInt(prefix + StrVault.x(40476, new byte[]{-49,36,-115,-36}, new byte[]{13,-18,-83,-73}), 0)));
             fsSettleDampPct = Math.max(0, Math.min(90, up.getInt(prefix + StrVault.d(5675, new byte[]{38,-126,-23,8,107,-92,-12,46,58,-43,71}), 24)));
             fsDzCenti = Math.max(0, Math.min(400, up.getInt(prefix + StrVault.d(57542, new byte[]{89,11}), 0)));
@@ -822,61 +822,62 @@ public class TeleportEngine {
         // profile changes so settings from a previous profile cannot leak across.
         hydrateSavedUiProfileTuningIfNeeded(p);
 
-        // 1 · РЕЗКАЯ (тапы + флики + горизонтальная рельса + стоп после флика)
+        // 1 · РЕЗКАЯ (0% плавности, чёткие куски 38, рельса в голову, стоп на тапах)
         final int devHz = getMaxSupportedFpsTier();
         int presetIdNum = 1;
-        float gain = 1.05f, gainX = 1.06f, gainY = 0.96f;
-        float predictFrames = 2.0f, chunkPx = 38.0f, inertiaComp = 0.0f;
-        int linearMode = 1, anchorLock = 0;
+        float gain = 1.06f, gainX = 1.08f, gainY = 0.96f;
+        float predictFrames = 2.0f, chunkPx = 38.0f, inertiaComp = 0.16f;
+        int linearMode = 1, anchorLock = 1;
         float dz = 0.00f, noiseZonePx = 0.00f, predictGain = 0.44f;
-        int settleMs = 16; float settleDamp = 0.72f;
-        float snapDeg = 7.0f, snapRPx = 1.35f, snapCapPx = 3.20f;
+        int settleMs = 10; float settleDamp = 0.00f;
+        float snapDeg = 8.0f, snapRPx = 1.35f, snapCapPx = 3.20f;
         float chunkSpdPxS = (devHz >= 140) ? 1450.0f : ((devHz >= 115) ? 1550.0f : 1680.0f);
-        float straightenGain = 0.36f, kdecGain = 0.10f;
-        float tremorThPx = 0.85f; int tremorHoldMs = 18; float tremorDamp = 0.64f, microBoostGain = 0.14f;
+        float straightenGain = 0.42f, kdecGain = 0.00f;
+        float tremorThPx = 0.00f; int tremorHoldMs = 0; float tremorDamp = 0.00f, microBoostGain = 0.14f;
         float axisLock = 0.34f, axisCone = 0.28f;
         int phaseLeadJerk = 1; float phaseGain = 2.80f;
-        int reboundMs = 16; float reboundPx = 2.2f; int recoilGripFlag = 1;
+        int reboundMs = 10; float reboundPx = 2.0f; int recoilGripFlag = 1;
         int chunkDiv = 68, maxHoldMs = 1, tapLockMs = 0; float tapLockPx = 0.0f;
         int gameAwareFlag = 0, adaptiveDzFlag = 0, axisRampFlag = 1;
         float kalmanStrength = 0.00f, antiDriftPx = 0.0f; int medianFilterFlag = 0;
         float quantPx = 0.0f; int crispChunkMode = 1, virtualIdleLiftMs = 0, aimZoneMode = 1;
 
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
-            // 5 · УЛЬТРА (максимальные куски + 1-кадровый телепорт на флике)
+            // 5 · УЛЬТРА (0% плавности, максимальные куски 56 + мощный выброс на флике)
             presetIdNum = 5;
-            gain = 1.08f; gainX = 1.10f; gainY = 0.98f;
-            chunkPx = 56.0f; phaseGain = 3.80f; phaseLeadJerk = 1;
-            predictFrames = 3.0f; predictGain = 0.66f; settleMs = 10; settleDamp = 0.55f;
-            snapDeg = 8.0f; straightenGain = 0.40f; axisLock = 0.36f;
-            tremorThPx = 0.70f; tremorDamp = 0.50f; microBoostGain = 0.18f;
-            reboundMs = 10; reboundPx = 2.4f; recoilGripFlag = 1; crispChunkMode = 1;
+            gain = 1.10f; gainX = 1.12f; gainY = 0.98f;
+            chunkPx = 56.0f; phaseGain = 3.60f; phaseLeadJerk = 1;
+            predictFrames = 3.0f; predictGain = 0.66f; inertiaComp = 0.24f;
+            settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
+            snapDeg = 6.0f; straightenGain = 0.34f; axisLock = 0.26f;
+            microBoostGain = 0.16f; anchorLock = 1; recoilGripFlag = 1;
         } else if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) {
-            // 6 · СВОЙ (полностью управляется ползунками)
+            // 6 · СВОЙ (чистая база под ручные ползунки, 0% плавности)
             presetIdNum = 6;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 32.0f; phaseGain = 2.00f; phaseLeadJerk = 1;
-            predictFrames = 2.0f; predictGain = 0.44f; settleMs = 12; settleDamp = 0.48f;
-            snapDeg = 4.0f; straightenGain = 0.22f; axisLock = 0.20f;
-            reboundMs = 12; recoilGripFlag = 1; crispChunkMode = 1;
+            chunkPx = 30.0f; phaseGain = 2.00f; phaseLeadJerk = 1;
+            predictFrames = 2.0f; predictGain = 0.44f; inertiaComp = 0.10f;
+            settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
+            snapDeg = 4.0f; straightenGain = 0.20f; axisLock = 0.18f;
+            microBoostGain = 0.10f; anchorLock = 0; recoilGripFlag = 1;
         } else if (StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(p)) {
-            // 3 · iOS (чистая плавная 1:1 без кусков и рывков)
+            // 3 · iOS (единственный плавный 1:1 конфиг, чанки = 0)
             presetIdNum = 3;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 4.0f; phaseGain = 0.00f; phaseLeadJerk = 0;
-            predictFrames = 0.0f; predictGain = 0.00f; settleMs = 0; settleDamp = 0.35f;
-            snapDeg = 2.0f; straightenGain = 0.14f; axisLock = 0.10f;
-            tremorThPx = 0.90f; tremorDamp = 0.58f; microBoostGain = 0.00f;
-            reboundMs = 0; recoilGripFlag = 1; kalmanStrength = 0.34f; crispChunkMode = 0;
+            chunkPx = 0.0f; phaseGain = 0.00f; phaseLeadJerk = 0;
+            predictFrames = 0.0f; predictGain = 0.00f; inertiaComp = 0.00f;
+            settleMs = 0; settleDamp = 0.40f; kalmanStrength = 0.36f; tremorDamp = 0.42f;
+            snapDeg = 0.0f; straightenGain = 0.00f; axisLock = 0.00f;
+            microBoostGain = 0.00f; anchorLock = 0; recoilGripFlag = 1; crispChunkMode = 0;
         } else if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) {
-            // 4 · ROG PHONE (мгновенный киберспорт-отклик + микро-аим + короткие быстрые куски)
+            // 4 · ROG PHONE (0% плавности, короткие быстрые куски 18 + микро-аим)
             presetIdNum = 4;
-            gain = 1.04f; gainX = 1.05f; gainY = 1.02f;
-            chunkPx = 22.0f; phaseGain = 2.20f; phaseLeadJerk = 1;
-            predictFrames = 2.0f; predictGain = 0.46f; settleMs = 6; settleDamp = 0.45f;
-            snapDeg = 5.0f; straightenGain = 0.28f; axisLock = 0.24f;
-            tremorThPx = 0.65f; tremorDamp = 0.48f; microBoostGain = 0.30f;
-            reboundMs = 6; reboundPx = 1.6f; recoilGripFlag = 1; crispChunkMode = 1;
+            gain = 1.05f; gainX = 1.06f; gainY = 1.02f;
+            chunkPx = 18.0f; phaseGain = 2.00f; phaseLeadJerk = 1;
+            predictFrames = 2.0f; predictGain = 0.44f; inertiaComp = 0.18f;
+            settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
+            snapDeg = 4.0f; straightenGain = 0.22f; axisLock = 0.18f;
+            microBoostGain = 0.28f; anchorLock = 0; recoilGripFlag = 1;
         }
 
         if (hasFixsensLiveTuning) {
@@ -884,10 +885,10 @@ public class TeleportEngine {
             gainX = fsGainXPct / 100.0f;
             gainY = fsGainYPct / 100.0f;
             predictFrames = fsPredictDeci / 10.0f;
-            predictGain = Math.min(0.90f, predictFrames * 0.22f);
-            inertiaComp = fsInertiaPct / 100.0f;
+            predictGain = Math.min(0.95f, predictFrames * 0.20f);
+            inertiaComp = Math.min(0.60f, fsInertiaPct / 100.0f);
             if (fsPhaseLeadPct >= 0) { phaseGain = fsPhaseLeadPct / 100.0f; phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0; }
-            if (fsMicroBoostPct >= 0 && fsTremorMicro) microBoostGain = fsMicroBoostPct / 100.0f;
+            if (fsMicroBoostPct >= 0) microBoostGain = Math.min(0.60f, fsMicroBoostPct / 100.0f);
             chunkPx = (float) fsChunkPx;
             dz = fsDzCenti / 100.0f;
             noiseZonePx = fsNzCenti / 100.0f;
@@ -897,14 +898,13 @@ public class TeleportEngine {
             if (fsSettleDampPct >= 0) {
                 float tf = fsSettleDampPct / 100.0f;
                 settleDamp = (settleMs > 0) ? tf : 0.0f;
-                tremorThPx = (fsTremorMicro && tf > 0.01f) ? (1.10f + tf * 2.0f) : 0.0f;
-                tremorDamp = (fsTremorMicro && tf > 0.01f) ? Math.min(0.80f, tf * 0.85f) : 0.0f;
-                kalmanStrength = (fsTremorMicro && tf > 0.06f) ? Math.min(0.55f, (tf - 0.06f) * 0.65f) : 0.0f;
+                tremorDamp = (tf > 0.01f) ? Math.min(0.85f, tf * 0.90f) : 0.0f;
+                kalmanStrength = (tf > 0.01f) ? Math.min(0.75f, tf * 0.78f) : 0.0f;
             }
             anchorLock = fsAnchorLock ? 1 : 0;
             linearMode = fsLinearMode ? 1 : 0;
             recoilGripFlag = fsRecoilGrip ? 1 : 0;
-            axisLock = (snapDeg <= 0.1f) ? 0.0f : Math.min(0.42f, (snapDeg / 15.0f) * 0.42f);
+            axisLock = (snapDeg <= 0.1f) ? 0.0f : Math.min(0.45f, (snapDeg / 15.0f) * 0.45f);
             axisRampFlag = (snapDeg <= 0.1f) ? 0 : 1;
         }
 
