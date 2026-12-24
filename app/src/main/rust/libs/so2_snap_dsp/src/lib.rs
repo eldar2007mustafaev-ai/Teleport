@@ -26,15 +26,28 @@ pub fn shape_axis_and_deadzone(
 pub fn process_razor_delta(
     sl: &mut SlotState, dev: &TouchDevice, cfg: &RelayTuningConfig,
     raw_dx: i32, raw_dy: i32, now_ms: i64, sample_us: i64,
-    _hw_interval_ms: f32, _razor_chunk_px: f32, surface_rot: u8,
+    hw_interval_ms: f32, _razor_chunk_px: f32, surface_rot: u8,
 ) -> SnapDecision {
     let mut dec = SnapDecision::default();
     if raw_dx == 0 && raw_dy == 0 { return dec; }
 
-    let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(480) as f32;
-    let raw_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
+    let sp_x = (dev.max_x - dev.min_x).max(480) as f32;
+    let sp_y = (dev.max_y - dev.min_y).max(480) as f32;
+    let short_span = sp_x.min(sp_y);
+    let long_span = sp_x.max(sp_y);
+    let max_safe_step = (long_span * 0.38).min(short_span * 0.72);
 
-    if cfg.spike_filter && raw_mag > (short_span / 2.2) && sl.last_speed < (raw_mag * 0.22) {
+    let raw_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
+    let default_dt = clamp_f(hw_interval_ms * 1e-3_f32, 0.002, 0.017);
+    let dt_sec = if sl.moved_once && sl.last_hw_move_us > 0 && sample_us > sl.last_hw_move_us {
+        let dus = sample_us - sl.last_hw_move_us;
+        if (400..=250_000).contains(&dus) {
+            clamp_f((dus as f32) * 1e-6_f32, 0.0015, 0.025)
+        } else { default_dt }
+    } else { default_dt };
+    let norm_spd = (raw_mag / short_span) / dt_sec;
+
+    if cfg.spike_filter && raw_mag > (short_span / 2.0) && sl.last_speed < (raw_mag * 0.22) {
         dec.blocked_spike = true;
         return dec;
     }
@@ -51,7 +64,6 @@ pub fn process_razor_delta(
     let is_rev = sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5
         && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.20;
 
-    // Strict 1:1 linear base (zero speed acceleration)
     let swapped = (surface_rot & 1) == 1;
     let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.50);
     let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.50);
@@ -64,6 +76,7 @@ pub fn process_razor_delta(
     if is_rev {
         if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
         if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
+        sl.last_emit_ms = 0;
     }
 
     sl.accum_x += t_dx;
@@ -72,6 +85,7 @@ pub fn process_razor_delta(
     sl.last_hw_move_us = sample_us;
     sl.prev_speed = sl.last_speed;
     sl.last_speed = raw_mag;
+    sl.last_spd_s = norm_spd;
     sl.last_dx = raw_dx as f32;
     sl.last_dy = raw_dy as f32;
     breathe_contact_aux(sl, dev, now_ms);
@@ -91,24 +105,45 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // MEGA QUANTIZED TELEPORT CHUNKS (0.08 .. 0.48 * short_span -> ~3-4.5 tiles at high/max!)
+    // BUFFED TELEPORT CHUNKS (0.12 .. 0.64 * short_span) + INSTANT FLICK SNAP
     let chunk_norm = clamp_f((chunk_val - 10.0) / 50.0, 0.0, 1.0);
     let phase_norm = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
-    let step_h = short_span * (0.08 + chunk_norm * 0.28 + phase_norm * 0.12);
+    let step_h = (short_span * (0.12 + chunk_norm * 0.36 + phase_norm * 0.16)).min(max_safe_step);
 
     let (acc_h, acc_v) = if swapped { (sl.accum_y, sl.accum_x) } else { (sl.accum_x, sl.accum_y) };
     let pure_vertical = acc_v.abs() > (acc_h.abs() * 1.55);
-    let req_step = if pure_vertical { step_h * 0.35 } else { step_h };
+    let req_step = if pure_vertical { step_h * 0.32 } else { step_h };
 
     let accum_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
-    if accum_mag < req_step {
+
+    // Instant flick snap: fires within 1-2 frames on fast thumb whip
+    let flick_th = 2.6 - phase_norm * 0.9;
+    let flick_trigger = short_span * (0.045 + chunk_norm * 0.025);
+    let flick_ready = !sl.moved_once || sl.last_emit_ms == 0 || (now_ms - sl.last_emit_ms) >= 35;
+    let is_instant_flick = !pure_vertical && flick_ready && norm_spd >= flick_th && accum_mag >= flick_trigger;
+
+    if !is_instant_flick && accum_mag < req_step {
         return dec;
     }
 
-    // Keep fast horizontal teleport flat on head level
     let (mut emit_x, mut emit_y) = (sl.accum_x, sl.accum_y);
-    if !pure_vertical && acc_h.abs() > (acc_v.abs() * 3.0) {
-        if swapped { emit_x *= 0.50; } else { emit_y *= 0.50; }
+
+    if is_instant_flick && accum_mag > 1e-4 {
+        let flick_boost = 1.65 + phase_norm * 1.15 + chunk_norm * 0.60;
+        let target_mag = (accum_mag * flick_boost).max(step_h * 0.65).min(max_safe_step);
+        let scale = target_mag / accum_mag;
+        emit_x *= scale;
+        emit_y *= scale;
+    } else if accum_mag > max_safe_step && accum_mag > 1e-4 {
+        let scale = max_safe_step / accum_mag;
+        emit_x *= scale;
+        emit_y *= scale;
+    }
+
+    // Head-level horizontal rail on fast flicks & chunks
+    if !pure_vertical && acc_h.abs() > (acc_v.abs() * 2.6) {
+        let v_keep = if is_instant_flick { 0.38 } else { 0.50 };
+        if swapped { emit_x *= v_keep; } else { emit_y *= v_keep; }
     }
 
     let sx = emit_x.round() as i32;

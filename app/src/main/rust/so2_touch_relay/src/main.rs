@@ -1207,7 +1207,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                     || (dec.step_x < 0 && target_x <= dev.min_x + mg_x)
                                     || (dec.step_y > 0 && target_y >= dev.max_y - mg_y)
                                     || (dec.step_y < 0 && target_y <= dev.min_y + mg_y);
-                                if hit_wall && (now_ms - sl.down_ms) >= 18 {
+                                if hit_wall && (now_ms - sl.down_ms) >= 6 {
                                     let mid_y = dev.min_y + sp_y / 2;
                                     let re_x = if dec.step_x > 0 { dev.min_x + sp_x / 5 } else if dec.step_x < 0 { dev.max_x - sp_x / 5 } else { clamp_i(sl.down_x, dev.min_x + sp_x / 5, dev.max_x - sp_x / 5) };
                                     let re_y = if (cur_rot & 1) == 1 {
