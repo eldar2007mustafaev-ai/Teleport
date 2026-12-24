@@ -528,7 +528,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
             let cur_rot = G_SURFACE_ROT.load(Ordering::Relaxed);
             let game_active = !cfg.game_aware || G_GAME_ACTIVE.load(Ordering::Relaxed);
-            let effective_razor = is_razor_mode && game_active;
+            let effective_razor = is_razor_mode;
 
             // CRITICAL LONG-SWIPE FIX: Defer disk I/O & ELF integrity hashing until fingers are lifted!
             // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!
@@ -1028,14 +1028,10 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.tap_lock_broken = cfg.tap_lock_ms <= 0;
                             // v122 Zero-Lockout Touch Guarantee: NEVER swallow finger movement via palm cache!
                             sl.is_palm = false;
-                            let in_aim = !sl.is_palm && is_point_in_aim_zone(
-                                sl.real_x,
-                                sl.real_y,
-                                &dev,
-                                cur_rot,
-                                cfg.aim_zone_split,
-                                cfg.aim_zone_mode,
-                            );
+                            let in_aim = !sl.is_palm && {
+                                let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
+                                !is_land || u >= 0.35
+                            };
                             // v255: Every finger in the active right half (landscape) / full screen (portrait) gets DSP cleanly!
                             // Static fire/scope/crouch buttons never generate MOVE drift, so camera finger is NEVER blocked by claw holds!
                             if in_aim {
@@ -1073,14 +1069,10 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_x = sl.real_x;
                             sl.down_y = sl.real_y;
                             sl.down_ms = now_ms;
-                            sl.is_aim_slot = is_point_in_aim_zone(
-                                sl.real_x,
-                                sl.real_y,
-                                &dev,
-                                cur_rot,
-                                cfg.aim_zone_split,
-                                cfg.aim_zone_mode,
-                            );
+                            sl.is_aim_slot = {
+                                let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
+                                !is_land || u >= 0.35
+                            };
                             sl.has_down = true;
                             sl.last_emit_ms = now_ms;
                             ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);

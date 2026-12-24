@@ -1345,12 +1345,12 @@ class NativeTeleportUi(
             savePersistedStr(StrVault.k(2024331729, 51533308, byteArrayOf(50,39,-88,-33,102,-22,4,87,98,57,61,-67,89,121,56,83)), blurryGfxRenderScale.toString())
             prefs.edit().putBoolean(StrVault.x(12394, byteArrayOf(-110,9,-104,121,-37,-100,-6,64,84,-63), byteArrayOf(-25,53,39,-80,-4,-7,-58,62,116,-51,83)), true).apply()
         }
-        if (!prefs.getBoolean("tp_teleport_v319_migrated", false)) {
+        if (!prefs.getBoolean("tp_teleport_v324_migrated", false)) {
             for (pid in injectProfileIds) {
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
-            savePersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 200)
-            prefs.edit().putBoolean("tp_teleport_v319_migrated", true).apply()
+            savePersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 100)
+            prefs.edit().putBoolean("tp_teleport_v324_migrated", true).apply()
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
@@ -3071,8 +3071,8 @@ class NativeTeleportUi(
                     sy.animateToFinalPosition(restThumbScale)
                 }
                 SpringAnimation(thumb, DynamicAnimation.TRANSLATION_X, tx).apply {
-                    spring.stiffness = 460f
-                    spring.dampingRatio = 0.84f
+                    spring.stiffness = 340f
+                    spring.dampingRatio = 0.82f
                     addEndListener { _, _, _, _ ->
                         sx.animateToFinalPosition(restThumbScale)
                         sy.animateToFinalPosition(restThumbScale)
@@ -6140,9 +6140,61 @@ class NativeTeleportUi(
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         wrap.addView(createSecondaryButton(StrVault.d(35079, byteArrayOf(-125,6,-123,-31,69,-18,10,-3,-11,-21,68,55,85,-88,-44,-28,111,13,-78,40,8,-104,112,37,76,77,2,-81,65,-126,95,-92,-26,-9,93,115,-110,-8,45,44,-24,-63,-107,80,-14,115))) { bridge.openSupportTelegram() })
 
-        val sv = SpringOverscrollScrollView(activity).apply { isVerticalScrollBarEnabled = false }
-        sv.addView(wrap, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        val sv = SpringOverscrollScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            clipToPadding = false
+        }
+        val authContainer = FrameLayout(activity)
+        val wrapLp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        authContainer.addView(wrap, wrapLp)
+        sv.addView(authContainer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         overlay.addView(sv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val liftAuthAboveIme = { imeH: Int ->
+            val open = imeH > dp(80)
+            val targetPad = if (open) imeH + dp(20) else 0
+            val targetGrav = if (open) Gravity.TOP else Gravity.CENTER
+            if (wrapLp.gravity != targetGrav) {
+                wrapLp.gravity = targetGrav
+                wrap.layoutParams = wrapLp
+            }
+            if (sv.paddingBottom != targetPad) {
+                sv.setPadding(0, 0, 0, targetPad)
+            }
+            sv.post {
+                if (open) {
+                    val visH = (sv.height - targetPad).coerceAtLeast(dp(140))
+                    val targetY = (wrap.top + card.bottom - visH + dp(20)).coerceAtLeast(0)
+                    sv.smoothScrollTo(0, targetY)
+                } else {
+                    sv.smoothScrollTo(0, 0)
+                }
+            }
+        }
+        overlay.setOnApplyWindowInsetsListener { v, insets ->
+            val imeH = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.ime()).bottom
+            } else {
+                val r = android.graphics.Rect()
+                v.getWindowVisibleDisplayFrame(r)
+                (v.rootView.height - r.bottom).coerceAtLeast(0)
+            }
+            liftAuthAboveIme(imeH)
+            insets
+        }
+        val authFocusLift = View.OnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                sv.postDelayed({
+                    val r = android.graphics.Rect()
+                    overlay.getWindowVisibleDisplayFrame(r)
+                    val imeH = (overlay.rootView.height - r.bottom).coerceAtLeast(0)
+                    liftAuthAboveIme(if (imeH > dp(80)) imeH else (overlay.rootView.height * 0.36f).toInt())
+                }, 140L)
+            }
+        }
+        nickInput.onFocusChangeListener = authFocusLift
+        keyInput.onFocusChangeListener = authFocusLift
         return overlay
     }
 
@@ -11892,7 +11944,7 @@ class NativeTeleportUi(
         ov.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         runImmuneTween(
             key = ov,
-            durationMs = 220L,
+            durationMs = 260L,
             interpolator = IosSpringPhysics.iosEaseOutFast(),
             onUpdate = { p -> ov.alpha = p },
             onEnd = { ov.alpha = 1f; ov.setLayerType(View.LAYER_TYPE_NONE, null) }
@@ -12191,7 +12243,7 @@ class NativeTeleportUi(
         tv.scaleY = 0.92f
         runImmuneTween(
             key = tv,
-            durationMs = 220L,
+            durationMs = 260L,
             interpolator = IosSpringPhysics.iosEaseOutFast(),
             onUpdate = { p ->
                 tv.alpha = p

@@ -165,7 +165,7 @@ public class Il0O extends Activity {
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.parseColor(StrVault.d(49432, new byte[]{-38,114,-58,-104,-116,127,44}))));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         applySafeOrientation();
-        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         // Let Android select the refresh rate dynamically. Forcing the panel maximum
         // can increase heat and power draw without improving this mostly static UI.

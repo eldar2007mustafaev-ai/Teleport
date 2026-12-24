@@ -34,13 +34,11 @@ pub fn process_razor_delta(
     let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(480) as f32;
     let raw_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
 
-    if cfg.spike_filter {
-        if raw_mag > (short_span / 2.6) && sl.last_speed < (raw_mag * 0.25) {
-            dec.blocked_spike = true; return dec;
-        }
+    if cfg.spike_filter && raw_mag > (short_span / 2.6) && sl.last_speed < (raw_mag * 0.25) {
+        dec.blocked_spike = true;
+        return dec;
     }
 
-    // Zero brakes, zero settle, zero inertia, zero debt
     sl.tap_lock_broken = true; sl.anchor_broken = true;
     sl.brake_until_ms = 0; sl.settle_until_ms = 0;
     sl.pending_hard_brake = false; sl.need_pause_brake = false;
@@ -53,7 +51,7 @@ pub fn process_razor_delta(
     let is_rev = sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5
         && (((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag)) < -0.20;
 
-    // Strict 1:1 linear distance (0% acceleration)
+    // 1:1 linear base (zero speed acceleration)
     let swapped = (surface_rot & 1) == 1;
     let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.50);
     let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.50);
@@ -63,7 +61,6 @@ pub fn process_razor_delta(
         ((raw_dx as f32) * gx, (raw_dy as f32) * gy)
     };
 
-    // Instant zero-stop reversal: clear opposite accumulated buffer
     if is_rev {
         if (t_dx * sl.accum_x) < 0.0 { sl.accum_x = 0.0; }
         if (t_dy * sl.accum_y) < 0.0 { sl.accum_y = 0.0; }
@@ -81,7 +78,7 @@ pub fn process_razor_delta(
 
     let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
 
-    // iOS Smooth (<10): immediate smooth 1:1 emit
+    // iOS Smooth (<10): immediate smooth 1:1
     if chunk_val < 10.0 {
         let sx = sl.accum_x.trunc() as i32;
         let sy = sl.accum_y.trunc() as i32;
@@ -94,13 +91,10 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // HARD HARDWARE-SCALED QUANTIZED TELEPORT CHUNKS:
-    // Uses true kernel short_span directly (immune to high-res/subpixel digitizer bugs).
-    // Holds dead-still until accumulated impulse hits `step` (up to 12% of screen short edge),
-    // then teleports the ENTIRE accumulated impulse in 1 single frame!
+    // TRUE QUANTIZED TELEPORT CHUNKS (calibrated to ~1.5-2 wall tiles at max)
     let chunk_norm = clamp_f((chunk_val - 10.0) / 50.0, 0.0, 1.0);
     let phase_norm = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
-    let step = short_span * (0.028 + chunk_norm * 0.068 + phase_norm * 0.024);
+    let step = short_span * (0.024 + chunk_norm * 0.036 + phase_norm * 0.015);
 
     let accum_mag = (sl.accum_x * sl.accum_x + sl.accum_y * sl.accum_y).sqrt();
     if accum_mag < step {

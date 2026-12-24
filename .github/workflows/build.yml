@@ -194,6 +194,7 @@ jobs:
           export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$NDK_BIN/i686-linux-android26-clang"
 
           pushd app/src/main/rust/so2_touch_relay
+          touch src/*.rs ../libs/*/src/*.rs
           for pair in \
             "aarch64-linux-android:arm64-v8a" \
             "armv7-linux-androideabi:armeabi-v7a" \
