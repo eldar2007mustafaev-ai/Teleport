@@ -1195,7 +1195,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.is_palm = false;
                             let in_aim = !sl.is_palm && {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                (!is_land || u >= 0.30)
+                                is_land && u >= 0.38
                             };
                             // v255: Every finger in the active right half (landscape) / full screen (portrait) gets DSP cleanly!
                             // Static fire/scope/crouch buttons never generate MOVE drift, so camera finger is NEVER blocked by claw holds!
@@ -1236,7 +1236,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_ms = now_ms;
                             sl.is_aim_slot = {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                (!is_land || u >= 0.30)
+                                is_land && u >= 0.38
                             };
                             sl.has_down = true;
                             sl.last_emit_ms = now_ms;

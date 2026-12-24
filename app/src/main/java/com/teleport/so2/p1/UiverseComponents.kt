@@ -352,10 +352,10 @@ class LiquidGlassRimDrawable(
     private val strong: Boolean = false
 ) : android.graphics.drawable.Drawable() {
     private val rect = android.graphics.RectF()
-    private val sheenRect = android.graphics.RectF()
+    private val glowRect = android.graphics.RectF()
     private val rimPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
-    private val sheenPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
-    private val innerGlowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+    private val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+    private val topHairPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
     private var rEff = radiusPx
 
     fun matches(r: Float, acc: Int, st: Boolean) = radiusPx == r && accentColor == acc && strong == st
@@ -364,41 +364,44 @@ class LiquidGlassRimDrawable(
         super.onBoundsChange(b)
         val w = b.width().toFloat(); val h = b.height().toFloat()
         if (w <= 2f || h <= 2f) return
-        val sw = if (strong) 2.2f else 1.55f
-        rimPaint.strokeWidth = sw; innerGlowPaint.strokeWidth = sw * 2.2f
+        val sw = if (strong) 1.75f else 1.15f
+        rimPaint.strokeWidth = sw
+        glowPaint.strokeWidth = if (strong) 5.5f else 2.6f
+        topHairPaint.strokeWidth = 1.2f
         val half = sw * 0.55f
         rect.set(b.left + half, b.top + half, b.right - half, b.bottom - half)
+        glowRect.set(b.left + 2.5f, b.top + 2.5f, b.right - 2.5f, b.bottom - 2.5f)
         rEff = radiusPx.coerceAtMost(kotlin.math.min(w, h) * 0.5f)
-        sheenRect.set(b.left + sw, b.top + sw, b.right - sw, b.top + (h * 0.44f).coerceAtLeast(18f))
 
-        val ar = android.graphics.Color.red(accentColor); val ag = android.graphics.Color.green(accentColor); val ab = android.graphics.Color.blue(accentColor)
-        val topSpec = android.graphics.Color.argb(if (strong) 185 else 135, (255 * 0.84f + ar * 0.16f).toInt(), (255 * 0.84f + ag * 0.16f).toInt(), (255 * 0.84f + ab * 0.16f).toInt())
-        val botSpec = android.graphics.Color.argb(if (strong) 120 else 86, (255 * 0.72f + ar * 0.28f).toInt(), (255 * 0.72f + ag * 0.28f).toInt(), (255 * 0.72f + ab * 0.28f).toInt())
+        val ar = android.graphics.Color.red(accentColor)
+        val ag = android.graphics.Color.green(accentColor)
+        val ab = android.graphics.Color.blue(accentColor)
+        val hi = android.graphics.Color.argb(if (strong) 215 else 118, (255 * 0.8f + ar * 0.2f).toInt(), (255 * 0.8f + ag * 0.2f).toInt(), (255 * 0.8f + ab * 0.2f).toInt())
+        val mid = android.graphics.Color.argb(if (strong) 55 else 26, 255, 255, 255)
+        val lo = android.graphics.Color.argb(if (strong) 140 else 72, ar, ag, ab)
 
         rimPaint.shader = android.graphics.LinearGradient(
             rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(topSpec, android.graphics.Color.argb(if (strong) 34 else 22, 255, 255, 255), android.graphics.Color.argb(14, 255, 255, 255), botSpec),
-            floatArrayOf(0f, 0.34f, 0.68f, 1f), android.graphics.Shader.TileMode.CLAMP
+            intArrayOf(hi, mid, android.graphics.Color.argb(18, 255, 255, 255), lo),
+            floatArrayOf(0f, 0.36f, 0.72f, 1f), android.graphics.Shader.TileMode.CLAMP
         )
-        innerGlowPaint.shader = android.graphics.LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(android.graphics.Color.argb(if (strong) 44 else 28, 255, 255, 255), android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(18, 0, 0, 0)),
-            floatArrayOf(0f, 0.35f, 1f), android.graphics.Shader.TileMode.CLAMP
-        )
-        sheenPaint.shader = android.graphics.LinearGradient(
-            sheenRect.left, sheenRect.top, sheenRect.left, sheenRect.bottom,
-            intArrayOf(android.graphics.Color.argb(if (strong) 40 else 26, 255, 255, 255), android.graphics.Color.argb(6, 255, 255, 255), android.graphics.Color.TRANSPARENT),
-            floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP
+        glowPaint.color = android.graphics.Color.argb(if (strong) 34 else 12, ar, ag, ab)
+        topHairPaint.shader = android.graphics.LinearGradient(
+            rect.left + rEff, rect.top, rect.right - rEff, rect.top,
+            intArrayOf(android.graphics.Color.TRANSPARENT, android.graphics.Color.argb(if (strong) 145 else 75, 255, 255, 255), android.graphics.Color.TRANSPARENT),
+            floatArrayOf(0f, 0.5f, 1f), android.graphics.Shader.TileMode.CLAMP
         )
     }
 
     override fun draw(c: android.graphics.Canvas) {
         if (rect.width() <= 1f || rect.height() <= 1f) return
-        c.drawRoundRect(sheenRect, rEff, rEff, sheenPaint)
-        c.drawRoundRect(rect, rEff, rEff, innerGlowPaint)
+        if (strong) c.drawRoundRect(glowRect, (rEff - 2f).coerceAtLeast(0f), (rEff - 2f).coerceAtLeast(0f), glowPaint)
         c.drawRoundRect(rect, rEff, rEff, rimPaint)
+        if (rect.width() > rEff * 2.4f) {
+            c.drawLine(rect.left + rEff, rect.top + 0.8f, rect.right - rEff, rect.top + 0.8f, topHairPaint)
+        }
     }
-    override fun setAlpha(a: Int) { rimPaint.alpha = a; sheenPaint.alpha = a }
+    override fun setAlpha(a: Int) { rimPaint.alpha = a; glowPaint.alpha = a }
     override fun setColorFilter(cf: android.graphics.ColorFilter?) { rimPaint.colorFilter = cf }
     @Deprecated("Deprecated in Java") override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
 }

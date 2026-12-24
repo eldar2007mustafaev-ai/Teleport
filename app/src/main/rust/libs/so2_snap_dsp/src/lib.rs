@@ -141,14 +141,14 @@ pub fn process_razor_delta(
 
     let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
     let max_safe = short_span * 0.28;
-    let step_h = short_span * (0.018 + cn * 0.165); // 2% .. 18.3% short_span (Unity-safe!)
+    let step_h = short_span * (0.025 + cn * 0.145); // 2.5% .. 17% short_span (crisp discrete chunks!)
 
     let (acc_h, acc_v) = if swapped { (sl.accum_y, sl.accum_x) } else { (sl.accum_x, sl.accum_y) };
     let pure_vert = cfg.recoil_grip && acc_v.abs() > (acc_h.abs() * 1.35);
     let req_step = if pure_vert { step_h * 0.20 } else { step_h };
     let accum_mag = sl.accum_x.hypot(sl.accum_y);
 
-    let flick_end = !pure_vert && sl.boost_ema >= 1.35 && norm_spd < (sl.boost_ema * 0.45) && accum_mag >= (req_step * 0.28);
+    let flick_end = !pure_vert && sl.boost_ema >= 1.85 && norm_spd < (sl.boost_ema * 0.30) && accum_mag >= (req_step * 0.55);
     if accum_mag < req_step && !flick_end { return dec; }
 
     let (mut ex, mut ey) = (sl.accum_x, sl.accum_y);

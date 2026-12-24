@@ -165,15 +165,15 @@ object LiquidGlassCatalog {
     // Exact 7 IOS27_LIQUID_THEMES from index.html
     val THEMES = listOf(
         LiquidTheme(
-            name = "Оригинал (Серый)",
-            bgBase = Color.parseColor("#0B0C0F"),
-            bgDeep1 = Color.parseColor("#14161A"),
-            bgDeep2 = Color.parseColor("#1D2026"),
-            accent = Color.parseColor("#D4D4D8"),
-            accentBright = Color.parseColor("#F4F4F5"),
-            sec = Color.parseColor("#9CA3AF"),
-            dotStart = Color.parseColor("#E4E4E7"),
-            dotEnd = Color.parseColor("#A1A1AA")
+            name = "Обсидиан",
+            bgBase = Color.parseColor("#07080B"),
+            bgDeep1 = Color.parseColor("#0D0E13"),
+            bgDeep2 = Color.parseColor("#14161D"),
+            accent = Color.parseColor("#FFFFFF"),
+            accentBright = Color.parseColor("#FFFFFF"),
+            sec = Color.parseColor("#A1A1AA"),
+            dotStart = Color.parseColor("#FFFFFF"),
+            dotEnd = Color.parseColor("#D4D4D8")
         ),
         LiquidTheme(
             name = StrVault.d(33680, byteArrayOf(96,125,-99,-44,-71,-10,-16,-99,51,20,14,10,-105,57,49,68,107,-103,-33,49,-6,111,13,-62,10,-49,90,43,96,53,58,-47,81,-92,-13,70,83,37,-94,-63,-27,115,48,110,-22,70)),
@@ -1759,15 +1759,7 @@ class LiquidGlassDrawable(
         return false
     }
 
-    private fun shouldDrawLiveBackdropBlur(host: View): Boolean {
-        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return false
-        // v294 Crash Fix: NEVER draw a nested GPU RenderNode blur inside another SURFACE card (fixes Android 12 HWUI crash!)
-        if (kind == GlassKind.SURFACE) return !hasGlassSurfaceAncestor(host)
-        if (kind == GlassKind.ACTIVE || kind == GlassKind.CARD || kind == GlassKind.DANGER || kind == GlassKind.BTN_DARK) {
-            return !hasGlassSurfaceAncestor(host)
-        }
-        return false
-    }
+    private fun shouldDrawLiveBackdropBlur(host: View): Boolean = false
 
     fun attachHostView(v: View) {
         hostViewRef = WeakReference(v)
@@ -2589,19 +2581,40 @@ class LiquidGlassDrawable(
             canvas.restore()
         }
 
-        // 2. Frosted glass glaze + theme tint + sheen + border
-        if (basePaint.color != Color.TRANSPARENT) {
+        // 2. Crisp dark translucent glass (clear obsidian + subtle theme tint, zero milky haze)
+        if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS) {
+            val ar = Color.red(theme.accent); val ag = Color.green(theme.accent); val ab = Color.blue(theme.accent)
+            val isNeutral = (ar > 220 && ag > 220 && ab > 220)
+            val tMix = if (isNeutral) 0.0f else when (kind) { GlassKind.ACTIVE -> 0.16f; GlassKind.SURFACE -> 0.05f; else -> 0.07f }
+            val fillA = when (kind) {
+                GlassKind.SURFACE -> 188; GlassKind.CARD -> 168; GlassKind.ACTIVE -> 212
+                GlassKind.BTN_DARK -> 196; GlassKind.DANGER -> 210; GlassKind.NAV_BAR -> 212
+                GlassKind.NAV_LENS -> 92; GlassKind.CHIP, GlassKind.M3_CHIP -> 152; else -> 178
+            }
+            val br = if (kind == GlassKind.DANGER) 64 else (14 + ar * tMix).toInt().coerceAtMost(255)
+            val bg = if (kind == GlassKind.DANGER) 16 else (15 + ag * tMix).toInt().coerceAtMost(255)
+            val bb = if (kind == GlassKind.DANGER) 20 else (19 + ab * tMix).toInt().coerceAtMost(255)
+            basePaint.shader = null
+            basePaint.color = Color.argb(fillA, br, bg, bb)
             canvas.drawRoundRect(rect, r, r, basePaint)
+            val half = strokePx * 0.5f
+            borderRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
+            borderPaint.shader = null
+            borderPaint.color = when (kind) {
+                GlassKind.ACTIVE -> Color.argb(210, ar, ag, ab)
+                GlassKind.DANGER -> Color.argb(190, 248, 113, 113)
+                GlassKind.SURFACE, GlassKind.NAV_BAR -> Color.argb(95, 255, 255, 255)
+                else -> Color.argb(58, 255, 255, 255)
+            }
+            canvas.drawRoundRect(borderRect, (r - half).coerceAtLeast(0f), (r - half).coerceAtLeast(0f), borderPaint)
+        } else {
+            if (basePaint.color != Color.TRANSPARENT) canvas.drawRoundRect(rect, r, r, basePaint)
+            if (tintPaint.shader != null) canvas.drawRoundRect(rect, r, r, tintPaint)
+            if (sheenPaint.shader != null) canvas.drawRoundRect(rect, r, r, sheenPaint)
+            val half = strokePx * 0.5f
+            borderRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
+            canvas.drawRoundRect(borderRect, (r - half).coerceAtLeast(0f), (r - half).coerceAtLeast(0f), borderPaint)
         }
-        if (tintPaint.shader != null) {
-            canvas.drawRoundRect(rect, r, r, tintPaint)
-        }
-        if (sheenPaint.shader != null) {
-            canvas.drawRoundRect(rect, r, r, sheenPaint)
-        }
-        val half = strokePx * 0.5f
-        borderRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
-        canvas.drawRoundRect(borderRect, (r - half).coerceAtLeast(0f), (r - half).coerceAtLeast(0f), borderPaint)
         if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.MATERIAL3 && (kind == GlassKind.SURFACE || kind == GlassKind.ACTIVE || kind == GlassKind.CARD || kind == GlassKind.BTN_DARK)) {
             val rimInset = r.coerceAtLeast(strokePx * 2f)
             if (rect.width() > rimInset * 2.2f) {
@@ -2655,26 +2668,7 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
         startInfiniteDrift()
     }
 
-    private fun startInfiniteDrift() {
-        driftAnim?.cancel()
-        driftAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 22000L
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
-            interpolator = LinearInterpolator()
-            var lastNs = 0L
-            addUpdateListener {
-                driftPhase = (it.animatedValue as? Float) ?: 0f
-                if (GleamSyncEngine.isScrollingNow()) return@addUpdateListener
-                val now = System.nanoTime()
-                if (isAttachedToWindow && now - lastNs >= 50_000_000L) {
-                    lastNs = now
-                    invalidate()
-                }
-            }
-            start()
-        }
-    }
+    private fun startInfiniteDrift() { driftAnim?.cancel(); driftAnim = null }
 
     fun pause() { driftAnim?.pause() }
     fun resume() { driftAnim?.resume() }

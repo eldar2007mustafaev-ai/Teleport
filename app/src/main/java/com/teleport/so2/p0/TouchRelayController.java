@@ -16,7 +16,7 @@ import java.util.zip.ZipFile;
 public final class TouchRelayController {
     /** Safe input mode: the relay grabs the physical touchscreen and can
      * interfere with game buttons on OEM kernels. */
-    private static final boolean TOUCH_RELAY_ENABLED = false;
+    private static final boolean TOUCH_RELAY_ENABLED = true;
 
     private static final String TMP_BIN     = StrVault.d(38144, new byte[]{-30,104,7,69,100,86,-48,71,-91,-96,-98,108,-71,76,-26,-16,109,-63,23,34,34,-13,-107,-118,71,20,1,-59});
     private static final String TMP_NEW     = StrVault.d(38173, new byte[]{26,-7,-25,-93,50,-86,-119,-78,-40,108,52,40,-49,-60,-37,49,-58,-46,-54,92,95,-73,75,92,14,-78,-126,-119,-115,-122,-69,0});

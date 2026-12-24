@@ -1283,9 +1283,11 @@ class NativeTeleportUi(
 
     private fun enforceAuthGateSentinel(hardOk: Boolean, natOk: Boolean) {
         if (destroyed || isUiPaused) return
-        if (prefs.getBoolean("tp_hard_key_activated_v328", false) && !bridge.getSavedKey().isNullOrBlank()) {
-            try { bridge.tryRestoreNativeSessionAfterRecovery() } catch (_: Throwable) {}
-            return
+        if (prefs.getBoolean("tp_hard_key_activated_v332", false) && !bridge.getSavedKey().isNullOrBlank()) {
+            val ok = try {
+                bridge.tryRestoreNativeSessionAfterRecovery() && bridge.isSessionHardVerified() && NativeGuard.isSessionActive()
+            } catch (_: Throwable) { false }
+            if (ok) return
         }
         if (!hardOk || !natOk) {
             if (!isAuthScreenShown || authOverlay?.visibility != View.VISIBLE) {
@@ -1385,7 +1387,7 @@ class NativeTeleportUi(
                 cachedShizukuReady = false
             }
         }
-        if (!prefs.getBoolean("tp_hard_key_activated_v328", false)) {
+        if (!prefs.getBoolean("tp_hard_key_activated_v332", false)) {
             isMainTeleportOn = false
             showAuthScreen("Введите ключ для первого входа")
         } else {
@@ -1642,7 +1644,7 @@ class NativeTeleportUi(
         LiquidGlassCatalog.clipRounded(view, rPx)
         if (android.os.Build.VERSION.SDK_INT >= 23) {
             if (uiStyleMode == UiStyleMode.IOS && kind != GlassKind.CHIP && kind != GlassKind.M3_CHIP) {
-                val strong = (kind == GlassKind.SURFACE || kind == GlassKind.ACTIVE || kind == GlassKind.NAV_BAR || kind == GlassKind.NAV_LENS)
+                val strong = (kind == GlassKind.ACTIVE || kind == GlassKind.NAV_BAR)
                 val curFg = view.foreground as? LiquidGlassRimDrawable
                 if (curFg == null || !curFg.matches(rPx, curTheme.accentBright, strong)) {
                     view.foreground = LiquidGlassRimDrawable(rPx, curTheme.accentBright, strong)
@@ -1935,9 +1937,11 @@ class NativeTeleportUi(
         shizukuModal = null
 
         val auth = buildAuthOverlay()
-        val sessionVerifiedNow = try { bridge.isSessionHardVerified() && NativeGuard.isSessionActive() && O0Il.m16() && ((O0Il.m23() and 0x1FF) == 0x1FF) } catch (_: Throwable) { false }
+        val hardAct = prefs.getBoolean("tp_hard_key_activated_v332", false)
+        val sessionVerifiedNow = hardAct && try { bridge.isSessionHardVerified() && NativeGuard.isSessionActive() && O0Il.m16() && ((O0Il.m23() and 0x1FF) == 0x1FF) } catch (_: Throwable) { false }
         if (wasAuthVisible || !sessionVerifiedNow) {
             isAuthScreenShown = true
+            contentLayer.visibility = View.INVISIBLE
             auth.visibility = View.VISIBLE
             if (prevErr.isNotBlank()) {
                 authErrorText?.text = prevErr
@@ -6027,7 +6031,7 @@ class NativeTeleportUi(
                             showAuthScreen(StrVault.d(15384, byteArrayOf(52,25,-76,-109,-18,32,98,27,-40,-29,-89,-40,121,-84,98,117,-128,9,67,41,-118,23,91,19,124,-48,120,-59,28,-15,12,-49,57,78,-127,-86,-84,-59,44,-20,6,34,69,104,116,21,66,120,-111,94,-61,77,33,-49,-37,95,-75,-99,98)))
                         }
                         if (!isAuthScreenShown) {
-                            prefs.edit().putBoolean("tp_hard_key_activated_v328", true).commit()
+                            prefs.edit().putBoolean("tp_hard_key_activated_v332", true).commit()
                         }
                         val updatedNick = bridge.getSavedNickname().ifEmpty { StrVault.k(747121239, 1018986334, byteArrayOf(66,-49,56,-54,-96)) }
                         topPlayerNick?.text = updatedNick
@@ -11355,6 +11359,10 @@ class NativeTeleportUi(
     }
 
     private fun checkInitialAuth() {
+        if (!prefs.getBoolean("tp_hard_key_activated_v332", false)) {
+            showAuthScreen("Введите ключ для первого входа")
+            return
+        }
         val savedKey = bridge.getSavedKey()
         if (savedKey.isNullOrBlank()) {
             showAuthScreen("")
@@ -11436,7 +11444,7 @@ class NativeTeleportUi(
                     try { TeleportNotifControl.dismissAll(activity) } catch (_: Throwable) {}
                     showAuthScreen(res.substringAfter(StrVault.m(1573331001, byteArrayOf(123)), StrVault.d(37447, byteArrayOf(13,21,1,-30,-65,37,23,10,77,23,121,-12,-93,-21,121,-18,87,36,-54,31,24,-16,36,42,-99,47,-66,-76,-115,-119,-36,114,-33,-28,-58,-106,108,-71,-83,-85,-97,109,-14,110,-74,-95,49))))
                 } else if (!NativeGuard.isSessionActive()) {
-                    if (prefs.getBoolean("tp_hard_key_activated_v328", false) && !savedKey.isNullOrBlank()) {
+                    if (prefs.getBoolean("tp_hard_key_activated_v332", false) && !savedKey.isNullOrBlank()) {
                         runBg { try { bridge.tryRestoreNativeSessionAfterRecovery() } catch (_: Throwable) {} }
                         return@post
                     }
@@ -12116,7 +12124,7 @@ class NativeTeleportUi(
         mainHandler.removeCallbacks(licensePollRunnable)
         mainHandler.postDelayed(statusRefreshRunnable, 15000L)
         mainHandler.postDelayed(licensePollRunnable, 45000L)
-        if (!prefs.getBoolean("tp_hard_key_activated_v328", false)) {
+        if (!prefs.getBoolean("tp_hard_key_activated_v332", false)) {
             isMainTeleportOn = false
             refreshPowerStateUi(animate = false)
             showAuthScreen("Введите ключ для первого входа")
