@@ -165,6 +165,17 @@ object LiquidGlassCatalog {
     // Exact 7 IOS27_LIQUID_THEMES from index.html
     val THEMES = listOf(
         LiquidTheme(
+            name = "Liquid Grey",
+            bgBase = Color.parseColor("#0A0A0D"),
+            bgDeep1 = Color.parseColor("#131318"),
+            bgDeep2 = Color.parseColor("#1A1B21"),
+            accent = Color.parseColor("#A1A1AA"),
+            accentBright = Color.parseColor("#F4F4F5"),
+            sec = Color.parseColor("#71717A"),
+            dotStart = Color.parseColor("#E4E4E7"),
+            dotEnd = Color.parseColor("#71717A")
+        ),
+        LiquidTheme(
             name = StrVault.d(33680, byteArrayOf(96,125,-99,-44,-71,-10,-16,-99,51,20,14,10,-105,57,49,68,107,-103,-33,49,-6,111,13,-62,10,-49,90,43,96,53,58,-47,81,-92,-13,70,83,37,-94,-63,-27,115,48,110,-22,70)),
             bgBase = Color.parseColor(StrVault.m(1813675002, byteArrayOf(-1,106,-4,-117,15,17,-75))),
             bgDeep1 = Color.parseColor(StrVault.k(321197254, 523258562, byteArrayOf(109,112,-37,-111,38,102,-29))),
@@ -2640,9 +2651,8 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
     private var driftAnim: ValueAnimator? = null
 
     init {
-        // Low-motion mode: keep the gradient and a subtle static glow without
-        // a perpetual animator invalidating the full-screen background.
         driftPhase = 0f
+        startInfiniteDrift()
     }
 
     private fun startInfiniteDrift() {
@@ -3029,7 +3039,48 @@ object GleamSyncEngine {
  * or moving rim highlight. The card keeps its normal child rendering and
  * touch behavior without an additional drawing pass.
  */
-class GleamConfigCardLayout(context: Context) : android.widget.LinearLayout(context)
+class GleamConfigCardLayout(context: Context) : android.widget.LinearLayout(context) {
+    private val touchPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var tx = -1f; private var ty = -1f; private var glow = 0f
+    private var glowAnim: ValueAnimator? = null
+
+    init { setWillNotDraw(false) }
+
+    private fun animateGlow(target: Float) {
+        glowAnim?.cancel()
+        glowAnim = ValueAnimator.ofFloat(glow, target).apply {
+            duration = if (target > 0f) 140L else 280L
+            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { glow = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { tx = ev.x; ty = ev.y; animateGlow(1f) }
+                MotionEvent.ACTION_MOVE -> { tx = ev.x; ty = ev.y; if (glow > 0.05f) invalidate() }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> animateGlow(0f)
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS && glow > 0.02f && tx >= 0f && width > 0 && height > 0) {
+            val r = (width.coerceAtLeast(height) * 0.52f).coerceAtLeast(1f)
+            val c = GleamSyncEngine.brightColor
+            touchPaint.shader = RadialGradient(
+                tx, ty, r,
+                intArrayOf(Color.argb((glow * 46f).toInt(), Color.red(c), Color.green(c), Color.blue(c)), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(tx, ty, r, touchPaint)
+        }
+    }
+}
 
 /**
  * Jubilee v132 5-Shader Animated Background + Synchronized Light-Gleam Engine:
@@ -3068,7 +3119,7 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
     private fun scheduleChromeTick() {
         if (chromeReleased || chromePaused || chromeLoopScheduled || shaderId != StrVault.m(1784843696, byteArrayOf(12,69,-80,113,-103,-19,-45,26,52,-100,-105,-26,-106)) || !isAttachedToWindow) return
         chromeLoopScheduled = true
-        // static chrome glow (zero background redraw lag)
+        postDelayed(chromeTickRunnable, 33L)
     }
 
     private fun stopChromeTick() {

@@ -1352,6 +1352,13 @@ class NativeTeleportUi(
             savePersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 100)
             prefs.edit().putBoolean("tp_teleport_v324_migrated", true).apply()
         }
+        if (!prefs.getBoolean("tp_liquid_grey_v330", false)) {
+            themeIndex = 0
+            uiStyleMode = UiStyleMode.IOS
+            savePersistedStr(StrVault.x(35203, byteArrayOf(-44,49,14,42), byteArrayOf(18,-5,33,-116,-65)), "0")
+            savePersistedStr(StrVault.k(942386282, 359467895, byteArrayOf(54,-115,-23,79,-79,-92,87,104,-70,84,-52,60,-90,-120,58,-94,-119,17)), StrVault.m(858922829, byteArrayOf(110,-97,98)))
+            prefs.edit().putBoolean("tp_liquid_grey_v330", true).apply()
+        }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
         syncEditorSlidersFromProfile(currentPresetId)
@@ -1587,7 +1594,7 @@ class NativeTeleportUi(
     private fun readInitialTabIdx(): Int = 0
 
 
-    private fun theme(): LiquidTheme = CYBER_THEME
+    private fun theme(): LiquidTheme = LiquidGlassCatalog.THEMES[themeIndex.coerceIn(0, LiquidGlassCatalog.THEMES.lastIndex)]
 
     private fun activeFont(): Typeface {
         val id = LiquidGlassCatalog.FONTS[fontIndex.coerceIn(0, LiquidGlassCatalog.FONTS.lastIndex)].id
@@ -1637,12 +1644,12 @@ class NativeTeleportUi(
 
     private fun attachSpringPress(view: View, scaleDown: Float = 0.96f) {
         val sx = SpringAnimation(view, DynamicAnimation.SCALE_X, 1f).apply {
-            spring.stiffness = IosSpringPhysics.stiffnessForResponse(0.20f)
-            spring.dampingRatio = 0.86f
+            spring.stiffness = IosSpringPhysics.stiffnessForResponse(0.24f)
+            spring.dampingRatio = 0.68f
         }
         val sy = SpringAnimation(view, DynamicAnimation.SCALE_Y, 1f).apply {
-            spring.stiffness = IosSpringPhysics.stiffnessForResponse(0.20f)
-            spring.dampingRatio = 0.86f
+            spring.stiffness = IosSpringPhysics.stiffnessForResponse(0.24f)
+            spring.dampingRatio = 0.68f
         }
         var pressedInside = false
         view.setOnTouchListener { v, ev ->
@@ -3003,16 +3010,16 @@ class NativeTeleportUi(
             typeface = Typeface.create(activeFont(), Typeface.NORMAL)
             isSingleLine = true
             isCursorVisible = true
-            highlightColor = Color.argb(120, 34, 211, 238)
+            val acc = theme().accentBright
+            highlightColor = Color.argb(95, Color.red(acc), Color.green(acc), Color.blue(acc))
             if (android.os.Build.VERSION.SDK_INT >= 29) {
-                textCursorDrawable = GradientDrawable().apply {
-                    setColor(Color.parseColor("#22D3EE"))
-                    setSize(dp(2), dp(20))
-                }
+                textCursorDrawable = GradientDrawable().apply { setColor(acc); setSize(dp(2), dp(18)) }
             }
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            applyGlass(this, GlassKind.CARD, 18, 1f)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            val fieldBg = UiverseInsetFieldDrawable(dpf(1f), acc)
+            background = fieldBg
+            setOnFocusChangeListener { _, hasFocus -> fieldBg.setFocusedState(hasFocus) }
         }
     }
 
@@ -3301,6 +3308,7 @@ class NativeTeleportUi(
         val hub = Uiverse3dGlassLinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             badgeGlyph = "PRO"
+            applyTheme(theme())
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         hub.addView(TextView(activity).apply {
@@ -3312,7 +3320,7 @@ class NativeTeleportUi(
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         hub.addView(TextView(activity).apply {
             text = "3D ENGINE HUB"
-            setTextColor(Color.argb(215, 167, 243, 208))
+            setTextColor(theme().accentBright)
             textSize = 10f
             letterSpacing = 0.14f
             typeface = Typeface.create(monoFont(), Typeface.BOLD)
@@ -5347,6 +5355,7 @@ class NativeTeleportUi(
         val card = Uiverse3dGlassLinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             badgeGlyph = "VIP"
+            applyTheme(theme())
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
 
@@ -5891,113 +5900,70 @@ class NativeTeleportUi(
     }
 
     private fun buildAuthOverlay(): FrameLayout {
+        val curT = theme()
         val overlay = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#0E0E10"))
-            visibility = View.GONE
-            isClickable = true
-            isFocusable = true
+            setBackgroundColor(curT.bgBase)
+            visibility = View.GONE; isClickable = true; isFocusable = true
         }
+        overlay.addView(AnimatedBgView(activity, curT), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        overlay.addView(ShaderFxView(activity, curT), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val wrap = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(26), dp(22), dp(24))
         }
-
         val card = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(26), dp(24), dp(22))
-            background = UiverseAuthStyles.cardBackground(dpf(1f))
-            elevation = dpf(14f)
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(26), dp(24), dp(22))
+            applyGlass(this, GlassKind.SURFACE, 28, 1.2f); elevation = dpf(14f)
         }
-
         card.addView(TextView(activity).apply {
-            text = "Вход"
-            setTextColor(Color.WHITE)
-            textSize = 22f
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(4)
-        })
+            text = "Вход"; setTextColor(Color.WHITE); textSize = 22f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD); gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         card.addView(TextView(activity).apply {
-            text = "TELEPORT PRO"
-            setTextColor(Color.parseColor("#737373"))
-            textSize = 10.5f
-            letterSpacing = 0.18f
-            typeface = Typeface.create(monoFont(), Typeface.BOLD)
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(22)
-        })
+            text = "TELEPORT PRO  •  LIQUID GLASS"; setTextColor(curT.accentBright); textSize = 10f
+            letterSpacing = 0.16f; typeface = Typeface.create(monoFont(), Typeface.BOLD); gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(20) })
 
         val errView = TextView(activity).apply {
-            setTextColor(Color.parseColor("#FCA5A5"))
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#2A1215"))
-                cornerRadius = dpf(14f)
-                setStroke(dp(1), Color.parseColor("#7F1D1D"))
-            }
-            visibility = View.GONE
+            setTextColor(Color.parseColor("#FCA5A5")); textSize = 12f; gravity = Gravity.CENTER
+            setPadding(dp(12), dp(9), dp(12), dp(9)); applyGlass(this, GlassKind.DANGER, 16, 1f); visibility = View.GONE
         }
         authErrorText = errView
-        card.addView(errView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(12)
-        })
+        card.addView(errView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
 
         fun makeAuthInputWrap(hintTxt: String, isLock: Boolean, mono: Boolean): Pair<LinearLayout, EditText> {
             val w = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(10), dp(16), dp(10))
-                minimumHeight = dp(50)
-                background = UiverseInsetFieldDrawable(dpf(1f))
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(10), dp(16), dp(10)); minimumHeight = dp(50)
+                background = UiverseInsetFieldDrawable(dpf(1f), curT.accentBright)
             }
-            w.addView(UiverseFieldIconView(activity, isLock), LinearLayout.LayoutParams(dp(20), dp(20)).apply {
-                marginEnd = dp(10)
-            })
+            w.addView(UiverseFieldIconView(activity, isLock), LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(10) })
             val inp = EditText(activity).apply {
-                hint = hintTxt
-                setHintTextColor(Color.parseColor("#707070"))
-                setTextColor(Color.parseColor("#E5E5E5"))
-                textSize = 14.5f
-                background = null
-                isSingleLine = true
-                isCursorVisible = true
-                highlightColor = Color.argb(110, 255, 255, 255)
+                hint = hintTxt; setHintTextColor(Color.argb(145, 220, 224, 232)); setTextColor(Color.WHITE)
+                textSize = 14.5f; background = null; isSingleLine = true; isCursorVisible = true
+                highlightColor = Color.argb(100, Color.red(curT.accentBright), Color.green(curT.accentBright), Color.blue(curT.accentBright))
                 setPadding(dp(2), dp(4), dp(2), dp(4))
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
-                    textCursorDrawable = GradientDrawable().apply {
-                        setColor(Color.WHITE)
-                        setSize(dp(2), dp(18))
-                    }
+                    textCursorDrawable = GradientDrawable().apply { setColor(curT.accentBright); setSize(dp(2), dp(18)) }
                 }
                 if (mono) {
                     tag = StrVault.x(11603, byteArrayOf(99,-91,-29,37), byteArrayOf(-97,118,92,5,9))
-                    typeface = monoFont()
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    typeface = monoFont(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 }
             }
             w.addView(inp, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             w.setOnClickListener {
-                inp.requestFocus()
-                inp.setSelection(inp.text?.length ?: 0)
-                try {
-                    (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(inp, InputMethodManager.SHOW_IMPLICIT)
-                } catch (_: Throwable) {}
+                inp.requestFocus(); inp.setSelection(inp.text?.length ?: 0)
+                try { (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(inp, InputMethodManager.SHOW_IMPLICIT) } catch (_: Throwable) {}
             }
             return w to inp
         }
-
         val (nickWrap, nickInput) = makeAuthInputWrap("Никнейм", false, false)
         nickInput.setText(bridge.getSavedNickname())
         val (keyWrap, keyInput) = makeAuthInputWrap("Ключ", true, true)
-
         card.addView(nickWrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-        card.addView(keyWrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(22) })
+        card.addView(keyWrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(20) })
 
         var authSubmitInFlight = false
         val submitBtn = createPrimaryButton(StrVault.d(34746, byteArrayOf(-121,-118,-109,100,-110,-115,-62,-94,-128,61,121,-58,5,4,107,-97,-104,109,-78,-31,-12,-111,6,-55,28,91,28,100,39,45,109,-62,-35,-91,-76,13,92,-73,-126,35,63,-26,-46,-69,93,-81,-117,3,34,87,108))) {
@@ -6060,72 +6026,43 @@ class NativeTeleportUi(
             }
         }
         authSubmitBtn = submitBtn
-        submitBtn.text = "Активировать"
-        submitBtn.setTextColor(Color.WHITE)
-        submitBtn.textSize = 13.5f
-        submitBtn.maxLines = 1
-        submitBtn.ellipsize = TextUtils.TruncateAt.END
-        submitBtn.gravity = Gravity.CENTER
+        submitBtn.text = "Активировать"; submitBtn.setTextColor(Color.WHITE); submitBtn.textSize = 13.5f
+        submitBtn.maxLines = 1; submitBtn.ellipsize = TextUtils.TruncateAt.END; submitBtn.gravity = Gravity.CENTER
         submitBtn.setPadding(dp(12), dp(12), dp(12), dp(12))
-        submitBtn.background = UiverseAuthStyles.darkButton(dpf(1f), dangerPress = false)
-        submitBtn.elevation = 0f
+        submitBtn.background = UiverseAuthStyles.liquidGlassButton(dpf(1f), curT.accent, primary = true, dangerPress = false); submitBtn.elevation = 0f
 
         val buyBtn = TextView(activity).apply {
-            text = "Купить ключ"
-            setTextColor(Color.WHITE)
-            textSize = 13.5f
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = UiverseAuthStyles.darkButton(dpf(1f), dangerPress = false)
-            setOnClickListener { bridge.openTelegramBot() }
-            attachSpringPress(this, 0.96f)
+            text = "Купить ключ"; setTextColor(Color.WHITE); textSize = 13.5f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER; setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = UiverseAuthStyles.liquidGlassButton(dpf(1f), curT.accent, primary = false, dangerPress = false)
+            setOnClickListener { bridge.openTelegramBot() }; attachSpringPress(this, 0.95f)
         }
-
-        val btnRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        btnRow.addView(submitBtn, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
-        btnRow.addView(buyBtn, LinearLayout.LayoutParams(0, dp(44), 1f))
-        card.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(10)
-        })
+        val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        btnRow.addView(submitBtn, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
+        btnRow.addView(buyBtn, LinearLayout.LayoutParams(0, dp(46), 1f))
+        card.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
         val supportBtn = TextView(activity).apply {
-            text = "Поддержка"
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            gravity = Gravity.CENTER
+            text = "Поддержка"; setTextColor(Color.WHITE); textSize = 13f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD); gravity = Gravity.CENTER
             setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = UiverseAuthStyles.darkButton(dpf(1f), dangerPress = true)
-            setOnClickListener { bridge.openSupportTelegram() }
-            attachSpringPress(this, 0.97f)
+            background = UiverseAuthStyles.liquidGlassButton(dpf(1f), curT.accent, primary = false, dangerPress = true)
+            setOnClickListener { bridge.openSupportTelegram() }; attachSpringPress(this, 0.96f)
         }
-        card.addView(supportBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
-
-        wrap.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(14)
-        })
+        card.addView(supportBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
+        wrap.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) })
 
         val hwidVal = bridge.getDisplayHwid()
         val hwidPill = TextView(activity).apply {
-            text = "HWID: $hwidVal"
-            setTextColor(Color.parseColor("#9CA3AF"))
-            textSize = 11.5f
-            typeface = Typeface.create(monoFont(), Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = UiverseAuthStyles.subtlePill(dpf(1f))
+            text = "HWID: $hwidVal"; setTextColor(Color.argb(215, 228, 228, 231)); textSize = 11.5f
+            typeface = Typeface.create(monoFont(), Typeface.BOLD); gravity = Gravity.CENTER
+            setPadding(dp(14), dp(11), dp(14), dp(11)); background = UiverseAuthStyles.subtleLiquidPill(dpf(1f), curT.accent)
             setOnClickListener {
-                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("HWID", hwidVal))
+                (activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText("HWID", hwidVal))
                 showToast("HWID скопирован")
             }
-            attachSpringPress(this, 0.97f)
+            attachSpringPress(this, 0.96f)
         }
         wrap.addView(hwidPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -6172,7 +6109,8 @@ class NativeTeleportUi(
             liftAuthAboveIme(imeH)
             insets
         }
-        val authFocusLift = View.OnFocusChangeListener { _, hasFocus ->
+        val authFocusLift = View.OnFocusChangeListener { v, hasFocus ->
+            ((v.parent as? View)?.background as? UiverseInsetFieldDrawable)?.setFocusedState(hasFocus)
             if (hasFocus) {
                 sv.postDelayed({
                     val r = android.graphics.Rect()
