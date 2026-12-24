@@ -601,7 +601,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // Zero-stop chunk flush (works even while left thumb strafes on joystick!)
-                    let chunk_flush_ms: i64 = 16;
+                    let chunk_flush_ms: i64 = 45;
                     if sl.last_hw_move_ms > 0
                         && (now_ms - sl.last_hw_move_ms) >= chunk_flush_ms
                         && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)

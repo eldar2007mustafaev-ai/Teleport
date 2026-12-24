@@ -389,8 +389,8 @@ android {
         applicationId "com.teleport.so2"
         minSdk 26
         targetSdk 35
-        versionCode 321
-        versionName "321.0-LIGHTNING-TP"
+        versionCode 322
+        versionName "322.0-TRUE-CHUNKS"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
