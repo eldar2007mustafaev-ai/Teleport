@@ -137,29 +137,29 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 60, predict = 0, inertia = 0,
-            phaseLead = 400, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
-            anchor = false, antiTremorRecoil = false
+            gain = 108, gainX = 110, gainY = 98, chunk = 56, predict = 3, inertia = 0,
+            phaseLead = 380, microBoost = 18, settleMs = 10, touchFilter = 25, dz = 0, nz = 0, snap = 8, straighten = 40,
+            anchor = false, antiTremorRecoil = true
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 60, predict = 0, inertia = 0,
-            phaseLead = 400, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
-            anchor = false, antiTremorRecoil = false
+            gain = 105, gainX = 106, gainY = 96, chunk = 38, predict = 2, inertia = 0,
+            phaseLead = 280, microBoost = 14, settleMs = 16, touchFilter = 35, dz = 0, nz = 0, snap = 7, straighten = 36,
+            anchor = false, antiTremorRecoil = true
         )
         StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 8, predict = 0, inertia = 0,
-            phaseLead = 60, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
-            anchor = false, antiTremorRecoil = false
+            gain = 100, gainX = 100, gainY = 100, chunk = 4, predict = 0, inertia = 0,
+            phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 35, dz = 0, nz = 0, snap = 2, straighten = 14,
+            anchor = false, antiTremorRecoil = true
         )
         StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 60, predict = 0, inertia = 0,
-            phaseLead = 400, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
-            anchor = false, antiTremorRecoil = false
+            gain = 104, gainX = 105, gainY = 102, chunk = 22, predict = 2, inertia = 0,
+            phaseLead = 220, microBoost = 30, settleMs = 6, touchFilter = 20, dz = 0, nz = 0, snap = 5, straighten = 28,
+            anchor = false, antiTremorRecoil = true
         )
         StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) -> ProfileTuning(
-            gain = 100, gainX = 100, gainY = 100, chunk = 60, predict = 0, inertia = 0,
-            phaseLead = 400, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0,
-            anchor = false, antiTremorRecoil = false
+            gain = 100, gainX = 100, gainY = 100, chunk = 32, predict = 2, inertia = 0,
+            phaseLead = 200, microBoost = 16, settleMs = 12, touchFilter = 25, dz = 0, nz = 0, snap = 4, straighten = 22,
+            anchor = false, antiTremorRecoil = true
         )
         else -> defaultTuningForProfile(StrVault.x(14715, byteArrayOf(-76,42,62,2,-123,-7), byteArrayOf(37,119,-54,-76,114,-54)))
     }
@@ -1345,12 +1345,12 @@ class NativeTeleportUi(
             savePersistedStr(StrVault.k(2024331729, 51533308, byteArrayOf(50,39,-88,-33,102,-22,4,87,98,57,61,-67,89,121,56,83)), blurryGfxRenderScale.toString())
             prefs.edit().putBoolean(StrVault.x(12394, byteArrayOf(-110,9,-104,121,-37,-100,-6,64,84,-63), byteArrayOf(-25,53,39,-80,-4,-7,-58,62,116,-51,83)), true).apply()
         }
-        if (!prefs.getBoolean("tp_teleport_v324_migrated", false)) {
+        if (!prefs.getBoolean("tp_teleport_v330_migrated", false)) {
             for (pid in injectProfileIds) {
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
             savePersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 100)
-            prefs.edit().putBoolean("tp_teleport_v324_migrated", true).apply()
+            themeIndex = 0; uiStyleMode = UiStyleMode.IOS; LiquidGlassCatalog.uiStyleMode = UiStyleMode.IOS; savePersistedStr(StrVault.m(941537769, byteArrayOf(-119,57,-12,5,61,-50,-41,-64,40)), "0"); prefs.edit().putBoolean("tp_teleport_v330_migrated", true).apply()
         }
         if (!prefs.getBoolean("tp_liquid_grey_v330", false)) {
             themeIndex = 0
@@ -1640,6 +1640,17 @@ class NativeTeleportUi(
         }
         d.attachHostView(view)
         LiquidGlassCatalog.clipRounded(view, rPx)
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            if (uiStyleMode == UiStyleMode.IOS) {
+                val strong = (kind == GlassKind.SURFACE || kind == GlassKind.ACTIVE || kind == GlassKind.NAV_BAR || kind == GlassKind.NAV_LENS)
+                val curFg = view.foreground as? LiquidGlassRimDrawable
+                if (curFg == null || !curFg.matches(rPx, curTheme.accentBright, strong)) {
+                    view.foreground = LiquidGlassRimDrawable(rPx, curTheme.accentBright, strong)
+                }
+            } else if (view.foreground is LiquidGlassRimDrawable) {
+                view.foreground = null
+            }
+        }
     }
 
     private fun attachSpringPress(view: View, scaleDown: Float = 0.96f) {
@@ -3307,7 +3318,7 @@ class NativeTeleportUi(
         // Uiverse 3D Emerald Glass Hub Card
         val hub = Uiverse3dGlassLinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            badgeGlyph = "PRO"
+            tintColor = theme().accentBright
             applyTheme(theme())
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
@@ -3319,7 +3330,7 @@ class NativeTeleportUi(
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         hub.addView(TextView(activity).apply {
-            text = "3D ENGINE HUB"
+            text = "СЕНСА И ДВИЖОК"
             setTextColor(theme().accentBright)
             textSize = 10f
             letterSpacing = 0.14f
@@ -5354,7 +5365,7 @@ class NativeTeleportUi(
 
         val card = Uiverse3dGlassLinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            badgeGlyph = "VIP"
+            tintColor = theme().accentBright
             applyTheme(theme())
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
@@ -6307,7 +6318,18 @@ class NativeTeleportUi(
             }
             val byId = list.associateBy { it.id }
             val merged = ArrayList<AimProfile>()
-            defaultProfiles.forEach { def -> merged.add(byId[def.id] ?: def) }
+            val cleanMeta = mapOf(
+                StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) to Triple("Ультра", "ТЕЛЕПОРТ", "Крупные куски и мгновенный флик"),
+                StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) to Triple("Резкая", "ТАПЫ · ФЛИК", "Чёткие куски, рельса в голову, стоп на тапах"),
+                StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) to Triple("iOS", "ПЛАВНАЯ 1:1", "Плавный 1:1 отклик без рывков и дрожания"),
+                StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) to Triple("ROG Phone", "ОТКЛИК", "Быстрый старт, микро-аим и контроль отдачи"),
+                StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) to Triple(getCustomProfileDisplayName().ifBlank { "Свой" }, "РУЧНОЙ", "Полная ручная настройка параметров")
+            )
+            defaultProfiles.forEach { def ->
+                val base = byId[def.id] ?: def
+                val cm = cleanMeta[def.id]
+                merged.add(if (cm != null) base.copy(label = cm.first, badge = cm.second, desc = cm.third) else base)
+            }
             loadImportedProfiles().forEach { imp ->
                 val t = readProfileTuning(imp.id)
                 val gStr = String.format(Locale.US, StrVault.x(7793, byteArrayOf(115,48), byteArrayOf(127,4)), t.gain / 100.0)

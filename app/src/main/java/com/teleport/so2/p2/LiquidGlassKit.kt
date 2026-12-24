@@ -165,15 +165,15 @@ object LiquidGlassCatalog {
     // Exact 7 IOS27_LIQUID_THEMES from index.html
     val THEMES = listOf(
         LiquidTheme(
-            name = "Liquid Grey",
-            bgBase = Color.parseColor("#0A0A0D"),
-            bgDeep1 = Color.parseColor("#131318"),
-            bgDeep2 = Color.parseColor("#1A1B21"),
-            accent = Color.parseColor("#A1A1AA"),
+            name = "Оригинал (Серый)",
+            bgBase = Color.parseColor("#0B0C0F"),
+            bgDeep1 = Color.parseColor("#14161A"),
+            bgDeep2 = Color.parseColor("#1D2026"),
+            accent = Color.parseColor("#D4D4D8"),
             accentBright = Color.parseColor("#F4F4F5"),
-            sec = Color.parseColor("#71717A"),
+            sec = Color.parseColor("#9CA3AF"),
             dotStart = Color.parseColor("#E4E4E7"),
-            dotEnd = Color.parseColor("#71717A")
+            dotEnd = Color.parseColor("#A1A1AA")
         ),
         LiquidTheme(
             name = StrVault.d(33680, byteArrayOf(96,125,-99,-44,-71,-10,-16,-99,51,20,14,10,-105,57,49,68,107,-103,-33,49,-6,111,13,-62,10,-49,90,43,96,53,58,-47,81,-92,-13,70,83,37,-94,-63,-27,115,48,110,-22,70)),
