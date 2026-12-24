@@ -21,38 +21,6 @@ jobs:
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
     steps:
-      - name: Clean All Old Actions Artifacts, Caches & Runs
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          REPO="${{ github.repository }}"
-          CUR_RUN="${{ github.run_id }}"
-
-          ART_COUNT=0
-          for id in $(gh api --paginate "repos/${REPO}/actions/artifacts?per_page=100" --jq '.artifacts[].id' 2>/dev/null || true); do
-            if gh api -X DELETE "repos/${REPO}/actions/artifacts/${id}" >/dev/null 2>&1; then
-              ART_COUNT=$((ART_COUNT + 1))
-            fi
-          done
-          echo "Deleted old artifacts: ${ART_COUNT}"
-
-          CACHE_COUNT=0
-          for id in $(gh api --paginate "repos/${REPO}/actions/caches?per_page=100" --jq '.actions_caches[] | select(.key | startswith("cargo-relay-") | not) | .id' 2>/dev/null || true); do
-            if gh api -X DELETE "repos/${REPO}/actions/caches/${id}" >/dev/null 2>&1; then
-              CACHE_COUNT=$((CACHE_COUNT + 1))
-            fi
-          done
-          echo "Deleted old non-Cargo caches: ${CACHE_COUNT}"
-
-          RUN_COUNT=0
-          for id in $(gh api --paginate "repos/${REPO}/actions/runs?per_page=100" --jq ".workflow_runs[] | select(.id != ${CUR_RUN} and .status == \"completed\") | .id" 2>/dev/null || true); do
-            if gh api -X DELETE "repos/${REPO}/actions/runs/${id}" >/dev/null 2>&1; then
-              RUN_COUNT=$((RUN_COUNT + 1))
-            fi
-          done
-          echo "Deleted old workflow runs: ${RUN_COUNT}"
-
       - name: Checkout code
         uses: actions/checkout@v4
         with:

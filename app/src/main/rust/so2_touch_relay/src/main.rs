@@ -24,6 +24,8 @@ use std::env;
 use std::ffi::{c_int, CString};
 use std::io::{self, BufRead};
 use std::mem::size_of;
+use std::net::UdpSocket;
+use std::os::unix::io::AsRawFd;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, Ordering};
 use std::thread;
@@ -448,7 +450,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         sl.last_pressure = init_pr;
     }
 
-    let mut cur_slot: usize = dev.init_slot;
+    let mut cur_slot: usize = dev.init_slot.min(14);
     let mut last_emitted_slot: i32 = -1;
     let mut active_finger_count: i32 = 0;
     let mut virt_touch_down: bool = false;
@@ -478,13 +480,24 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let mut pending_keys = [PendingKey::default(); 64];
     let mut pending_key_count: usize = 0;
 
+    // iOS Raw Gyro 0ms loopback UDP receiver (reserved virtual slot 15)
+    let gyro_sock = UdpSocket::bind("127.0.0.1:41927").ok();
+    if let Some(ref gs) = gyro_sock {
+        let _ = gs.set_nonblocking(true);
+    }
+    let gyro_fd: c_int = gyro_sock.as_ref().map(|s| s.as_raw_fd()).unwrap_or(-1);
+    let mut gyro_acc_x: f32 = 0.0;
+    let mut gyro_acc_y: f32 = 0.0;
+    let mut last_gyro_rx_ms: i64 = 0;
+    const GYRO_SLOT: usize = 15;
+
     // Outer Suspend/Resume Auto-Reconnect Loop
     while !G_STOP.load(Ordering::Relaxed) {
-        let mut pfd = PollFd {
-            fd: src_fd,
-            events: POLLIN,
-            revents: 0,
-        };
+        let mut pfds = [
+            PollFd { fd: src_fd, events: POLLIN, revents: 0 },
+            PollFd { fd: gyro_fd, events: POLLIN, revents: 0 },
+        ];
+        let nfds: usize = if gyro_fd >= 0 { 2 } else { 1 };
         let mut need_reconnect = false;
 
         while !G_STOP.load(Ordering::Relaxed) {
@@ -503,14 +516,19 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         || st.accum_y.abs() > 0.45
                 )
             });
-            let timeout_ms = if need_fast_timer {
+            let mut timeout_ms = if need_fast_timer {
                 4
             } else if active_finger_count > 0 {
                 120
             } else {
                 350
             };
-            let pr = unsafe { libc::poll(&mut pfd, 1 as _, timeout_ms) };
+            if slots[GYRO_SLOT].active && timeout_ms > 40 {
+                timeout_ms = 40;
+            }
+            pfds[0].revents = 0;
+            pfds[1].revents = 0;
+            let pr = unsafe { libc::poll(pfds.as_mut_ptr(), nfds as _, timeout_ms) };
             let now_us = monotonic_us();
             let now_ms = now_us / 1000;
 
@@ -705,6 +723,152 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 }
             }
 
+            // === iOS RAW GYRO INJECTOR (Slot 15, landscape-only, infinite 360 recenter) ===
+            let mut gyro_explicit_stop = false;
+            let mut gyro_dx_sum: f32 = 0.0;
+            let mut gyro_dy_sum: f32 = 0.0;
+            if gyro_fd >= 0 && (pfds[1].revents & POLLIN) != 0 {
+                if let Some(ref gs) = gyro_sock {
+                    let mut gbuf = [0u8; 32];
+                    while let Ok(gn) = gs.recv(&mut gbuf) {
+                        if gn >= 16 {
+                            let magic = u32::from_le_bytes([gbuf[0], gbuf[1], gbuf[2], gbuf[3]]);
+                            if magic == 0x4759_524F {
+                                let gdx = f32::from_le_bytes([gbuf[4], gbuf[5], gbuf[6], gbuf[7]]);
+                                let gdy = f32::from_le_bytes([gbuf[8], gbuf[9], gbuf[10], gbuf[11]]);
+                                let gfl = u32::from_le_bytes([gbuf[12], gbuf[13], gbuf[14], gbuf[15]]);
+                                if (gfl & 1) == 0 {
+                                    gyro_explicit_stop = true;
+                                    gyro_dx_sum = 0.0;
+                                    gyro_dy_sum = 0.0;
+                                } else if gdx.is_finite() && gdy.is_finite() {
+                                    gyro_dx_sum += gdx;
+                                    gyro_dy_sum += gdy;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let sp_x_g = (dev.max_x - dev.min_x).max(200);
+            let sp_y_g = (dev.max_y - dev.min_y).max(200);
+            let is_portrait_panel = sp_y_g >= sp_x_g;
+            let is_landscape_now = if is_portrait_panel { (cur_rot & 1) == 1 } else { (cur_rot & 1) == 0 };
+            let gyro_allowed = is_landscape_now && game_active && !gyro_explicit_stop;
+
+            if gyro_allowed && (gyro_dx_sum.abs() > 1e-6 || gyro_dy_sum.abs() > 1e-6) {
+                let g_span = short_span as f32;
+                gyro_acc_x += gyro_dx_sum * g_span;
+                gyro_acc_y += gyro_dy_sum * g_span;
+                let gx_step = gyro_acc_x.trunc() as i32;
+                let gy_step = gyro_acc_y.trunc() as i32;
+                if gx_step != 0 || gy_step != 0 {
+                    gyro_acc_x -= gx_step as f32;
+                    gyro_acc_y -= gy_step as f32;
+                    last_gyro_rx_ms = now_ms;
+
+                    let (ax, ay, bx_min, bx_max, by_min, by_max) = if is_portrait_panel {
+                        if (cur_rot & 3) == 1 {
+                            (dev.min_x + sp_x_g / 2, dev.min_y + (sp_y_g * 74) / 100,
+                             dev.min_x + (sp_x_g * 12) / 100, dev.max_x - (sp_x_g * 12) / 100,
+                             dev.min_y + (sp_y_g * 54) / 100, dev.max_y - (sp_y_g * 8) / 100)
+                        } else {
+                            (dev.min_x + sp_x_g / 2, dev.min_y + (sp_y_g * 26) / 100,
+                             dev.min_x + (sp_x_g * 12) / 100, dev.max_x - (sp_x_g * 12) / 100,
+                             dev.min_y + (sp_y_g * 8) / 100, dev.max_y - (sp_y_g * 46) / 100)
+                        }
+                    } else {
+                        (dev.min_x + (sp_x_g * 74) / 100, dev.min_y + sp_y_g / 2,
+                         dev.min_x + (sp_x_g * 54) / 100, dev.max_x - (sp_x_g * 8) / 100,
+                         dev.min_y + (sp_y_g * 12) / 100, dev.max_y - (sp_y_g * 12) / 100)
+                    };
+
+                    let other_g_active = slots.iter().enumerate().any(|(j, st)| j != GYRO_SLOT && st.active && !st.virtually_lifted);
+                    let gsl = &mut slots[GYRO_SLOT];
+                    gsl.is_aim_slot = false;
+
+                    if !gsl.active {
+                        next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
+                        gsl.active = true;
+                        gsl.virtually_lifted = false;
+                        gsl.has_down = true;
+                        gsl.virt_tid = next_virt_tid;
+                        gsl.virt_x = ax;
+                        gsl.virt_y = ay;
+                        gsl.down_x = ax;
+                        gsl.down_y = ay;
+                        gsl.down_ms = now_ms;
+                        ensure_slot(&mut batch, ufd, GYRO_SLOT as i32, &mut last_emitted_slot);
+                        batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, gsl.virt_tid);
+                        emit_down_aux(&mut batch, ufd, &dev, gsl);
+                        batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, gsl.virt_x);
+                        batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, gsl.virt_y);
+                        if !virt_touch_down {
+                            batch.push(ufd, EV_KEY, BTN_TOUCH, 1);
+                            if dev.has_btn_tool_finger { batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 1); }
+                            virt_touch_down = true;
+                        }
+                        batch.flush(ufd, true);
+                    }
+
+                    let tx = gsl.virt_x + gx_step;
+                    let ty = gsl.virt_y + gy_step;
+                    if tx <= bx_min || tx >= bx_max || ty <= by_min || ty >= by_max {
+                        ensure_slot(&mut batch, ufd, GYRO_SLOT as i32, &mut last_emitted_slot);
+                        batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+                        if !other_g_active && virt_touch_down {
+                            batch.push(ufd, EV_KEY, BTN_TOUCH, 0);
+                            if dev.has_btn_tool_finger { batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 0); }
+                            virt_touch_down = false;
+                        }
+                        batch.flush(ufd, true);
+
+                        next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
+                        gsl.virt_tid = next_virt_tid;
+                        gsl.virt_x = ax;
+                        gsl.virt_y = ay;
+                        ensure_slot(&mut batch, ufd, GYRO_SLOT as i32, &mut last_emitted_slot);
+                        batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, gsl.virt_tid);
+                        emit_down_aux(&mut batch, ufd, &dev, gsl);
+                        batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, gsl.virt_x);
+                        batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, gsl.virt_y);
+                        if !virt_touch_down {
+                            batch.push(ufd, EV_KEY, BTN_TOUCH, 1);
+                            if dev.has_btn_tool_finger { batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 1); }
+                            virt_touch_down = true;
+                        }
+                        batch.flush(ufd, true);
+                    }
+
+                    let nx = clamp_i(gsl.virt_x + gx_step, bx_min, bx_max);
+                    let ny = clamp_i(gsl.virt_y + gy_step, by_min, by_max);
+                    if nx != gsl.virt_x || ny != gsl.virt_y {
+                        gsl.virt_x = nx;
+                        gsl.virt_y = ny;
+                        gsl.last_emit_ms = now_ms;
+                        ensure_slot(&mut batch, ufd, GYRO_SLOT as i32, &mut last_emitted_slot);
+                        emit_cached_aux(&mut batch, ufd, gsl);
+                        batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, gsl.virt_x);
+                        batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, gsl.virt_y);
+                        batch.flush(ufd, true);
+                    }
+                }
+            } else if slots[GYRO_SLOT].active && (!gyro_allowed || (now_ms - last_gyro_rx_ms) >= 180) {
+                let other_g_active = slots.iter().enumerate().any(|(j, st)| j != GYRO_SLOT && st.active && !st.virtually_lifted);
+                slots[GYRO_SLOT].reset_keep_kernel_cache();
+                slots[GYRO_SLOT].is_aim_slot = false;
+                gyro_acc_x = 0.0;
+                gyro_acc_y = 0.0;
+                ensure_slot(&mut batch, ufd, GYRO_SLOT as i32, &mut last_emitted_slot);
+                batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+                if !other_g_active && virt_touch_down {
+                    batch.push(ufd, EV_KEY, BTN_TOUCH, 0);
+                    if dev.has_btn_tool_finger { batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 0); }
+                    virt_touch_down = false;
+                }
+                batch.flush(ufd, true);
+            }
+
             if pr == 0 {
                 continue;
             }
@@ -715,9 +879,12 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 need_reconnect = true;
                 break;
             }
-            if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 {
+            if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 {
                 need_reconnect = true;
                 break;
+            }
+            if (pfds[0].revents & POLLIN) == 0 {
+                continue;
             }
 
             let n = unsafe {
@@ -752,13 +919,13 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     proto_a_slot = 0;
                     proto_a_seen = [false; 16];
                     primary_aim_slot = None;
-                    cur_slot = query_current_slot(src_fd, 0);
+                    cur_slot = query_current_slot(src_fd, 0).min(14);
                     G_FINGERS_DOWN.store(0, Ordering::Relaxed);
                     continue;
                 }
 
                 if dev.is_protocol_a && e.type_ == EV_SYN && e.code == SYN_MT_REPORT {
-                    let s = proto_a_slot.min(15);
+                    let s = proto_a_slot.min(14);
                     if slots[s].pending_pos {
                         proto_a_seen[s] = true;
                         if !slots[s].active {
@@ -766,7 +933,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             next_virt_tid = if next_virt_tid >= 64000 { 1000 } else { next_virt_tid + 1 };
                             slots[s].pending_down_id = next_virt_tid;
                         }
-                        proto_a_slot = (proto_a_slot + 1).min(15);
+                        proto_a_slot = (proto_a_slot + 1).min(14);
                         cur_slot = proto_a_slot;
                     }
                     continue;
@@ -775,7 +942,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 if e.type_ == EV_ABS {
                     match e.code {
                         ABS_MT_SLOT => {
-                            cur_slot = clamp_i(e.value, 0, 15) as usize;
+                            cur_slot = clamp_i(e.value, 0, 14) as usize;
                         }
                         ABS_MT_TRACKING_ID => {
                             let sl = &mut slots[cur_slot];
@@ -1352,7 +1519,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 src_fd = direct_fd;
                 ev_uses_monotonic = direct_mono;
                 last_touch_mono_ms = 0;
-                cur_slot = query_current_slot(src_fd, dev.init_slot);
+                cur_slot = query_current_slot(src_fd, dev.init_slot).min(14);
                 virt_touch_down = false;
                 short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
                 razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
@@ -1369,7 +1536,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 src_fd = new_fd;
                 ev_uses_monotonic = new_mono;
                 last_touch_mono_ms = 0;
-                cur_slot = query_current_slot(src_fd, dev.init_slot);
+                cur_slot = query_current_slot(src_fd, dev.init_slot).min(14);
                 virt_touch_down = false;
                 short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
                 razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);

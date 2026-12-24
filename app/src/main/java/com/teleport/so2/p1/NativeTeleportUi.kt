@@ -1380,6 +1380,7 @@ class NativeTeleportUi(
         }
         checkInitialAuth()
         registerGyroSensorIfNeeded()
+        if (gyroEnabled) applyGyroToBridge(true, showMsg = false)
         mainHandler.postDelayed(statusRefreshRunnable, 1500L)
         mainHandler.postDelayed(licensePollRunnable, 15000L)
     }
@@ -5277,6 +5278,7 @@ class NativeTeleportUi(
             gyroCalibBadge?.text = StrVault.d(32304, byteArrayOf(-98,112,-2,40,77,-65,-76,103,-107,64,104,-55,7,119,116,98,-92,44,-120,-40,-108,87,32))
             gyroPitchVal?.text = StrVault.k(2021062794, 1032530628, byteArrayOf(70,95,-88,-114,-70))
             gyroRollVal?.text = StrVault.x(31735, byteArrayOf(-85,-12), byteArrayOf(27,83,-18))
+            com.teleport.so2.p0.IosGyroEngine.resetBias()
             gyroRadarView?.triggerCalibrationBurst()
             mainHandler.postDelayed({
                 if (!destroyed) {
@@ -5341,7 +5343,7 @@ class NativeTeleportUi(
                 filteredPitchDeg = 0f; filteredRollDeg = 0f
                 gyroRadarView?.updateOrientation(0f, 0f)
                 updateGyroChipStyle(false)
-                persistMasterConfigSilent()
+                applyGyroToBridge(false, showMsg = false)
                 showToast(StrVault.d(32859, byteArrayOf(53,0,-112,103,45,-107,80,67,45,-25,47,-77,-57,-8,-49,64,-47,-93,-77,-111,-39,14,15,-84,-98,-22,-24,116,85,81,26,80,-3,-103,31,-112,-122,109,100,51,123,61,-120,3,-49,-32,-27,24,-49,42,-69,58,95,-4,-70,71,93,52,31,50,107,34,-51,-44)))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.65f))
             body.addView(btnRow)
@@ -7788,8 +7790,12 @@ class NativeTeleportUi(
     }
 
     private fun applyGyroToBridge(enabled: Boolean, showMsg: Boolean) {
-        // This is an in-app sensor visualizer. Android does not expose a public API
-        // for changing another game's gyroscope sensitivity or sensor pipeline.
+        val sensPct = (sliderValues[StrVault.m(899824489, byteArrayOf(-79,100,-77,-15,-15,-105,54,46,-87,-30,-5,-77))] ?: 100).coerceIn(50, 400)
+        val smoothPct = (sliderValues[StrVault.k(911549747, 1387313426, byteArrayOf(-78,-56,-26,63,82,7,119,-39,60,-12,-44,90,-36,46))] ?: 35).coerceIn(0, 100)
+        val deadzone = (sliderValues[StrVault.x(32598, byteArrayOf(26,-53,-23,-10,109,-83,43,-115), byteArrayOf(-6,-127,-57,21,-68,-19,-119,-12))] ?: 2).coerceIn(0, 30)
+        try {
+            com.teleport.so2.p0.IosGyroEngine.configure(activity.applicationContext, enabled, sensPct, smoothPct, deadzone)
+        } catch (_: Throwable) {}
         if (!enabled) {
             filteredPitchDeg = 0f
             filteredRollDeg = 0f
@@ -7797,7 +7803,7 @@ class NativeTeleportUi(
         }
         persistMasterConfigSilent()
         if (showMsg) {
-            showToast(if (enabled) StrVault.k(311324431, 1293793404, byteArrayOf(70,57,-69,-127,28,-33,-61,82,80,-48,-27,3,-72,-85,-30,111,-106,75,-124,-109,17,14,48,92,-122,-121,-55,-11,-66,108,8,-109,93,119,110,-106,82,82,104,-74,114,-40,101,-73,116,32,82,-104,50,-55,56,85,-70,26,-41,119,-13,64,-81,-7,126,-102,-68,98,94,-26,-110,-35,-50,-48,-88,125,36,-107,-18,95,79,96,115,-104,-119,89,105,92,22,107,3,-55,71,13,-42,14,44,49,-34,-101,110,71,-59,19,-91,39,-47,85,-85,93,1,97,-5,8,93,-84,44,-49,99,53,-94,15,-40,54,52)) else StrVault.x(36774, byteArrayOf(45,-5,-62,-21,116,-20,87,-111,-23,-115,54,-51,-86,110,95,-31,-121,-103,67,20,66,100,48,-48,-73), byteArrayOf(-66,11,20,-99,116,81,31,-77,-78,59,-109,75,-87,-105,-5,28,-56,43,97,112,90,-15,55,-78,71)))
+            showToast(if (enabled) "iOS Гироскоп активен (отключи гироскоп в Standoff 2)" else "iOS Гироскоп выключен")
         }
     }
 

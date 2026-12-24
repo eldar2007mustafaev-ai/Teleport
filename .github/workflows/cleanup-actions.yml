@@ -2,8 +2,6 @@ name: Clean Actions Storage
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 3 * * 0'
 
 permissions:
   actions: write
