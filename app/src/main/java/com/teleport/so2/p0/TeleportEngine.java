@@ -852,16 +852,16 @@ public class TeleportEngine {
         int presetIdNum = 1;
         float gain = 1.06f, gainX = 1.08f, gainY = 0.96f;
         float predictFrames = 2.0f, chunkPx = 38.0f, inertiaComp = 0.16f;
-        int linearMode = 1, anchorLock = 1;
+        int linearMode = 1, anchorLock = 0;
         float dz = 0.00f, noiseZonePx = 0.00f, predictGain = 0.44f;
-        int settleMs = 10; float settleDamp = 0.00f;
+        int settleMs = 0; float settleDamp = 0.00f;
         float snapDeg = 8.0f, snapRPx = 1.35f, snapCapPx = 3.20f;
         float chunkSpdPxS = (devHz >= 140) ? 1450.0f : ((devHz >= 115) ? 1550.0f : 1680.0f);
         float straightenGain = 0.42f, kdecGain = 0.00f;
         float tremorThPx = 0.00f; int tremorHoldMs = 0; float tremorDamp = 0.00f, microBoostGain = 0.14f;
         float axisLock = 0.34f, axisCone = 0.28f;
         int phaseLeadJerk = 1; float phaseGain = 2.80f;
-        int reboundMs = 10; float reboundPx = 2.0f; int recoilGripFlag = 1;
+        int reboundMs = 0; float reboundPx = 2.0f; int recoilGripFlag = 1;
         int chunkDiv = 68, maxHoldMs = 1, tapLockMs = 0; float tapLockPx = 0.0f;
         int gameAwareFlag = 1, adaptiveDzFlag = 0, axisRampFlag = 1;
         float kalmanStrength = 0.00f, antiDriftPx = 0.0f; int medianFilterFlag = 0;
@@ -875,7 +875,7 @@ public class TeleportEngine {
             predictFrames = 3.0f; predictGain = 0.66f; inertiaComp = 0.24f;
             settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
             snapDeg = 6.0f; straightenGain = 0.34f; axisLock = 0.26f;
-            microBoostGain = 0.16f; anchorLock = 1; recoilGripFlag = 1;
+            microBoostGain = 0.16f; anchorLock = 0; recoilGripFlag = 1;
         } else if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) {
             // 6 · СВОЙ (чистая база под ручные ползунки, 0% плавности)
             presetIdNum = 6;

@@ -16,9 +16,7 @@ pub fn shape_axis_and_deadzone(
     raw_dx: f32, raw_dy: f32, effective_dz: f32,
     _cfg: &RelayTuningConfig, _cs: f32, _swapped: bool, _v_scale: f32,
 ) -> (f32, f32) {
-    if effective_dz > 0.001 && (raw_dx * raw_dx + raw_dy * raw_dy).sqrt() < effective_dz {
-        return (0.0, 0.0);
-    }
+    if effective_dz > 0.001 && raw_dx.hypot(raw_dy) < effective_dz { return (0.0, 0.0); }
     (raw_dx, raw_dy)
 }
 
@@ -36,8 +34,7 @@ pub fn process_razor_delta(
     let short_span = sp_x.min(sp_y);
     let cs = dev.coord_scale.max(0.5);
 
-    // 100% HUD button protection: short taps pass 1:1 raw without holding
-    let from_d = (((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32));
+    let from_d = ((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32);
     if !sl.moved_once && from_d < (short_span * 0.015) {
         dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
         return dec;
@@ -54,8 +51,6 @@ pub fn process_razor_delta(
     if cfg.spike_filter && raw_mag > (short_span * 0.48) && sl.last_speed < (raw_mag * 0.22) {
         dec.blocked_spike = true; return dec;
     }
-
-    // Deadzone (dz) & start noise gate (nz)
     if cfg.deadzone_px > 0.01 && raw_mag < (cfg.deadzone_px * cs) {
         sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us; return dec;
     }
@@ -64,13 +59,11 @@ pub fn process_razor_delta(
     }
     sl.anchor_broken = true;
 
-    // Instant clear on sharp reversal (zero lag on 180 flip)
     let prev_mag = sl.last_dx.hypot(sl.last_dy);
     if sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5 {
         let dot = ((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag);
         if dot < -0.22 {
-            sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0;
-            sl.brake_until_ms = 0; sl.last_emit_ms = 0;
+            sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.last_emit_ms = 0;
         }
     }
 
@@ -79,12 +72,9 @@ pub fn process_razor_delta(
     sl.prev_speed = sl.last_speed; sl.last_speed = raw_mag; sl.last_spd_s = norm_spd;
     sl.last_dx = raw_dx as f32; sl.last_dy = raw_dy as f32;
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
+    sl.brake_until_ms = 0;
     breathe_contact_aux(sl, dev, now_ms);
 
-    // Anchor lock toggle: dead-still crosshair during micro-taps
-    if cfg.anchor_lock && norm_spd < 0.15 && raw_mag < (short_span * 0.0030) { return dec; }
-
-    // Gain + X/Y + MicroBoost (slow aim) + InertiaComp (fast launch)
     let swapped = (surface_rot & 1) == 1;
     let micro_k = if cfg.micro_boost_gain > 0.005 && norm_spd < 0.55 {
         1.0 + cfg.micro_boost_gain * (1.0 - norm_spd / 0.55)
@@ -100,12 +90,6 @@ pub fn process_razor_delta(
         ((raw_dx as f32) * gx, (raw_dy as f32) * gy)
     };
 
-    // Post-flick settle brake (ONLY if settle_ms slider > 0)
-    if cfg.settle_ms > 0 && sl.brake_until_ms > now_ms && norm_spd < 1.10 {
-        t_dx *= 0.22; t_dy *= 0.22;
-    }
-
-    // Smoothing / TouchFilter (STRICTLY 0 on sharp presets; works when user raises slider or on iOS)
     let smooth_k = clamp_f(cfg.kalman_strength.max(cfg.tremor_damp * 0.60), 0.0, 0.85);
     if smooth_k > 0.01 {
         let a = clamp_f((1.0 - smooth_k * 0.72) + norm_spd * 0.35, 0.22, 1.0);
@@ -120,8 +104,16 @@ pub fn process_razor_delta(
     }
 
     let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
-    // Smooth 1:1 mode ONLY when chunk == 0 (iOS or user sets Chunks = 0)
-    if chunk_val < 1.0 {
+    let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
+    let flick_spd_th = 1.32 - cn * 0.48; // 0.84..1.32 spans/sec: fast flick = teleport, slow/normal = FREE aim!
+    let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
+    let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.45);
+
+    let is_fast_flick = chunk_val >= 1.0 && !pure_vert && norm_spd >= flick_spd_th;
+    let has_charged_flick = chunk_val >= 1.0 && sl.boost_ema >= flick_spd_th;
+
+    // FREE 1:1 AIM (slow tracking & immediately after flick — zero stop, zero hold!)
+    if !is_fast_flick && !has_charged_flick {
         sl.accum_x += t_dx; sl.accum_y += t_dy;
         let sx = sl.accum_x.trunc() as i32; let sy = sl.accum_y.trunc() as i32;
         sl.accum_x -= sx as f32; sl.accum_y -= sy as f32;
@@ -132,39 +124,28 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // === TRUE CHARGE-ACCUMULATOR TELEPORT CHUNKS (chunk 1..60) ===
-    // Holds crosshair while charging impulse, then fires ENTIRE chunk in 1 frame
-    // either at full charge OR immediately on post-flick deceleration / finger lift!
-    sl.accum_x += t_dx;
-    sl.accum_y += t_dy;
+    // TELEPORT CHARGE & 1-FRAME FIRE (fast flicks only!)
+    sl.accum_x += t_dx; sl.accum_y += t_dy;
     if norm_spd > sl.boost_ema { sl.boost_ema = norm_spd; }
 
-    let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
     let max_safe = short_span * 0.28;
-    let step_h = short_span * (0.025 + cn * 0.145); // 2.5% .. 17% short_span (crisp discrete chunks!)
-
-    let (acc_h, acc_v) = if swapped { (sl.accum_y, sl.accum_x) } else { (sl.accum_x, sl.accum_y) };
-    let pure_vert = cfg.recoil_grip && acc_v.abs() > (acc_h.abs() * 1.35);
-    let req_step = if pure_vert { step_h * 0.20 } else { step_h };
+    let step_h = short_span * (0.028 + cn * 0.145);
     let accum_mag = sl.accum_x.hypot(sl.accum_y);
 
-    let flick_end = !pure_vert && sl.boost_ema >= 1.85 && norm_spd < (sl.boost_ema * 0.30) && accum_mag >= (req_step * 0.55);
-    if accum_mag < req_step && !flick_end { return dec; }
+    // Keep charging ONLY while still whipping fast AND under step_h;
+    // the instant speed drops below flick_spd_th -> fire entire teleport jump & unlock free aim!
+    if is_fast_flick && accum_mag < step_h { return dec; }
 
     let (mut ex, mut ey) = (sl.accum_x, sl.accum_y);
-
-    // Flick punch multiplier from PhaseLead + Predict sliders
-    if !pure_vert && sl.boost_ema >= 1.25 && accum_mag > 1e-4 {
+    if accum_mag > 1e-4 {
         let punch = 1.0 + clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0) * 0.58 + clamp_f(cfg.predict_gain, 0.0, 1.0) * 0.42;
         let tgt = (accum_mag * punch).min(max_safe);
         let k = tgt / accum_mag;
         ex *= k; ey *= k;
-    } else if accum_mag > max_safe && accum_mag > 1e-4 {
-        let k = max_safe / accum_mag; ex *= k; ey *= k;
     }
 
-    // Head-level horizontal rail driven by SnapDeg + Straighten sliders
-    if !pure_vert && (cfg.snap_deg > 0.5 || cfg.straighten_gain > 0.01) && acc_h.abs() > 1.0 {
+    let (acc_h, acc_v) = if swapped { (sl.accum_y, sl.accum_x) } else { (sl.accum_x, sl.accum_y) };
+    if (cfg.snap_deg > 0.5 || cfg.straighten_gain > 0.01) && acc_h.abs() > 1.0 {
         let cone = (cfg.snap_deg.clamp(1.0, 20.0)).to_radians().tan();
         if (acc_v.abs() / acc_h.abs()) <= cone.max(0.18) {
             let keep = 1.0 - clamp_f(cfg.axis_lock_factor + cfg.straighten_gain * 0.80, 0.0, 0.85);
@@ -174,8 +155,6 @@ pub fn process_razor_delta(
 
     let sx = ex.round() as i32; let sy = ey.round() as i32;
     sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0;
-    if cfg.settle_ms > 0 { sl.brake_until_ms = now_ms + cfg.settle_ms; }
-
     if sx != 0 || sy != 0 {
         sl.moved_once = true; sl.last_emit_ms = now_ms;
         dec.should_emit = true; dec.step_x = sx; dec.step_y = sy;
@@ -192,7 +171,6 @@ pub fn settle_exact_remainder(sl: &mut SlotState, dev: &TouchDevice, _strict_1x:
     let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 65;
     let (ax, ay) = (sl.accum_x, sl.accum_y);
     sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.ema_vx = 0.0; sl.ema_vy = 0.0;
-    // Release remaining charged flick impulse right on finger lift!
     if !recent || mag < (short_span * 0.010) { return None; }
     let cap = short_span * 0.28;
     let k = if mag > cap { cap / mag } else { 1.0 };
