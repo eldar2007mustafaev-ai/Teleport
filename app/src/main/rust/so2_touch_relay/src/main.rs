@@ -665,7 +665,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // v81 Virtual Idle-Lift (ONLY on confirmed aim-swipe fingers that moved >= 10 logical px -> never breaks static buttons!)
-                    if pr == 0
+                    if false && pr == 0
                         && cfg.virtual_idle_lift_ms > 0
                         && !sl.pending_hard_brake
                         && sl.moved_once
@@ -1214,6 +1214,38 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             continue;
                         }
 
+                        if !sl.active && sl.pending_pos {
+                            sl.pending_pos = false;
+                            sl.reset_keep_kernel_cache();
+                            next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
+                            sl.virt_tid = next_virt_tid;
+                            active_finger_count += 1;
+                            G_FINGERS_DOWN.store(active_finger_count, Ordering::Relaxed);
+                            G_TOUCH_EPOCH.fetch_add(1, Ordering::Relaxed);
+                            sl.active = true;
+                            sl.has_down = true;
+                            sl.prev_real_x = sl.real_x;
+                            sl.virt_x = sl.real_x;
+                            sl.prev_real_y = sl.real_y;
+                            sl.virt_y = sl.real_y;
+                            sl.down_x = sl.real_x;
+                            sl.down_y = sl.real_y;
+                            sl.down_ms = now_ms;
+                            sl.tap_lock_broken = true;
+                            sl.anchor_broken = true;
+                            sl.is_palm = false;
+                            sl.is_aim_slot = {
+                                let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
+                                is_land && u >= 0.38
+                            };
+                            sl.last_emit_ms = now_ms;
+                            ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                            batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, sl.virt_tid);
+                            emit_down_aux(&mut batch, ufd, &dev, sl);
+                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                            batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                            continue;
+                        }
                         if !sl.active || !sl.pending_pos {
                             continue;
                         }
@@ -1366,16 +1398,26 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                     || (dec.step_y > 0 && target_y >= dev.max_y - mg_y)
                                     || (dec.step_y < 0 && target_y <= dev.min_y + mg_y);
                                 if hit_wall && sl.moved_once && (now_ms - sl.down_ms) >= 12 {
+                                    let mid_x = dev.min_x + sp_x / 2;
                                     let mid_y = dev.min_y + sp_y / 2;
-                                    let re_x = if dec.step_x > 0 { dev.min_x + sp_x / 5 } else if dec.step_x < 0 { dev.max_x - sp_x / 5 } else { clamp_i(sl.down_x, dev.min_x + sp_x / 5, dev.max_x - sp_x / 5) };
-                                    let re_y = if (cur_rot & 1) == 1 {
-                                        if sl.down_y >= mid_y {
-                                            if dec.step_y > 0 { mid_y + sp_y / 6 } else if dec.step_y < 0 { dev.max_y - sp_y / 6 } else { mid_y + sp_y / 4 }
+                                    let (re_x, re_y) = if sp_y >= sp_x && (cur_rot & 1) == 1 {
+                                        let rx = mid_x;
+                                        let ry = if (cur_rot & 3) == 1 {
+                                            if dec.step_y > 0 { mid_y + (sp_y * 14) / 100 }
+                                            else if dec.step_y < 0 { mid_y + (sp_y * 36) / 100 }
+                                            else { mid_y + (sp_y * 25) / 100 }
                                         } else {
-                                            if dec.step_y > 0 { dev.min_y + sp_y / 6 } else if dec.step_y < 0 { mid_y - sp_y / 6 } else { dev.min_y + sp_y / 4 }
-                                        }
+                                            if dec.step_y > 0 { dev.min_y + (sp_y * 14) / 100 }
+                                            else if dec.step_y < 0 { dev.min_y + (sp_y * 36) / 100 }
+                                            else { dev.min_y + (sp_y * 25) / 100 }
+                                        };
+                                        (rx, ry)
                                     } else {
-                                        if dec.step_y > 0 { dev.min_y + sp_y / 5 } else if dec.step_y < 0 { dev.max_y - sp_y / 5 } else { clamp_i(sl.down_y, dev.min_y + sp_y / 5, dev.max_y - sp_y / 5) }
+                                        let ry = mid_y;
+                                        let rx = if dec.step_x > 0 { mid_x + (sp_x * 14) / 100 }
+                                        else if dec.step_x < 0 { mid_x + (sp_x * 36) / 100 }
+                                        else { mid_x + (sp_x * 25) / 100 };
+                                        (rx, ry)
                                     };
                                     if batch.count > 0 { batch.flush(ufd, true); }
                                     ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
@@ -1386,11 +1428,14 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                         virt_touch_down = false;
                                     }
                                     batch.flush(ufd, true);
+                                    unsafe { libc::usleep(800); }
 
                                     next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
                                     sl.virt_tid = next_virt_tid;
                                     sl.virt_x = re_x;
                                     sl.virt_y = re_y;
+                                    sl.down_x = re_x;
+                                    sl.down_y = re_y;
                                     sl.down_ms = now_ms;
                                     ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
                                     batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, sl.virt_tid);

@@ -392,7 +392,7 @@ class NativeTeleportUi(
         setSliderValueProgrammatic(StrVault.m(1133126620, byteArrayOf(-48,-122,-71,1,-48,70,90,-110,-38,-78,-63,-65,-84,20,-10,-71)), t.straighten)
         setSyncedToggleProgrammatic(StrVault.k(1349888907, 1080766515, byteArrayOf(37,69,114,14,-97,33,1,-39,86,106)), t.anchor)
         setSyncedToggleProgrammatic(StrVault.x(15753, byteArrayOf(-117,67,100,30,31,58,126,-10,-35,-73), byteArrayOf(-8,97,-58,71,41,2,-22,-8,45,108)), t.antiTremorRecoil)
-        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", chunkDaemonEnabled && !isIosPresetId(id))
+        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(id))
         activeConfigEditorBadge?.text = shortProfileLabel(id)
         activeConfigEditorHeader?.text = (StrVault.m(82061257, byteArrayOf(-80,-94,97,54,16,101,-23,55,16,-17,84,74,-35,90,94,88,50,47,-121,29,52,52,49,102,-125,-69,-54,-84,-53,37,-56)) + ((shortProfileLabel(id)).toString()) + StrVault.k(348545797, 1295490206, byteArrayOf(107,78,-36,-28,-27,-84,10,32,-94,-101,-6,-71,36,86,2,-55,-112,73,-74,111,-57,-106,108,-74,-13,-64,-15,-50,-128,106,112,-18,77,126,-64,64,28,-28,21,-120,38,-95,-17,15,86,37,-115,2,-25,86,-94,64,-10,-37,-70,105,-61,-97,-101,23,-48,-39,-55,-120)))
         hasPendingConfigChanges = false
@@ -499,6 +499,65 @@ class NativeTeleportUi(
     private var isMainTeleportOn: Boolean = false
     private var chunkDaemonEnabled: Boolean = readPersistedBool("tp_chunk_daemon_pref", true)
     private var chunkPowerPct: Int = readPersistedInt("tp_chunk_power_pref", 55).coerceIn(10, 100)
+    private var selectConfigPromptModal: FrameLayout? = null
+    private var selectConfigPromptTitle: TextView? = null
+    private var selectConfigPromptBody: TextView? = null
+
+    private fun showSelectConfigFirstModal(isIos: Boolean) {
+        val ov = selectConfigPromptModal ?: run {
+            val backdrop = FrameLayout(activity).apply {
+                setBackgroundColor(Color.argb(150, 8, 10, 14))
+                visibility = View.GONE
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { animateModalHide(this) }
+            }
+            val box = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(20), dp(22), dp(20), dp(18))
+                applyGlass(this, GlassKind.SURFACE, 28, 1.2f)
+                elevation = dpf(14f)
+                isClickable = true
+            }
+            val badge = TextView(activity).apply {
+                text = "✦"
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                gravity = Gravity.CENTER
+                applyGlass(this, GlassKind.ACTIVE, 999, 1.1f)
+            }
+            box.addView(badge, LinearLayout.LayoutParams(dp(46), dp(46)).apply { bottomMargin = dp(10) })
+            val tTv = TextView(activity).apply {
+                setTextColor(Color.WHITE)
+                textSize = 17f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                gravity = Gravity.CENTER
+            }
+            selectConfigPromptTitle = tTv
+            box.addView(tTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            val bTv = TextView(activity).apply {
+                setTextColor(Color.argb(215, 232, 238, 248))
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setLineSpacing(dpf(2.5f), 1f)
+            }
+            selectConfigPromptBody = bTv
+            box.addView(bTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
+            box.addView(createPrimaryButton("Понятно") { animateModalHide(backdrop) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            backdrop.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
+                leftMargin = dp(24); rightMargin = dp(24)
+            })
+            attachLazyOverlay(backdrop).also { selectConfigPromptModal = it }
+        }
+        selectConfigPromptTitle?.text = if (isIos) "На конфиге iOS куски отключены" else "Сначала выберите конфиг"
+        selectConfigPromptBody?.text = if (isIos) {
+            "На конфиге iOS демон не используется. Выберите ниже другой конфиг (Адаптация, Резкая, ROG Phone или Свой), чтобы управлять кусками."
+        } else {
+            "Выберите и включите один из конфигов ниже, чтобы включить куски и настроить их мощность."
+        }
+        animateModalShow(ov)
+    }
     private val chunkPowerPushRunnable = Runnable {
         val pwr = chunkPowerPct
         runBg { com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwr) }
@@ -3465,11 +3524,16 @@ class NativeTeleportUi(
                 "Демон · Куски",
                 "Куски (прицел телепортируется при фликах) · выкл на iOS",
                 "tp_chunk_daemon_ui",
-                chunkDaemonEnabled && !isIosPresetId(currentPresetId)
+                isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId)
             ) { on ->
+                if (!isMainTeleportOn) {
+                    setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
+                    showSelectConfigFirstModal(false)
+                    return@createSyncedToggleRow
+                }
                 if (on && isIosPresetId(currentPresetId)) {
                     setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
-                    showToast("На конфиге iOS демон отключён — выбери Резкую, Ультра или ROG")
+                    showSelectConfigFirstModal(true)
                     return@createSyncedToggleRow
                 }
                 chunkDaemonEnabled = on
@@ -3481,19 +3545,35 @@ class NativeTeleportUi(
             ).apply { bottomMargin = dp(10) })
 
             sliderValues["tp_chunk_power"] = chunkPowerPct
-            body.addView(createProSliderRow(
+            val powerRow = createProSliderRow(
                 "tp_chunk_power",
                 "Мощность кусков",
                 10, 100, 5,
                 "Сила телепорта на флике · после прыжка прицел идёт свободно",
                 { "$it%" }
             ) {
+                if (!isMainTeleportOn || isIosPresetId(currentPresetId)) return@createProSliderRow
                 val pwr = (sliderValues["tp_chunk_power"] ?: chunkPowerPct).coerceIn(10, 100)
                 chunkPowerPct = pwr
                 savePersistedInt("tp_chunk_power_pref", pwr)
                 mainHandler.removeCallbacks(chunkPowerPushRunnable)
                 mainHandler.postDelayed(chunkPowerPushRunnable, 120L)
-            }, LinearLayout.LayoutParams(
+            }
+            powerRow.setOnClickListener {
+                if (!isMainTeleportOn) showSelectConfigFirstModal(false)
+                else if (isIosPresetId(currentPresetId)) showSelectConfigFirstModal(true)
+            }
+            sliderBindings["tp_chunk_power"]?.seekBar?.setOnTouchListener { _, ev ->
+                if (!isMainTeleportOn || isIosPresetId(currentPresetId)) {
+                    if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                        showSelectConfigFirstModal(isMainTeleportOn && isIosPresetId(currentPresetId))
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+            body.addView(powerRow, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) })
 
@@ -5653,7 +5733,7 @@ class NativeTeleportUi(
     // =========================================================================
     private fun buildAvatarPickerModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(185, 4, 7, 15))
+            setBackgroundColor(Color.argb(150, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -5820,7 +5900,7 @@ class NativeTeleportUi(
 
     private fun buildCustomColorModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(185, 4, 7, 15))
+            setBackgroundColor(Color.argb(150, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -5901,7 +5981,7 @@ class NativeTeleportUi(
 
     private fun buildShizukuRequiredModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(185, 4, 7, 15))
+            setBackgroundColor(Color.argb(150, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -8254,7 +8334,7 @@ class NativeTeleportUi(
 
     private fun buildNickEditModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(185, 4, 7, 15))
+            setBackgroundColor(Color.argb(150, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -9787,7 +9867,7 @@ class NativeTeleportUi(
 
     private fun buildConfigExportModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(195, 4, 7, 15))
+            setBackgroundColor(Color.argb(155, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -9879,7 +9959,7 @@ class NativeTeleportUi(
 
     private fun buildConfigImportModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(195, 4, 7, 15))
+            setBackgroundColor(Color.argb(155, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -9992,7 +10072,7 @@ class NativeTeleportUi(
 
     private fun buildConfigHoldPromptModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(195, 4, 7, 15))
+            setBackgroundColor(Color.argb(155, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -11050,7 +11130,7 @@ class NativeTeleportUi(
 
     private fun buildUiEditSaveModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(195, 4, 7, 15))
+            setBackgroundColor(Color.argb(155, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -11109,7 +11189,7 @@ class NativeTeleportUi(
 
     private fun buildDiagLogModal(): FrameLayout {
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.argb(195, 4, 7, 15))
+            setBackgroundColor(Color.argb(155, 8, 10, 14))
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -11743,15 +11823,11 @@ class NativeTeleportUi(
             }
         }
 
+        val curT = theme()
         val overlay = FrameLayout(activity).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.parseColor("#030711"),
-                    Color.parseColor("#061326"),
-                    Color.parseColor("#071B33"),
-                    Color.parseColor("#02050D")
-                )
+                intArrayOf(curT.bgBase, curT.bgDeep1, curT.bgDeep2, curT.bgBase)
             )
             isClickable = true
             isFocusable = true
@@ -11762,13 +11838,7 @@ class NativeTeleportUi(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(22), dp(22), dp(20))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.argb(248, 9, 25, 46), Color.argb(248, 4, 12, 25))
-            ).apply {
-                cornerRadius = dpf(28f)
-                setStroke(dp(1), Color.argb(140, 34, 211, 238))
-            }
+            applyGlass(this, GlassKind.SURFACE, 28, 1.2f)
             elevation = dpf(14f)
             isClickable = true
         }
@@ -11776,22 +11846,37 @@ class NativeTeleportUi(
         box.addView(View(activity).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(CyberBrand.CYAN, CyberBrand.BLUE, Color.TRANSPARENT)
+                intArrayOf(Color.TRANSPARENT, Color.argb(185, 255, 255, 255), Color.TRANSPARENT)
             ).apply { cornerRadius = dpf(999f) }
-        }, LinearLayout.LayoutParams(dp(88), dp(3)).apply { bottomMargin = dp(12) })
+        }, LinearLayout.LayoutParams(dp(96), dp(2)).apply { bottomMargin = dp(14) })
 
-        box.addView(CyberEmblemView(activity), LinearLayout.LayoutParams(dp(86), dp(86)))
+        val emblemBadge = TextView(activity).apply {
+            text = when (step) {
+                PERM_STEP_NOTIFICATIONS -> "🔔"
+                PERM_STEP_MICROPHONE -> "🎙"
+                PERM_STEP_STORAGE -> "📁"
+                PERM_STEP_OVERLAY -> "✦"
+                PERM_STEP_SHIZUKU -> "⚡"
+                else -> "TP"
+            }
+            setTextColor(Color.WHITE)
+            textSize = 26f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            gravity = Gravity.CENTER
+            applyGlass(this, GlassKind.ACTIVE, 999, 1.2f)
+        }
+        box.addView(emblemBadge, LinearLayout.LayoutParams(dp(74), dp(74)))
 
         box.addView(TextView(activity).apply {
             text = "РАЗРЕШЕНИЕ  ${position + 1} / $total"
-            setTextColor(CyberBrand.CYAN_SOFT)
+            setTextColor(curT.accentBright)
             textSize = 10.5f
             letterSpacing = 0.14f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(10)
-            bottomMargin = dp(10)
+            topMargin = dp(12)
+            bottomMargin = dp(8)
         })
 
         box.addView(TextView(activity).apply {
@@ -11805,7 +11890,7 @@ class NativeTeleportUi(
 
         box.addView(TextView(activity).apply {
             text = subtitle
-            setTextColor(CyberBrand.CYAN)
+            setTextColor(Color.argb(190, 224, 232, 245))
             textSize = 10.5f
             letterSpacing = 0.10f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -11818,17 +11903,11 @@ class NativeTeleportUi(
         val infoCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15), dp(13), dp(15), dp(13))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.argb(235, 10, 27, 48), Color.argb(235, 6, 17, 32))
-            ).apply {
-                cornerRadius = dpf(18f)
-                setStroke(dp(1), Color.argb(105, 56, 189, 248))
-            }
+            applyGlass(this, GlassKind.CARD, 20, 1f)
         }
         infoCard.addView(TextView(activity).apply {
             text = chipLabel
-            setTextColor(CyberBrand.CYAN_SOFT)
+            setTextColor(curT.accentBright)
             textSize = 9.5f
             letterSpacing = 0.12f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -11836,7 +11915,7 @@ class NativeTeleportUi(
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         infoCard.addView(TextView(activity).apply {
             text = body
-            setTextColor(Color.argb(220, 226, 242, 255))
+            setTextColor(Color.argb(220, 236, 240, 248))
             textSize = 13f
             gravity = Gravity.CENTER
             setLineSpacing(dpf(3f), 1f)
@@ -11847,7 +11926,7 @@ class NativeTeleportUi(
 
         box.addView(TextView(activity).apply {
             text = "Разрешение можно изменить в любой момент в настройках Android."
-            setTextColor(Color.argb(150, 143, 169, 199))
+            setTextColor(Color.argb(150, 210, 218, 232))
             textSize = 10.5f
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -11855,11 +11934,6 @@ class NativeTeleportUi(
         })
 
         val allowBtn = createPrimaryButton(actionLabel, onAllow)
-        allowBtn.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(CyberBrand.CYAN, CyberBrand.BLUE)
-        ).apply { cornerRadius = dpf(999f) }
-        allowBtn.elevation = dpf(8f)
         box.addView(allowBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(9)
         })

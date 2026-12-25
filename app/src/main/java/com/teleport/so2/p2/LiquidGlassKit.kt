@@ -1303,16 +1303,16 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
             frostTintPaint.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 intArrayOf(
-                    Color.argb(104, 28, 32, 48),
-                    Color.argb(132, 16, 20, 34),
-                    LiquidGlassCatalog.withAlpha(theme.sec, 0.22f)
+                    Color.argb(66, 255, 255, 255),
+                    Color.argb(88, 18, 22, 30),
+                    Color.argb(46, 235, 242, 255)
                 ),
                 floatArrayOf(0f, 0.55f, 1f),
                 Shader.TileMode.CLAMP
             )
             borderPaint.shader = LinearGradient(
-                0f, 0f, 0f, h.toFloat(),
-                intArrayOf(Color.argb(145, 255, 255, 255), Color.argb(48, 255, 255, 255)),
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(Color.argb(195, 255, 255, 255), Color.argb(44, 255, 255, 255), Color.argb(128, 255, 255, 255)),
                 null,
                 Shader.TileMode.CLAMP
             )
@@ -1321,6 +1321,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
     }
 
     private fun refreshSoftwareBlurFallback(w: Int, h: Int) {
+        return
         if (isCapturing || w <= 0 || h <= 0) return
         val now = android.os.SystemClock.uptimeMillis()
         if (!dirtyBlur && (now - lastCaptureMs) < 90L) return
@@ -1384,11 +1385,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
                 isCapturing = false
             }
         } else {
-            canvas.drawColor(Color.argb(214, 6, 17, 34))
-            val bmp = blurBmp
-            if (bmp != null && !bmp.isRecycled) {
-                canvas.drawBitmap(bmp, null, dstRect, blurPaint)
-            }
+            canvas.drawColor(Color.argb(72, 12, 15, 22))
         }
         if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.MATERIAL3) {
             canvas.drawRect(boundsRect, frostTintPaint)
@@ -1426,6 +1423,9 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
     private var hwBlurHolder: Any? = null
     private var blurBmp: Bitmap? = null
     private var blurCanvas: Canvas? = null
+    private var lgLensW = -1f
+    private var lgLensH = -1f
+    private val lgLensSpecPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val blurPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val glassTintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1531,6 +1531,7 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
     }
 
     private fun refreshLightSoftwareFallback(w: Int, h: Int) {
+        return
         if (isCapturing || w <= 0 || h <= 0) return
         val now = android.os.SystemClock.uptimeMillis()
         val throttle = if (isHeld) 33L else 100L
@@ -1588,11 +1589,8 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
             h - insetY.coerceAtLeast(0f)
         )
         val r = min(boundsRect.width(), boundsRect.height()) * 0.5f
-        dropPath.reset()
-        dropPath.addRoundRect(boundsRect, r, r, Path.Direction.CW)
 
         if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) {
-            // Exact MDUI 2 navigation-bar active indicator: 56..64dp x 28dp rounded-full secondary-container pill behind icon!
             val m3 = M3DesignSystem.schemeFor(theme)
             val pillW = (w * (if (isHeld) 0.90f else 0.82f)).coerceIn(36f * density, 64f * density)
             val pillH = (28f * density).coerceAtMost(h * 0.62f)
@@ -1616,66 +1614,27 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
             return
         }
 
-        // 1. Live lighter blurred backdrop (100% GPU RenderNode on API 31+, 0ms CPU lag!)
-        canvas.save()
-        canvas.clipPath(dropPath)
-        val bar = parentBarRef?.get()
-        if (false) {
-            isCapturing = true
-            LiveCardBackdropBlurEngine.isNavBarCapturing = true
-            try {
-                bar?.getLocationInWindow(barLoc)
-                val winX = barLoc[0].toFloat() + left.toFloat() + translationX
-                val winY = barLoc[1].toFloat() + top.toFloat() + translationY
-                val node = hwBlurHolder as? HardwareBackdropBlurNode
-                val lensZoom = if (isHeld) 1.12f else 1.04f
-                node?.recordAndDraw(canvas, width, height, theme.bgDeep1, zoom = lensZoom) { rc ->
-                    bar?.drawLiveBackdropAligned(rc, winX, winY, 1f, 1f, fastMode = false)
-                }
-            } catch (_: Throwable) {
-            } finally {
-                LiveCardBackdropBlurEngine.isNavBarCapturing = false
-                isCapturing = false
-            }
-        } else {
-            // fast droplet fill
-            val bmp = blurBmp
-            if (bmp != null && !bmp.isRecycled) {
-                val cropPct = if (isHeld) 0.08f else 0.04f
-                val cx = (bmp.width * cropPct).toInt().coerceIn(0, (bmp.width / 4).coerceAtLeast(0))
-                val cy = (bmp.height * cropPct).toInt().coerceIn(0, (bmp.height / 4).coerceAtLeast(0))
-                magSrcRect.set(cx, cy, (bmp.width - cx).coerceAtLeast(cx + 1), (bmp.height - cy).coerceAtLeast(cy + 1))
-                dstRect.set(boundsRect)
-                blurPaint.alpha = if (isHeld) 235 else 210
-                canvas.drawBitmap(bmp, magSrcRect, dstRect, blurPaint)
-            }
+        if (lgLensW != w || lgLensH != h) {
+            lgLensW = w; lgLensH = h
+            glassTintPaint.shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(Color.argb(102, 255, 255, 255), Color.argb(44, 210, 224, 245), Color.argb(74, 255, 255, 255)),
+                floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
+            )
+            lgLensSpecPaint.shader = LinearGradient(
+                0f, 0f, 0f, (h * 0.48f).coerceAtLeast(8f),
+                intArrayOf(Color.argb(92, 255, 255, 255), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
+            )
+            borderPaint.strokeWidth = (1.15f * density).coerceAtLeast(1f)
+            borderPaint.shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(Color.argb(225, 255, 255, 255), Color.argb(56, 255, 255, 255), Color.argb(175, 255, 255, 255)),
+                floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+            )
         }
-
-        // 2. Crystal-clear translucent liquid glass glaze
-        glassTintPaint.shader = RadialGradient(
-            w * 0.50f, h * 0.14f, (maxOf(w, h) * 1.15f).coerceAtLeast(1f),
-            intArrayOf(
-                Color.argb(if (isHeld) 86 else 64, 255, 255, 255),
-                LiquidGlassCatalog.withAlpha(theme.accent, if (isHeld) 0.16f else 0.22f),
-                LiquidGlassCatalog.withAlpha(theme.sec, if (isHeld) 0.10f else 0.15f)
-            ),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawPath(dropPath, glassTintPaint)
-        canvas.restore()
-
-        // 3. Single crisp liquid-glass Fresnel border (NO second top arc!)
-        borderPaint.shader = LinearGradient(
-            0f, 0f, w, h,
-            intArrayOf(
-                Color.argb(if (isHeld) 235 else 188, 255, 255, 255),
-                Color.argb(if (isHeld) 95 else 72, 255, 255, 255),
-                Color.argb(if (isHeld) 175 else 115, 255, 255, 255)
-            ),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        canvas.drawRoundRect(boundsRect, r, r, glassTintPaint)
+        canvas.drawRoundRect(boundsRect, r, r, lgLensSpecPaint)
         val half = borderPaint.strokeWidth * 0.5f
         canvas.drawRoundRect(
             boundsRect.left + half, boundsRect.top + half,
@@ -3130,11 +3089,7 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
         }
     }
 
-    private fun scheduleChromeTick() {
-        if (chromeReleased || chromePaused || chromeLoopScheduled || shaderId != StrVault.m(1784843696, byteArrayOf(12,69,-80,113,-103,-19,-45,26,52,-100,-105,-26,-106)) || !isAttachedToWindow) return
-        chromeLoopScheduled = true
-        postDelayed(chromeTickRunnable, 33L)
-    }
+    private fun scheduleChromeTick() { chromeLoopScheduled = false }
 
     private fun stopChromeTick() {
         removeCallbacks(chromeTickRunnable)

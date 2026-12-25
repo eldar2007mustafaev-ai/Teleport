@@ -35,7 +35,7 @@ pub fn process_razor_delta(
     let cs = dev.coord_scale.max(0.5);
 
     let from_d = ((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32);
-    if !sl.moved_once && from_d < (short_span * 0.015) {
+    if !sl.moved_once && from_d < (short_span * 0.014) {
         dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
         return dec;
     }
@@ -48,13 +48,12 @@ pub fn process_razor_delta(
     } else { default_dt };
     let norm_spd = (raw_mag / short_span) / dt_sec;
 
-    if cfg.spike_filter && raw_mag > (short_span * 0.48) && sl.last_speed < (raw_mag * 0.22) {
+    // Only block impossible full-screen teleport glitches (>72% span in 1 packet), never real flicks
+    if cfg.spike_filter && raw_mag > (short_span * 0.72) && sl.last_speed < (raw_mag * 0.15) {
         dec.blocked_spike = true; return dec;
     }
 
     let in_free_cooldown = sl.brake_until_ms > now_ms;
-
-    // Never block micro-adjustments during post-flick free glide
     if !in_free_cooldown && cfg.deadzone_px > 0.01 && raw_mag < (cfg.deadzone_px * cs) {
         sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us; return dec;
     }
@@ -66,15 +65,14 @@ pub fn process_razor_delta(
     let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
     let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
     let pn = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
-    let flick_spd_th = 1.95 - cn * 0.30; // 1.65..1.95 spans/sec: calm aim stays free, true flick teleports
+    let flick_spd_th = 1.55 - cn * 0.45; // 1.10..1.55 spans/sec: crisp flicks trigger chunks, calm aim stays free
 
-    // Reversal handling: abort active charge cleanly, but NEVER kill free-glide on calm micro-corrections!
     let prev_mag = sl.last_dx.hypot(sl.last_dy);
     if sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5 {
         let dot = ((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag);
         if dot < -0.26 && sl.boost_ema > 0.0 {
             sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
-        } else if dot < -0.35 && in_free_cooldown && norm_spd >= (flick_spd_th * 1.25) {
+        } else if dot < -0.35 && in_free_cooldown && norm_spd >= (flick_spd_th * 1.30) {
             sl.brake_until_ms = 0; sl.accum_x = 0.0; sl.accum_y = 0.0;
         }
     }
@@ -89,9 +87,8 @@ pub fn process_razor_delta(
     let in_free_now = sl.brake_until_ms > now_ms;
     let swapped = (surface_rot & 1) == 1;
 
-    // Calm 1:1 tracking right after flick (no harsh micro/inertia surges!)
     let (gx, gy) = if in_free_now {
-        let base_g = clamp_f(cfg.gain, 0.70, 1.15);
+        let base_g = clamp_f(cfg.gain, 0.75, 1.15);
         (base_g, base_g)
     } else {
         let micro_k = if cfg.micro_boost_gain > 0.005 && norm_spd < 0.50 {
@@ -131,7 +128,7 @@ pub fn process_razor_delta(
     let charging = sl.boost_ema > 0.0;
     let start_flick = chunk_val >= 1.0 && !in_free_now && !pure_vert && norm_spd >= flick_spd_th;
 
-    // CALM FREE 1:1 AIM (normal tracking + 340ms free glide right after every flick!)
+    // CALM FREE 1:1 AIM (normal tracking + 300ms free glide right after flick)
     if !charging && !start_flick {
         sl.accum_x += t_dx; sl.accum_y += t_dy;
         let sx = sl.accum_x.trunc() as i32; let sy = sl.accum_y.trunc() as i32;
@@ -143,7 +140,7 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // SAME CRISP SINGLE-FLICK TELEPORT CHUNKS
+    // HIGH-POWER SINGLE-FLICK TELEPORT CHARGE (scales strongly up to 100%)
     if !charging {
         sl.accum_x = 0.0; sl.accum_y = 0.0; sl.v_intent_accum = 0.0;
     }
@@ -151,20 +148,20 @@ pub fn process_razor_delta(
     sl.v_intent_accum += dt_sec * 1000.0;
     if norm_spd > sl.boost_ema { sl.boost_ema = norm_spd; }
 
-    let step_h = short_span * (0.040 + cn * 0.120);
-    let max_charge_ms = 14.0 + cn * 14.0;
+    let step_h = short_span * (0.045 + cn * 0.145);
+    let max_charge_ms = 16.0 + cn * 20.0;
     let accum_mag = sl.accum_x.hypot(sl.accum_y);
-    let still_fast = !pure_vert && norm_spd >= (flick_spd_th * 0.82);
+    let still_fast = !pure_vert && norm_spd >= (flick_spd_th * 0.78);
 
     if still_fast && accum_mag < step_h && sl.v_intent_accum < max_charge_ms {
         return dec;
     }
 
-    // FIRE 1 TELEPORT JUMP + LOCK 340ms CALM FREE-AIM GLIDE
+    // FIRE POWERFUL 1-FRAME TELEPORT JUMP + 300ms CALM FREE-AIM FOLLOW-THROUGH
     let (mut ex, mut ey) = (sl.accum_x, sl.accum_y);
-    let max_safe = short_span * (0.14 + cn * 0.18);
+    let max_safe = short_span * (0.20 + cn * 0.48); // up to 68% short_span jump at 100% power!
     if accum_mag > 1e-4 {
-        let punch = 1.12 + pn * 0.95 + clamp_f(cfg.predict_gain, 0.0, 1.0) * 0.35;
+        let punch = 1.35 + cn * 2.15 + pn * 0.85 + clamp_f(cfg.predict_gain, 0.0, 1.0) * 0.35;
         let tgt = (accum_mag * punch).min(max_safe);
         let k = tgt / accum_mag;
         ex *= k; ey *= k;
@@ -181,7 +178,7 @@ pub fn process_razor_delta(
 
     let sx = ex.round() as i32; let sy = ey.round() as i32;
     sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
-    sl.brake_until_ms = now_ms + 340;
+    sl.brake_until_ms = now_ms + 300;
     if sx != 0 || sy != 0 {
         sl.moved_once = true; sl.last_emit_ms = now_ms;
         dec.should_emit = true; dec.step_x = sx; dec.step_y = sy;
@@ -201,8 +198,8 @@ pub fn settle_exact_remainder(sl: &mut SlotState, dev: &TouchDevice, _strict_1x:
     sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
     sl.brake_until_ms = 0; sl.ema_vx = 0.0; sl.ema_vy = 0.0;
     if !was_charging || !recent || mag < (short_span * 0.010) { return None; }
-    let cap = short_span * 0.28;
-    let k = if (mag * 1.45) > cap { cap / mag } else { 1.45 };
+    let cap = short_span * 0.55;
+    let k = if (mag * 2.20) > cap { cap / mag } else { 2.20 };
     let nx = clamp_i(sl.virt_x + (ax * k).round() as i32, dev.min_x + 1, dev.max_x - 1);
     let ny = clamp_i(sl.virt_y + (ay * k).round() as i32, dev.min_y + 1, dev.max_y - 1);
     if nx != sl.virt_x || ny != sl.virt_y { Some((nx, ny)) } else { None }
