@@ -498,6 +498,11 @@ class NativeTeleportUi(
     }
     private var isMainTeleportOn: Boolean = false
     private var chunkDaemonEnabled: Boolean = readPersistedBool("tp_chunk_daemon_pref", true)
+    private var chunkPowerPct: Int = readPersistedInt("tp_chunk_power_pref", 55).coerceIn(10, 100)
+    private val chunkPowerPushRunnable = Runnable {
+        val pwr = chunkPowerPct
+        runBg { com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwr) }
+    }
     private fun isIosPresetId(id: String): Boolean = (id == StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)))
     private var userExplicitlyTurnedOff = false
     private var isPadModeEnabled: Boolean = false
@@ -1321,6 +1326,8 @@ class NativeTeleportUi(
         tabGapPx = dp(16)
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
+        sliderValues["tp_chunk_power"] = chunkPowerPct
+        com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(chunkPowerPct)
         com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(chunkDaemonEnabled && !isIosPresetId(currentPresetId))
         if (!prefs.getBoolean(StrVault.m(1284733160, byteArrayOf(-112,67,-75,114,-115,-93,-3,-118,-90,66,114,49,-10,45,-47,-117,-123,-68,-124,89,82,-86,40,27,70,4)), false)) {
             val savedSharp = readPersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 100).coerceIn(0, 200)
@@ -3469,6 +3476,23 @@ class NativeTeleportUi(
                 savePersistedBool("tp_chunk_daemon_pref", on)
                 runBg { com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(on) }
                 showToast(if (on) "Демон кусков включён (работает только в Standoff 2)" else "Демон кусков выключен")
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
+
+            sliderValues["tp_chunk_power"] = chunkPowerPct
+            body.addView(createProSliderRow(
+                "tp_chunk_power",
+                "Мощность кусков",
+                10, 100, 5,
+                "Сила телепорта на флике · после прыжка прицел идёт свободно",
+                { "$it%" }
+            ) {
+                val pwr = (sliderValues["tp_chunk_power"] ?: chunkPowerPct).coerceIn(10, 100)
+                chunkPowerPct = pwr
+                savePersistedInt("tp_chunk_power_pref", pwr)
+                mainHandler.removeCallbacks(chunkPowerPushRunnable)
+                mainHandler.postDelayed(chunkPowerPushRunnable, 120L)
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) })

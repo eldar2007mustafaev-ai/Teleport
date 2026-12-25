@@ -530,6 +530,23 @@ public class TeleportEngine {
         return id != null && StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(id.trim().toLowerCase(Locale.US));
     }
 
+    private static volatile int sChunkPowerPct = 55;
+
+    public static int getChunkPowerPct() {
+        return sChunkPowerPct;
+    }
+
+    public static void setChunkPowerPct(int pct) {
+        sChunkPowerPct = Math.max(10, Math.min(100, pct));
+        if (isIosPresetId(currentActivePreset) || !TouchRelayController.isUserRelayEnabled()) return;
+        final String body = buildLiveRelayConfigBody();
+        relayExecutor.execute(() -> {
+            if (sEngineEnabled.get() || TouchRelayController.isRelayDaemonAlive()) {
+                TouchRelayController.pushLiveConfig(body);
+            }
+        });
+    }
+
     public static boolean isChunkDaemonEnabled() {
         return TouchRelayController.isUserRelayEnabled();
     }
@@ -931,6 +948,14 @@ public class TeleportEngine {
             recoilGripFlag = fsRecoilGrip ? 1 : 0;
             axisLock = (snapDeg <= 0.1f) ? 0.0f : Math.min(0.45f, (snapDeg / 15.0f) * 0.45f);
             axisRampFlag = (snapDeg <= 0.1f) ? 0 : 1;
+        }
+
+        if (presetIdNum != 3 && chunkPx >= 1.0f) {
+            float pwr = Math.max(10, Math.min(100, sChunkPowerPct)) / 100.0f;
+            float pwScale = (presetIdNum == 5) ? 1.08f : ((presetIdNum == 1) ? 0.94f : ((presetIdNum == 4) ? 0.72f : 0.88f));
+            float userFactor = (hasFixsensLiveTuning && presetIdNum == 6) ? (chunkPx / 30.0f) : pwScale;
+            chunkPx = (6.0f + pwr * 54.0f) * Math.max(0.35f, Math.min(1.30f, userFactor));
+            phaseGain = (0.40f + pwr * 3.60f) * Math.max(0.45f, Math.min(1.25f, pwScale));
         }
 
         gain = Math.max(0.50f, Math.min(2.50f, gain));

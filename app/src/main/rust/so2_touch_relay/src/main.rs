@@ -608,7 +608,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // Zero-stop chunk flush (works even while left thumb strafes on joystick!)
-                    let chunk_flush_ms: i64 = if cfg.chunk_px >= 1.0 { 16 } else { 25 };
+                    let chunk_flush_ms: i64 = if cfg.chunk_px >= 1.0 { 22 } else { 25 };
                     if sl.last_hw_move_ms > 0
                         && (now_ms - sl.last_hw_move_ms) >= chunk_flush_ms
                         && (sl.accum_x.abs() >= 0.5 || sl.accum_y.abs() >= 0.5)
@@ -618,6 +618,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         if rx != 0 || ry != 0 {
                             sl.accum_x -= rx as f32;
                             sl.accum_y -= ry as f32;
+                            sl.boost_ema = 0.0;
+                            sl.v_intent_accum = 0.0;
                             let nx = clamp_i(sl.virt_x + rx, dev.min_x + 1, dev.max_x - 1);
                             let ny = clamp_i(sl.virt_y + ry, dev.min_y + 1, dev.max_y - 1);
                             if nx != sl.virt_x || ny != sl.virt_y {

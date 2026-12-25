@@ -59,11 +59,13 @@ pub fn process_razor_delta(
     }
     sl.anchor_broken = true;
 
+    // Sharp reversal resets cooldown so quick double-flicks work instantly
     let prev_mag = sl.last_dx.hypot(sl.last_dy);
     if sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5 {
         let dot = ((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag);
-        if dot < -0.22 {
-            sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.last_emit_ms = 0;
+        if dot < -0.26 {
+            sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0;
+            sl.v_intent_accum = 0.0; sl.brake_until_ms = 0; sl.last_emit_ms = 0;
         }
     }
 
@@ -72,7 +74,6 @@ pub fn process_razor_delta(
     sl.prev_speed = sl.last_speed; sl.last_speed = raw_mag; sl.last_spd_s = norm_spd;
     sl.last_dx = raw_dx as f32; sl.last_dy = raw_dy as f32;
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
-    sl.brake_until_ms = 0;
     breathe_contact_aux(sl, dev, now_ms);
 
     let swapped = (surface_rot & 1) == 1;
@@ -105,15 +106,17 @@ pub fn process_razor_delta(
 
     let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
     let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
-    let flick_spd_th = 1.32 - cn * 0.48; // 0.84..1.32 spans/sec: fast flick = teleport, slow/normal = FREE aim!
+    let pn = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
+    let flick_spd_th = 1.75 - cn * 0.35; // True flick speed: 1.40..1.75 spans/sec
     let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
     let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.45);
 
-    let is_fast_flick = chunk_val >= 1.0 && !pure_vert && norm_spd >= flick_spd_th;
-    let has_charged_flick = chunk_val >= 1.0 && sl.boost_ema >= flick_spd_th;
+    let in_free_cooldown = sl.brake_until_ms > now_ms;
+    let charging = sl.boost_ema > 0.0;
+    let start_flick = chunk_val >= 1.0 && !in_free_cooldown && !pure_vert && norm_spd >= flick_spd_th;
 
-    // FREE 1:1 AIM (slow tracking & immediately after flick — zero stop, zero hold!)
-    if !is_fast_flick && !has_charged_flick {
+    // 100% FREE 1:1 AIM (normal tracking + 220ms free glide right after every teleport!)
+    if !charging && !start_flick {
         sl.accum_x += t_dx; sl.accum_y += t_dy;
         let sx = sl.accum_x.trunc() as i32; let sy = sl.accum_y.trunc() as i32;
         sl.accum_x -= sx as f32; sl.accum_y -= sy as f32;
@@ -124,21 +127,28 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // TELEPORT CHARGE & 1-FRAME FIRE (fast flicks only!)
+    // SINGLE FLICK TELEPORT CHARGE (max 14..28ms -> 1 burst -> immediate free glide!)
+    if !charging {
+        sl.accum_x = 0.0; sl.accum_y = 0.0; sl.v_intent_accum = 0.0;
+    }
     sl.accum_x += t_dx; sl.accum_y += t_dy;
+    sl.v_intent_accum += dt_sec * 1000.0;
     if norm_spd > sl.boost_ema { sl.boost_ema = norm_spd; }
 
-    let max_safe = short_span * 0.28;
-    let step_h = short_span * (0.028 + cn * 0.145);
+    let step_h = short_span * (0.040 + cn * 0.120);
+    let max_charge_ms = 14.0 + cn * 14.0;
     let accum_mag = sl.accum_x.hypot(sl.accum_y);
+    let still_fast = !pure_vert && norm_spd >= (flick_spd_th * 0.82);
 
-    // Keep charging ONLY while still whipping fast AND under step_h;
-    // the instant speed drops below flick_spd_th -> fire entire teleport jump & unlock free aim!
-    if is_fast_flick && accum_mag < step_h { return dec; }
+    if still_fast && accum_mag < step_h && sl.v_intent_accum < max_charge_ms {
+        return dec;
+    }
 
+    // FIRE 1 TELEPORT JUMP + LOCK 220ms FREE-AIM COOLDOWN (zero repeat, zero end-stop!)
     let (mut ex, mut ey) = (sl.accum_x, sl.accum_y);
+    let max_safe = short_span * (0.14 + cn * 0.18);
     if accum_mag > 1e-4 {
-        let punch = 1.0 + clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0) * 0.58 + clamp_f(cfg.predict_gain, 0.0, 1.0) * 0.42;
+        let punch = 1.12 + pn * 0.95 + clamp_f(cfg.predict_gain, 0.0, 1.0) * 0.35;
         let tgt = (accum_mag * punch).min(max_safe);
         let k = tgt / accum_mag;
         ex *= k; ey *= k;
@@ -154,7 +164,8 @@ pub fn process_razor_delta(
     }
 
     let sx = ex.round() as i32; let sy = ey.round() as i32;
-    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0;
+    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
+    sl.brake_until_ms = now_ms + 220;
     if sx != 0 || sy != 0 {
         sl.moved_once = true; sl.last_emit_ms = now_ms;
         dec.should_emit = true; dec.step_x = sx; dec.step_y = sy;
@@ -168,12 +179,14 @@ pub fn settle_exact_remainder(sl: &mut SlotState, dev: &TouchDevice, _strict_1x:
     let _ = drain_kalman_residual(sl);
     let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(480) as f32;
     let mag = sl.accum_x.hypot(sl.accum_y);
+    let was_charging = sl.boost_ema > 0.0;
     let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 65;
     let (ax, ay) = (sl.accum_x, sl.accum_y);
-    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.ema_vx = 0.0; sl.ema_vy = 0.0;
-    if !recent || mag < (short_span * 0.010) { return None; }
+    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
+    sl.brake_until_ms = 0; sl.ema_vx = 0.0; sl.ema_vy = 0.0;
+    if !was_charging || !recent || mag < (short_span * 0.010) { return None; }
     let cap = short_span * 0.28;
-    let k = if mag > cap { cap / mag } else { 1.0 };
+    let k = if (mag * 1.45) > cap { cap / mag } else { 1.45 };
     let nx = clamp_i(sl.virt_x + (ax * k).round() as i32, dev.min_x + 1, dev.max_x - 1);
     let ny = clamp_i(sl.virt_y + (ay * k).round() as i32, dev.min_y + 1, dev.max_y - 1);
     if nx != sl.virt_x || ny != sl.virt_y { Some((nx, ny)) } else { None }
