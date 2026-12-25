@@ -52,7 +52,7 @@ pub fn process_razor_delta(
 
     // Button-tap protection before aim swipe starts
     let from_d = ((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32);
-    if !sl.moved_once && from_d < (short_span * 0.014) {
+    if !sl.moved_once && from_d < (short_span * 0.004) {
         dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
         return dec;
     }
@@ -97,13 +97,13 @@ pub fn process_razor_delta(
             sl.anti_rail_streak = 0;
             sl.med_x1 = 0.0;
             // Allow crisp counter-flick only after >=240ms since last teleport (no spam!)
-            if inst_vmag >= 1.10 && (sl.brake_until_ms - now_ms) <= 180 {
+            if inst_vmag >= 0.60 && (sl.brake_until_ms - now_ms) <= 180 {
                 sl.brake_until_ms = 0;
             }
         }
     }
     if !reversed {
-        let alpha_v = clamp_f(dt_sec / (0.0035 + dt_sec), 0.35, 0.85);
+        let alpha_v = if inst_vmag > prev_vmag { clamp_f(dt_sec / (0.0015 + dt_sec), 0.65, 0.92) } else { clamp_f(dt_sec / (0.004 + dt_sec), 0.30, 0.80) };
         sl.kalman_vx += (inst_vx - sl.kalman_vx) * alpha_v;
         sl.kalman_vy += (inst_vy - sl.kalman_vy) * alpha_v;
     }
@@ -142,7 +142,7 @@ pub fn process_razor_delta(
     // 3. Dead-stop settle of the flick's tail after teleport (keeps 1:1 distance, locks on head)
     if sl.settle_until_ms > 0 {
         let debt_mag = sl.lead_debt_x.hypot(sl.lead_debt_y);
-        if now_ms > sl.settle_until_ms || debt_mag < 0.5 || smooth_spd < 0.52 {
+        if now_ms > sl.settle_until_ms || debt_mag < 0.5 || smooth_spd < 0.30 {
             sl.lead_debt_x = 0.0;
             sl.lead_debt_y = 0.0;
             sl.settle_until_ms = 0;
@@ -171,11 +171,11 @@ pub fn process_razor_delta(
     let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.55);
 
     // Re-arm for a new flick once finger slows down below tracking speed
-    if sl.med_x1 > 0.5 && smooth_spd < 0.60 {
+    if sl.med_x1 > 0.5 && smooth_spd < 0.32 {
         sl.med_x1 = 0.0;
     }
 
-    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 0.85 && inst_vmag >= 0.90 {
+    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 0.45 && inst_vmag >= 0.48 {
         sl.anti_rail_streak = sl.anti_rail_streak.saturating_add(1);
     } else {
         sl.anti_rail_streak = 0;
@@ -186,7 +186,7 @@ pub fn process_razor_delta(
         && sl.med_x1 < 0.5
         && sl.settle_until_ms == 0
         && now_ms >= sl.brake_until_ms
-        && (sl.anti_rail_streak >= 2 || (smooth_spd >= 0.95 && inst_vmag >= 1.55 && raw_mag >= short_span * 0.012));
+        && (sl.anti_rail_streak >= 2 || (inst_vmag >= 0.78 && raw_mag >= short_span * 0.0035));
 
     if can_teleport {
         let cur_mag = t_dx.hypot(t_dy);
@@ -195,7 +195,7 @@ pub fn process_razor_delta(
             let ux = t_dx / cur_mag;
             let uy = t_dy / cur_mag;
             // Scale jump by real flick velocity (identical punch on 120Hz, 240Hz & 720Hz touch!)
-            let spd_factor = clamp_f((smooth_spd - 0.75) / 1.80, 0.35, 1.35);
+            let spd_factor = clamp_f((smooth_spd - 0.40) / 1.40, 0.45, 1.35);
             let base_frac = 0.055 + cn * 0.195; // 10% -> 5.5%, 50% -> 14.2%, 100% -> 25.0%
             let min_jump = short_span * (0.045 + cn * 0.105);
             let max_jump = short_span * (0.095 + cn * 0.225);
@@ -210,8 +210,8 @@ pub fn process_razor_delta(
 
             sl.lead_debt_x = lx;
             sl.lead_debt_y = ly;
-            sl.settle_until_ms = now_ms + 55;
-            sl.brake_until_ms = now_ms + 420; // Crisp per-flick teleport without frequent spam
+            sl.settle_until_ms = now_ms + 45;
+            sl.brake_until_ms = now_ms + 360; // Crisp per-flick teleport without frequent spam
             sl.med_x1 = 1.0;
             sl.anti_rail_streak = 0;
             dec.fired_jerk = true;
