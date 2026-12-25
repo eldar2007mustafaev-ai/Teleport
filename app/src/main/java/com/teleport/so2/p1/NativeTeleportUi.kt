@@ -1462,11 +1462,6 @@ class NativeTeleportUi(
             isMainTeleportOn = hasUserSelectedPreset && readPersistedBool("tp_main_engine_on_v339", false)
             userExplicitlyTurnedOff = !isMainTeleportOn
             chunkDaemonEnabled = hasUserSelectedPreset && isMainTeleportOn && readPersistedBool("tp_chunk_daemon_pref", false) && !isIosPresetId(currentPresetId)
-        } else {
-            hasUserSelectedPreset = readPersistedBool("tp_user_selected_preset_v339", false)
-            isMainTeleportOn = hasUserSelectedPreset && readPersistedBool("tp_main_engine_on_v339", false)
-            userExplicitlyTurnedOff = !isMainTeleportOn
-            chunkDaemonEnabled = isMainTeleportOn && readPersistedBool("tp_chunk_daemon_pref", false) && !isIosPresetId(currentPresetId)
         }
         sliderValues["tp_chunk_power"] = chunkPowerPct
         com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(chunkPowerPct)
