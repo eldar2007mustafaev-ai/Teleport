@@ -496,8 +496,9 @@ class NativeTeleportUi(
     private var currentPresetId: String = readPersistedStr(StrVault.x(47711, byteArrayOf(-30,87,2,-114,121,-9), byteArrayOf(-48,-5,-69,-96,-80,-90,-119)), StrVault.m(1073649621, byteArrayOf(-92,-54,17,-116,-35,5,127,-71,27,50,45,31))).let {
         if (isValidProfileId(it)) it else StrVault.k(13389867, 1498098334, byteArrayOf(-74,113,16,-10,-114,-52,-10,-114,-56,45,126,29))
     }
+    private var hasUserSelectedPreset: Boolean = readPersistedBool("tp_user_selected_preset_v339", false)
     private var isMainTeleportOn: Boolean = false
-    private var chunkDaemonEnabled: Boolean = readPersistedBool("tp_chunk_daemon_pref", true)
+    private var chunkDaemonEnabled: Boolean = readPersistedBool("tp_chunk_daemon_pref", false)
     private var chunkPowerPct: Int = readPersistedInt("tp_chunk_power_pref", 55).coerceIn(10, 100)
     private var selectConfigPromptModal: FrameLayout? = null
     private var shizukuLoadingOverlay: FrameLayout? = null
@@ -1433,13 +1434,23 @@ class NativeTeleportUi(
         tabGapPx = dp(16)
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
-        if (!prefs.getBoolean("v338_sens_default_off", false)) {
-            prefs.edit().putBoolean("v338_sens_default_off", true).apply()
+        if (!prefs.getBoolean("v341_clean_init_v1", false)) {
+            prefs.edit()
+                .putBoolean("v341_clean_init_v1", true)
+                .putBoolean("tp_user_selected_preset_v339", false)
+                .putBoolean("tp_main_engine_on_v339", false)
+                .putBoolean("tp_chunk_daemon_pref", false)
+                .commit()
+            hasUserSelectedPreset = false
             isMainTeleportOn = false
+            chunkDaemonEnabled = false
             userExplicitlyTurnedOff = true
             savePersistedStr("main_engine_power", "off")
-        } else if (!isMainTeleportOn) {
-            userExplicitlyTurnedOff = true
+        } else {
+            hasUserSelectedPreset = readPersistedBool("tp_user_selected_preset_v339", false)
+            isMainTeleportOn = hasUserSelectedPreset && readPersistedBool("tp_main_engine_on_v339", false)
+            userExplicitlyTurnedOff = !isMainTeleportOn
+            chunkDaemonEnabled = isMainTeleportOn && readPersistedBool("tp_chunk_daemon_pref", false) && !isIosPresetId(currentPresetId)
         }
         sliderValues["tp_chunk_power"] = chunkPowerPct
         com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(chunkPowerPct)
@@ -6817,6 +6828,7 @@ class NativeTeleportUi(
             }
         }
         isMainTeleportOn = turnOn
+        prefs.edit().putBoolean("tp_main_engine_on_v339", turnOn).commit()
         savePersistedStr(StrVault.x(34048, byteArrayOf(-86,-13,-64,52,121,101,72,-106), byteArrayOf(83,-86,-67,-3,-80,-104,-15,-122,9)), if (turnOn) StrVault.m(2017150044, byteArrayOf(-94,-115)) else StrVault.k(479145812, 153757644, byteArrayOf(127,16,-59)))
         refreshPowerStateUi()
         if (turnOn) {
@@ -12362,34 +12374,28 @@ class NativeTeleportUi(
         }
         refreshPowerStateUi(animate = false)
         runBg {
-            val wantOn = readPersistedStr(StrVault.k(1832242375, 93533546, byteArrayOf(-116,-20,87,-90,73,9,-46,-104,94,87,-67,-26,-113,-109,117,-26,-43)), StrVault.m(559257186, byteArrayOf(119,-99,-80))) == StrVault.m(2100247337, byteArrayOf(41,84))
-            val explicitStop = try { bridge.isExplicitStopRequested() } catch (_: Throwable) { false }
-            val daemonLive = try { bridge.isTouchRelayDaemonAlive() } catch (_: Throwable) { wantOn }
-            if (wantOn && !userExplicitlyTurnedOff && !explicitStop && !daemonLive && bridge.isShizukuReady() && !isAuthScreenShown) {
-                // User had engine ON and did NOT press OFF -> auto-heal relay if OS/OOM disturbed it!
-                val t = readProfileTuning(currentPresetId)
-                pushTuningToBridgeSync(t, pushNow = false)
-                bridge.startTeleport(currentPresetId)
-                mainHandler.post {
-                    if (destroyed) return@post
-                    isMainTeleportOn = true
-                    refreshPowerStateUi(animate = false)
-                    TeleportNotifControl.showActive(activity, currentPresetId)
+            val wantOn = isMainTeleportOn || readPersistedBool("tp_main_engine_on_v339", false)
+            val wantDaemonNow = wantOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId)
+            val engineAlive = try { com.teleport.so2.p0.TeleportEngine.isEngineRunning() } catch (_: Throwable) { false }
+            val daemonLive = try { bridge.isTouchRelayDaemonAlive() } catch (_: Throwable) { false }
+            if (wantOn && !userExplicitlyTurnedOff && !isAuthScreenShown && bridge.isShizukuReady()) {
+                if (!engineAlive || (wantDaemonNow && !daemonLive)) {
+                    com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(wantDaemonNow)
+                    val t = readProfileTuning(currentPresetId)
+                    pushTuningToBridgeSync(t, pushNow = false)
+                    bridge.startTeleport(currentPresetId)
                 }
-                return@runBg
             }
             mainHandler.post {
                 if (destroyed) return@post
-                val finalOn = wantOn && !userExplicitlyTurnedOff && !explicitStop
+                val finalOn = wantOn && !userExplicitlyTurnedOff
                 if (finalOn != isMainTeleportOn) {
                     isMainTeleportOn = finalOn
-                    savePersistedStr(StrVault.k(1503810678, 1140835068, byteArrayOf(-46,66,6,-108,-40,-111,-61,0,-123,-71,49,-80,-93,-28,46,30,123)), if (finalOn) StrVault.m(1066847632, byteArrayOf(18,-4)) else StrVault.m(185106547, byteArrayOf(-96,-23,39)))
                     refreshPowerStateUi(animate = false)
                 }
+                setSyncedToggleProgrammatic("tp_chunk_daemon_ui", finalOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId))
                 if (finalOn) {
                     TeleportNotifControl.showActive(activity, currentPresetId)
-                } else if (!TeleportNotifControl.isPaused()) {
-                    TeleportNotifControl.dismiss(activity)
                 }
             }
         }
