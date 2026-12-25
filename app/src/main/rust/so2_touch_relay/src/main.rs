@@ -172,15 +172,16 @@ fn spawn_display_and_game_monitor() {
                 let cur_epoch = G_TOUCH_EPOCH.load(Ordering::Relaxed);
                 let had_touch = cur_epoch != last_epoch;
                 last_epoch = cur_epoch;
-                // v296: Fast rotation query with dumpsys input SurfaceOrientation fallback (MIUI/Android 12 reliable!)
-                let mon_cmd = r#"R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; echo "ROT:$R"; dumpsys activity activities 2>/dev/null | grep -m2 -E 'topResumedActivity|mResumedActivity'; dumpsys window 2>/dev/null | grep -m4 -E 'mFocusedApp=|mCurrentFocus=' "#;
+                // v350: Screen-recording & VirtualDisplay-proof focus/rotation monitor (Android 14-16 / One UI)
+                let mon_cmd = r#"R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; echo "ROT:$R"; if dumpsys activity activities 2>/dev/null | grep -qiE '(topResumedActivity|mResumedActivity|ResumedActivity).*(standoff2|axlebolt)'; then echo "GAME:1"; elif dumpsys window 2>/dev/null | grep -qiE '(mCurrentFocus|mFocusedApp).*(standoff2|axlebolt)'; then echo "GAME:1"; else F=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window\{'); echo "GAME:0:$F"; fi"#;
                 let out = Command::new("sh").args(["-c", mon_cmd]).output();
                 let mut rot_changed = false;
                 if let Ok(o) = out {
                     let text = String::from_utf8_lossy(&o.stdout);
-                    let mut saw_focus = false;
-                    let mut in_game = false;
                     let mut rot_set = false;
+                    let mut saw_game_line = false;
+                    let mut in_game = false;
+                    let mut is_overlay_focus = false;
                     for raw_line in text.lines() {
                         let line = raw_line.trim();
                         if !rot_set && line.starts_with("ROT:") {
@@ -191,19 +192,35 @@ fn spawn_display_and_game_monitor() {
                             }
                             continue;
                         }
-                        if line.contains("ResumedActivity") || line.contains("mFocusedApp") || line.contains("mCurrentFocus") {
-                            saw_focus = true;
-                            let low = line.to_ascii_lowercase();
-                            if low.contains("standoff2") || low.contains("axlebolt") {
-                                in_game = true;
+                        if line == "GAME:1" {
+                            saw_game_line = true;
+                            in_game = true;
+                        } else if let Some(rest) = line.strip_prefix("GAME:0:") {
+                            saw_game_line = true;
+                            let low = rest.to_ascii_lowercase();
+                            if low.is_empty()
+                                || low.contains("smartcapture")
+                                || low.contains("screenrecord")
+                                || low.contains("recorder")
+                                || low.contains("systemui")
+                                || low.contains("gametools")
+                                || low.contains("gamehome")
+                                || low.contains("screenshot")
+                                || low.contains("volume")
+                                || low.contains("inputmethod")
+                                || low.contains("capture")
+                                || low.contains("projection")
+                                || low.contains("teleport")
+                            {
+                                is_overlay_focus = true;
                             }
                         }
                     }
-                    if saw_focus {
+                    if saw_game_line {
                         if in_game {
                             game_miss_streak = 0;
                             G_GAME_ACTIVE.store(true, Ordering::Relaxed);
-                        } else {
+                        } else if !is_overlay_focus {
                             game_miss_streak = game_miss_streak.saturating_add(1);
                             if game_miss_streak >= 3 {
                                 G_GAME_ACTIVE.store(false, Ordering::Relaxed);
@@ -544,7 +561,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
             let cur_rot = G_SURFACE_ROT.load(Ordering::Relaxed);
             let game_active = G_GAME_ACTIVE.load(Ordering::Relaxed);
-            let effective_razor = game_active && cfg.preset_id != 3 && cfg.chunk_px >= 1.0;
+            let effective_razor = (game_active || !cfg.game_aware) && cfg.preset_id != 3 && cfg.chunk_px >= 1.0;
 
             // CRITICAL LONG-SWIPE FIX: Defer disk I/O & ELF integrity hashing until fingers are lifted!
             // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!

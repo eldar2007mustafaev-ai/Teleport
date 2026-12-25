@@ -3420,6 +3420,10 @@ class NativeTeleportUi(
                         mainHandler.removeCallbacks(chunkPowerPushRunnable)
                         chunkPowerPushRunnable.run()
                     }
+                    if (hasPendingConfigChanges) {
+                        mainHandler.removeCallbacks(autoApplyEditorRunnable)
+                        autoApplyEditorRunnable.run()
+                    }
                     persistMasterConfigSilent()
                 }
             })
@@ -3513,11 +3517,10 @@ class NativeTeleportUi(
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
         // Uiverse 3D Emerald Glass Hub Card
-        val hub = Uiverse3dGlassLinearLayout(activity).apply {
+        val hub = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            tintColor = theme().accentBright
-            applyTheme(theme())
             setPadding(dp(18), dp(18), dp(18), dp(18))
+            applyGlass(this, GlassKind.SURFACE, 26, 1.05f)
         }
         hub.addView(TextView(activity).apply {
             text = "TELEPORT PRO"
@@ -3610,12 +3613,7 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(6) })
 
-        // Exact .save-all-bar-btn
-        col.addView(registerMovableCard(StrVault.k(1486748302, 2029822784, byteArrayOf(-50,-26,108,36,-120,-113,96,-104,68,-122,42,126,-85,14,-88,-123,-98)), StrVault.k(2079649472, 1842007401, byteArrayOf(-23,34,-30,-8,69,71,-57,99,-54,24,-36,21,91,50,-105,-26,5,-12,103,114,-13,-114,-95,27,116,8,107,14,57,-104,-19,71,-113,-10,65)), createPrimaryButton(StrVault.d(27161, byteArrayOf(-47,-36,30,87,-37,-109,-104,-114,77,48,56,-74,92,20,39,111,-101,-1,25,-41,9,92,75,38,49,27,55,97,29,-110,-68,-19,119,44,-1,-35,117,-68,-26,-7,-30,-19,-17,-2,17,-113,-28,48,-104,50,38,-107,95,-125,-26,-100,-54,56,-89,103,38,63,105))) {
-            saveAllAppSettingsMaster()
-        }), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(6) })
+        // v350: global auto-apply active — manual save-all bar removed
 
         // Accordion 1: #accSensPresets (open by default) + Export/Import Native Cipher buttons
         col.addView(registerMovableCard(StrVault.k(484684060, 1574814087, byteArrayOf(-11,86,-14,-9,65,-112,107,119,102,-47,-128,-117,-28,-33,-5,-128)), StrVault.d(10594, byteArrayOf(62,84,120,-26,-23,110,94,-17,115,53,31,22,41,24,-93,7,-3,-86,-21,124,-33,-17,-81,90,-3,61,55,-7,10)), createSpringAccordion(
@@ -3916,7 +3914,8 @@ class NativeTeleportUi(
                 applyCurrentEditorConfigNow()
             }
             configEditorApplyBtn = applyCfgBtn
-            edRow1.addView(applyCfgBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            applyCfgBtn.visibility = View.GONE
+            edRow1.addView(applyCfgBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0f))
             edRow1.addView(makeCompactEditorBtn(StrVault.k(1205765176, 1697690456, byteArrayOf(15,-121,74,93,-122,-103,-78,1,-104,30,115,-121,0,36,84,-89,115,-40,-10,-26,63,65,-38,-74,80,63,-118,-17,-59,54,107)), GlassKind.ACTIVE) {
                 saveAsCustomUserConfigNow()
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -4944,7 +4943,11 @@ class NativeTeleportUi(
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     setPadding(dp(2), dp(9), dp(2), dp(9))
-                    setOnClickListener { selectBlurryScalePreset(sc, applyIfEnabled = true) }
+                    setOnClickListener {
+                        if (!allowUiAction("gfx_scale_$sc", 350L)) return@setOnClickListener
+                        if (!blurryGfxEnabled && sc < 100) blurryGfxEnabled = true
+                        selectBlurryScalePreset(sc, applyIfEnabled = true)
+                    }
                 }
                 pill.addView(TextView(activity).apply {
                     text = (((sc).toString()) + "%")
@@ -5055,7 +5058,8 @@ class NativeTeleportUi(
                 applyBlurryGraphicsFromUi(true)
             }
             blurryApplyBtnView = applyGfxBtn
-            btnRow.addView(applyGfxBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f).apply { marginEnd = dp(8) })
+            applyGfxBtn.visibility = View.GONE
+            btnRow.addView(applyGfxBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0f))
             btnRow.addView(createSecondaryButton(StrVault.d(48154, byteArrayOf(-6,-43,79,76,-27,50,48,-21))) {
                 resetAllGraphicsToStockFromUi()
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.65f))
@@ -5582,7 +5586,13 @@ class NativeTeleportUi(
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             val onGyroSlider: (Int) -> Unit = {
-                if (gyroEnabled) applyGyroToBridge(true, showMsg = false)
+                if (!gyroEnabled) {
+                    gyroEnabled = true
+                    prefs.edit().putBoolean(StrVault.m(1890928096, byteArrayOf(-95,31,-73,-5,-85,109,82,61,-60)), true).apply()
+                    syncedSwitchRenderers[StrVault.k(494552812, 346187339, byteArrayOf(66,-126,47,-36,28,112,-101,123,34))]?.forEach { it(true, true) }
+                    updateGyroChipStyle(true)
+                }
+                applyGyroToBridge(true, showMsg = false)
                 persistMasterConfigSilent()
             }
             body.addView(createProSliderRow(StrVault.m(1311408970, byteArrayOf(-102,56,51,34,96,-66,-15,2,122,0,-6,15)), StrVault.k(1810175737, 860867370, byteArrayOf(-41,76,-97,120,73,-19,-104,122,-12,57,78,117,43,-58,-100,93,88,-71,76,3,107,-26,38,-114,108,-94,42,-116,-83,-105,103)), 50, 400, 5, formatter = { (((it).toString()) + "%") }, onUserChange = onGyroSlider),
@@ -5593,13 +5603,7 @@ class NativeTeleportUi(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
             val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            btnRow.addView(createPrimaryButton(StrVault.d(32785, byteArrayOf(64,-48,-15,-4,-85,-110,31,41,82,31,-19,7,-100,107,87,-121,8,-27,-103,77,123,-93,86,111,72,-8,105,-79,-100,-82,77,127,68,28,-46,9,19,66,-56))) {
-                gyroEnabled = true
-                prefs.edit().putBoolean(StrVault.m(1890928096, byteArrayOf(-95,31,-73,-5,-85,109,82,61,-60)), true).apply()
-                syncedSwitchRenderers[StrVault.k(494552812, 346187339, byteArrayOf(66,-126,47,-36,28,112,-101,123,34))]?.forEach { it(true, true) }
-                updateGyroChipStyle(true)
-                applyGyroToBridge(true, showMsg = true)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.4f).apply { marginEnd = dp(8) })
+            // v350: gyro auto-applies live on toggle & slider change
 
             btnRow.addView(createSecondaryButton(StrVault.d(32822, byteArrayOf(93,6,-89,62,41,-81,-116,-96,-103,-79))) {
                 gyroEnabled = false
@@ -6081,9 +6085,9 @@ class NativeTeleportUi(
             return row
         }
 
-        box.addView(makeRgbRow(StrVault.d(34006, byteArrayOf(-99,-43,-12,94,50,-126,-37,95,107,15,69,-114,-57,-98,90,-32,-89,-105)), rVal) { rVal = it }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-        box.addView(makeRgbRow(StrVault.d(34043, byteArrayOf(-18,-22,-23,-33,65,-111,102,81,-125,78,33,101,74,-24,-84,28,7,-40)), gVal) { gVal = it }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-        box.addView(makeRgbRow(StrVault.d(34080, byteArrayOf(-28,4,104,111,105,-17,-104,-4,-22,12,-68,-11,124,23)), bVal) { bVal = it }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) })
+        box.addView(makeRgbRow(StrVault.d(34006, byteArrayOf(-99,-43,-12,94,50,-126,-37,95,107,15,69,-114,-57,-98,90,-32,-89,-105)), rVal) { rVal = it; setCrosshairColor(String.format(Locale.US, "#%02X%02X%02X", rVal, gVal, bVal)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        box.addView(makeRgbRow(StrVault.d(34043, byteArrayOf(-18,-22,-23,-33,65,-111,102,81,-125,78,33,101,74,-24,-84,28,7,-40)), gVal) { gVal = it; setCrosshairColor(String.format(Locale.US, "#%02X%02X%02X", rVal, gVal, bVal)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        box.addView(makeRgbRow(StrVault.d(34080, byteArrayOf(-28,4,104,111,105,-17,-104,-4,-22,12,-68,-11,124,23)), bVal) { bVal = it; setCrosshairColor(String.format(Locale.US, "#%02X%02X%02X", rVal, gVal, bVal)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) })
 
         box.addView(createPrimaryButton(StrVault.d(34117, byteArrayOf(-12,-101,-62,-26,43,118,-47,51,93,4,-121,16,62,62,61,62,44,48,-124,125,-8,32,64,117,-28,70,-42))) {
             val hex = String.format(Locale.US, StrVault.x(23520, byteArrayOf(-29,-90,70,65,-21,105), byteArrayOf(-96,104,-32,-20,89,-118,-19)), rVal, gVal, bVal)
