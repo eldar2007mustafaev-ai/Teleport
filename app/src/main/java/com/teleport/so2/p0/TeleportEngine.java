@@ -517,7 +517,6 @@ public class TeleportEngine {
         boolean isIosNow = isIosPresetId(low);
         TouchRelayController.setPresetAllowsRelay(!isIosNow);
         if (isIosNow || !TouchRelayController.isUserRelayEnabled()) {
-            TouchRelayController.markExplicitStopRequested();
             relayExecutor.execute(TouchRelayController::stopRelay);
         }
         isTabletDeviceMode = false;
@@ -554,7 +553,6 @@ public class TeleportEngine {
     public static void setChunkDaemonEnabled(boolean enabled) {
         TouchRelayController.setUserRelayEnabled(enabled);
         if (!enabled) {
-            TouchRelayController.markExplicitStopRequested();
             relayExecutor.execute(TouchRelayController::stopRelay);
         } else if (sEngineEnabled.get() && !isIosPresetId(currentActivePreset)) {
             TouchRelayController.setPresetAllowsRelay(true);
@@ -867,7 +865,7 @@ public class TeleportEngine {
         // 1 · РЕЗКАЯ (0% плавности, чёткие куски 38, рельса в голову, стоп на тапах)
         final int devHz = getMaxSupportedFpsTier();
         int presetIdNum = 1;
-        float gain = 1.06f, gainX = 1.08f, gainY = 0.96f;
+        float gain = 1.00f, gainX = 1.00f, gainY = 1.00f;
         float predictFrames = 2.0f, chunkPx = 38.0f, inertiaComp = 0.16f;
         int linearMode = 1, anchorLock = 0;
         float dz = 0.00f, noiseZonePx = 0.00f, predictGain = 0.44f;
@@ -887,7 +885,7 @@ public class TeleportEngine {
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
             // 5 · УЛЬТРА (0% плавности, максимальные куски 56 + мощный выброс на флике)
             presetIdNum = 5;
-            gain = 1.10f; gainX = 1.12f; gainY = 0.98f;
+            gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
             chunkPx = 56.0f; phaseGain = 3.60f; phaseLeadJerk = 1;
             predictFrames = 3.0f; predictGain = 0.66f; inertiaComp = 0.24f;
             settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
@@ -914,7 +912,7 @@ public class TeleportEngine {
         } else if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) {
             // 4 · ROG PHONE (0% плавности, короткие быстрые куски 18 + микро-аим)
             presetIdNum = 4;
-            gain = 1.05f; gainX = 1.06f; gainY = 1.02f;
+            gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
             chunkPx = 18.0f; phaseGain = 2.00f; phaseLeadJerk = 1;
             predictFrames = 2.0f; predictGain = 0.44f; inertiaComp = 0.18f;
             settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
@@ -950,10 +948,13 @@ public class TeleportEngine {
             axisRampFlag = (snapDeg <= 0.1f) ? 0 : 1;
         }
 
-        if (presetIdNum != 3 && chunkPx >= 1.0f) {
+        if (presetIdNum != 3 && TouchRelayController.isUserRelayEnabled()) {
             float pwr = Math.max(10, Math.min(100, sChunkPowerPct)) / 100.0f;
             chunkPx = 6.0f + pwr * 54.0f;
             phaseGain = 0.50f + pwr * 3.50f;
+        } else {
+            chunkPx = 0.0f;
+            phaseGain = 0.0f;
         }
 
         gain = Math.max(0.50f, Math.min(2.50f, gain));

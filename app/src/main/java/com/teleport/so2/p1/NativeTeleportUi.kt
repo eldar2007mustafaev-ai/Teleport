@@ -392,7 +392,7 @@ class NativeTeleportUi(
         setSliderValueProgrammatic(StrVault.m(1133126620, byteArrayOf(-48,-122,-71,1,-48,70,90,-110,-38,-78,-63,-65,-84,20,-10,-71)), t.straighten)
         setSyncedToggleProgrammatic(StrVault.k(1349888907, 1080766515, byteArrayOf(37,69,114,14,-97,33,1,-39,86,106)), t.anchor)
         setSyncedToggleProgrammatic(StrVault.x(15753, byteArrayOf(-117,67,100,30,31,58,126,-10,-35,-73), byteArrayOf(-8,97,-58,71,41,2,-22,-8,45,108)), t.antiTremorRecoil)
-        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(id))
+        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", hasUserSelectedPreset && isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(id))
         activeConfigEditorBadge?.text = shortProfileLabel(id)
         activeConfigEditorHeader?.text = (StrVault.m(82061257, byteArrayOf(-80,-94,97,54,16,101,-23,55,16,-17,84,74,-35,90,94,88,50,47,-121,29,52,52,49,102,-125,-69,-54,-84,-53,37,-56)) + ((shortProfileLabel(id)).toString()) + StrVault.k(348545797, 1295490206, byteArrayOf(107,78,-36,-28,-27,-84,10,32,-94,-101,-6,-71,36,86,2,-55,-112,73,-74,111,-57,-106,108,-74,-13,-64,-15,-50,-128,106,112,-18,77,126,-64,64,28,-28,21,-120,38,-95,-17,15,86,37,-115,2,-25,86,-94,64,-10,-37,-70,105,-61,-97,-101,23,-48,-39,-55,-120)))
         hasPendingConfigChanges = false
@@ -497,6 +497,14 @@ class NativeTeleportUi(
         if (isValidProfileId(it)) it else StrVault.k(13389867, 1498098334, byteArrayOf(-74,113,16,-10,-114,-52,-10,-114,-56,45,126,29))
     }
     private var hasUserSelectedPreset: Boolean = readPersistedBool("tp_user_selected_preset_v339", false)
+    private val uiActionTimestamps = HashMap<String, Long>(32)
+    private fun allowUiAction(key: String, cooldownMs: Long = 350L): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        val last = uiActionTimestamps[key] ?: 0L
+        if (now - last < cooldownMs) return false
+        uiActionTimestamps[key] = now
+        return true
+    }
     private var isMainTeleportOn: Boolean = false
     private var chunkDaemonEnabled: Boolean = readPersistedBool("tp_chunk_daemon_pref", false)
     private var chunkPowerPct: Int = readPersistedInt("tp_chunk_power_pref", 55).coerceIn(10, 100)
@@ -553,6 +561,8 @@ class NativeTeleportUi(
     private var selectConfigPromptBody: TextView? = null
 
     private fun showSelectConfigFirstModal(isIos: Boolean) {
+        if (selectConfigPromptModal?.visibility == View.VISIBLE) return
+        if (!allowUiAction("cfg_prompt_modal", 650L)) return
         val ov = selectConfigPromptModal ?: run {
             val backdrop = FrameLayout(activity).apply {
                 setBackgroundColor(Color.argb(150, 8, 10, 14))
@@ -1434,12 +1444,13 @@ class NativeTeleportUi(
         tabGapPx = dp(16)
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
-        if (!prefs.getBoolean("v341_clean_init_v1", false)) {
+        if (!prefs.getBoolean("v342_clean_init_v1", false)) {
             prefs.edit()
-                .putBoolean("v341_clean_init_v1", true)
+                .putBoolean("v342_clean_init_v1", true)
                 .putBoolean("tp_user_selected_preset_v339", false)
                 .putBoolean("tp_main_engine_on_v339", false)
                 .putBoolean("tp_chunk_daemon_pref", false)
+                .putBoolean("tp_chunk_daemon_ui", false)
                 .commit()
             hasUserSelectedPreset = false
             isMainTeleportOn = false
@@ -1450,11 +1461,16 @@ class NativeTeleportUi(
             hasUserSelectedPreset = readPersistedBool("tp_user_selected_preset_v339", false)
             isMainTeleportOn = hasUserSelectedPreset && readPersistedBool("tp_main_engine_on_v339", false)
             userExplicitlyTurnedOff = !isMainTeleportOn
+            chunkDaemonEnabled = hasUserSelectedPreset && isMainTeleportOn && readPersistedBool("tp_chunk_daemon_pref", false) && !isIosPresetId(currentPresetId)
+        } else {
+            hasUserSelectedPreset = readPersistedBool("tp_user_selected_preset_v339", false)
+            isMainTeleportOn = hasUserSelectedPreset && readPersistedBool("tp_main_engine_on_v339", false)
+            userExplicitlyTurnedOff = !isMainTeleportOn
             chunkDaemonEnabled = isMainTeleportOn && readPersistedBool("tp_chunk_daemon_pref", false) && !isIosPresetId(currentPresetId)
         }
         sliderValues["tp_chunk_power"] = chunkPowerPct
         com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(chunkPowerPct)
-        com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(chunkDaemonEnabled && !isIosPresetId(currentPresetId))
+        com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(hasUserSelectedPreset && isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId))
         if (!prefs.getBoolean(StrVault.m(1284733160, byteArrayOf(-112,67,-75,114,-115,-93,-3,-118,-90,66,114,49,-10,45,-47,-117,-123,-68,-124,89,82,-86,40,27,70,4)), false)) {
             val savedSharp = readPersistedInt(StrVault.k(508417869, 1841173875, byteArrayOf(-16,-114,-20,58,-13,-21,-22,93,15,-109,-87,-30,96,12,-114,41,-69,41,56,-16,82,-51,-114)), 100).coerceIn(0, 200)
             val tN = savedSharp / 200.0f
@@ -3112,7 +3128,7 @@ class NativeTeleportUi(
             minimumHeight = dp(48)
             setPadding(dp(18), dp(13), dp(18), dp(13))
             applyGlass(this, GlassKind.ACTIVE, 999, 1f)
-            setOnClickListener { onClick() }
+            setOnClickListener { if (allowUiAction("pbtn_${text.hashCode()}", 320L)) onClick() }
             attachSpringPress(this, 0.96f)
         }
     }
@@ -3127,7 +3143,7 @@ class NativeTeleportUi(
             minimumHeight = dp(46)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
-            setOnClickListener { onClick() }
+            setOnClickListener { if (allowUiAction("sbtn_${text.hashCode()}", 320L)) onClick() }
             attachSpringPress(this, 0.96f)
         }
     }
@@ -3142,7 +3158,7 @@ class NativeTeleportUi(
             minimumHeight = dp(46)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             applyGlass(this, GlassKind.DANGER, 999, 1f)
-            setOnClickListener { onClick() }
+            setOnClickListener { if (allowUiAction("dbtn_${text.hashCode()}", 320L)) onClick() }
             attachSpringPress(this, 0.96f)
         }
     }
@@ -3276,6 +3292,7 @@ class NativeTeleportUi(
         subtitle: String,
         prefKey: String,
         defaultVal: Boolean,
+        beforeToggle: ((Boolean) -> Boolean)? = null,
         onToggle: (Boolean) -> Unit
     ): LinearLayout {
         val currentVal = readPersistedBool(prefKey, defaultVal)
@@ -3307,7 +3324,11 @@ class NativeTeleportUi(
         attachSpringPress(row, 0.98f)
 
         row.setOnClickListener {
+            if (!allowUiAction("tg_$prefKey", 450L)) return@setOnClickListener
             val next = !readPersistedBool(prefKey, defaultVal)
+            if (beforeToggle != null && !beforeToggle(next)) {
+                return@setOnClickListener
+            }
             savePersistedBool(prefKey, next)
             syncedSwitchRenderers[prefKey]?.forEach { r -> r(next, true) }
             onToggle(next)
@@ -3589,23 +3610,30 @@ class NativeTeleportUi(
         ) { body ->
             body.addView(createSyncedToggleRow(
                 "Демон · Куски",
-                "Куски (прицел телепортируется при фликах) · выкл на iOS",
+                "Куски 1:1 (телепорт на флике без ускорения) · выкл на iOS",
                 "tp_chunk_daemon_ui",
-                isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId)
+                hasUserSelectedPreset && isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId),
+                beforeToggle = { next ->
+                    if (!hasUserSelectedPreset || !isMainTeleportOn) {
+                        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
+                        showSelectConfigFirstModal(false)
+                        false
+                    } else if (next && isIosPresetId(currentPresetId)) {
+                        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
+                        showSelectConfigFirstModal(true)
+                        false
+                    } else {
+                        true
+                    }
+                }
             ) { on ->
-                if (!isMainTeleportOn) {
-                    setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
-                    showSelectConfigFirstModal(false)
-                    return@createSyncedToggleRow
-                }
-                if (on && isIosPresetId(currentPresetId)) {
-                    setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
-                    showSelectConfigFirstModal(true)
-                    return@createSyncedToggleRow
-                }
                 chunkDaemonEnabled = on
-                savePersistedBool("tp_chunk_daemon_pref", on)
-                runBg { com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(on) }
+                prefs.edit().putBoolean("tp_chunk_daemon_pref", on).commit()
+                val pwrNow = chunkPowerPct
+                runBg {
+                    com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwrNow)
+                    com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(on)
+                }
                 showToast(if (on) "Демон кусков включён (работает только в Standoff 2)" else "Демон кусков выключен")
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3616,10 +3644,16 @@ class NativeTeleportUi(
                 "tp_chunk_power",
                 "Мощность кусков",
                 10, 100, 5,
-                "Сила телепорта на флике · после прыжка прицел идёт свободно",
+                "Размер куска 1:1 на флике · без ускорения сенсы",
                 { "$it%" }
             ) {
-                if (!isMainTeleportOn || isIosPresetId(currentPresetId)) return@createProSliderRow
+                if (!hasUserSelectedPreset || !isMainTeleportOn || isIosPresetId(currentPresetId)) {
+                    sliderBindings["tp_chunk_power"]?.let { b ->
+                        b.seekBar.progress = ((chunkPowerPct - b.minVal) / b.step.coerceAtLeast(1)).coerceIn(0, b.seekBar.max)
+                        b.pill.text = "$chunkPowerPct%"
+                    }
+                    return@createProSliderRow
+                }
                 val pwr = (sliderValues["tp_chunk_power"] ?: chunkPowerPct).coerceIn(10, 100)
                 chunkPowerPct = pwr
                 savePersistedInt("tp_chunk_power_pref", pwr)
@@ -3627,13 +3661,13 @@ class NativeTeleportUi(
                 mainHandler.postDelayed(chunkPowerPushRunnable, 120L)
             }
             powerRow.setOnClickListener {
-                if (!isMainTeleportOn) showSelectConfigFirstModal(false)
+                if (!hasUserSelectedPreset || !isMainTeleportOn) showSelectConfigFirstModal(false)
                 else if (isIosPresetId(currentPresetId)) showSelectConfigFirstModal(true)
             }
             sliderBindings["tp_chunk_power"]?.seekBar?.setOnTouchListener { _, ev ->
-                if (!isMainTeleportOn || isIosPresetId(currentPresetId)) {
+                if (!hasUserSelectedPreset || !isMainTeleportOn || isIosPresetId(currentPresetId)) {
                     if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-                        showSelectConfigFirstModal(isMainTeleportOn && isIosPresetId(currentPresetId))
+                        showSelectConfigFirstModal(hasUserSelectedPreset && isMainTeleportOn && isIosPresetId(currentPresetId))
                     }
                     true
                 } else {
@@ -6608,6 +6642,7 @@ class NativeTeleportUi(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), dp(13), dp(14), dp(13))
                 setOnClickListener {
+                    if (!allowUiAction("preset_card", 480L)) return@setOnClickListener
                     if (isAdaptive) {
                         if (!prefs.getBoolean(StrVault.x(27811, byteArrayOf(-9,118,50,119,113,84,19,49,12), byteArrayOf(123,-99,92,92,-91,-14,55,64,-126,36)), false)) {
                             openAdaptiveOverlay()
@@ -6697,13 +6732,20 @@ class NativeTeleportUi(
 
     private fun refreshPresetBadgesAndHighlights() {
         profileCardViews.forEach { (id, view) ->
-            applyGlass(view, if (id == currentPresetId) GlassKind.ACTIVE else GlassKind.CARD, 24, 1f)
+            applyGlass(view, if (hasUserSelectedPreset && id == currentPresetId) GlassKind.ACTIVE else GlassKind.CARD, 24, 1f)
         }
         shelfCardViews.forEach { (k, view) ->
             val pid = k.substringBeforeLast(StrVault.m(579665412, byteArrayOf(23)))
-            applyGlass(view, if (pid == currentPresetId) GlassKind.ACTIVE else GlassKind.CARD, 22, 1f)
+            applyGlass(view, if (hasUserSelectedPreset && pid == currentPresetId) GlassKind.ACTIVE else GlassKind.CARD, 22, 1f)
         }
 
+        if (!hasUserSelectedPreset) {
+            liveScaleChip?.text = "НЕ ВЫБРАН"
+            heroPresetTitle?.text = "Конфиг не выбран — выберите профиль ниже"
+            activeConfigEditorBadge?.text = "НЕ ВЫБРАН"
+            activeConfigEditorHeader?.text = "Конфиг не выбран — выберите профиль выше"
+            return
+        }
         val (chipTxt, _, subTxt, profTxt) = when (currentPresetId) {
             StrVault.m(219599700, byteArrayOf(-98,-29,-4,-81,33,-74,45,-28,83,66,46,85,45)) -> {
                 val at = readProfileTuning(StrVault.k(1840847452, 596109427, byteArrayOf(0,4,81,-9,114,91,-82,-46,8,-90,-59,-56,71)))
@@ -6768,9 +6810,18 @@ class NativeTeleportUi(
     }
 
     private fun selectTeleportPreset(presetId: String, silent: Boolean) {
+        if (!silent) {
+            hasUserSelectedPreset = true
+            prefs.edit().putBoolean("tp_user_selected_preset_v339", true).commit()
+        }
         val resolved = if (isValidProfileId(presetId)) presetId else StrVault.m(1807116914, byteArrayOf(88,20,67,-128,-41,-18,88,50,-21,-61,58,-45))
         currentPresetId = resolved
         isPadModeEnabled = false
+        if (isIosPresetId(resolved)) {
+            chunkDaemonEnabled = false
+            prefs.edit().putBoolean("tp_chunk_daemon_pref", false).commit()
+            setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
+        }
         savePersistedStr(StrVault.k(16145368, 1471182067, byteArrayOf(-39,6,103,-8,-35,65,-123,-108,82,-115,49,-100,-67)), resolved)
 
         loadProfileTuningIntoEditor(resolved, pushToEngine = false)
@@ -6796,12 +6847,18 @@ class NativeTeleportUi(
 
     private fun toggleMainEnginePowerBtn() {
         val now = System.currentTimeMillis()
-        if (now - lastToggleAt < 140L) return
+        if (now - lastToggleAt < 500L) return
         lastToggleAt = now
         setMainEnginePower(!isMainTeleportOn, silent = false)
     }
 
     private fun setMainEnginePower(turnOn: Boolean, silent: Boolean) {
+        if (turnOn && !hasUserSelectedPreset) {
+            isMainTeleportOn = false
+            refreshPowerStateUi(animate = false)
+            if (!silent) showSelectConfigFirstModal(false)
+            return
+        }
         if (turnOn) userExplicitlyTurnedOff = false else if (!silent) userExplicitlyTurnedOff = true
         if (turnOn && !bridge.isNativeSessionVerifiedJs()) {
             if (!bridge.tryRestoreNativeSessionAfterRecovery()) {
@@ -6828,6 +6885,10 @@ class NativeTeleportUi(
             }
         }
         isMainTeleportOn = turnOn
+        if (!turnOn) {
+            chunkDaemonEnabled = false
+            prefs.edit().putBoolean("tp_chunk_daemon_pref", false).apply()
+        }
         prefs.edit().putBoolean("tp_main_engine_on_v339", turnOn).commit()
         savePersistedStr(StrVault.x(34048, byteArrayOf(-86,-13,-64,52,121,101,72,-106), byteArrayOf(83,-86,-67,-3,-80,-104,-15,-122,9)), if (turnOn) StrVault.m(2017150044, byteArrayOf(-94,-115)) else StrVault.k(479145812, 153757644, byteArrayOf(127,16,-59)))
         refreshPowerStateUi()
@@ -6850,7 +6911,7 @@ class NativeTeleportUi(
             setTextColor(Color.parseColor(if (isMainTeleportOn) StrVault.x(51570, byteArrayOf(-29,-20,72), byteArrayOf(92,28,-90,28)) else StrVault.m(1330082971, byteArrayOf(101,-119,-42,-89,54,104,-111))))
         }
         heroMasterSwitchRender?.invoke(isMainTeleportOn, animate)
-        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId))
+        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", hasUserSelectedPreset && isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId))
         heroPowerBtn?.apply {
             text = if (isMainTeleportOn) StrVault.d(36559, byteArrayOf(111,89,-122,79,34,-81,-26,-95,-79,-27,-63,107,-84,3,8,-22,52,-63,0,116,58,-117,21,12,110,-79,-19,-24,-51,8,-72)) else StrVault.d(36596, byteArrayOf(-30,-30,-7,-110,46,-3,6,24,-60,94,-128,-41,117,101,10,-50,42,-110,-116,15,15,-105,-38,105,54,-47,-79,119,127))
             applyGlass(this, if (isMainTeleportOn) GlassKind.DANGER else GlassKind.ACTIVE, 999, 1f)
@@ -6859,8 +6920,10 @@ class NativeTeleportUi(
 
     private fun pushStartAndParamsToBridge() {
         val preset = currentPresetId
-        val wantDaemon = chunkDaemonEnabled && !isIosPresetId(preset)
+        val wantDaemon = hasUserSelectedPreset && isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(preset)
         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", wantDaemon)
+        com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(chunkPowerPct)
+        com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(wantDaemon)
         val t = readProfileTuning(preset)
         runBg {
             com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(wantDaemon)

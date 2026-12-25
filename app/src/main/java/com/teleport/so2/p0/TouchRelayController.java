@@ -17,7 +17,7 @@ public final class TouchRelayController {
     /** Safe input mode: the relay grabs the physical touchscreen and can
      * interfere with game buttons on OEM kernels. */
     private static final boolean TOUCH_RELAY_ENABLED = true;
-    private static volatile boolean sUserRelayEnabled = true;
+    private static volatile boolean sUserRelayEnabled = false;
     private static volatile boolean sPresetAllowsRelay = true;
     public static void setUserRelayEnabled(boolean enabled) { sUserRelayEnabled = enabled; }
     public static boolean isUserRelayEnabled() { return sUserRelayEnabled; }
@@ -183,7 +183,6 @@ public final class TouchRelayController {
 
     static String startRelay(Context ctx, String mode) {
         if (!TOUCH_RELAY_ENABLED || !sUserRelayEnabled || !sPresetAllowsRelay) {
-            explicitStopRequested = true;
             return "";
         }
         explicitStopRequested = false;
