@@ -1370,9 +1370,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                     let re_x = if dec.step_x > 0 { dev.min_x + sp_x / 5 } else if dec.step_x < 0 { dev.max_x - sp_x / 5 } else { clamp_i(sl.down_x, dev.min_x + sp_x / 5, dev.max_x - sp_x / 5) };
                                     let re_y = if (cur_rot & 1) == 1 {
                                         if sl.down_y >= mid_y {
-                                            if dec.step_y > 0 { mid_y + sp_y / 12 } else if dec.step_y < 0 { dev.max_y - sp_y / 12 } else { mid_y + sp_y / 4 }
+                                            if dec.step_y > 0 { mid_y + sp_y / 6 } else if dec.step_y < 0 { dev.max_y - sp_y / 6 } else { mid_y + sp_y / 4 }
                                         } else {
-                                            if dec.step_y > 0 { dev.min_y + sp_y / 12 } else if dec.step_y < 0 { mid_y - sp_y / 12 } else { dev.min_y + sp_y / 4 }
+                                            if dec.step_y > 0 { dev.min_y + sp_y / 6 } else if dec.step_y < 0 { mid_y - sp_y / 6 } else { dev.min_y + sp_y / 4 }
                                         }
                                     } else {
                                         if dec.step_y > 0 { dev.min_y + sp_y / 5 } else if dec.step_y < 0 { dev.max_y - sp_y / 5 } else { clamp_i(sl.down_y, dev.min_y + sp_y / 5, dev.max_y - sp_y / 5) }

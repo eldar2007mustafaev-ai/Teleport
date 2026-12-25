@@ -231,6 +231,10 @@ final class OemSettingsSnapshotLib {
                 String pk = prefKey(pair[0], pair[1]);
                 if (!sp.contains(pk)) continue;
                 String orig = sp.getString(pk, NULL_SENTINEL);
+                if (("window_animation_scale".equals(pair[1]) || "transition_animation_scale".equals(pair[1]) || "animator_duration_scale".equals(pair[1]))
+                        && ("0".equals(orig) || "0.0".equals(orig) || "0.00".equals(orig))) {
+                    orig = "1.0";
+                }
                 if (orig == null || NULL_SENTINEL.equals(orig) || orig.isEmpty() || StrVault.d(16826, new byte[]{-59,-25,-64,-50}).equalsIgnoreCase(orig)) {
                     sb.append(StrVault.d(20423, new byte[]{66,36,80,60,78,111,48,-107,62,13,92,-2,114,-40,-91,114})).append(pair[0]).append(StrVault.m(595438549, new byte[]{23})).append(pair[1]).append(StrVault.d(24020, new byte[]{122,-80,-15,15,125,-70,26,121,119,-1,89,-98,31,-106}));
                 } else {

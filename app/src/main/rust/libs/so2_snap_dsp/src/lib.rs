@@ -51,7 +51,11 @@ pub fn process_razor_delta(
     if cfg.spike_filter && raw_mag > (short_span * 0.48) && sl.last_speed < (raw_mag * 0.22) {
         dec.blocked_spike = true; return dec;
     }
-    if cfg.deadzone_px > 0.01 && raw_mag < (cfg.deadzone_px * cs) {
+
+    let in_free_cooldown = sl.brake_until_ms > now_ms;
+
+    // Never block micro-adjustments during post-flick free glide
+    if !in_free_cooldown && cfg.deadzone_px > 0.01 && raw_mag < (cfg.deadzone_px * cs) {
         sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us; return dec;
     }
     if !sl.anchor_broken && cfg.noise_zone_px > 0.05 && from_d < (cfg.noise_zone_px * cs * 1.5) {
@@ -59,13 +63,19 @@ pub fn process_razor_delta(
     }
     sl.anchor_broken = true;
 
-    // Sharp reversal resets cooldown so quick double-flicks work instantly
+    let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
+    let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
+    let pn = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
+    let flick_spd_th = 1.95 - cn * 0.30; // 1.65..1.95 spans/sec: calm aim stays free, true flick teleports
+
+    // Reversal handling: abort active charge cleanly, but NEVER kill free-glide on calm micro-corrections!
     let prev_mag = sl.last_dx.hypot(sl.last_dy);
     if sl.moved_once && prev_mag > 0.5 && raw_mag > 0.5 {
         let dot = ((raw_dx as f32) * sl.last_dx + (raw_dy as f32) * sl.last_dy) / (raw_mag * prev_mag);
-        if dot < -0.26 {
-            sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0;
-            sl.v_intent_accum = 0.0; sl.brake_until_ms = 0; sl.last_emit_ms = 0;
+        if dot < -0.26 && sl.boost_ema > 0.0 {
+            sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
+        } else if dot < -0.35 && in_free_cooldown && norm_spd >= (flick_spd_th * 1.25) {
+            sl.brake_until_ms = 0; sl.accum_x = 0.0; sl.accum_y = 0.0;
         }
     }
 
@@ -76,15 +86,26 @@ pub fn process_razor_delta(
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
     breathe_contact_aux(sl, dev, now_ms);
 
+    let in_free_now = sl.brake_until_ms > now_ms;
     let swapped = (surface_rot & 1) == 1;
-    let micro_k = if cfg.micro_boost_gain > 0.005 && norm_spd < 0.55 {
-        1.0 + cfg.micro_boost_gain * (1.0 - norm_spd / 0.55)
-    } else { 1.0 };
-    let inertia_k = if cfg.inertia_comp > 0.005 && norm_spd > (prev_spd * 1.15) {
-        1.0 + cfg.inertia_comp * 0.65
-    } else { 1.0 };
-    let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x * micro_k * inertia_k, 0.50, 3.20);
-    let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y * micro_k * inertia_k, 0.50, 3.20);
+
+    // Calm 1:1 tracking right after flick (no harsh micro/inertia surges!)
+    let (gx, gy) = if in_free_now {
+        let base_g = clamp_f(cfg.gain, 0.70, 1.15);
+        (base_g, base_g)
+    } else {
+        let micro_k = if cfg.micro_boost_gain > 0.005 && norm_spd < 0.50 {
+            1.0 + cfg.micro_boost_gain * 0.55 * (1.0 - norm_spd / 0.50)
+        } else { 1.0 };
+        let inertia_k = if cfg.inertia_comp > 0.005 && norm_spd >= (flick_spd_th * 0.75) && norm_spd > (prev_spd * 1.20) {
+            1.0 + cfg.inertia_comp * 0.55
+        } else { 1.0 };
+        (
+            clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x * micro_k * inertia_k, 0.50, 2.80),
+            clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y * micro_k * inertia_k, 0.50, 2.80),
+        )
+    };
+
     let (mut t_dx, mut t_dy) = if swapped {
         ((raw_dx as f32) * gy, (raw_dy as f32) * gx)
     } else {
@@ -104,18 +125,13 @@ pub fn process_razor_delta(
         t_dx = fx + rx; t_dy = fy + ry;
     }
 
-    let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
-    let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
-    let pn = clamp_f(cfg.phase_lead_gain / 4.0, 0.0, 1.0);
-    let flick_spd_th = 1.75 - cn * 0.35; // True flick speed: 1.40..1.75 spans/sec
     let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
     let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.45);
 
-    let in_free_cooldown = sl.brake_until_ms > now_ms;
     let charging = sl.boost_ema > 0.0;
-    let start_flick = chunk_val >= 1.0 && !in_free_cooldown && !pure_vert && norm_spd >= flick_spd_th;
+    let start_flick = chunk_val >= 1.0 && !in_free_now && !pure_vert && norm_spd >= flick_spd_th;
 
-    // 100% FREE 1:1 AIM (normal tracking + 220ms free glide right after every teleport!)
+    // CALM FREE 1:1 AIM (normal tracking + 340ms free glide right after every flick!)
     if !charging && !start_flick {
         sl.accum_x += t_dx; sl.accum_y += t_dy;
         let sx = sl.accum_x.trunc() as i32; let sy = sl.accum_y.trunc() as i32;
@@ -127,7 +143,7 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // SINGLE FLICK TELEPORT CHARGE (max 14..28ms -> 1 burst -> immediate free glide!)
+    // SAME CRISP SINGLE-FLICK TELEPORT CHUNKS
     if !charging {
         sl.accum_x = 0.0; sl.accum_y = 0.0; sl.v_intent_accum = 0.0;
     }
@@ -144,7 +160,7 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // FIRE 1 TELEPORT JUMP + LOCK 220ms FREE-AIM COOLDOWN (zero repeat, zero end-stop!)
+    // FIRE 1 TELEPORT JUMP + LOCK 340ms CALM FREE-AIM GLIDE
     let (mut ex, mut ey) = (sl.accum_x, sl.accum_y);
     let max_safe = short_span * (0.14 + cn * 0.18);
     if accum_mag > 1e-4 {
@@ -165,7 +181,7 @@ pub fn process_razor_delta(
 
     let sx = ex.round() as i32; let sy = ey.round() as i32;
     sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
-    sl.brake_until_ms = now_ms + 220;
+    sl.brake_until_ms = now_ms + 340;
     if sx != 0 || sy != 0 {
         sl.moved_once = true; sl.last_emit_ms = now_ms;
         dec.should_emit = true; dec.step_x = sx; dec.step_y = sy;
