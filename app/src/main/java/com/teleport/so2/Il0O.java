@@ -248,7 +248,7 @@ public class Il0O extends Activity {
         Thread bootThread = new Thread(() -> {
             try {
                 String guardReason = I0lO.getPrewarmGuardReason();
-                if (!"OK".equals(guardReason)) {
+                if (!StrVault.d(41983, new byte[]{-125,70}).equals(guardReason)) {
                     guardReason = NativeGuard.enforceOrGetReason(Il0O.this);
                 }
                 if (!StrVault.d(27262, new byte[]{-91,23}).equals(guardReason) || !O0Il.isLoaded() || ((O0Il.m23() & 0x177) != 0x177)) {
