@@ -617,7 +617,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // End-of-flick chunk flush when finger stops on glass (14ms pause)
-                    if sl.boost_ema > 0.0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 18 && (sl.accum_x.abs() >= 1.0 || sl.accum_y.abs() >= 1.0) {
+                    if sl.boost_ema > 0.0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 14 && (sl.accum_x.abs() >= 1.0 || sl.accum_y.abs() >= 1.0) {
                         if let Some((jx, jy)) = flush_end_of_flick(sl, &dev, &cfg, now_ms, cur_rot) {
                             let nx = clamp_i(sl.virt_x + jx, dev.min_x + 1, dev.max_x - 1);
                             let ny = clamp_i(sl.virt_y + jy, dev.min_y + 1, dev.max_y - 1);
