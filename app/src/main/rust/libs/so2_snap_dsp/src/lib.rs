@@ -93,13 +93,14 @@ pub fn process_razor_delta(
             sl.kalman_vy = inst_vy * 0.60;
             sl.ema_vx = 0.0; sl.ema_vy = 0.0;
             sl.kalman_res_x = 0.0; sl.kalman_res_y = 0.0;
-            // Instant 1:1 flush on direction change -> zero drag or overshoot
+            // Instant 1:1 burst of held flick before reversing direction
             if sl.accum_x.abs() >= 1.0 || sl.accum_y.abs() >= 1.0 {
                 rev_flush_x = sl.accum_x.round() as i32;
                 rev_flush_y = sl.accum_y.round() as i32;
                 sl.accum_x = 0.0; sl.accum_y = 0.0;
-                sl.v_intent_accum = 0.0;
             }
+            sl.boost_ema = 0.0;
+            sl.v_intent_accum = 0.0;
         }
     }
     if !reversed {
@@ -115,7 +116,7 @@ pub fn process_razor_delta(
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
     breathe_contact_aux(sl, dev, now_ms);
 
-    // 2. Strictly uniform 1:1 base sensitivity (ZERO acceleration)
+    // 2. Strictly uniform 1:1 base sensitivity (ZERO hidden acceleration)
     let swapped = (surface_rot & 1) == 1;
     let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.20);
     let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.20);
@@ -142,10 +143,13 @@ pub fn process_razor_delta(
     let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
     let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.55);
 
-    // 3. Micro-aim (< 0.35 spans/sec), recoil pull, or chunks OFF -> immediate 1:1 passthrough
-    if chunk_val < 1.0 || pure_vert || smooth_spd < 0.35 {
+    let charging = sl.boost_ema > 0.0;
+    let flick_start = chunk_val >= 1.0 && !pure_vert && (smooth_spd >= 0.55 || inst_vmag >= 0.85);
+
+    // 3. Calm micro-aim (< 0.55) or chunks OFF -> immediate smooth 1:1 passthrough
+    if (!charging && !flick_start) || chunk_val < 1.0 {
         sl.accum_x += t_dx; sl.accum_y += t_dy;
-        sl.v_intent_accum = 0.0;
+        sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
         let tx = sl.accum_x.trunc() as i32;
         let ty = sl.accum_y.trunc() as i32;
         sl.accum_x -= tx as f32; sl.accum_y -= ty as f32;
@@ -158,17 +162,32 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // 4. CONTINUOUS DISCRETE 1:1 CHUNKS (no 200ms cooldown, no acceleration!)
-    // 10% -> ~1.0% span (~11px), 50% -> ~3.0% span (~32px), 100% -> ~5.5% span (~60px)
+    // 4. ACCUMULATE DURING FLICK -> FIRE ENTIRE CHUNK IN ONE SINGLE FRAME (1:1, ZERO ACCEL!)
+    // 10% -> ~8% span / 29ms, 50% -> ~18% span / 48ms, 100% -> ~30% span / 72ms
     let cn = clamp_f((chunk_val - 6.0) / 54.0, 0.0, 1.0);
-    let chunk_step = short_span * (0.010 + cn * 0.045);
-    let max_hold_ms = 8.0 + cn * 8.0; // 8ms..16ms max hold -> zero lag feel
+    let chunk_step = short_span * (0.055 + cn * 0.245);
+    let max_hold_ms = 24.0 + cn * 48.0;
 
-    sl.accum_x += t_dx; sl.accum_y += t_dy;
+    if !charging {
+        sl.v_intent_accum = 0.0;
+        sl.boost_ema = smooth_spd.max(inst_vmag);
+    } else {
+        let cur_peak = smooth_spd.max(inst_vmag);
+        if cur_peak > sl.boost_ema { sl.boost_ema = cur_peak; }
+    }
+
+    sl.accum_x += t_dx;
+    sl.accum_y += t_dy;
     sl.v_intent_accum += dt_sec * 1000.0;
     let accum_mag = sl.accum_x.hypot(sl.accum_y);
 
-    if accum_mag < chunk_step && sl.v_intent_accum < max_hold_ms {
+    // Fire when flick ends/decelerates, switches to vertical recoil, or hits target chunk size/window
+    let past_min_charge = sl.v_intent_accum >= 14.0 || accum_mag >= (short_span * 0.035);
+    let flick_ending = past_min_charge && (smooth_spd < (sl.boost_ema * 0.55) || inst_vmag < 0.42);
+    let should_burst = pure_vert || flick_ending || accum_mag >= chunk_step || sl.v_intent_accum >= max_hold_ms;
+
+    if !should_burst {
+        // Hold frames silently while flick is accumulating!
         if rev_flush_x != 0 || rev_flush_y != 0 {
             sl.moved_once = true; sl.last_emit_ms = now_ms;
             dec.should_emit = true; dec.step_x = rev_flush_x; dec.step_y = rev_flush_y; dec.sub_chunks = 1;
@@ -176,7 +195,7 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // Fire exact 1:1 discrete chunk step!
+    // BOOM: Fire entire accumulated flick in ONE instant 1:1 teleport frame!
     let (jx, jy) = apply_head_snap(
         sl.accum_x, sl.accum_y, swapped,
         cfg.snap_deg, cfg.straighten_gain, cfg.axis_lock_factor,
@@ -184,7 +203,7 @@ pub fn process_razor_delta(
     let sx = rev_flush_x + jx;
     let sy = rev_flush_y + jy;
     sl.accum_x = 0.0; sl.accum_y = 0.0;
-    sl.v_intent_accum = 0.0;
+    sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
     if sx != 0 || sy != 0 {
         sl.moved_once = true; sl.last_emit_ms = now_ms;
         dec.should_emit = true; dec.step_x = sx; dec.step_y = sy;
@@ -193,7 +212,7 @@ pub fn process_razor_delta(
     dec
 }
 
-/// Instant dead-stop flush when finger stops on glass for 10ms (zero stickiness).
+/// Fires the entire held flick in 1 frame the instant finger stops on glass (18ms pause).
 #[inline]
 pub fn flush_end_of_flick(
     sl: &mut SlotState, _dev: &TouchDevice, cfg: &RelayTuningConfig,
@@ -201,7 +220,7 @@ pub fn flush_end_of_flick(
 ) -> Option<(i32, i32)> {
     let (ax, ay) = (sl.accum_x, sl.accum_y);
     sl.accum_x = 0.0; sl.accum_y = 0.0;
-    sl.v_intent_accum = 0.0;
+    sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
     if ax.hypot(ay) < 1.0 { return None; }
     let (jx, jy) = apply_head_snap(
         ax, ay, (surface_rot & 1) == 1,
@@ -210,11 +229,11 @@ pub fn flush_end_of_flick(
     if jx != 0 || jy != 0 { Some((jx, jy)) } else { None }
 }
 
-/// Exact 1:1 flush on finger lift (zero distance loss, zero acceleration).
+/// Fires the entire held flick in 1 frame if finger lifts off glass right at flick end.
 #[inline]
 pub fn settle_exact_remainder(sl: &mut SlotState, dev: &TouchDevice, _strict_1x: bool, now_ms: i64) -> Option<(i32, i32)> {
     let _ = drain_kalman_residual(sl);
-    let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 50;
+    let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 70;
     let (ax, ay) = (sl.accum_x, sl.accum_y);
     sl.accum_x = 0.0; sl.accum_y = 0.0;
     sl.v_intent_accum = 0.0; sl.boost_ema = 0.0; sl.anti_rail_streak = 0;
