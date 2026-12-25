@@ -21,6 +21,42 @@ pub fn shape_axis_and_deadzone(
 }
 
 #[inline]
+fn compute_end_of_flick_jump(
+    dx: f32, dy: f32, short_span: f32, cn: f32,
+    swapped: bool, snap_deg: f32, straighten_gain: f32, axis_lock: f32,
+) -> (i32, i32) {
+    let mag = dx.hypot(dy);
+    if mag < 1e-4 { return (0, 0); }
+    // Symmetric end-of-flick teleport scaling: 10% -> crisp finish, 55% -> strong snap, 100% -> max teleport
+    let boost_ratio = 0.25 + cn * 1.35;
+    let min_jump = short_span * (0.025 + cn * 0.095);
+    let max_jump = short_span * (0.10 + cn * 0.36);
+    let target = clamp_f(mag * boost_ratio, min_jump, max_jump);
+    let k = target / mag;
+    let mut jx = dx * k;
+    let mut jy = dy * k;
+
+    let (fh, fv) = if swapped { (dy, dx) } else { (dx, dy) };
+    if (snap_deg > 0.5 || straighten_gain > 0.01) && fh.abs() > 1.0 {
+        let cone = (snap_deg.clamp(1.0, 20.0)).to_radians().tan();
+        if (fv.abs() / fh.abs()) <= cone.max(0.18) {
+            let keep = 1.0 - clamp_f(axis_lock + straighten_gain * 0.75, 0.0, 0.80);
+            if swapped { jx *= keep; } else { jy *= keep; }
+        }
+    }
+    (jx.round() as i32, jy.round() as i32)
+}
+
+#[inline]
+fn clear_flick_arm(sl: &mut SlotState) {
+    sl.lead_debt_x = 0.0;
+    sl.lead_debt_y = 0.0;
+    sl.boost_ema = 0.0;
+    sl.v_intent_accum = 0.0;
+    sl.anti_rail_streak = 0;
+}
+
+#[inline]
 pub fn process_razor_delta(
     sl: &mut SlotState, dev: &TouchDevice, cfg: &RelayTuningConfig,
     raw_dx: i32, raw_dy: i32, now_ms: i64, sample_us: i64,
@@ -61,31 +97,26 @@ pub fn process_razor_delta(
     }
     sl.anchor_broken = true;
 
-    // 1. Jitter-proof windowed velocity EMA (tau = 12ms -> immune to 1.5ms packet spikes!)
+    // 1. Fast, jitter-proof velocity EMA (tau = 6ms: catches short snappy flicks, rejects 1.5ms spikes)
     let inst_vx = (raw_dx as f32 / short_span) / dt_sec;
     let inst_vy = (raw_dy as f32 / short_span) / dt_sec;
     let prev_vmag = sl.kalman_vx.hypot(sl.kalman_vy);
     let inst_vmag = inst_vx.hypot(inst_vy);
 
-    // Clean symmetric reversal reset (left <-> right feels 100% identical, zero drag)
     let mut reversed = false;
-    if prev_vmag > 0.15 && inst_vmag > 0.15 {
+    if prev_vmag > 0.12 && inst_vmag > 0.12 {
         let dot = (inst_vx * sl.kalman_vx + inst_vy * sl.kalman_vy) / (inst_vmag * prev_vmag);
         if dot < -0.25 {
             reversed = true;
-            sl.kalman_vx = inst_vx * 0.50;
-            sl.kalman_vy = inst_vy * 0.50;
+            sl.kalman_vx = inst_vx * 0.65;
+            sl.kalman_vy = inst_vy * 0.65;
             sl.ema_vx = 0.0; sl.ema_vy = 0.0;
             sl.kalman_res_x = 0.0; sl.kalman_res_y = 0.0;
-            sl.anti_rail_streak = 0;
-            if sl.boost_ema > 0.0 {
-                sl.accum_x = 0.0; sl.accum_y = 0.0;
-                sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
-            }
+            clear_flick_arm(sl);
         }
     }
     if !reversed {
-        let alpha_v = clamp_f(dt_sec / (0.012 + dt_sec), 0.12, 0.65);
+        let alpha_v = clamp_f(dt_sec / (0.006 + dt_sec), 0.22, 0.78);
         sl.kalman_vx += (inst_vx - sl.kalman_vx) * alpha_v;
         sl.kalman_vy += (inst_vy - sl.kalman_vy) * alpha_v;
     }
@@ -97,7 +128,7 @@ pub fn process_razor_delta(
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
     breathe_contact_aux(sl, dev, now_ms);
 
-    // 2. Strictly uniform, symmetric base sensitivity (same left/right, before & after flick!)
+    // 2. Always 100% live symmetric 1:1 base sensitivity (zero freeze during flick!)
     let swapped = (surface_rot & 1) == 1;
     let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.20);
     let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.20);
@@ -120,102 +151,134 @@ pub fn process_razor_delta(
         t_dx = fx + rx; t_dy = fy + ry;
     }
 
-    // 3. Deterministic flick detection (requires >= 2 consecutive fast frames -> zero random chunks!)
-    let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
-    let cn = clamp_f(chunk_val / 60.0, 0.0, 1.0);
-    let flick_spd_th = 1.65 - cn * 0.15; // Consistent 1.50..1.65 spans/sec smoothed speed
-    let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
-    let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.45);
-
-    if reversed && in_free_cooldown && smooth_spd >= (flick_spd_th * 1.20) {
-        sl.brake_until_ms = 0;
-    }
-    let in_free_now = sl.brake_until_ms > now_ms;
-
-    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= flick_spd_th && inst_vmag >= (flick_spd_th * 0.75) {
-        sl.anti_rail_streak = sl.anti_rail_streak.saturating_add(1);
-    } else {
-        sl.anti_rail_streak = 0;
-    }
-
-    let charging = sl.boost_ema > 0.0;
-    let start_flick = chunk_val >= 1.0 && !in_free_now && sl.anti_rail_streak >= 2;
-
-    // PURE UNIFORM 1:1 AIM (normal tracking + 240ms calm free glide after every flick)
-    if !charging && !start_flick {
-        sl.accum_x += t_dx; sl.accum_y += t_dy;
-        let sx = sl.accum_x.trunc() as i32; let sy = sl.accum_y.trunc() as i32;
-        sl.accum_x -= sx as f32; sl.accum_y -= sy as f32;
-        if sx != 0 || sy != 0 {
-            sl.moved_once = true; sl.last_emit_ms = now_ms;
-            dec.should_emit = true; dec.step_x = sx; dec.step_y = sy; dec.sub_chunks = 1;
-        }
-        return dec;
-    }
-
-    // CONFIRMED FLICK TELEPORT CHARGE (clean, symmetric, power scales 10%..100%)
-    if !charging {
-        sl.accum_x = 0.0; sl.accum_y = 0.0; sl.v_intent_accum = 0.0;
-    }
     sl.accum_x += t_dx; sl.accum_y += t_dy;
-    sl.v_intent_accum += dt_sec * 1000.0;
-    if smooth_spd > sl.boost_ema { sl.boost_ema = smooth_spd; }
+    let mut sx = sl.accum_x.trunc() as i32;
+    let mut sy = sl.accum_y.trunc() as i32;
+    sl.accum_x -= sx as f32;
+    sl.accum_y -= sy as f32;
 
-    let step_h = short_span * (0.045 + cn * 0.115);
-    let max_charge_ms = 16.0 + cn * 18.0;
-    let accum_mag = sl.accum_x.hypot(sl.accum_y);
-    let still_fast = !pure_vert && smooth_spd >= (flick_spd_th * 0.72);
+    // 3. End-of-Flick Chunk State Machine
+    let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
+    if chunk_val >= 1.0 {
+        let cn = clamp_f((chunk_val - 6.0) / 54.0, 0.05, 1.0);
+        let flick_spd_th = 1.05; // Responsive for short & wide flicks; calm aim (<0.85) never triggers
+        let min_travel = short_span * 0.028;
+        let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
+        let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.55);
 
-    if still_fast && accum_mag < step_h && sl.v_intent_accum < max_charge_ms {
-        return dec;
-    }
-
-    // FIRE 1 CRISP SYMMETRIC TELEPORT JUMP + 240ms UNIFORM FREE-GLIDE
-    let (mut ex, mut ey) = (sl.accum_x, sl.accum_y);
-    let max_safe = short_span * (0.16 + cn * 0.34); // up to 50% short_span instant 1-frame jump
-    if accum_mag > 1e-4 {
-        let punch = 1.15 + cn * 1.15; // 1.15x at 10% -> 2.30x at 100%, identical left & right
-        let tgt = (accum_mag * punch).min(max_safe);
-        let k = tgt / accum_mag;
-        ex *= k; ey *= k;
-    }
-
-    let (acc_h, acc_v) = if swapped { (sl.accum_y, sl.accum_x) } else { (sl.accum_x, sl.accum_y) };
-    if (cfg.snap_deg > 0.5 || cfg.straighten_gain > 0.01) && acc_h.abs() > 1.0 {
-        let cone = (cfg.snap_deg.clamp(1.0, 20.0)).to_radians().tan();
-        if (acc_v.abs() / acc_h.abs()) <= cone.max(0.18) {
-            let keep = 1.0 - clamp_f(cfg.axis_lock_factor + cfg.straighten_gain * 0.80, 0.0, 0.85);
-            if swapped { ex *= keep; } else { ey *= keep; }
+        if reversed && in_free_cooldown && inst_vmag >= (flick_spd_th * 1.10) {
+            sl.brake_until_ms = 0;
         }
+        let in_free_now = sl.brake_until_ms > now_ms;
+
+        if !in_free_now {
+            let armed = sl.boost_ema >= flick_spd_th;
+            if !armed {
+                if !pure_vert && smooth_spd >= flick_spd_th && inst_vmag >= (flick_spd_th * 0.70) {
+                    sl.lead_debt_x = t_dx;
+                    sl.lead_debt_y = t_dy;
+                    sl.boost_ema = smooth_spd;
+                    sl.v_intent_accum = dt_sec * 1000.0;
+                    sl.anti_rail_streak = 1;
+                    sl.med_x0 = cn;
+                    sl.med_y0 = if swapped { 1.0 } else { 0.0 };
+                }
+            } else {
+                // Currently in an active flick — keep tracking until end-of-flick deceleration!
+                sl.lead_debt_x += t_dx;
+                sl.lead_debt_y += t_dy;
+                sl.v_intent_accum += dt_sec * 1000.0;
+                sl.med_x0 = cn;
+                sl.med_y0 = if swapped { 1.0 } else { 0.0 };
+                if smooth_spd >= flick_spd_th {
+                    sl.anti_rail_streak = sl.anti_rail_streak.saturating_add(1);
+                }
+                if smooth_spd > sl.boost_ema {
+                    sl.boost_ema = smooth_spd;
+                }
+
+                let flick_mag = sl.lead_debt_x.hypot(sl.lead_debt_y);
+                let decelerating = smooth_spd < (sl.boost_ema * 0.62)
+                    || inst_vmag < (flick_spd_th * 0.62)
+                    || sl.v_intent_accum >= 85.0;
+
+                if decelerating {
+                    if !pure_vert && flick_mag >= min_travel && sl.anti_rail_streak >= 2 {
+                        let (jx, jy) = compute_end_of_flick_jump(
+                            sl.lead_debt_x, sl.lead_debt_y, short_span, cn,
+                            swapped, cfg.snap_deg, cfg.straighten_gain, cfg.axis_lock_factor,
+                        );
+                        sx += jx;
+                        sy += jy;
+                        dec.fired_jerk = true;
+                        sl.brake_until_ms = now_ms + 190;
+                    }
+                    clear_flick_arm(sl);
+                }
+            }
+        }
+    } else {
+        clear_flick_arm(sl);
     }
 
-    let sx = ex.round() as i32; let sy = ey.round() as i32;
-    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0;
-    sl.v_intent_accum = 0.0; sl.anti_rail_streak = 0;
-    sl.brake_until_ms = now_ms + 240;
     if sx != 0 || sy != 0 {
         sl.moved_once = true; sl.last_emit_ms = now_ms;
-        dec.should_emit = true; dec.step_x = sx; dec.step_y = sy;
-        dec.fired_jerk = true; dec.sub_chunks = 1;
+        dec.should_emit = true; dec.step_x = sx; dec.step_y = sy; dec.sub_chunks = 1;
     }
     dec
 }
 
+/// Fires the armed end-of-flick chunk if the finger stopped dead on the screen (14ms pause).
+#[inline]
+pub fn flush_end_of_flick(
+    sl: &mut SlotState, dev: &TouchDevice, cfg: &RelayTuningConfig,
+    now_ms: i64, surface_rot: u8,
+) -> Option<(i32, i32)> {
+    let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
+    if chunk_val < 1.0 || sl.boost_ema < 1.05 || sl.brake_until_ms > now_ms {
+        return None;
+    }
+    let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(480) as f32;
+    let mag = sl.lead_debt_x.hypot(sl.lead_debt_y);
+    let streak = sl.anti_rail_streak;
+    let (fx, fy) = (sl.lead_debt_x, sl.lead_debt_y);
+    let cn = clamp_f((chunk_val - 6.0) / 54.0, 0.05, 1.0);
+    let swapped = (surface_rot & 1) == 1;
+    clear_flick_arm(sl);
+
+    if streak < 2 || mag < (short_span * 0.028) {
+        return None;
+    }
+    let (jx, jy) = compute_end_of_flick_jump(
+        fx, fy, short_span, cn, swapped, cfg.snap_deg, cfg.straighten_gain, cfg.axis_lock_factor,
+    );
+    sl.brake_until_ms = now_ms + 190;
+    if jx != 0 || jy != 0 { Some((jx, jy)) } else { None }
+}
+
+/// Fires the armed end-of-flick chunk if the finger lifted off the screen right at flick peak.
 #[inline]
 pub fn settle_exact_remainder(sl: &mut SlotState, dev: &TouchDevice, _strict_1x: bool, now_ms: i64) -> Option<(i32, i32)> {
     let _ = drain_kalman_residual(sl);
     let short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(480) as f32;
-    let mag = sl.accum_x.hypot(sl.accum_y);
-    let was_charging = sl.boost_ema > 0.0;
-    let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 65;
-    let (ax, ay) = (sl.accum_x, sl.accum_y);
-    sl.accum_x = 0.0; sl.accum_y = 0.0; sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
-    sl.anti_rail_streak = 0; sl.brake_until_ms = 0; sl.ema_vx = 0.0; sl.ema_vy = 0.0;
+    let armed = sl.boost_ema >= 1.05 && sl.anti_rail_streak >= 2;
+    let recent = sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) <= 55;
+    let (fx, fy) = (sl.lead_debt_x, sl.lead_debt_y);
+    let mag = fx.hypot(fy);
+    let cn = clamp_f(sl.med_x0, 0.05, 1.0);
+    let swapped = sl.med_y0 > 0.5;
+    let had_cooldown = sl.brake_until_ms > now_ms;
+
+    clear_flick_arm(sl);
+    sl.accum_x = 0.0; sl.accum_y = 0.0;
+    sl.brake_until_ms = 0; sl.ema_vx = 0.0; sl.ema_vy = 0.0;
     sl.kalman_vx = 0.0; sl.kalman_vy = 0.0;
-    if !was_charging || !recent || mag < (short_span * 0.010) { return None; }
-    let cap = short_span * 0.45;
-    let k = if (mag * 1.65) > cap { cap / mag } else { 1.65 };
-    let nx = clamp_i(sl.virt_x + (ax * k).round() as i32, dev.min_x + 1, dev.max_x - 1);
-    let ny = clamp_i(sl.virt_y + (ay * k).round() as i32, dev.min_y + 1, dev.max_y - 1);
+
+    if !armed || !recent || had_cooldown || mag < (short_span * 0.028) {
+        return None;
+    }
+    let (jx, jy) = compute_end_of_flick_jump(fx, fy, short_span, cn, swapped, 0.0, 0.0, 0.0);
+    let nx = clamp_i(sl.virt_x + jx, dev.min_x + 1, dev.max_x - 1);
+    let ny = clamp_i(sl.virt_y + jy, dev.min_y + 1, dev.max_y - 1);
     if nx != sl.virt_x || ny != sl.virt_y { Some((nx, ny)) } else { None }
 }

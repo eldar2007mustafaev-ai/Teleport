@@ -15,7 +15,7 @@ use so2_ipc_cfg::{
 use so2_fortress_rt::{current_uid, decode_rt_str, harden_process_anti_dump, is_relay_being_traced, set_worker_comm_name};
 use so2_pulse_guard::{apply_pulse_degrade, should_halt_on_pulse_loss};
 use so2_trap_matrix::evaluate_trap_matrix;
-use so2_snap_dsp::{process_razor_delta, settle_exact_remainder};
+use so2_snap_dsp::{flush_end_of_flick, process_razor_delta, settle_exact_remainder};
 use so2_uinput::{
     create_uinput_clone, destroy_uinput_clone, emit_cached_aux, emit_down_aux, ensure_slot, push_brake_anchor,
     release_all_slots, FrameBatch,
@@ -199,10 +199,18 @@ fn spawn_display_and_game_monitor() {
                         }
                     }
                     if saw_focus {
-                        G_GAME_ACTIVE.store(in_game, Ordering::Relaxed);
+                        if in_game {
+                            game_miss_streak = 0;
+                            G_GAME_ACTIVE.store(true, Ordering::Relaxed);
+                        } else {
+                            game_miss_streak = game_miss_streak.saturating_add(1);
+                            if game_miss_streak >= 3 {
+                                G_GAME_ACTIVE.store(false, Ordering::Relaxed);
+                            }
+                        }
                     }
                 }
-                if rot_changed {
+                if rot_changed || !G_GAME_ACTIVE.load(Ordering::Relaxed) {
                     idle_streak = 0;
                 } else if had_touch {
                     // During sustained gameplay, stay at calm 8s poll instead of hammering every 1.6s!
@@ -605,6 +613,27 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                     if sl.virtually_lifted {
                         continue;
+                    }
+
+                    // End-of-flick chunk flush when finger stops on glass (14ms pause)
+                    if sl.boost_ema >= 1.05 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 14 {
+                        if let Some((jx, jy)) = flush_end_of_flick(sl, &dev, &cfg, now_ms, cur_rot) {
+                            let nx = clamp_i(sl.virt_x + jx, dev.min_x + 1, dev.max_x - 1);
+                            let ny = clamp_i(sl.virt_y + jy, dev.min_y + 1, dev.max_y - 1);
+                            if nx != sl.virt_x || ny != sl.virt_y {
+                                sl.virt_x = nx;
+                                sl.virt_y = ny;
+                                sl.moved_once = true;
+                                sl.last_emit_ms = now_ms;
+                                ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                emit_cached_aux(&mut batch, ufd, sl);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                                chunks_sent += 1;
+                                jerks_fired += 1;
+                                did_timer_emit = true;
+                            }
+                        }
                     }
 
                     // Zero-stop chunk flush (works even while left thumb strafes on joystick!)

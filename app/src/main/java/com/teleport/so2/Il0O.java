@@ -496,6 +496,7 @@ public class Il0O extends Activity {
     protected void onPause() {
         super.onPause();
         FramePacerMonitor.pause();
+        ServerPulseGuard.setForeground(false);
         // keep engine alive on pause
         if (nativeUi != null) {
             nativeUi.onPause();

@@ -12308,6 +12308,11 @@ class NativeTeleportUi(
         gyroRadarView?.pause()
         finishActiveFloatingCardDrag(commitSave = true)
         stopDragAutoScroll()
+        prefs.edit()
+            .putBoolean("tp_user_selected_preset_v339", hasUserSelectedPreset)
+            .putBoolean("tp_main_engine_on_v339", isMainTeleportOn)
+            .putBoolean("tp_chunk_daemon_pref", chunkDaemonEnabled)
+            .commit()
         saveUiLayoutAndProfileOrder(syncCommit = false)
         runBg { try { persistMasterConfigNowSync() } catch (_: Throwable) {} }
     }
