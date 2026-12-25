@@ -76,7 +76,7 @@ pub fn process_razor_delta(
     }
     sl.anchor_broken = true;
 
-    // 1. Symmetric jitter-resistant velocity EMA (tau = 7ms)
+    // 1. Symmetric jitter-resistant velocity EMA (tau = 6ms -> responsive on any touch Hz)
     let inst_vx = (raw_dx as f32 / short_span) / dt_sec;
     let inst_vy = (raw_dy as f32 / short_span) / dt_sec;
     let prev_vmag = sl.kalman_vx.hypot(sl.kalman_vy);
@@ -85,35 +85,38 @@ pub fn process_razor_delta(
     let mut reversed = false;
     if prev_vmag > 0.12 && inst_vmag > 0.12 {
         let dot = (inst_vx * sl.kalman_vx + inst_vy * sl.kalman_vy) / (inst_vmag * prev_vmag);
-        if dot < -0.30 {
+        if dot < -0.32 {
             reversed = true;
-            sl.kalman_vx = inst_vx * 0.60;
-            sl.kalman_vy = inst_vy * 0.60;
+            sl.kalman_vx = inst_vx * 0.65;
+            sl.kalman_vy = inst_vy * 0.65;
             sl.ema_vx = 0.0; sl.ema_vy = 0.0;
             sl.kalman_res_x = 0.0; sl.kalman_res_y = 0.0;
-            // Direction reversal cancels any remaining debt immediately (zero drag/pullback)
+            // Instant full 1:1 micro-aim on reversal (zero drag)
             sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0;
             sl.settle_until_ms = 0;
             sl.anti_rail_streak = 0;
             sl.med_x1 = 0.0;
+            // Allow crisp counter-flick only after >=240ms since last teleport (no spam!)
+            if inst_vmag >= 1.55 && (sl.brake_until_ms - now_ms) <= 180 {
+                sl.brake_until_ms = 0;
+            }
         }
     }
     if !reversed {
-        let alpha_v = clamp_f(dt_sec / (0.007 + dt_sec), 0.18, 0.72);
+        let alpha_v = clamp_f(dt_sec / (0.006 + dt_sec), 0.22, 0.78);
         sl.kalman_vx += (inst_vx - sl.kalman_vx) * alpha_v;
         sl.kalman_vy += (inst_vy - sl.kalman_vy) * alpha_v;
     }
     let smooth_spd = sl.kalman_vx.hypot(sl.kalman_vy);
 
-    let prev_hw_speed = sl.last_speed;
     sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us;
-    sl.prev_speed = prev_hw_speed; sl.last_speed = raw_mag; sl.last_spd_s = smooth_spd;
+    sl.prev_speed = sl.last_speed; sl.last_speed = raw_mag; sl.last_spd_s = smooth_spd;
     sl.last_dx = raw_dx as f32; sl.last_dy = raw_dy as f32;
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
-    sl.boost_ema = 0.0; // Never hold frames in timer queue (zero stutter!)
+    sl.boost_ema = 0.0; // Never freeze/hold frames -> 0 laggy animation!
     breathe_contact_aux(sl, dev, now_ms);
 
-    // 2. Always-live smooth 1:1 base sensitivity (ZERO frame freezing!)
+    // 2. Always-live smooth 1:1 base sensitivity
     let swapped = (surface_rot & 1) == 1;
     let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.20);
     let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.20);
@@ -136,10 +139,10 @@ pub fn process_razor_delta(
         t_dx = fx + rx; t_dy = fy + ry;
     }
 
-    // 3. Settle leading-edge teleport debt from the rest of the SAME flick (keeps 1:1 distance, zero freeze)
+    // 3. Dead-stop settle of the flick's tail after teleport (keeps 1:1 distance, locks on head)
     if sl.settle_until_ms > 0 {
         let debt_mag = sl.lead_debt_x.hypot(sl.lead_debt_y);
-        if now_ms > sl.settle_until_ms || debt_mag < 0.5 {
+        if now_ms > sl.settle_until_ms || debt_mag < 0.5 || smooth_spd < 0.72 {
             sl.lead_debt_x = 0.0;
             sl.lead_debt_y = 0.0;
             sl.settle_until_ms = 0;
@@ -148,14 +151,13 @@ pub fn process_razor_delta(
             let uy = sl.lead_debt_y / debt_mag;
             let proj = t_dx * ux + t_dy * uy;
             if proj > 0.0 {
-                // Absorb 80% of forward follow-through into debt; keep 20% live so screen NEVER freezes!
-                let pay = (proj * 0.80).min(debt_mag);
+                // Absorb 90% of flick tail into debt -> crisp dead-stop on target, 10% live feel
+                let pay = (proj * 0.90).min(debt_mag);
                 t_dx -= ux * pay;
                 t_dy -= uy * pay;
                 sl.lead_debt_x -= ux * pay;
                 sl.lead_debt_y -= uy * pay;
             } else {
-                // Finger stopped or reversed into micro-aim -> instant full 1:1 control
                 sl.lead_debt_x = 0.0;
                 sl.lead_debt_y = 0.0;
                 sl.settle_until_ms = 0;
@@ -163,17 +165,17 @@ pub fn process_razor_delta(
         }
     }
 
-    // 4. Flick-only leading-edge 1-frame teleport (strictly 1 snap per flick, 700ms cooldown)
+    // 4. Crisp Flick-Only 1-Frame Teleport (Hz-independent speed scaling, zero frame freeze)
     let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
     let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
     let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.55);
 
-    // Re-arm once finger slows down below normal tracking speed
-    if sl.med_x1 > 0.5 && smooth_spd < 1.10 {
+    // Re-arm for a new flick once finger slows down below tracking speed
+    if sl.med_x1 > 0.5 && smooth_spd < 0.95 {
         sl.med_x1 = 0.0;
     }
 
-    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 1.75 && inst_vmag >= 1.55 {
+    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 1.40 && inst_vmag >= 1.30 {
         sl.anti_rail_streak = sl.anti_rail_streak.saturating_add(1);
     } else {
         sl.anti_rail_streak = 0;
@@ -188,15 +190,16 @@ pub fn process_razor_delta(
 
     if can_teleport {
         let cur_mag = t_dx.hypot(t_dy);
-        if cur_mag > 1.0 {
+        if cur_mag > 0.5 {
             let cn = clamp_f((chunk_val - 6.0) / 54.0, 0.0, 1.0);
             let ux = t_dx / cur_mag;
             let uy = t_dy / cur_mag;
-            let impulse = cur_mag.max(prev_hw_speed * 0.85);
-            let lead_mult = 0.70 + cn * 1.90; // 10% -> 0.70x, 50% -> 1.65x, 100% -> 2.60x
-            let min_jump = short_span * (0.025 + cn * 0.045);
-            let max_jump = short_span * (0.070 + cn * 0.140);
-            let lead_len = clamp_f(impulse * lead_mult, min_jump, max_jump);
+            // Scale jump by real flick velocity (identical punch on 120Hz, 240Hz & 720Hz touch!)
+            let spd_factor = clamp_f((smooth_spd - 1.25) / 2.25, 0.25, 1.35);
+            let base_frac = 0.055 + cn * 0.195; // 10% -> 5.5%, 50% -> 14.2%, 100% -> 25.0%
+            let min_jump = short_span * (0.045 + cn * 0.105);
+            let max_jump = short_span * (0.095 + cn * 0.225);
+            let lead_len = clamp_f(short_span * base_frac * (0.65 + 0.55 * spd_factor), min_jump, max_jump);
 
             let (lx, ly) = apply_head_snap(
                 ux * lead_len, uy * lead_len, swapped,
@@ -205,11 +208,10 @@ pub fn process_razor_delta(
             t_dx += lx;
             t_dy += ly;
 
-            // Record debt to repay from remaining flick travel -> exact 1:1, dead-stop on target!
             sl.lead_debt_x = lx;
             sl.lead_debt_y = ly;
-            sl.settle_until_ms = now_ms + 55;
-            sl.brake_until_ms = now_ms + 700; // ~1 teleport per flick/second, zero millisecond spam!
+            sl.settle_until_ms = now_ms + 75;
+            sl.brake_until_ms = now_ms + 420; // Crisp per-flick teleport without frequent spam
             sl.med_x1 = 1.0;
             sl.anti_rail_streak = 0;
             dec.fired_jerk = true;
@@ -234,7 +236,6 @@ pub fn process_razor_delta(
     dec
 }
 
-/// No held frames to flush — only cleans up any tiny residual state safely.
 #[inline]
 pub fn flush_end_of_flick(
     sl: &mut SlotState, _dev: &TouchDevice, _cfg: &RelayTuningConfig,
@@ -245,7 +246,6 @@ pub fn flush_end_of_flick(
     None
 }
 
-/// Cleans up state on finger lift (never pulls crosshair back).
 #[inline]
 pub fn settle_exact_remainder(sl: &mut SlotState, dev: &TouchDevice, _strict_1x: bool, _now_ms: i64) -> Option<(i32, i32)> {
     let _ = drain_kalman_residual(sl);

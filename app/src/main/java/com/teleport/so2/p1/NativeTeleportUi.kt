@@ -296,12 +296,25 @@ class NativeTeleportUi(
         }
     }
 
+    private val autoApplyEditorRunnable = Runnable {
+        if (destroyed) return@Runnable
+        val t = saveCurrentEditorTuningForProfile(currentPresetId)
+        hasPendingConfigChanges = false
+        refreshConfigEditorApplyVisuals()
+        persistMasterConfigSilent()
+        val pushLive = hasUserSelectedPreset && isMainTeleportOn
+        runBg { pushTuningToBridgeSync(t, pushNow = pushLive) }
+    }
+
     private fun markConfigEditorDirty() {
         hasPendingConfigChanges = true
         refreshConfigEditorApplyVisuals()
+        mainHandler.removeCallbacks(autoApplyEditorRunnable)
+        mainHandler.postDelayed(autoApplyEditorRunnable, 160L)
     }
 
     private fun applyCurrentEditorConfigNow() {
+        mainHandler.removeCallbacks(autoApplyEditorRunnable)
         val t = saveCurrentEditorTuningForProfile(currentPresetId)
         SafeDiagLogger.logAction(StrVault.x(17475, byteArrayOf(50,-79,120), byteArrayOf(46,-67,-105)), (StrVault.x(14618, byteArrayOf(85,-39,31,47,-126,43,113), byteArrayOf(96,31,-38,67,-10,19,32,27)) + ((currentPresetId).toString()) + StrVault.x(42634, byteArrayOf(31,75,-61), byteArrayOf(-114,29,5)) + ((t.gain).toString()) + StrVault.m(1124869808, byteArrayOf(-83,62,-53,-106)) + ((t.gainX).toString()) + StrVault.x(52730, byteArrayOf(-110,21), byteArrayOf(-84,-123)) + ((t.gainY).toString()) + StrVault.k(176332440, 2055284358, byteArrayOf(62,27,125,-6,-112,-120,-115)) + ((t.chunk).toString()) + StrVault.d(49881, byteArrayOf(119,125,-118,103,-13,110)) + ((t.predict).toString()) + StrVault.k(530237465, 1109816166, byteArrayOf(11,93,108,-11,-1,-15)) + ((t.snap).toString()) + StrVault.m(1469251472, byteArrayOf(-122,-85,-68,-116,-25)) + ((t.straighten).toString()) + StrVault.d(24176, byteArrayOf(23,126,-81,-115,70,91)) + ((t.touchFilter).toString())))
         hasPendingConfigChanges = false
@@ -395,6 +408,7 @@ class NativeTeleportUi(
         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", hasUserSelectedPreset && isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(id))
         activeConfigEditorBadge?.text = shortProfileLabel(id)
         activeConfigEditorHeader?.text = (StrVault.m(82061257, byteArrayOf(-80,-94,97,54,16,101,-23,55,16,-17,84,74,-35,90,94,88,50,47,-121,29,52,52,49,102,-125,-69,-54,-84,-53,37,-56)) + ((shortProfileLabel(id)).toString()) + StrVault.k(348545797, 1295490206, byteArrayOf(107,78,-36,-28,-27,-84,10,32,-94,-101,-6,-71,36,86,2,-55,-112,73,-74,111,-57,-106,108,-74,-13,-64,-15,-50,-128,106,112,-18,77,126,-64,64,28,-28,21,-120,38,-95,-17,15,86,37,-115,2,-25,86,-94,64,-10,-37,-70,105,-61,-97,-101,23,-48,-39,-55,-120)))
+        mainHandler.removeCallbacks(autoApplyEditorRunnable)
         hasPendingConfigChanges = false
         refreshConfigEditorApplyVisuals()
         if (pushToEngine) {
@@ -3398,7 +3412,16 @@ class NativeTeleportUi(
                     }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    if (id == "tp_chunk_power" && hasUserSelectedPreset && isMainTeleportOn && !isIosPresetId(currentPresetId)) {
+                        val pwr = (sliderValues["tp_chunk_power"] ?: chunkPowerPct).coerceIn(10, 100)
+                        chunkPowerPct = pwr
+                        savePersistedInt("tp_chunk_power_pref", pwr)
+                        mainHandler.removeCallbacks(chunkPowerPushRunnable)
+                        chunkPowerPushRunnable.run()
+                    }
+                    persistMasterConfigSilent()
+                }
             })
         }
         sliderBindings[id] = SliderBinding(id, minVal, maxVal, step, sb, pill, formatter)
