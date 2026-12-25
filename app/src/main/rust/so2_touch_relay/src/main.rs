@@ -124,6 +124,7 @@ fn spawn_display_and_game_monitor() {
             drop_background_priority();
             let mut first_run = true;
             let mut idle_streak: u8 = 0;
+            let mut game_miss_streak: u8 = 0;
             let mut deferred_by_finger = false;
             let mut last_epoch: u32 = G_TOUCH_EPOCH.load(Ordering::Relaxed);
             let mut last_rot: u8 = G_SURFACE_ROT.load(Ordering::Relaxed);
