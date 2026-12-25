@@ -81,30 +81,38 @@ public class ShizukuManager {
         }
     }
 
-    private static final Shizuku.OnBinderReceivedListener BINDER_RECEIVED_LISTENER = () -> {
-        ShizukuExecutor ex = sharedExecutor;
-        if (ex != null) ex.resetConnectionState();
-        dispatchCurrentPermissionState(false);
-    };
-
-    private static final Shizuku.OnBinderDeadListener BINDER_DEAD_LISTENER = () -> {
-        grantedBinderRef = null;
-        ShizukuExecutor ex = sharedExecutor;
-        if (ex != null) ex.resetConnectionState();
-        dispatchUiState(false, false, false);
-    };
-
-    private static final Shizuku.OnRequestPermissionResultListener PERM_RESULT_LISTENER = (reqCode, grantResult) -> {
-        if (grantResult == PackageManager.PERMISSION_GRANTED) {
-            grantedBinderRef = safeGetBinder();
+    private static final Shizuku.OnBinderReceivedListener BINDER_RECEIVED_LISTENER = () -> SHELL_EXECUTOR.execute(() -> {
+        try {
             ShizukuExecutor ex = sharedExecutor;
             if (ex != null) ex.resetConnectionState();
             dispatchCurrentPermissionState(false);
-        } else {
-            grantedBinderRef = null;
-            dispatchUiState(isBinderAlive(), false, true);
-        }
+        } catch (Throwable ignored) {}
+    });
+
+    private static final Shizuku.OnBinderDeadListener BINDER_DEAD_LISTENER = () -> {
+        grantedBinderRef = null;
+        SHELL_EXECUTOR.execute(() -> {
+            try {
+                ShizukuExecutor ex = sharedExecutor;
+                if (ex != null) ex.resetConnectionState();
+                dispatchUiState(false, false, false);
+            } catch (Throwable ignored) {}
+        });
     };
+
+    private static final Shizuku.OnRequestPermissionResultListener PERM_RESULT_LISTENER = (reqCode, grantResult) -> SHELL_EXECUTOR.execute(() -> {
+        try {
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                grantedBinderRef = safeGetBinder();
+                ShizukuExecutor ex = sharedExecutor;
+                if (ex != null) ex.resetConnectionState();
+                dispatchCurrentPermissionState(false);
+            } else {
+                grantedBinderRef = null;
+                dispatchUiState(isBinderAlive(), false, true);
+            }
+        } catch (Throwable ignored) {}
+    });
 
     public static void setUiStateListener(StateListener listener) {
         uiStateListener = listener;

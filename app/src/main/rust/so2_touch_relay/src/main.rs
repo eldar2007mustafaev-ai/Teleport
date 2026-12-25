@@ -1428,7 +1428,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                         virt_touch_down = false;
                                     }
                                     batch.flush(ufd, true);
-                                    unsafe { libc::usleep(800); }
+                                    unsafe { libc::usleep(1200); }
 
                                     next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
                                     sl.virt_tid = next_virt_tid;
@@ -1448,6 +1448,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                         virt_touch_down = true;
                                     }
                                     batch.flush(ufd, true);
+                                    unsafe { libc::usleep(600); }
                                 }
                                 let nx = clamp_i(sl.virt_x + dec.step_x, dev.min_x + 1, dev.max_x - 1);
                                 let ny = clamp_i(sl.virt_y + dec.step_y, dev.min_y + 1, dev.max_y - 1);

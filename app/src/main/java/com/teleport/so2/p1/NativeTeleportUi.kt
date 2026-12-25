@@ -500,6 +500,54 @@ class NativeTeleportUi(
     private var chunkDaemonEnabled: Boolean = readPersistedBool("tp_chunk_daemon_pref", true)
     private var chunkPowerPct: Int = readPersistedInt("tp_chunk_power_pref", 55).coerceIn(10, 100)
     private var selectConfigPromptModal: FrameLayout? = null
+    private var shizukuLoadingOverlay: FrameLayout? = null
+    private var shizukuLoadingLabel: TextView? = null
+    private val hideShizukuLoadingFallback = Runnable { hideShizukuLoading() }
+
+    private fun showShizukuLoading(label: String = "Подключение Shizuku...") {
+        if (destroyed || !isUiAlive()) return
+        val ov = shizukuLoadingOverlay ?: run {
+            val bg = FrameLayout(activity).apply {
+                setBackgroundColor(Color.argb(115, 8, 10, 14))
+                visibility = View.GONE
+                isClickable = true
+                isFocusable = true
+            }
+            val pill = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(20), dp(14), dp(22), dp(14))
+                applyGlass(this, GlassKind.SURFACE, 24, 1.15f)
+                elevation = dpf(12f)
+            }
+            val pb = android.widget.ProgressBar(activity).apply {
+                isIndeterminate = true
+                indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
+            }
+            pill.addView(pb, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
+            val tv = TextView(activity).apply {
+                setTextColor(Color.WHITE)
+                textSize = 13.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            }
+            shizukuLoadingLabel = tv
+            pill.addView(tv)
+            bg.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            attachLazyOverlay(bg).also { shizukuLoadingOverlay = it }
+        }
+        shizukuLoadingLabel?.text = label
+        mainHandler.removeCallbacks(hideShizukuLoadingFallback)
+        mainHandler.postDelayed(hideShizukuLoadingFallback, 3200L)
+        if (ov.visibility != View.VISIBLE) {
+            ov.visibility = View.VISIBLE
+            ov.alpha = 1f
+        }
+    }
+
+    private fun hideShizukuLoading() {
+        mainHandler.removeCallbacks(hideShizukuLoadingFallback)
+        shizukuLoadingOverlay?.visibility = View.GONE
+    }
     private var selectConfigPromptTitle: TextView? = null
     private var selectConfigPromptBody: TextView? = null
 
@@ -1385,6 +1433,14 @@ class NativeTeleportUi(
         tabGapPx = dp(16)
         initDefaultSliderValues()
         loadSavedMasterConfig(silent = true)
+        if (!prefs.getBoolean("v338_sens_default_off", false)) {
+            prefs.edit().putBoolean("v338_sens_default_off", true).apply()
+            isMainTeleportOn = false
+            userExplicitlyTurnedOff = true
+            savePersistedStr("main_engine_power", "off")
+        } else if (!isMainTeleportOn) {
+            userExplicitlyTurnedOff = true
+        }
         sliderValues["tp_chunk_power"] = chunkPowerPct
         com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(chunkPowerPct)
         com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(chunkDaemonEnabled && !isIosPresetId(currentPresetId))
@@ -6782,6 +6838,7 @@ class NativeTeleportUi(
             setTextColor(Color.parseColor(if (isMainTeleportOn) StrVault.x(51570, byteArrayOf(-29,-20,72), byteArrayOf(92,28,-90,28)) else StrVault.m(1330082971, byteArrayOf(101,-119,-42,-89,54,104,-111))))
         }
         heroMasterSwitchRender?.invoke(isMainTeleportOn, animate)
+        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId))
         heroPowerBtn?.apply {
             text = if (isMainTeleportOn) StrVault.d(36559, byteArrayOf(111,89,-122,79,34,-81,-26,-95,-79,-27,-63,107,-84,3,8,-22,52,-63,0,116,58,-117,21,12,110,-79,-19,-24,-51,8,-72)) else StrVault.d(36596, byteArrayOf(-30,-30,-7,-110,46,-3,6,24,-60,94,-128,-41,117,101,10,-50,42,-110,-116,15,15,-105,-38,105,54,-47,-79,119,127))
             applyGlass(this, if (isMainTeleportOn) GlassKind.DANGER else GlassKind.ACTIVE, 999, 1f)
@@ -7480,6 +7537,7 @@ class NativeTeleportUi(
         runBg {
             val caps = fetchDeviceCapsSync(forceRefresh)
             mainHandler.post {
+                hideShizukuLoading()
                 applyCapabilitiesToUi(caps)
                 if (notifyUser && !destroyed) {
                     showToast(if (caps.shizukuReady) (StrVault.k(1495328418, 1579709316, byteArrayOf(-85,-116,-110,110)) + ((caps.summary).toString())) else caps.summary)
@@ -11458,6 +11516,7 @@ class NativeTeleportUi(
             shizukuModal?.visibility = View.GONE
         }
         if (ready != deviceCaps.shizukuReady || !deviceCaps.probed) {
+            if (ready) showShizukuLoading("Синхронизация Shizuku...")
             bridge.invalidateCapabilitiesCache()
             refreshAllCapabilities(forceRefresh = true)
             if (ready) {
@@ -11468,22 +11527,27 @@ class NativeTeleportUi(
     }
 
     private fun requestAndRecheckShizuku() {
-        val state = try { bridge.requestShizukuPermissionSmart() } catch (_: Throwable) { ShizukuManager.REQ_BINDER_DEAD }
-        when (state) {
-            ShizukuManager.REQ_ALREADY_GRANTED -> {
-                refreshShizukuIndicator()
-                shizukuModal?.visibility = View.GONE
-                showToast(StrVault.d(37373, byteArrayOf(-88,-59,90,51,-63,72,-21,-30,-78,-19,52,-28,-36,68,93,-44,-83,-21,-90,64,64,80,-90,27,86,-59,-107,-46,40,-90,-113,-66,-64,-8,-36)))
-            }
-            ShizukuManager.REQ_DIALOG_LAUNCHED -> {
-                // System Shizuku permission dialog is open — do NOT cover it with shizukuModal!
-                // Wait for ShizukuManager.StateListener / onResume() once user taps "Allow".
-                shizukuModal?.visibility = View.GONE
-            }
-            else -> {
-                // Shizuku service itself is not running / binder dead
-                refreshShizukuIndicator()
-                animateModalShow(ensureShizukuModal())
+        showShizukuLoading("Подключение Shizuku...")
+        runBg {
+            val state = try { bridge.requestShizukuPermissionSmart() } catch (_: Throwable) { ShizukuManager.REQ_BINDER_DEAD }
+            val readyNow = (state == ShizukuManager.REQ_ALREADY_GRANTED) || try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+            mainHandler.post {
+                if (destroyed) return@post
+                hideShizukuLoading()
+                when (state) {
+                    ShizukuManager.REQ_ALREADY_GRANTED -> {
+                        refreshShizukuIndicator(true)
+                        shizukuModal?.visibility = View.GONE
+                        showToast("Служба Shizuku активна")
+                    }
+                    ShizukuManager.REQ_DIALOG_LAUNCHED -> {
+                        shizukuModal?.visibility = View.GONE
+                    }
+                    else -> {
+                        refreshShizukuIndicator(readyNow)
+                        animateModalShow(ensureShizukuModal())
+                    }
+                }
             }
         }
     }
@@ -11977,13 +12041,20 @@ class NativeTeleportUi(
                     activity.startActivityForResult(intent, 3104)
                 }
                 PERM_STEP_SHIZUKU -> {
-                    val state = try {
-                        bridge.requestShizukuPermissionSmart()
-                    } catch (_: Throwable) {
-                        ShizukuManager.REQ_BINDER_DEAD
-                    }
-                    if (state != ShizukuManager.REQ_DIALOG_LAUNCHED) {
-                        advancePermissionOnboarding(PERM_STEP_SHIZUKU)
+                    showShizukuLoading("Запрос доступа Shizuku...")
+                    runBg {
+                        val state = try {
+                            bridge.requestShizukuPermissionSmart()
+                        } catch (_: Throwable) {
+                            ShizukuManager.REQ_BINDER_DEAD
+                        }
+                        mainHandler.post {
+                            if (destroyed) return@post
+                            hideShizukuLoading()
+                            if (state != ShizukuManager.REQ_DIALOG_LAUNCHED) {
+                                advancePermissionOnboarding(PERM_STEP_SHIZUKU)
+                            }
+                        }
                     }
                 }
                 else -> advancePermissionOnboarding(step)
@@ -12273,18 +12344,23 @@ class NativeTeleportUi(
         snowBgView?.resume()
         gyroRadarView?.resume()
         if (uiEditMode) startUiEditWiggle()
-        if (!refreshShizukuIndicator()) {
-            ShizukuManager.tryRequestBinder(activity)
-            mainHandler.postDelayed({
-                if (!destroyed) refreshShizukuIndicator()
-            }, 400L)
+        runBg {
+            var ready = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+            if (!ready) {
+                try { ShizukuManager.tryRequestBinder(activity) } catch (_: Throwable) {}
+                try { Thread.sleep(240L) } catch (_: Throwable) {}
+                ready = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+            }
+            mainHandler.post {
+                if (!destroyed) refreshShizukuIndicator(ready)
+            }
         }
         refreshPowerStateUi(animate = false)
         runBg {
             val wantOn = readPersistedStr(StrVault.k(1832242375, 93533546, byteArrayOf(-116,-20,87,-90,73,9,-46,-104,94,87,-67,-26,-113,-109,117,-26,-43)), StrVault.m(559257186, byteArrayOf(119,-99,-80))) == StrVault.m(2100247337, byteArrayOf(41,84))
             val explicitStop = try { bridge.isExplicitStopRequested() } catch (_: Throwable) { false }
             val daemonLive = try { bridge.isTouchRelayDaemonAlive() } catch (_: Throwable) { wantOn }
-            if (!userExplicitlyTurnedOff && !daemonLive && bridge.isShizukuReady() && !isAuthScreenShown) {
+            if (wantOn && !userExplicitlyTurnedOff && !explicitStop && !daemonLive && bridge.isShizukuReady() && !isAuthScreenShown) {
                 // User had engine ON and did NOT press OFF -> auto-heal relay if OS/OOM disturbed it!
                 val t = readProfileTuning(currentPresetId)
                 pushTuningToBridgeSync(t, pushNow = false)
@@ -12299,7 +12375,7 @@ class NativeTeleportUi(
             }
             mainHandler.post {
                 if (destroyed) return@post
-                val finalOn = if (userExplicitlyTurnedOff) false else true
+                val finalOn = wantOn && !userExplicitlyTurnedOff && !explicitStop
                 if (finalOn != isMainTeleportOn) {
                     isMainTeleportOn = finalOn
                     savePersistedStr(StrVault.k(1503810678, 1140835068, byteArrayOf(-46,66,6,-108,-40,-111,-61,0,-123,-71,49,-80,-93,-28,46,30,123)), if (finalOn) StrVault.m(1066847632, byteArrayOf(18,-4)) else StrVault.m(185106547, byteArrayOf(-96,-23,39)))
