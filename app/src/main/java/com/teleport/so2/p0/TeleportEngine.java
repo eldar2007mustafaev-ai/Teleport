@@ -540,8 +540,10 @@ public class TeleportEngine {
         if (isIosPresetId(currentActivePreset) || !TouchRelayController.isUserRelayEnabled()) return;
         final String body = buildLiveRelayConfigBody();
         relayExecutor.execute(() -> {
-            if (sEngineEnabled.get() || TouchRelayController.isRelayDaemonAlive()) {
+            if (TouchRelayController.isRelayDaemonAlive()) {
                 TouchRelayController.pushLiveConfig(body);
+            } else if (sEngineEnabled.get()) {
+                TouchRelayController.startRelayWithConfig(appContext, "direct", body);
             }
         });
     }
