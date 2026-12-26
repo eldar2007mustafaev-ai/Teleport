@@ -79,11 +79,13 @@ final class OemDeviceOptimizerLib {
     static String buildFullDeviceOptimizeCmd(boolean enable, int targetHz) {
         if (enable) {
             int safeHz = Math.max(60, Math.min(240, targetHz));
-            return OemRefreshUnlockLib.buildRefreshUnlockShellCmd(safeHz)
-                    + StrVault.k(793615411, 856797752, new byte[]{-48})
+            return OemLightAutoOptLib.buildLightAutoOptCmd(true)
+                    + " "
                     + OemDynamicDeviceLib.buildDynamicDeviceFixShellCmd(I0lO.getInstance(), safeHz);
         }
-        return OemRefreshUnlockLib.buildRefreshResetShellCmd();
+        return OemLightAutoOptLib.buildLightAutoOptCmd(false)
+                + " "
+                + OemRefreshUnlockLib.buildRefreshResetShellCmd();
     }
 
 }

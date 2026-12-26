@@ -1710,13 +1710,7 @@ class NativeTeleportUi(
     }
 
     private fun readInitialFpsLockEnabled(): Boolean {
-        val raw = readPersistedStr(StrVault.x(64572, byteArrayOf(-113,-99,-34,-57,31,39,-119,62), byteArrayOf(-65,-46,66,-69,-66,-67,84,-28)), "")
-        if (raw == StrVault.m(711079013, byteArrayOf(-26))) return true
-        if (raw == StrVault.k(1980432006, 1045929685, byteArrayOf(100))) return false
-        return try {
-            activity.getSharedPreferences(StrVault.x(44109, byteArrayOf(74,-8,-38,59,-111,-107,52), byteArrayOf(46,-34,58,16,-101,-79,41)), Context.MODE_PRIVATE)
-                .getBoolean(StrVault.m(1906935496, byteArrayOf(-66,-102,-1,112,81,113,-82,91,114,-80,-119,-94,-56,-53,98)), false)
-        } catch (_: Throwable) { false }
+        return false
     }
 
     private fun isXiaomiPocoDevice(): Boolean {
@@ -5276,8 +5270,9 @@ class NativeTeleportUi(
         val nativePanelHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 60 }
         val deviceMaxTier = fpsTiers.last()
 
-        // Always show display mode card so unsupported (60 Hz-only or ROM-blocked) devices clearly show "НЕДОСТУПНО".
-        run {
+        // v364: FPS/refresh-rate lock card removed so high-Hz devices never get capped.
+        val showLegacyFpsLockCard = false
+        if (showLegacyFpsLockCard) run {
         col.addView(registerMovableCard(StrVault.m(1344099905, byteArrayOf(-123,101,112,15,117,127,62,7,15,117,-76,43,-82)), StrVault.d(6400, byteArrayOf(-15,3,-82,-36,80,-99,45,118,-70,-61,-10,-119,17,7,34,59,3,37,92,-31,-32,-62,121)), createSpringAccordion(
             prefKey = StrVault.k(704923878, 1858762014, byteArrayOf(0,-102,-3,38,-68,50,12,-80,23,50,-18,-83,-58,-59,20,25,31)),
             iconGlyph = StrVault.x(20173, byteArrayOf(-20,16), byteArrayOf(-34,-94)),

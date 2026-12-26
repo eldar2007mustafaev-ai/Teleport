@@ -219,6 +219,15 @@ public class TeleportEngine {
                             OemDisplayStretchLib.buildOemStretchPrepCmd() +
                             StrVault.d(41817, new byte[]{-62,-85,103,-54,117,-39,-26,94,119,-1,-28,24,-111,-66,111,-102,11,-41,-40,-125,-104,11,-56,-122,-75,-63,126,-47,-117,-103,-101,77,120,-115,-117,-29,-53,11,75,-105,65,-105,-119,105,59,46,55,-35,77,-114,58,37,73,112,-101,-54,86,92}));
                     OemUninstallCleanupGuardLib.healOrphanedGraphicsOnStartupAsync(appContext);
+                    android.content.SharedPreferences fp = appContext.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE);
+                    if (!fp.getBoolean("v364_fps_lock_removed", false)) {
+                        fp.edit()
+                                .putBoolean("v364_fps_lock_removed", true)
+                                .putBoolean("fps_lock_active", false)
+                                .putInt("fps_lock_value", 0)
+                                .apply();
+                        resetGameFpsLock();
+                    }
                 }
             } catch (Throwable ignored) {}
         });
@@ -462,7 +471,7 @@ public class TeleportEngine {
     }
 
     private static String buildUniversalRefreshLockCmd(int hz) {
-        return OemRefreshUnlockLib.buildRefreshUnlockShellCmd(hz);
+        return "";
     }
 
     public static void applyDetectedRefreshRate(boolean lockMax) {
@@ -470,23 +479,15 @@ public class TeleportEngine {
         int hz = getMaxSupportedFpsTier();
         SafeDiagLogger.logAction(StrVault.m(1281384075, new byte[]{37,50,100,68,-36}), StrVault.k(1528408507, 1679806040, new byte[]{8,-49,86,-63,16,-37,-69,-22,1,81,28,-12}) + lockMax + StrVault.k(1082632976, 2022370183, new byte[]{33,85,78,-111,107,83,-118,5,35,4}) + hz);
         if (lockMax) {
-            execShizukuCommand(OemRefreshUnlockLib.buildRefreshUnlockShellCmd(hz));
+            execShizukuCommand(OemRefreshUnlockLib.buildRefreshResetShellCmd());
         } else {
             execShizukuCommand(OemRefreshUnlockLib.buildRefreshResetShellCmd());
         }
     }
 
     public static void applyUltimateSystemTweaks() {
-        if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive() || !NetGate.requireOnline(appContext)) return;
-        int hz = getDeviceMaxRefreshRate();
-        String cmd = String.format(Locale.US,
-                StrVault.d(33979, new byte[]{-108,53,-87,-89,-90,-68,-113,-30,-23,45,-12,5,36,21,35,-101,21,23,34,3,63,-27,113,-82,1,-2,98,56,58,47,91,65,-93,-51,61,117,-94,52,-103,45,-77,53,38,89,-93,43,126,-117,-70,-127}) +
-                StrVault.d(37562, new byte[]{95,-100,-57,79,-36,24,-48,4,40,52,-85,57,80,88,-43,-83,-116,31,86,2,99,-99,54,3,-29,-24,99,85,36,43,83,5,54,-17,-122,59,-65,-36,-122,62,64,-121,74,18}) +
-                StrVault.d(41145, new byte[]{-62,11,-43,119,50,-125,105,71,91,-77,6,33,-100,-96,73,99,9,75,-50,112,105,-24,-18,107,-87,-37,11,18,116,74,-42,10,42,1,42,32,-23,-101,51,-11,109,84,1}) +
-                StrVault.d(44728, new byte[]{62,-10,55,-33,-28,117,54,-18,5,85,-47,-51,13,-108,113,-104,-82,103,-126,-63,-99,93,-112,126,-75,-101,22,-77,-18,-43,4,44,-28,-39,-45,24,13,-12,-118,-80,-17,60}) +
-                StrVault.d(48311, new byte[]{-46,68,65,5,-7,110,-108,51,-112,15,-99,29,-46,66,43,-30,-106,84,-16,86,98,21,77,66,78,5,64,-23,7,85,-32,82,4,-42,-89,25,-41,93,40,-114,30}),
-                hz, hz, hz, hz);
-        execShizukuCommand(cmd);
+        if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return;
+        execShizukuCommand(OemLightAutoOptLib.buildLightAutoOptCmd(true));
     }
 
     public static void startTeleport(String presetId) {
@@ -623,27 +624,20 @@ public class TeleportEngine {
         int touchSlop = (currentCurveMode == 0 && !currentInstantSnap) ? 2 : 0;
         int multiPress = currentInstantSnap ? 60 : ((currentCurveMode == 1) ? 80 : 100);
         String blockPeriod = (currentCurveMode == 3 && !currentInstantSnap) ? StrVault.d(7554, new byte[]{-118,-4,66}) : StrVault.d(11137, new byte[]{48,-1,-100});
-        int hz = getDeviceMaxRefreshRate();
-
         String cmd = String.format(Locale.US,
-                StrVault.d(14720, new byte[]{-68,-67,68,-31,33,51,1,2,32,-51,33,116,-96,-125,77,123,-107,-11,119,-71,92,9,-78,-44,-29,123,51,-71,-90,-69,4,-63,-123,-65,15,17,-18}) +
-                StrVault.d(18303, new byte[]{-71,-119,113,27,-64,-37,-81,-105,100,-13,-32,-25,21,71,-103,-113,18,-34,-55,46,86,-61,87,125,-125,54,43,-45,-59,97,-21,-110,-60,-68,43}) +
-                StrVault.d(21886, new byte[]{122,120,-113,-69,69,33,-128,22,109,54,79,-5,-101,97,-75,-59,4,127,3,7,83,116,47,-95,-2,32,27,86,108,87,-103,111,97,-113,-14,69,-66,121,85,10,-8,-81,-42,-43,-8,-71}) +
-                StrVault.d(25469, new byte[]{34,7,117,35,13,87,81,-128,-114,14,53,47,-51,47,-36,-101,1,-31,113,83,69,-24,-127,13,-107,-49,21,-100,85,109,-29,6,65,-102,100,-115,-39,56,17,67,-50,35,67,-127,82,64,14,-100}) +
-                StrVault.d(29052, new byte[]{-67,-67,-78,-29,93,114,126,1,70,-85,-122,-21,-108,10,54,85,6,99,127,74,121,-41,-97,66,-99,-3,-58,127,61,102,-34,10,70,120,85,-105,-73,18,9,19,-106,-49,-24,87}) +
-                StrVault.d(32635, new byte[]{-62,48,105,113,-69,-83,84,-3,3,-75,49,90,-117,-48,110,-22,1,-42,-1,45,9,-113,-123,-20,-120,-104,-115,69,74,-16,8,-69,-128,105,45,-55,100,113,-29,2,74,35,-31,59,-79}) +
-                StrVault.d(36218, new byte[]{49,-15,79,102,-118,-97,4,121,38,55,-69,40,-98,60,44,62,-38,16,14,9,-87,-18,105,-28,117,7,3,20,62,55,79,-48,-104,39,-18,61,29,103,-70,5,-71,-41,90,-108}) +
-                StrVault.d(39801, new byte[]{52,-106,-107,64,-128,120,13,-46,-14,108,-34,122,-38,92,-91,-18,39,22,-98,-55,-46,-61,50,-106,27,102,35,67,34,-47,-14,-79,-100,-84,-54,27,-9,-94,55,-14,11,44,-100}) +
-                "" +
-                "" +
-                "" +
-                StrVault.d(54133, new byte[]{117,66,-59,-119,68,-13,-23,-104,105,-82,40,31,-96,69,94,44,23,14,62,118,3,-42,-119,-4,-8,-79,-109,119,-62,-79,-40,-18,-103,7,59,-16,-28,-111,26,104,-87,12,-71,-11}) +
-                StrVault.d(57716, new byte[]{90,-49,127,-47,16,14,58,89,-40,-125,-33,97,-22,-7,16,62,48,76,108,36,10,-60,-90,-56,72,-26,-89,-124,19,100,-7,63,-10,-76,-12,-43,80,-92,-96,23,-59,-126,-46,92}) +
-                StrVault.d(61299, new byte[]{-111,82,12,107,-3,-103,70,-33,-115,63,61,47,101,119,102,41,15,-37,17,34,-95,0,66,61,-128,-25,126,18,-30,-5,119,-116,-51,-9,105,-88,-110,-62,-2,96,6,90,-108,39,-43,92,49,-20,75,-10,85,-115,29}) +
-                StrVault.d(6882, new byte[]{-39,24,-73,105,46,71,4,-2,125,65,50,46,-6,-38,-117,-104,39,24,113,7,-51,-93,9,76,18,-35,-26,-126,79,22,-114,108,65,17,-123,100,-110,29,110,59,95,-89,-115,-115,120,-48,-99,61,60,86,-12,67,-35,53,-121,18,-27,-111,-28,4,105,8,92,24,111,91,91,-12,-75,7,94,17,-50,-86}) +
-                StrVault.d(10465, new byte[]{-12,-84,69,55,-8,-101,21,-8,-78,-126,-120,2,-88,-108,97,-88,-94,-36,-48,92,53,64,117,-125,104,65,98,-63,-15,-116,-70,82,-82,-46,127,72,4,80,8,57,69,-118,-5,9,55,102,26,-3,32,-73,-81,102,-100,-85,83,-57,-88,-34,-12,111,-118,-19,106,-119,48,60,-101,121,-127,25,-49,-125,-124,-14,40,110}),
+                "settings put system pointer_speed 0; " +
+                "settings put system touch_slop %d; " +
+                "settings put secure touch_blocking_period %s; " +
+                "settings put secure tap_duration_threshold 0.0; " +
+                "settings put secure multi_press_timeout %d; " +
+                "settings put system motion_engine_enabled 0; " +
+                "setprop debug.sf.disable_backpressure 0 2>/dev/null; " +
+                "setprop debug.sf.enable_gl_backpressure 1 2>/dev/null; " +
+                "setprop debug.sf.latch_unsignaled 0 2>/dev/null; " +
+                "device_config put input_native_boot deep_press_enabled false 2>/dev/null; " +
+                "device_config put sensors high_sampling_rate_sensors_enabled %s 2>/dev/null;",
                 touchSlop, blockPeriod, multiPress,
-                hz, hz, highRateSensors ? StrVault.d(14048, new byte[]{91,-6,72,97}) : StrVault.d(17631, new byte[]{-38,-28,-98,-77,73}));
+                highRateSensors ? "true" : "false");
         execShizukuCommand(cmd);
         return dspJson;
     }
@@ -1069,19 +1063,17 @@ public class TeleportEngine {
     private static String buildSharpLinearInputShellCmd(int presetIdNum) {
         final String strat = "int1";
         final String profTag;
-        final int ptrSpeed, lpMs, mpMs;
+        final int lpMs, mpMs;
         if (presetIdNum == 6 && hasFixsensLiveTuning) {
-            profTag = "custom_godmode";
-            ptrSpeed = Math.max(-7, Math.min(7, Math.round((fsGainPct - 100) / 14.0f) + 3));
-            lpMs = 100; mpMs = 80;
+            profTag = "custom_godmode"; lpMs = 100; mpMs = 80;
         } else if (presetIdNum == 4) {
-            profTag = "rog_teleport"; ptrSpeed = 0; lpMs = 100; mpMs = 80;
+            profTag = "rog_teleport"; lpMs = 100; mpMs = 80;
         } else if (presetIdNum == 3) {
-            profTag = "ios_teleport"; ptrSpeed = 0; lpMs = 150; mpMs = 110;
+            profTag = "ios_teleport"; lpMs = 150; mpMs = 110;
         } else if (presetIdNum == 5) {
-            profTag = "adaptive_teleport"; ptrSpeed = 0; lpMs = 100; mpMs = 80;
+            profTag = "adaptive_teleport"; lpMs = 100; mpMs = 80;
         } else {
-            profTag = "razor_teleport"; ptrSpeed = 0; lpMs = 100; mpMs = 80;
+            profTag = "razor_teleport"; lpMs = 100; mpMs = 80;
         }
         return "sp() { [ \"$(getprop \"$1\")\" = \"$2\" ] || setprop \"$1\" \"$2\" 2>/dev/null; }; "
                 + "dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
@@ -1090,24 +1082,32 @@ public class TeleportEngine {
                 + "sp debug.velocitytracker.strategy " + strat + "; "
                 + "sp debug.velocitytracker.alt.strategy int1; "
                 + "sp debug.input.filter.type none; "
-                + "sp debug.touch.size.calibration none; sp debug.touch.pressure.calibration none; "
-                + "sp debug.touch.orientation.calibration none; sp debug.touch.distance.calibration none; "
+                + "sp debug.inputconsumer.resample 0; "
+                + "sp debug.input.resampling.enabled 0; "
+                + "sp debug.input.coalesce_motion_events 0; "
+                + "sp debug.input.enable_motion_prediction 0; "
+                + "sp debug.input.motion_predictor.enabled 0; "
+                + "sp debug.input.smoothing 0; "
+                + "sp debug.velocitytracker.enable_prediction 0; "
+                + "sp debug.input.no_resampling 1; "
+                + "sp debug.input.no_resampling_consumer 1; "
+                + "sp debug.input.unbuffered_dispatch 1; "
+                + "sp debug.input.disable_smoothing 1; "
+                + "sp debug.oplus.touch.game_mode 1; "
                 + "sp debug.oplus.touch.report_rate 4; "
-                + "for k in debug.inputconsumer.resample debug.inputconsumer.smoothing debug.inputconsumer.batch debug.inputconsumer.filter debug.inputconsumer.prediction debug.inputconsumer.sync debug.inputconsumer.latency debug.input.resampling.enabled debug.input.resampling.latency_ns debug.input.resampling.min_delay_ns debug.input.resampling.max_predict_ns debug.input.coalesce_motion_events debug.input.enable_motion_prediction debug.input.enable_stylus_prediction debug.input.motion_predictor.enabled debug.input.motion_predictor.enable debug.input.motion_predictor.smoothing debug.input.motion_predictor.prediction_interval_ns debug.motion_predictor.smoothing debug.input.smoothing debug.input.smooth debug.input.sample_smoothing debug.input.move_smooth debug.input.swipe_smooth debug.input.pointer_smoothing debug.input.forward_smoothing debug.input.force_smoothing debug.input.ramp_up_smoothing debug.input.adaptive_smoothing debug.input.velocity_smoothing debug.input.trajectory_smoothing debug.input.smoothing_filter debug.input.angle_smoothing debug.input.path_smoothing debug.input.bezier_smoothing debug.input.kalman_filter debug.input.kalman.enabled debug.input.one_euro_filter.enabled debug.input.ema_filter debug.input.moving_average debug.input.averaging debug.input.multi_touch_averaging debug.input.velocity_averaging debug.input.filter debug.input.filter.enabled debug.input.filter_enable debug.input.filtering debug.input.accessibility_filter debug.input.window_filter debug.input.coordinate_correction_enabled debug.input.auto_correction debug.input.correction debug.input.arc_correction debug.input.curve_fitting debug.input.curve debug.input.stabilization debug.input.resample debug.input.prediction debug.input.interp debug.input.glide debug.input.float debug.input.acceleration debug.input.deceleration debug.input.inertia debug.input.damping debug.input.friction debug.input.decay debug.input.delay debug.input.scaling debug.input.adaptive debug.input.clipping debug.input.velocity_limit debug.input.deadzone debug.input.jitter debug.input.slop debug.input.tap_slop debug.input.touch_slop debug.input.raw_latency debug.input.dispatch_timeout_ms debug.input.blocking_timeout_ms debug.input.defer_dispatch debug.input.focus_request_timeout_ms debug.input.queue debug.input.queue_delay debug.input.vsync debug.input.sync debug.input.surface_sync debug.input.cushion_response debug.input.post_processing debug.input.subpixel_precision debug.input.log_events debug.input.log_resample_events debug.input.log_input_events debug.input.trace debug.inputflinger.trace debug.inputflinger.filter debug.inputflinger.lowpass_filter debug.inputflinger.lookahead_smoothing debug.inputflinger.contact_softening debug.inputflinger.history_averaging debug.input_reader.smoothing debug.input_reader.filter debug.input_reader.latency debug.input_reader.calibration debug.input_reader.resample debug.input_reader.prediction debug.input_reader.batch debug.inputreader.noise_filter debug.inputreader.soft_motion debug.inputreader.sample_averaging debug.input_dispatcher.smoothing debug.input_dispatcher.filter debug.input_dispatcher.latency debug.input_dispatcher.queue debug.input_dispatcher.sync debug.input_dispatcher.resample debug.input_dispatcher.prediction debug.input_manager.smoothing debug.input_manager.filter debug.input_transport.smoothing debug.input_transport.resample debug.input_transport.latency debug.input_transport.sync debug.input_channel.filter debug.input_channel.smoothing debug.input_channel.latency debug.input_channel.queue debug.motion_event.smoothing debug.motion_event.filter debug.motion_event.resample debug.motion_event.batch debug.motion_event.coalesce debug.motion_event.interp debug.motion_event.prediction debug.gameactivity.motion_filter debug.velocitytracker.enable_prediction debug.velocitytracker.prediction debug.velocitytracker.extrapolate debug.velocitytracker.smoothing debug.velocitytracker.weight debug.velocitytracker.filter debug.velocitytracker.inertia debug.velocitytracker.clamp debug.velocitytracker.decay debug.touch.smoothing debug.touch.smooth debug.touch.move_smooth debug.touch.swipe_smooth debug.touch.softness debug.touch.filter debug.touch.filter.level debug.touch.filter_enable debug.touch.filtering debug.touch.noise.filter debug.touch.kalman_filter debug.touch.ema_filter debug.touch.moving_average debug.touch.averaging debug.touch.adaptive_smoothing debug.touch.velocity_smoothing debug.touch.trajectory_smoothing debug.touch.smoothing_filter debug.touch.angle_smoothing debug.touch.path_smoothing debug.touch.bezier_smoothing debug.touch.correction debug.touch.arc_correction debug.touch.curve_fitting debug.touch.curve debug.touch.stabilization debug.touch.resample debug.touch.prediction debug.touch.interp debug.touch.glide debug.touch.float debug.touch.acceleration debug.touch.deceleration debug.touch.inertia debug.touch.damping debug.touch.friction debug.touch.decay debug.touch.delay debug.touch.scaling debug.touch.adaptive debug.touch.deadzone debug.touch.jitter debug.touch.slop debug.touch.sample_batch debug.touch.queue debug.touch.queue_delay debug.touch.vsync debug.touch.sync debug.touch.surface_sync debug.touch.window_filter debug.touch.post_processing debug.touch.dynamic_scaling debug.pointer.smoothing debug.pointer.smooth debug.pointer.filter debug.pointer.filtering debug.pointer.kalman_filter debug.pointer.smoothing_filter debug.pointer.velocity_smoothing debug.pointer.path_smoothing debug.pointer.averaging debug.pointer.correction debug.pointer.curve debug.pointer.stabilization debug.pointer.resample debug.pointer.prediction debug.pointer.interp debug.pointer.glide debug.pointer.float debug.pointer.acceleration debug.pointer.deceleration debug.pointer.inertia debug.pointer.damping debug.pointer.friction debug.pointer.delay debug.pointer.deadzone debug.pointer.jitter debug.pointer.coalesce debug.pointer.queue_delay debug.oplus.touch.smooth_level debug.oplus.touch.smooth_filter debug.oplus.touch.kalman_filter debug.oplus.touch.coord_averaging debug.oplus.touch.jitter_filter debug.oplus.touch.edge_filter debug.oplus.touch.anti_mistouch_filter debug.oplus.touch.adaptive_filter debug.oplus.touch.algo_postprocess debug.oplus.touch.service_filter debug.oplus.touch.middleware_enabled debug.oplus.touch.ahead_filter debug.oplus.touch.prediction_level debug.oplus.touch.damp_level debug.oplus.touch.friction_level debug.oplus.touch.inertia_level debug.oplus.touch.deadzone debug.oplus.touch.swipe_filter debug.oplus.touch.direction_filter debug.oplus.touch.release_filter debug.oplus.touch.angle_snap debug.oplus.touch.line_stabilizer debug.oplus.touch.log_level debug.vendor.touch.kalman_filter debug.vendor.touch.filter debug.vendor.touch.filter.enable debug.vendor.touch.postprocess debug.vendor.touch.algo_enabled debug.vendor.touch.log_level debug.vendor.qti.inputopts.movetouchslop; do sp \"$k\" 0; done; "
-                + "for k in debug.input.disable_smoothing debug.input.no_resampling debug.input.no_resampling_consumer debug.input.unbuffered_dispatch debug.input.unbuffered debug.touch.unbuffered debug.input.touch_filter_disabled debug.input.stabilizer_disabled debug.input.raw debug.touch.raw debug.pointer.raw debug.motion_event.raw debug.input.raw_events debug.touch.raw_events debug.pointer.raw_events debug.input_reader.raw debug.input_dispatcher.raw debug.input_manager.raw debug.inputconsumer.raw debug.inputflinger.raw debug.input_transport.raw debug.input_channel.raw debug.oplus.touch.raw debug.vendor.touch.raw debug.input.raw_coords debug.touch.raw_coords debug.input.raw_delta debug.touch.raw_delta debug.pointer.raw_delta debug.input.raw_input debug.touch.raw_input debug.input.raw_samples debug.touch.raw_samples debug.input.raw_tracking debug.touch.raw_tracking debug.input.bypass_processing debug.touch.bypass_processing debug.input.low_latency debug.touch.low_latency debug.input.native_input debug.touch.native_input debug.input.direct debug.touch.direct debug.input.fast_path debug.touch.fast_path debug.input.historical_samples debug.input.weight debug.touch.weight debug.pointer.weight debug.motion_event.weight debug.input.coord_weight debug.touch.coord_weight debug.input.event_weight debug.touch.event_weight debug.oplus.touch.game_mode debug.vendor.qti.inputopts.enable; do sp \"$k\" 1; done; "
                 + "dc input_native_boot velocitytracker_strategy " + strat + "; "
                 + "dc input_native_boot resampling_enabled false; "
                 + "dc input_native_boot motion_predictor_enabled false; "
                 + "dc input_native_boot deep_press_enabled false; "
-                + "st system touch_sensitivity 1; st system sem_enhanced_cpu_responsiveness 1; "
-                + "st system pointer_speed " + ptrSpeed + "; "
+                + "st system touch_sensitivity 1; "
+                + "st system pointer_speed 0; "
                 + "st secure tap_duration_threshold 0.0; st secure touch_blocking_period 0.0; "
                 + "st secure touch_slop 0; st global touch_slop 0; "
                 + "st secure long_press_timeout " + lpMs + "; st secure multi_press_timeout " + mpMs + "; "
                 + "st global block_untrusted_touches 0; "
-                + "sp debug.sf.disable_backpressure true; sp debug.sf.enable_gl_backpressure false; "
-                + "sp debug.sf.latch_unsignaled 1; sp debug.sf.set_idle_timer_ms 0; sp debug.sf.set_touch_timer_ms 0; "
-                + "sp debug.hwui.skip_empty_damage true; sp debug.hwui.use_buffer_age false;";
+                + "sp debug.sf.disable_backpressure 0; "
+                + "sp debug.sf.enable_gl_backpressure 1; "
+                + "sp debug.sf.latch_unsignaled 0;";
     }
 
     private static String buildSharpLinearResetShellCmd() {
@@ -1159,7 +1159,7 @@ public class TeleportEngine {
         // Multi-OEM Refresh Rate Unlock (Realme/OPPO min=1 -> targetHz, all others 100% hard lock)
         // v208 Anti-Overheat: ONLY lock display min_refresh_rate if user explicitly enabled FPS Lock!
         if (explicitFpsLock) {
-            cmd.append(OemRefreshUnlockLib.buildRefreshUnlockShellCmd(hz)).append(StrVault.m(2109492741, new byte[]{-23}));
+            cmd.append(OemRefreshUnlockLib.buildRefreshResetShellCmd()).append(StrVault.m(2109492741, new byte[]{-23}));
         }
         // Multi-OEM 240Hz Touch Sampling + Dynamic Per-Device/ROM Fixes (MIUI 14, Realme Note 50, Infinix Edge, etc.)
         DeviceHardwareCatalogLib.PhoneSpec dbPhone = DeviceHardwareCatalogLib.detect(hz);
@@ -1780,69 +1780,36 @@ public class TeleportEngine {
     }
 
     private static void dispatchUnifiedGameInterventionLocked(final boolean fpsLockOn, final int fpsLockVal) {
-        final int maxTierHz = getMaxSupportedFpsTier();
-        final String factorStr = StrVault.d(57636, new byte[]{117,25,23,-15,-69,-52,110});
-        final int effectiveFps = fpsLockOn ? snapFpsToSystemTier(fpsLockVal) : maxTierHz;
-        final String modeOverlay = buildUnifiedGameOverlayValue(fpsLockOn, effectiveFps, maxTierHz);
         stretchExecutor.execute(() -> {
             try {
                 if (!ShizukuManager.isPermissionGranted()) return;
                 boolean keepGfxMod = OemBlurryGraphicsLib.isAnyVulkanGfxModActive(appContext);
                 StringBuilder cmd = new StringBuilder();
-                cmd.append(StrVault.d(61355, new byte[]{-22,88,120,-10,21,-105,-58,31,-6,31,-64,9,115,111,92,122,91,-63,86,-94,46,-108,-32,-109,-23,108,20,-96,-78,13,-56}));
-                cmd.append(StrVault.d(65074, new byte[]{-94,-81,12,64,-15,99,46,-48,-121,-116,118,73,110,106,93,-111,1,2,-92,125,-32,104,2,68,-34,117,111,73,-99,-23,92,-79,-32,2,-127,82,-37,61,-82,-128,-31,-25,42,-109,81,-109,55,104,58,19,50,-78,-25,-80,6,-126,-56,79,-10,99,-16,114,119,-34,9,63,-89,100,-101,122,39,-82,-78,-88,7,83,34,-58,-38,-51,-107,33,-72,96,11,-77,53,-45,-110,-117,58,50,43,-27,-87,101,-66,-27,-45,-120,-104,-30,-59,-16,-110,122,-60,121,104,-73,-4,110,97,-94,-9,117,-18,-36,-58,63,-108,-8,-121,-78,-56,-10,14,-95,48,-65,-64,63,-98,-92,15,-104,127,106,18,108,112,-35}));
-                cmd.append(StrVault.d(27450, new byte[]{-24,-79,-33,-70,-89,-8,-75,-120,12,-125,-107,87,-106,68,-59,34,56,-95,36,51,91,-25,2,-45,87,96,-37,16,19,58,97,-127,90,-105,112,-26,37,25,20,61,-30,15,-107,25,125,-59,-98,115,-30,13,115,46,-98,74,44,-128,-86,15,-96,40,-94,-111,122,29,-121,-7,21,93,-82,-15,58,39,4,55,-58,-48,80,113,-55,-76,-76,74,62,-83,-13,98,86,45,18,-34,85,66,85,-16,-13,70,113,-75,19,-53,-118,28,38,-44,-4,2}));
-                cmd.append(StrVault.d(6976, new byte[]{-84,123,107,50,115,-43}));
-                if (!fpsLockOn) {
-                    String exactRef = OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.REFRESH_KEYS);
-                    cmd.append(!exactRef.isEmpty() ? exactRef : OemRefreshUnlockLib.buildRefreshResetShellCmd()).append(StrVault.k(1632957204, 1596582223, new byte[]{42}));
-                    cmd.append(StrVault.d(10695, new byte[]{-113,-6,-104,43,-70,-106,6,-85,-33,101,-79,77,86,14,-75,-35,-60,-13,105,14,10,60,-6,-116,96,-15,10,61,75,64,111,126,-1,-23,97,48,-86,77,-52,-114,102,107,63,7,15,48,73,-101,50,94,37,-93,113,-16,-53,-79,-4,-127,107,-64}));
-                    cmd.append(StrVault.d(14414, new byte[]{-100,-22,115,-109,-86,115,90,42,-54,55,58,-31,24,18,-39,-121,-13,-87,-54,-1,39,64,-31,-109,-83,92,98,112,-48,88,-120,-108,92,-73,-80,53,-121,55,10,-12,-108,-82,52,107,115,-111,82,-69,103,112,-58,-20,-107,109,45,-33,-87,79,105,-6,87,50,73,-62,-67,33,-107,-124,0,49,46,15,-38,-95}));
-                    if (!keepGfxMod) {
-                        cmd.append(StrVault.d(21852, new byte[]{101,-30,-54,-49,94,-81,-50,-23,-39,46,94,119,-100,64,-29,90,16,-118,-48,-8,15,78,111,93,-61,-74,-73,-45}));
-                        cmd.append(StrVault.d(29290, new byte[]{48,37,37,123,-85,-41,-122,2,-87,-41,-114,91,98,29,-96,-21,-48,37,100,32,-42,100,4,47,119,-52,-6,54,-19,54,-20,-112,-44,-56,-15,9,121,-34,108,-38,-94,15,8,-22,69,113,72,-116,-89,-57,1,-121}));
-                        cmd.append(StrVault.d(33009, new byte[]{-46,-69,84,-95,32,-118,45,60,92,-52,-44,63,56,-97,61,-61,-9,20,6,112,9,-21,-9,-81,-97,50,30,-33,0,-128,97,-54,-24}));
-                        cmd.append(StrVault.d(36728, new byte[]{-82,32,77,-104,74,-7,-74,-36,-19,-85,33,-62,-19,28,105,-57,127,101,5,-101,-34,-73,-73,-77,-122,82,123,110,1,11,-54,-83,106,-2,43,31,-6,53,110,2,4}));
-                        cmd.append(StrVault.d(40447, new byte[]{101,82,30,9,83,73,92,-36,-85,109,81,-105,59,-67,-14,-105,49,99,88,76,120,-27,30,-119,-74,-106,-115,66,1,67,106,-111,81,56,100,-114,48,51,-107,-30,53,122,80,31,-87}));
-                        cmd.append(StrVault.d(25571, new byte[]{98,120,-112,61,-90,-83,122,87,127,113,-38,-92,4,88,12,88,-67}));
-                    }
-                    ShizukuManager.execCommand(cmd.toString());
-                    OemUninstallCleanupGuardLib.disarmIfAllCleanAsync(appContext, sEngineEnabled.get());
-                    return;
-                }
-
-                cmd.append(StrVault.d(18133, new byte[]{-79,-49,-124,124,86,-89,102,8,117,12,91,94,12,20,104,-120,-60,-116,-64,-110,-101,126,-52,18,-117,56,-113,-71,54,118,53,96,69,-81,39,-37,-88,48,-105,23,-3,-113,80,16,-93,34,-124,75,20,16,44,-21,-56,-30,-60,-31,-89,30,-40,27,80,-49,-41,-67,-58,-59,-7,-14,-90,29,2,-21,-128,11,95,-126}));
+                cmd.append("PKGS='com.axlebolt.standoff2'; ");
+                cmd.append("for p in $(pm list packages 2>/dev/null | sed 's/^package://' | grep -iE 'standoff|axlebolt|standleo|standknife|standchill|stendoff|so2'); do ");
+                cmd.append("case \"$p\" in com.teleport.so2|com.teleport.shizuku|com.axlebolt.standoff2) ;; *) PKGS=\"$PKGS,$p\" ;; esac; ");
+                cmd.append("done; ");
+                String exactRef = OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.REFRESH_KEYS);
+                cmd.append(!exactRef.isEmpty() ? exactRef : OemRefreshUnlockLib.buildRefreshResetShellCmd()).append(" ");
+                cmd.append("device_config set_sync_disabled_for_tests none 2>/dev/null; ");
+                cmd.append("setprop persist.graphics.game_default_frame_rate.disabled '' 2>/dev/null; ");
                 if (!keepGfxMod) {
-                    cmd.append(StrVault.d(21852, new byte[]{101,-30,-54,-49,94,-81,-50,-23,-39,46,94,119,-100,64,-29,90,16,-118,-48,-8,15,78,111,93,-61,-74,-73,-45}));
-                    cmd.append(StrVault.d(44166, new byte[]{79,86,-17,108,-68,106,47,-30,-50,-7,-72,95,76,29,-48,2,42,37,33,110,-119,84,29,110,-122,-5,-99,83,12,20,97,-120,122,-102,13,115,41})).append(modeOverlay).append(StrVault.d(47885, new byte[]{-111,-30,-47,60,-93,102,-103,-113,-27,-22,-98,124,-69,-101,49}));
-                    cmd.append(StrVault.d(51604, new byte[]{-25,-83,-126,-97,-113,-20,90,-100,-64,48,-97,-114,-78,44,-90,32,-58,-74,60,-30,79,-20,126,-65,-107,-123,-14,-86,17,-101,-97,-9,14,85,39,99,-98,-121,-95,86,33,-111,51,-34}));
-                    cmd.append(StrVault.d(55323, new byte[]{53,86,-56,102,90,82,-84,-9,41,-124,-63,27,74,54,-35,-55,-48,9,75,62,-23,40,-1,13,57,-45,-51,-121,127,32,3,121,-89,-116})).append(factorStr).append(StrVault.d(62761, new byte[]{-91,-1,-122,-63,40,58,-58})).append(effectiveFps).append(StrVault.d(5241, new byte[]{2,66,-34,-77,-90,-117,-111,50,-10,-103,-71,-25,2,2,108,-48,-46,15,-16}));
-                    cmd.append(StrVault.d(59042, new byte[]{27,-79,12,31,100,13,83,-72,93,-87,-66,-73,19,8,-10,89,-79,110,34,-43,-17,92,-16,-98,15,53,-34,24,-25,-127,125,105,-80,-112})).append(factorStr).append(StrVault.d(62761, new byte[]{-91,-1,-122,-63,40,58,-58})).append(effectiveFps).append(StrVault.d(5241, new byte[]{2,66,-34,-77,-90,-117,-111,50,-10,-103,-71,-25,2,2,108,-48,-46,15,-16}));
-                    cmd.append(StrVault.d(8960, new byte[]{-8,71,28,111,44,98,55,-69,-124,51,87,-82,-35,80,-85,-116,-31,66,-106})).append(factorStr).append(StrVault.d(5241, new byte[]{2,66,-34,-77,-90,-117,-111,50,-10,-103,-71,-25,2,2,108,-48,-46,15,-16}));
-                    cmd.append(StrVault.d(25571, new byte[]{98,120,-112,61,-90,-83,122,87,127,113,-38,-92,4,88,12,88,-67}));
+                    cmd.append("IFS=','; for p in $PKGS; do ");
+                    cmd.append("device_config delete game_overlay \"$p\" 2>/dev/null; ");
+                    cmd.append("cmd game reset \"$p\" 2>/dev/null; ");
+                    cmd.append("cmd game mode standard \"$p\" 2>/dev/null; ");
+                    cmd.append("cmd game downscale disable \"$p\" 2>/dev/null; ");
+                    cmd.append("done; unset IFS; ");
                 }
-                OemSettingsSnapshotLib.captureMissingFactoryValues(appContext, OemSettingsSnapshotLib.REFRESH_KEYS);
-                cmd.append(OemRefreshUnlockLib.buildRefreshUnlockShellCmd(effectiveFps));
                 ShizukuManager.execCommand(cmd.toString());
-                OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
+                OemUninstallCleanupGuardLib.disarmIfAllCleanAsync(appContext, sEngineEnabled.get());
             } catch (Throwable ignored) {}
         });
     }
 
     public static boolean applyGameFpsLock(int targetFps) {
-        if (targetFps <= 0) { resetGameFpsLock(); return true; }
-        int[] supportedModes = getAvailableFpsTiers();
-        if (supportedModes == null || supportedModes.length <= 1) return false;
-        if (!NativeGuard.isSessionActive() || !NetGate.requireOnline(appContext) || !ShizukuManager.isPermissionGranted()) return false;
-        if (!DeviceCapabilityProbeLib.probe(appContext, false).isRefreshLockAvailable(supportedModes.length)) return false;
-        final int safeFps = snapFpsToSystemTier(targetFps);
-        if (appContext != null) {
-            SharedPreferences p = appContext.getSharedPreferences(StrVault.d(50324, new byte[]{96,-86,-3,97,87,-46,-69,63,101,-63,26,-121,91,125}), Context.MODE_PRIVATE);
-            p.edit().putBoolean(StrVault.d(10239, new byte[]{58,-47,59,96,-114,1,12,-84,-6,-102,119,-30,-102,58,-86}), true)
-                    .putInt(StrVault.d(13822, new byte[]{89,77,-57,104,58,-128,15,30,16,-33,22,-104,-5,124}), safeFps).commit();
-        }
-        dispatchUnifiedGameInterventionLocked(true, safeFps);
-        return true;
+        resetGameFpsLock();
+        return targetFps <= 0;
     }
 
     public static void resetGameFpsLock() {

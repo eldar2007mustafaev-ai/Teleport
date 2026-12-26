@@ -394,11 +394,6 @@ public class Il0O extends Activity {
         if (replayReqInFlight) return;
         replayReqInFlight = true;
         List<String> needed = new ArrayList<>();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                needed.add(Manifest.permission.RECORD_AUDIO);
-            }
-        }
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 needed.add(Manifest.permission.POST_NOTIFICATIONS);
@@ -532,7 +527,6 @@ public class Il0O extends Activity {
                 StrVault.d(40922, new byte[]{114,82,-87,-2,69,14,-69,-22,17,-115,16,-97,46,-9,-3}) + pkg + StrVault.d(44505, new byte[]{68,-53,-30,-88,12,123,67,84,-89,-126,112,-40,-51,-44,-61,-61,58,-79,34,82,126,75,-68,-9,41,22,80,69}) +
                 StrVault.d(48088, new byte[]{-19,-80,61,27,-99,123,37,45,42,-88,34,59,-78,-21,-28}) + pkg + StrVault.d(51671, new byte[]{-84,-4,16,-38,-95,-9,53,49,115,-80,40,48,-20,-105,-34,109,29,99,27,35,100,-67,23,109,51,57}) +
                 StrVault.d(55254, new byte[]{18,-69,93,-106,-111,5,-50,102,-46}) + pkg + StrVault.d(58837, new byte[]{-73,68,29,-103,99,120,-60,-75,100,68,-127,0,47,19,12,-96,81,26,2,1,-48,-11,41,-118,-115,-108,-58,-91,49,-6,17,-27,61,89,72,-73,3,5,-69,126}) +
-                StrVault.d(4420, new byte[]{100,-2,31,-19,-23,-32,-42,-9,2}) + pkg + StrVault.d(8003, new byte[]{-38,-16,-125,98,-28,-59,-127,-55,6,103,-96,-127,30,114,15,36,28,-46,-2,18,85,60,108,73,71,53,42,-113,-113,-115,-63,-126,13,43}) +
                 StrVault.d(11586, new byte[]{127,-19,-45,-84,-109,12,-124,-96,-83,2,-52,47,98,-32,102,24,51,-120,23,30,-38,37,39,-83,-17,122,-95,-74,49,-49,106,96,-40,5,-14,15,122,-16,95,-55,119,-47,-54,12}) +
                 StrVault.d(15169, new byte[]{-70,-94,-87,53,99,63,125,11,78,-102,45,67,6,32,68,-76,-114,100,-128,49,59,42,118,-26,54,-52,28,82,-84,43,-6,-123,60,-20,-100,-38,123,11,91,-105,2,21,41,80,-49}) +
                 StrVault.d(18752, new byte[]{-99,39,-101,117,87,-87,-102,-54,27,-57,94,-121,-122,-39,-18,11,49,-80,-76,-11,-109,-3,47,-7,-70,8,111,63,28,80,103,73,-72,22,62,8,45,79,91,-29,-126,77,-119,-95,120,-22,43,52}) +

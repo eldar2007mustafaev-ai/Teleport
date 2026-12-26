@@ -20,7 +20,7 @@ final class OemTouchRateLib {
 
     static String buildForce240HzShellCmd(int requestedHz) {
         // Cap at cool 240Hz so touch digitizer IC never overheats during long matches!
-        final int hz = TARGET_POLL_HZ;
+        final int hz = Math.max(TARGET_POLL_HZ, Math.min(480, requestedHz > 0 ? requestedHz : TARGET_POLL_HZ));
         StringBuilder sb = new StringBuilder();
         // Core Android InputDispatcher / SurfaceFlinger zero-lag & 240Hz polling
         sb.append(String.format(Locale.US,
