@@ -389,8 +389,8 @@ android {
         applicationId "com.teleport.so2"
         minSdk 26
         targetSdk 35
-        versionCode 359
-        versionName "359.0-STOCK-1X-CHUNKS-AUTH-PERMS"
+        versionCode 360
+        versionName "360.0-CLEAN-AUTH-PERMS-UI-OPT"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'

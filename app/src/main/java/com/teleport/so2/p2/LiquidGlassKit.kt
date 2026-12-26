@@ -1722,11 +1722,20 @@ class LiquidGlassDrawable(
 
     fun attachHostView(v: View) {
         hostViewRef = WeakReference(v)
-        // v294 Fix: Only register top-level SURFACE hosts (prevents 200+ nested dropdown cards leaking into hostViews!)
-        if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS && kind == GlassKind.SURFACE && (v.parent == null || !hasGlassSurfaceAncestor(v))) {
-            LiveCardBackdropBlurEngine.registerHost(v)
-        }
+        // v360 Perf: live card backdrop blur is disabled; skip dead GPU RenderNode host registration
     }
+
+    override fun getOutline(outline: android.graphics.Outline) {
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) {
+            outline.setEmpty()
+            return
+        }
+        val r = radiusPx.coerceAtMost(minOf(b.width(), b.height()) * 0.5f)
+        outline.setRoundRect(b, r)
+        outline.alpha = 0f
+    }
+
 
     fun matches(t: LiquidTheme, k: GlassKind, rPx: Float, sPx: Float, lushTop: Boolean = false): Boolean {
         return theme == t && kind == k && radiusPx == rPx && strokePx == sPx &&
@@ -2641,6 +2650,7 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
     private var hCache = 0
     private var driftPhase = 0f
     private var driftAnim: ValueAnimator? = null
+    private var lastBgFrameMs: Long = 0L
 
     init {
         driftPhase = 0f
@@ -3014,6 +3024,10 @@ object GleamSyncEngine {
  */
 class GleamConfigCardLayout(context: Context) : android.widget.LinearLayout(context) {
     private val touchPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowMatrix = Matrix()
+    private var cachedGlowShader: RadialGradient? = null
+    private var cachedGlowR = -1f
+    private var cachedGlowColor = 0
     private var tx = -1f; private var ty = -1f; private var glow = 0f
     private var glowAnim: ValueAnimator? = null
 
@@ -3033,7 +3047,12 @@ class GleamConfigCardLayout(context: Context) : android.widget.LinearLayout(cont
         if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { tx = ev.x; ty = ev.y; animateGlow(1f) }
-                MotionEvent.ACTION_MOVE -> { tx = ev.x; ty = ev.y; if (glow > 0.05f) invalidate() }
+                MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.abs(ev.x - tx) >= 8f || kotlin.math.abs(ev.y - ty) >= 8f) {
+                        tx = ev.x; ty = ev.y
+                        if (glow > 0.05f) invalidate()
+                    }
+                }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> animateGlow(0f)
             }
         }
@@ -3045,11 +3064,19 @@ class GleamConfigCardLayout(context: Context) : android.widget.LinearLayout(cont
         if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS && glow > 0.02f && tx >= 0f && width > 0 && height > 0) {
             val r = (width.coerceAtLeast(height) * 0.52f).coerceAtLeast(1f)
             val c = GleamSyncEngine.brightColor
-            touchPaint.shader = RadialGradient(
-                tx, ty, r,
-                intArrayOf(Color.argb((glow * 46f).toInt(), Color.red(c), Color.green(c), Color.blue(c)), Color.TRANSPARENT),
-                null, Shader.TileMode.CLAMP
-            )
+            if (cachedGlowShader == null || kotlin.math.abs(cachedGlowR - r) > 2f || cachedGlowColor != c) {
+                cachedGlowR = r
+                cachedGlowColor = c
+                cachedGlowShader = RadialGradient(
+                    0f, 0f, r,
+                    intArrayOf(Color.argb(46, Color.red(c), Color.green(c), Color.blue(c)), Color.TRANSPARENT),
+                    null, Shader.TileMode.CLAMP
+                )
+            }
+            glowMatrix.setTranslate(tx, ty)
+            cachedGlowShader?.setLocalMatrix(glowMatrix)
+            touchPaint.shader = cachedGlowShader
+            touchPaint.alpha = (glow * 255f).toInt().coerceIn(0, 255)
             canvas.drawCircle(tx, ty, r, touchPaint)
         }
     }

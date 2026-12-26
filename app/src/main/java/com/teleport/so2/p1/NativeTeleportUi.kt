@@ -6206,11 +6206,12 @@ class NativeTeleportUi(
     private fun buildAuthOverlay(): FrameLayout {
         val curT = theme()
         val overlay = FrameLayout(activity).apply {
-            setBackgroundColor(curT.bgBase)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(curT.bgBase, curT.bgDeep1, curT.bgDeep2, curT.bgBase)
+            )
             visibility = View.GONE; isClickable = true; isFocusable = true
         }
-        overlay.addView(AnimatedBgView(activity, curT), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        overlay.addView(ShaderFxView(activity, curT), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val wrap = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -6218,7 +6219,7 @@ class NativeTeleportUi(
         }
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(26), dp(24), dp(22))
-            applyGlass(this, GlassKind.SURFACE, 28, 1.2f); elevation = dpf(14f)
+            applyGlass(this, GlassKind.SURFACE, 28, 1.2f); elevation = 0f; outlineProvider = null
         }
         card.addView(TextView(activity).apply {
             text = "Вход"; setTextColor(Color.WHITE); textSize = 22f
@@ -11864,9 +11865,10 @@ class NativeTeleportUi(
     // was verified. System dialogs are launched one at a time.
     // =========================================================================
     private fun startPostActivationPermissionOnboarding() {
-        if (destroyed || isUiPaused) return
-        if (isAuthScreenShown) return
-        val verified = try { bridge.isSessionHardVerified() && NativeGuard.isSessionActive() } catch (_: Throwable) { false }
+        if (destroyed || isAuthScreenShown) return
+        val verified = try {
+            bridge.isSessionHardVerified() && NativeGuard.isSessionActive()
+        } catch (_: Throwable) { false }
         if (!verified) return
         onboardingQueue.clear()
         onboardingStepPos = 0
@@ -11874,10 +11876,6 @@ class NativeTeleportUi(
         onboardingActiveStep = -1
         removePermissionOnboardingOverlay()
 
-        onboardingShizukuAutoGrantTried = false
-        if (!isShizukuPermissionGranted() && isShizukuBinderAlive()) {
-            onboardingQueue.add(PERM_STEP_SHIZUKU)
-        }
         if (Build.VERSION.SDK_INT >= 33 && !hasRuntimePermission("android.permission.POST_NOTIFICATIONS")) {
             onboardingQueue.add(PERM_STEP_NOTIFICATIONS)
         }
@@ -11886,6 +11884,9 @@ class NativeTeleportUi(
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !canDrawOverlayPermission()) {
             onboardingQueue.add(PERM_STEP_OVERLAY)
+        }
+        if (!isShizukuPermissionGranted() && isShizukuBinderAlive()) {
+            onboardingQueue.add(PERM_STEP_SHIZUKU)
         }
         if (onboardingQueue.isEmpty()) {
             showToast("Все разрешения уже выданы. Teleport PRO готов к работе.")
@@ -11914,68 +11915,10 @@ class NativeTeleportUi(
         return try { ShizukuManager.isBinderAlive() } catch (_: Throwable) { false }
     }
 
-    private var onboardingShizukuAutoGrantTried: Boolean = false
-
-    private fun handlePermissionAllowClick(step: Int) {
-        if (destroyed || onboardingAwaitingSystem) return
-        if (step != PERM_STEP_SHIZUKU && isShizukuPermissionGranted()) {
-            onboardingAwaitingSystem = true
-            val pkg = activity.packageName
-            val cmd = when (step) {
-                PERM_STEP_NOTIFICATIONS ->
-                    "cmd appops set " + pkg + " POST_NOTIFICATION allow; pm grant " + pkg + " android.permission.POST_NOTIFICATIONS"
-                PERM_STEP_OVERLAY ->
-                    "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow"
-                PERM_STEP_STORAGE ->
-                    "pm grant " + pkg + " android.permission.WRITE_EXTERNAL_STORAGE"
-                else -> ""
-            }
-            if (cmd.isNotEmpty()) {
-                runBg {
-                    try {
-                        com.teleport.so2.p0.TeleportEngine.execShizukuCommand(cmd)
-                        Thread.sleep(180L)
-                    } catch (_: Throwable) {}
-                    mainHandler.post {
-                        if (destroyed) return@post
-                        val grantedNow = when (step) {
-                            PERM_STEP_NOTIFICATIONS -> Build.VERSION.SDK_INT < 33 || hasRuntimePermission("android.permission.POST_NOTIFICATIONS")
-                            PERM_STEP_OVERLAY -> Build.VERSION.SDK_INT < Build.VERSION_CODES.M || canDrawOverlayPermission()
-                            PERM_STEP_STORAGE -> Build.VERSION.SDK_INT >= 29 || hasRuntimePermission("android.permission.WRITE_EXTERNAL_STORAGE")
-                            else -> true
-                        }
-                        if (grantedNow) {
-                            onboardingAwaitingSystem = false
-                            onboardingStepPos++
-                            showNextPermissionOnboarding()
-                        } else {
-                            onboardingAwaitingSystem = false
-                            launchPermissionStep(step)
-                        }
-                    }
-                }
-                return
-            }
-            onboardingAwaitingSystem = false
-        }
-        launchPermissionStep(step)
-    }
-
     private fun showNextPermissionOnboarding() {
         if (destroyed || !isUiAlive()) return
         removePermissionOnboardingOverlay()
         onboardingActiveStep = -1
-        while (onboardingStepPos < onboardingQueue.size) {
-            val cand = onboardingQueue[onboardingStepPos]
-            val alreadyOk = when (cand) {
-                PERM_STEP_SHIZUKU -> isShizukuPermissionGranted() || !isShizukuBinderAlive()
-                PERM_STEP_NOTIFICATIONS -> Build.VERSION.SDK_INT < 33 || hasRuntimePermission("android.permission.POST_NOTIFICATIONS")
-                PERM_STEP_STORAGE -> Build.VERSION.SDK_INT >= 29 || hasRuntimePermission("android.permission.WRITE_EXTERNAL_STORAGE")
-                PERM_STEP_OVERLAY -> Build.VERSION.SDK_INT < Build.VERSION_CODES.M || canDrawOverlayPermission()
-                else -> true
-            }
-            if (alreadyOk) onboardingStepPos++ else break
-        }
         if (onboardingStepPos >= onboardingQueue.size) {
             onboardingAwaitingSystem = false
             onboardingQueue.clear()
@@ -11988,7 +11931,11 @@ class NativeTeleportUi(
             step = step,
             position = onboardingStepPos,
             total = onboardingQueue.size,
-            onAllow = { handlePermissionAllowClick(step) },
+            onAllow = {
+                if (!onboardingAwaitingSystem) {
+                    launchPermissionStep(step)
+                }
+            },
             onSkip = {
                 if (!onboardingAwaitingSystem) {
                     onboardingStepPos++
@@ -12001,6 +11948,7 @@ class NativeTeleportUi(
         rootLayout.addView(overlay, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        overlay.bringToFront()
         animateModalShow(overlay)
     }
 
@@ -12078,7 +12026,8 @@ class NativeTeleportUi(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(22), dp(22), dp(20))
             applyGlass(this, GlassKind.SURFACE, 28, 1.2f)
-            elevation = dpf(14f)
+            elevation = 0f
+            outlineProvider = null
             isClickable = true
         }
 
