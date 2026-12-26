@@ -219,7 +219,7 @@ public class TeleportEngine {
                             OemDisplayStretchLib.buildOemStretchPrepCmd() +
                             StrVault.d(41817, new byte[]{-62,-85,103,-54,117,-39,-26,94,119,-1,-28,24,-111,-66,111,-102,11,-41,-40,-125,-104,11,-56,-122,-75,-63,126,-47,-117,-103,-101,77,120,-115,-117,-29,-53,11,75,-105,65,-105,-119,105,59,46,55,-35,77,-114,58,37,73,112,-101,-54,86,92}));
                     OemUninstallCleanupGuardLib.healOrphanedGraphicsOnStartupAsync(appContext);
-                    android.content.SharedPreferences fp = appContext.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE);
+                    final android.content.SharedPreferences fp = prefs;
                     if (!fp.getBoolean("v364_fps_lock_removed", false)) {
                         fp.edit()
                                 .putBoolean("v364_fps_lock_removed", true)
@@ -1785,24 +1785,27 @@ public class TeleportEngine {
                 if (!ShizukuManager.isPermissionGranted()) return;
                 boolean keepGfxMod = OemBlurryGraphicsLib.isAnyVulkanGfxModActive(appContext);
                 StringBuilder cmd = new StringBuilder();
-                cmd.append("PKGS='com.axlebolt.standoff2'; ");
-                cmd.append("for p in $(pm list packages 2>/dev/null | sed 's/^package://' | grep -iE 'standoff|axlebolt|standleo|standknife|standchill|stendoff|so2'); do ");
-                cmd.append("case \"$p\" in com.teleport.so2|com.teleport.shizuku|com.axlebolt.standoff2) ;; *) PKGS=\"$PKGS,$p\" ;; esac; ");
-                cmd.append("done; ");
-                String exactRef = OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.REFRESH_KEYS);
-                cmd.append(!exactRef.isEmpty() ? exactRef : OemRefreshUnlockLib.buildRefreshResetShellCmd()).append(" ");
-                cmd.append("device_config set_sync_disabled_for_tests none 2>/dev/null; ");
-                cmd.append("setprop persist.graphics.game_default_frame_rate.disabled '' 2>/dev/null; ");
-                if (!keepGfxMod) {
-                    cmd.append("IFS=','; for p in $PKGS; do ");
-                    cmd.append("device_config delete game_overlay \"$p\" 2>/dev/null; ");
-                    cmd.append("cmd game reset \"$p\" 2>/dev/null; ");
-                    cmd.append("cmd game mode standard \"$p\" 2>/dev/null; ");
-                    cmd.append("cmd game downscale disable \"$p\" 2>/dev/null; ");
-                    cmd.append("done; unset IFS; ");
+                cmd.append(StrVault.d(61355, new byte[]{-22,88,120,-10,21,-105,-58,31,-6,31,-64,9,115,111,92,122,91,-63,86,-94,46,-108,-32,-109,-23,108,20,-96,-78,13,-56}));
+                cmd.append(StrVault.d(65074, new byte[]{-94,-81,12,64,-15,99,46,-48,-121,-116,118,73,110,106,93,-111,1,2,-92,125,-32,104,2,68,-34,117,111,73,-99,-23,92,-79,-32,2,-127,82,-37,61,-82,-128,-31,-25,42,-109,81,-109,55,104,58,19,50,-78,-25,-80,6,-126,-56,79,-10,99,-16,114,119,-34,9,63,-89,100,-101,122,39,-82,-78,-88,7,83,34,-58,-38,-51,-107,33,-72,96,11,-77,53,-45,-110,-117,58,50,43,-27,-87,101,-66,-27,-45,-120,-104,-30,-59,-16,-110,122,-60,121,104,-73,-4,110,97,-94,-9,117,-18,-36,-58,63,-108,-8,-121,-78,-56,-10,14,-95,48,-65,-64,63,-98,-92,15,-104,127,106,18,108,112,-35}));
+                cmd.append(StrVault.d(27450, new byte[]{-24,-79,-33,-70,-89,-8,-75,-120,12,-125,-107,87,-106,68,-59,34,56,-95,36,51,91,-25,2,-45,87,96,-37,16,19,58,97,-127,90,-105,112,-26,37,25,20,61,-30,15,-107,25,125,-59,-98,115,-30,13,115,46,-98,74,44,-128,-86,15,-96,40,-94,-111,122,29,-121,-7,21,93,-82,-15,58,39,4,55,-58,-48,80,113,-55,-76,-76,74,62,-83,-13,98,86,45,18,-34,85,66,85,-16,-13,70,113,-75,19,-53,-118,28,38,-44,-4,2}));
+                cmd.append(StrVault.d(6976, new byte[]{-84,123,107,50,115,-43}));
+                {
+                    String exactRef = OemSettingsSnapshotLib.buildExactRestoreShellCmd(appContext, OemSettingsSnapshotLib.REFRESH_KEYS);
+                    cmd.append(!exactRef.isEmpty() ? exactRef : OemRefreshUnlockLib.buildRefreshResetShellCmd()).append(StrVault.k(1632957204, 1596582223, new byte[]{42}));
+                    cmd.append(StrVault.d(10695, new byte[]{-113,-6,-104,43,-70,-106,6,-85,-33,101,-79,77,86,14,-75,-35,-60,-13,105,14,10,60,-6,-116,96,-15,10,61,75,64,111,126,-1,-23,97,48,-86,77,-52,-114,102,107,63,7,15,48,73,-101,50,94,37,-93,113,-16,-53,-79,-4,-127,107,-64}));
+                    cmd.append(StrVault.d(14414, new byte[]{-100,-22,115,-109,-86,115,90,42,-54,55,58,-31,24,18,-39,-121,-13,-87,-54,-1,39,64,-31,-109,-83,92,98,112,-48,88,-120,-108,92,-73,-80,53,-121,55,10,-12,-108,-82,52,107,115,-111,82,-69,103,112,-58,-20,-107,109,45,-33,-87,79,105,-6,87,50,73,-62,-67,33,-107,-124,0,49,46,15,-38,-95}));
+                    if (!keepGfxMod) {
+                        cmd.append(StrVault.d(21852, new byte[]{101,-30,-54,-49,94,-81,-50,-23,-39,46,94,119,-100,64,-29,90,16,-118,-48,-8,15,78,111,93,-61,-74,-73,-45}));
+                        cmd.append(StrVault.d(29290, new byte[]{48,37,37,123,-85,-41,-122,2,-87,-41,-114,91,98,29,-96,-21,-48,37,100,32,-42,100,4,47,119,-52,-6,54,-19,54,-20,-112,-44,-56,-15,9,121,-34,108,-38,-94,15,8,-22,69,113,72,-116,-89,-57,1,-121}));
+                        cmd.append(StrVault.d(33009, new byte[]{-46,-69,84,-95,32,-118,45,60,92,-52,-44,63,56,-97,61,-61,-9,20,6,112,9,-21,-9,-81,-97,50,30,-33,0,-128,97,-54,-24}));
+                        cmd.append(StrVault.d(36728, new byte[]{-82,32,77,-104,74,-7,-74,-36,-19,-85,33,-62,-19,28,105,-57,127,101,5,-101,-34,-73,-73,-77,-122,82,123,110,1,11,-54,-83,106,-2,43,31,-6,53,110,2,4}));
+                        cmd.append(StrVault.d(40447, new byte[]{101,82,30,9,83,73,92,-36,-85,109,81,-105,59,-67,-14,-105,49,99,88,76,120,-27,30,-119,-74,-106,-115,66,1,67,106,-111,81,56,100,-114,48,51,-107,-30,53,122,80,31,-87}));
+                        cmd.append(StrVault.d(25571, new byte[]{98,120,-112,61,-90,-83,122,87,127,113,-38,-92,4,88,12,88,-67}));
+                    }
+                    ShizukuManager.execCommand(cmd.toString());
+                    OemUninstallCleanupGuardLib.disarmIfAllCleanAsync(appContext, sEngineEnabled.get());
+                    return;
                 }
-                ShizukuManager.execCommand(cmd.toString());
-                OemUninstallCleanupGuardLib.disarmIfAllCleanAsync(appContext, sEngineEnabled.get());
             } catch (Throwable ignored) {}
         });
     }
