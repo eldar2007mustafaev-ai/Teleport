@@ -137,12 +137,12 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning = when (id) {
         StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> ProfileTuning(
-            gain = 110, gainX = 112, gainY = 98, chunk = 56, predict = 3, inertia = 24,
+            gain = 100, gainX = 100, gainY = 100, chunk = 56, predict = 3, inertia = 24,
             phaseLead = 360, microBoost = 16, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 6, straighten = 34,
             anchor = true, antiTremorRecoil = true
         )
         StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> ProfileTuning(
-            gain = 106, gainX = 108, gainY = 96, chunk = 38, predict = 2, inertia = 16,
+            gain = 100, gainX = 100, gainY = 100, chunk = 38, predict = 2, inertia = 16,
             phaseLead = 280, microBoost = 14, settleMs = 10, touchFilter = 0, dz = 0, nz = 0, snap = 8, straighten = 42,
             anchor = true, antiTremorRecoil = true
         )
@@ -152,7 +152,7 @@ class NativeTeleportUi(
             anchor = false, antiTremorRecoil = true
         )
         StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> ProfileTuning(
-            gain = 105, gainX = 106, gainY = 102, chunk = 18, predict = 2, inertia = 18,
+            gain = 100, gainX = 100, gainY = 100, chunk = 18, predict = 2, inertia = 18,
             phaseLead = 200, microBoost = 28, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 4, straighten = 22,
             anchor = false, antiTremorRecoil = true
         )
@@ -1531,6 +1531,17 @@ class NativeTeleportUi(
         }
         LiquidGlassCatalog.winterThemeEnabled = winterThemeEnabled
         LiquidGlassCatalog.uiStyleMode = uiStyleMode
+        if (!prefs.getBoolean("v359_stock_sens_1x", false)) {
+            val ed = prefs.edit().putBoolean("v359_stock_sens_1x", true)
+            for (pid in listOf("adaptive_auto", "hyper_direct", "rog_phone", "custom_user")) {
+                val p = "prof_v129_${pid}_"
+                ed.putInt(p + "gain", 100)
+                ed.putInt(p + "gainx", 100)
+                ed.putInt(p + "gainy", 100)
+                ed.putInt(p + "touchfilter", 0)
+            }
+            ed.apply()
+        }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
         ShizukuManager.setUiStateListener { binderAlive, granted, explicitDeny ->
@@ -11715,8 +11726,8 @@ class NativeTeleportUi(
         runBg {
             val savedKey = bridge.getSavedKey()
             if (savedKey.isNullOrBlank()) {
-                mainHandler.post {
-                    if (!destroyed) showAuthScreen(StrVault.d(43457, byteArrayOf(-112,-34,21,17,40,22,-57,41,-39,-22,52,-128,-112,22,-64,-1,-42,-127,-124,84,33,-72,-65,-124,-111,125,-97,40,59,-93,89,-124,-85,-32,6,-93,117,-99,-87,119,-22,-16,74,70,107,124)))
+                if (!isAuthScreenShown) {
+                    mainHandler.post { if (!destroyed && !isAuthScreenShown) showAuthScreen("") }
                 }
                 return@runBg
             }
@@ -11905,6 +11916,51 @@ class NativeTeleportUi(
 
     private var onboardingShizukuAutoGrantTried: Boolean = false
 
+    private fun handlePermissionAllowClick(step: Int) {
+        if (destroyed || onboardingAwaitingSystem) return
+        if (step != PERM_STEP_SHIZUKU && isShizukuPermissionGranted()) {
+            onboardingAwaitingSystem = true
+            val pkg = activity.packageName
+            val cmd = when (step) {
+                PERM_STEP_NOTIFICATIONS ->
+                    "cmd appops set " + pkg + " POST_NOTIFICATION allow; pm grant " + pkg + " android.permission.POST_NOTIFICATIONS"
+                PERM_STEP_OVERLAY ->
+                    "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow"
+                PERM_STEP_STORAGE ->
+                    "pm grant " + pkg + " android.permission.WRITE_EXTERNAL_STORAGE"
+                else -> ""
+            }
+            if (cmd.isNotEmpty()) {
+                runBg {
+                    try {
+                        com.teleport.so2.p0.TeleportEngine.execShizukuCommand(cmd)
+                        Thread.sleep(180L)
+                    } catch (_: Throwable) {}
+                    mainHandler.post {
+                        if (destroyed) return@post
+                        val grantedNow = when (step) {
+                            PERM_STEP_NOTIFICATIONS -> Build.VERSION.SDK_INT < 33 || hasRuntimePermission("android.permission.POST_NOTIFICATIONS")
+                            PERM_STEP_OVERLAY -> Build.VERSION.SDK_INT < Build.VERSION_CODES.M || canDrawOverlayPermission()
+                            PERM_STEP_STORAGE -> Build.VERSION.SDK_INT >= 29 || hasRuntimePermission("android.permission.WRITE_EXTERNAL_STORAGE")
+                            else -> true
+                        }
+                        if (grantedNow) {
+                            onboardingAwaitingSystem = false
+                            onboardingStepPos++
+                            showNextPermissionOnboarding()
+                        } else {
+                            onboardingAwaitingSystem = false
+                            launchPermissionStep(step)
+                        }
+                    }
+                }
+                return
+            }
+            onboardingAwaitingSystem = false
+        }
+        launchPermissionStep(step)
+    }
+
     private fun showNextPermissionOnboarding() {
         if (destroyed || !isUiAlive()) return
         removePermissionOnboardingOverlay()
@@ -11928,35 +11984,11 @@ class NativeTeleportUi(
             return
         }
         val step = onboardingQueue[onboardingStepPos]
-        if (step != PERM_STEP_SHIZUKU && isShizukuPermissionGranted() && !onboardingShizukuAutoGrantTried) {
-            onboardingShizukuAutoGrantTried = true
-            runBg {
-                try {
-                    val pkg = activity.packageName
-                    com.teleport.so2.p0.TeleportEngine.execShizukuCommand(
-                        "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow; " +
-                        "cmd appops set " + pkg + " POST_NOTIFICATION allow; " +
-                        "pm grant " + pkg + " android.permission.POST_NOTIFICATIONS"
-                    )
-                    Thread.sleep(180L)
-                } catch (_: Throwable) {}
-                mainHandler.post { if (!destroyed) showNextPermissionOnboarding() }
-            }
-            return
-        }
-        if (step >= 0) {
-            onboardingActiveStep = step
-            if (step == PERM_STEP_OVERLAY) {
-                showToast("Включите «Поверх других приложений» для Teleport PRO")
-            }
-            launchPermissionStep(step)
-            return
-        }
         val overlay = buildPermissionStepOverlay(
             step = step,
             position = onboardingStepPos,
             total = onboardingQueue.size,
-            onAllow = { launchPermissionStep(step) },
+            onAllow = { handlePermissionAllowClick(step) },
             onSkip = {
                 if (!onboardingAwaitingSystem) {
                     onboardingStepPos++
@@ -12247,17 +12279,28 @@ class NativeTeleportUi(
 
     fun showAuthScreen(reason: String) {
         if (destroyed || isUiPaused) return
+        val wasVisible = isAuthScreenShown && authOverlay?.visibility == View.VISIBLE && (authOverlay?.alpha ?: 0f) >= 0.9f
         isAuthScreenShown = true
         val ov = authOverlay ?: return
-        ov.animate().cancel()
-        if (reason.isNotBlank()) {
-            authErrorText?.text = reason
+        val cleanReason = reason.trim()
+        val isInitialHint = cleanReason.isEmpty()
+            || cleanReason.contains("Активируйте ключ", ignoreCase = true)
+            || cleanReason.contains("первого входа", ignoreCase = true)
+        if (!isInitialHint) {
+            authErrorText?.text = cleanReason
             authErrorText?.visibility = View.VISIBLE
         } else {
+            authErrorText?.text = ""
             authErrorText?.visibility = View.GONE
         }
         contentLayer.visibility = View.INVISIBLE
         animatedBgView?.pause(); hdBgView?.pause(); shaderFxView?.pause(); snowBgView?.pause()
+        if (wasVisible) {
+            ov.alpha = 1f
+            ov.setLayerType(View.LAYER_TYPE_NONE, null)
+            return
+        }
+        ov.animate().cancel()
         ov.visibility = View.VISIBLE
         ov.alpha = 0f
         ov.setLayerType(View.LAYER_TYPE_HARDWARE, null)
