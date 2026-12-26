@@ -529,7 +529,7 @@ public class TeleportEngine {
         return id != null && StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(id.trim().toLowerCase(Locale.US));
     }
 
-    private static volatile int sChunkPowerPct = 55;
+    private static volatile int sChunkPowerPct = 50;
 
     public static int getChunkPowerPct() {
         return sChunkPowerPct;

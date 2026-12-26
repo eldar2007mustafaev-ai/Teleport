@@ -390,7 +390,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode 352
-        versionName "352.0-PULSE-STEP-CHUNKS"
+        versionName "352.0-CHUNKS-50-TO-100"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'

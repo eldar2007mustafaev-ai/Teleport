@@ -521,7 +521,7 @@ class NativeTeleportUi(
     }
     private var isMainTeleportOn: Boolean = false
     private var chunkDaemonEnabled: Boolean = readPersistedBool("tp_chunk_daemon_pref", false)
-    private var chunkPowerPct: Int = readPersistedInt("tp_chunk_power_pref", 55).coerceIn(10, 100)
+    private var chunkPowerPct: Int = readPersistedInt("tp_chunk_power_pref", 50).coerceIn(10, 100)
     private var selectConfigPromptModal: FrameLayout? = null
     private var shizukuLoadingOverlay: FrameLayout? = null
     private var shizukuLoadingLabel: TextView? = null
@@ -3655,6 +3655,11 @@ class NativeTeleportUi(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) })
 
+            if (!prefs.getBoolean("v352_chunk_def50", false)) {
+                chunkPowerPct = 50
+                prefs.edit().putBoolean("v352_chunk_def50", true).putInt("tp_chunk_power_pref", 50).apply()
+                com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(50)
+            }
             sliderValues["tp_chunk_power"] = chunkPowerPct
             val powerRow = createProSliderRow(
                 "tp_chunk_power",
