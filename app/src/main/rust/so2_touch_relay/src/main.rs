@@ -556,6 +556,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
                     G_MONITOR_NEEDED.store(is_razor_mode, Ordering::Relaxed);
                     G_GAME_AWARE_ENABLED.store(cfg.game_aware, Ordering::Relaxed);
+                    last_stat_write_ms = 0;
                 }
             }
 

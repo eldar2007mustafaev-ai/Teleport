@@ -632,8 +632,14 @@ class NativeTeleportUi(
         animateModalShow(ov)
     }
     private val chunkPowerPushRunnable = Runnable {
-        val pwr = chunkPowerPct
-        runBg { com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwr) }
+        val pwr = chunkPowerPct.coerceIn(10, 100)
+        val shouldRun = chunkDaemonEnabled && hasUserSelectedPreset && isMainTeleportOn && !isIosPresetId(currentPresetId)
+        runBg {
+            if (shouldRun && !com.teleport.so2.p0.TeleportEngine.isChunkDaemonEnabled()) {
+                com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(true)
+            }
+            com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwr)
+        }
     }
     private fun isIosPresetId(id: String): Boolean = (id == StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)))
     private var userExplicitlyTurnedOff = false
