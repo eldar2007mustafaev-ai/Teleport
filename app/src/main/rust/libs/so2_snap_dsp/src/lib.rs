@@ -53,7 +53,7 @@ pub fn process_razor_delta(
 
     // HUD button tap protection: short taps (< 1.2% screen) pass through 100% untouched
     let from_d = ((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32);
-    if !sl.moved_once && from_d < (short_span * 0.012) {
+    if !sl.moved_once && from_d < (short_span * 0.008) {
         dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
         return dec;
     }
@@ -181,18 +181,18 @@ pub fn process_razor_delta(
     let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
     let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.55);
 
-    if sl.med_x1 > 0.5 && smooth_spd < 0.65 {
+    if sl.med_x1 > 0.5 && smooth_spd < 0.48 {
         sl.med_x1 = 0.0;
     }
 
-    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 1.00 && inst_vmag >= 0.95 {
+    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 0.72 && inst_vmag >= 0.70 {
         sl.anti_rail_streak = sl.anti_rail_streak.saturating_add(1);
     } else if sl.boost_ema <= 0.0 {
         sl.anti_rail_streak = 0;
     }
 
     let charging = sl.boost_ema > 0.0;
-    let quick_flick = smooth_spd >= 1.20 && inst_vmag >= 1.40 && from_d >= (short_span * 0.016);
+    let quick_flick = smooth_spd >= 0.88 && inst_vmag >= 1.05 && from_d >= (short_span * 0.011);
     let start_batch = chunk_val >= 1.0
         && !pure_vert
         && sl.med_x1 < 0.5
@@ -225,8 +225,8 @@ pub fn process_razor_delta(
 
     // Single per-flick micro-charge: 10% -> 9ms, 50% -> 15.5ms, 100% -> 23.5ms (fires ONCE per flick -> no lag feel!)
     let cn = clamp_f((chunk_val - 6.0) / 54.0, 0.0, 1.0);
-    let batch_ms = 7.4_f32 + cn * 16.1_f32;
-    let max_batch_px = short_span * (0.045_f32 + cn * 0.115_f32);
+    let batch_ms = 6.5_f32 + cn * 13.5_f32;
+    let max_batch_px = short_span * (0.036_f32 + cn * 0.094_f32);
 
     if !charging {
         sl.v_intent_accum = 0.0;
@@ -241,7 +241,7 @@ pub fn process_razor_delta(
     sl.v_intent_accum += dt_sec * 1000.0;
     let batch_mag = sl.accum_x.hypot(sl.accum_y);
 
-    let flick_ending = sl.v_intent_accum >= 5.0 && (smooth_spd < (sl.boost_ema * 0.65) || inst_vmag < 0.60);
+    let flick_ending = sl.v_intent_accum >= 5.0 && (smooth_spd < (sl.boost_ema * 0.58) || inst_vmag < 0.48);
     if !pure_vert && !flick_ending && batch_mag < max_batch_px && sl.v_intent_accum < batch_ms {
         if rev_flush_x != 0 || rev_flush_y != 0 {
             sl.moved_once = true; sl.last_emit_ms = now_ms;
@@ -278,7 +278,7 @@ pub fn process_razor_delta(
         sl.lead_debt_y = ly;
         sl.settle_until_ms = now_ms + 110;
     }
-    sl.brake_until_ms = now_ms + 200;
+    sl.brake_until_ms = now_ms + 175;
     sl.med_x1 = 1.0;
 
     if sx != 0 || sy != 0 {
@@ -303,7 +303,7 @@ pub fn flush_end_of_flick(
     let (ax, ay) = (sl.accum_x, sl.accum_y);
     sl.accum_x = 0.0; sl.accum_y = 0.0;
     sl.boost_ema = 0.0; sl.v_intent_accum = 0.0; sl.anti_rail_streak = 0;
-    sl.brake_until_ms = now_ms + 200;
+    sl.brake_until_ms = now_ms + 175;
     sl.med_x1 = 1.0;
     if ax.hypot(ay) < 1.0 { return None; }
     let (hx, hy) = apply_head_snap(
