@@ -1067,7 +1067,7 @@ public class TeleportEngine {
     }
 
     private static String buildSharpLinearInputShellCmd(int presetIdNum) {
-        final String strat = (presetIdNum == 3) ? "int1" : "impulse";
+        final String strat = "int1";
         final String profTag;
         final int ptrSpeed, lpMs, mpMs;
         if (presetIdNum == 6 && hasFixsensLiveTuning) {
@@ -1088,7 +1088,7 @@ public class TeleportEngine {
                 + "st() { settings put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
                 + "sp debug.so2.sens_profile " + profTag + "; "
                 + "sp debug.velocitytracker.strategy " + strat + "; "
-                + "sp debug.velocitytracker.alt.strategy impulse; "
+                + "sp debug.velocitytracker.alt.strategy int1; "
                 + "sp debug.input.filter.type none; "
                 + "sp debug.touch.size.calibration none; sp debug.touch.pressure.calibration none; "
                 + "sp debug.touch.orientation.calibration none; sp debug.touch.distance.calibration none; "
