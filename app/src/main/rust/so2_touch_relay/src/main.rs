@@ -173,7 +173,7 @@ fn spawn_display_and_game_monitor() {
                 let had_touch = cur_epoch != last_epoch;
                 last_epoch = cur_epoch;
                 // v350: Screen-recording & VirtualDisplay-proof focus/rotation monitor (Android 14-16 / One UI)
-                let mon_cmd = r#"R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); fi; echo "ROT:$R"; if dumpsys activity activities 2>/dev/null | grep -qiE '(topResumedActivity|mResumedActivity|ResumedActivity).*(standoff2|axlebolt)'; then echo "GAME:1"; elif dumpsys window 2>/dev/null | grep -qiE '(mCurrentFocus|mFocusedApp).*(standoff2|axlebolt)'; then echo "GAME:1"; else F=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window\{'); echo "GAME:0:$F"; fi"#;
+                let mon_cmd = r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); fi; echo "ROT:$R"; if dumpsys activity activities 2>/dev/null | grep -qiE '(topResumedActivity|mResumedActivity|ResumedActivity).*(standoff2|axlebolt)'; then echo "GAME:1"; elif dumpsys window 2>/dev/null | grep -qiE '(mCurrentFocus|mFocusedApp).*(standoff2|axlebolt)'; then echo "GAME:1"; else F=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window\{'); echo "GAME:0:$F"; fi"#;
                 let out = Command::new("sh").args(["-c", mon_cmd]).output();
                 let mut rot_changed = false;
                 if let Ok(o) = out {
@@ -634,7 +634,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // End-of-flick chunk flush when finger stops on glass (14ms pause)
-                    if sl.boost_ema > 0.0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 12 && (sl.accum_x.abs() >= 1.0 || sl.accum_y.abs() >= 1.0) {
+                    if sl.boost_ema > 0.0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= 14 && (sl.accum_x.abs() >= 1.0 || sl.accum_y.abs() >= 1.0) {
                         if let Some((jx, jy)) = flush_end_of_flick(sl, &dev, &cfg, now_ms, cur_rot) {
                             let nx = clamp_i(sl.virt_x + jx, dev.min_x + 1, dev.max_x - 1);
                             let ny = clamp_i(sl.virt_y + jy, dev.min_y + 1, dev.max_y - 1);
@@ -1187,7 +1187,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                     // STEP 2: Atomic MT Protocol B frame assembly
                     for s in 0..16 {
-                        let other_virt_active = slots.iter().enumerate().any(|(j, st)| j != s && st.active && !st.virtually_lifted);
+                        let _other_virt_active = slots.iter().enumerate().any(|(j, st)| j != s && st.active && !st.virtually_lifted);
                         let sl = &mut slots[s];
 
                         if sl.pending_lift {
@@ -1235,7 +1235,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.is_palm = false;
                             let in_aim = !sl.is_palm && {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                is_land && u >= 0.38
+                                is_land && u >= 0.50
                             };
                             // v255: Every finger in the active right half (landscape) / full screen (portrait) gets DSP cleanly!
                             // Static fire/scope/crouch buttons never generate MOVE drift, so camera finger is NEVER blocked by claw holds!
@@ -1283,7 +1283,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.is_palm = false;
                             sl.is_aim_slot = {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                is_land && u >= 0.38
+                                is_land && u >= 0.50
                             };
                             sl.last_emit_ms = now_ms;
                             ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
@@ -1308,7 +1308,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.down_ms = now_ms;
                             sl.is_aim_slot = {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
-                                is_land && u >= 0.38
+                                is_land && u >= 0.50
                             };
                             sl.has_down = true;
                             sl.last_emit_ms = now_ms;
@@ -1434,69 +1434,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                     }
                                 }
                             } else {
-                                let target_x = sl.virt_x + dec.step_x;
-                                let target_y = sl.virt_y + dec.step_y;
-                                let sp_x = (dev.max_x - dev.min_x).max(100);
-                                let sp_y = (dev.max_y - dev.min_y).max(100);
-                                let mg_x = (sp_x / 32).max(16);
-                                let mg_y = (sp_y / 32).max(16);
-                                let hit_wall = (dec.step_x > 0 && target_x >= dev.max_x - mg_x)
-                                    || (dec.step_x < 0 && target_x <= dev.min_x + mg_x)
-                                    || (dec.step_y > 0 && target_y >= dev.max_y - mg_y)
-                                    || (dec.step_y < 0 && target_y <= dev.min_y + mg_y);
-                                if hit_wall && sl.moved_once && (now_ms - sl.down_ms) >= 12 {
-                                    let mid_x = dev.min_x + sp_x / 2;
-                                    let mid_y = dev.min_y + sp_y / 2;
-                                    let (re_x, re_y) = if sp_y >= sp_x && (cur_rot & 1) == 1 {
-                                        let rx = mid_x;
-                                        let ry = if (cur_rot & 3) == 1 {
-                                            if dec.step_y > 0 { mid_y + (sp_y * 14) / 100 }
-                                            else if dec.step_y < 0 { mid_y + (sp_y * 36) / 100 }
-                                            else { mid_y + (sp_y * 25) / 100 }
-                                        } else {
-                                            if dec.step_y > 0 { dev.min_y + (sp_y * 14) / 100 }
-                                            else if dec.step_y < 0 { dev.min_y + (sp_y * 36) / 100 }
-                                            else { dev.min_y + (sp_y * 25) / 100 }
-                                        };
-                                        (rx, ry)
-                                    } else {
-                                        let ry = mid_y;
-                                        let rx = if dec.step_x > 0 { mid_x + (sp_x * 14) / 100 }
-                                        else if dec.step_x < 0 { mid_x + (sp_x * 36) / 100 }
-                                        else { mid_x + (sp_x * 25) / 100 };
-                                        (rx, ry)
-                                    };
-                                    if batch.count > 0 { batch.flush(ufd, true); }
-                                    ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                                    batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
-                                    if !other_virt_active && virt_touch_down {
-                                        batch.push(ufd, EV_KEY, BTN_TOUCH, 0);
-                                        if dev.has_btn_tool_finger { batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 0); }
-                                        virt_touch_down = false;
-                                    }
-                                    batch.flush(ufd, true);
-                                    unsafe { libc::usleep(1200); }
-
-                                    next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
-                                    sl.virt_tid = next_virt_tid;
-                                    sl.virt_x = re_x;
-                                    sl.virt_y = re_y;
-                                    sl.down_x = re_x;
-                                    sl.down_y = re_y;
-                                    sl.down_ms = now_ms;
-                                    ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                                    batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, sl.virt_tid);
-                                    emit_down_aux(&mut batch, ufd, &dev, sl);
-                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-                                    if !virt_touch_down {
-                                        batch.push(ufd, EV_KEY, BTN_TOUCH, 1);
-                                        if dev.has_btn_tool_finger { batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 1); }
-                                        virt_touch_down = true;
-                                    }
-                                    batch.flush(ufd, true);
-                                    unsafe { libc::usleep(600); }
-                                }
                                 let nx = clamp_i(sl.virt_x + dec.step_x, dev.min_x + 1, dev.max_x - 1);
                                 let ny = clamp_i(sl.virt_y + dec.step_y, dev.min_y + 1, dev.max_y - 1);
                                 if nx != sl.virt_x || ny != sl.virt_y {
