@@ -29,7 +29,6 @@ fn apply_head_snap(
     if (snap_deg > 0.5 || straighten_gain > 0.01) && fh.abs() > 1.0 {
         let cone = (snap_deg.clamp(1.0, 20.0)).to_radians().tan();
         if (fv.abs() / fh.abs()) <= cone.max(0.18) {
-            // Mild vertical stabilization (max 30%) so virtual Y never drifts off the real finger
             let keep = 1.0 - clamp_f((axis_lock + straighten_gain * 0.50) * 0.45, 0.0, 0.30);
             if swapped { ex *= keep; } else { ey *= keep; }
         }
@@ -51,16 +50,18 @@ pub fn process_razor_delta(
     let short_span = sp_x.min(sp_y);
     let cs = dev.coord_scale.max(0.5);
 
-    // HUD button tap protection: short taps (< 1.2% screen) pass through 100% untouched
+    // HUD button tap protection (< 0.6% screen) while preserving timestamp for instant flick catch
     let from_d = ((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32);
-    if !sl.moved_once && from_d < (short_span * 0.008) {
+    if !sl.moved_once && from_d < (short_span * 0.006) {
+        sl.last_hw_move_ms = now_ms;
+        sl.last_hw_move_us = sample_us;
         dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
         return dec;
     }
 
     let raw_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
     let default_dt = clamp_f(hw_interval_ms * 1e-3_f32, 0.002, 0.017);
-    let dt_sec = if sl.moved_once && sl.last_hw_move_us > 0 && sample_us > sl.last_hw_move_us {
+    let dt_sec = if sl.last_hw_move_us > 0 && sample_us > sl.last_hw_move_us {
         let dus = sample_us - sl.last_hw_move_us;
         if (400..=250_000).contains(&dus) { clamp_f((dus as f32) * 1e-6_f32, 0.0015, 0.025) } else { default_dt }
     } else { default_dt };
@@ -77,7 +78,7 @@ pub fn process_razor_delta(
     }
     sl.anchor_broken = true;
 
-    // 1. Fast symmetric velocity EMA
+    // 1. Fast symmetric velocity EMA (rapid attack for shorter flicks, smooth decay)
     let inst_vx = (raw_dx as f32 / short_span) / dt_sec;
     let inst_vy = (raw_dy as f32 / short_span) / dt_sec;
     let prev_vmag = sl.kalman_vx.hypot(sl.kalman_vy);
@@ -90,8 +91,8 @@ pub fn process_razor_delta(
         let dot = (inst_vx * sl.kalman_vx + inst_vy * sl.kalman_vy) / (inst_vmag * prev_vmag);
         if dot < -0.30 {
             reversed = true;
-            sl.kalman_vx = inst_vx * 0.65;
-            sl.kalman_vy = inst_vy * 0.65;
+            sl.kalman_vx = inst_vx * 0.70;
+            sl.kalman_vy = inst_vy * 0.70;
             sl.ema_vx = 0.0; sl.ema_vy = 0.0;
             sl.kalman_res_x = 0.0; sl.kalman_res_y = 0.0;
             if sl.boost_ema > 0.0 && (sl.accum_x.abs() >= 1.0 || sl.accum_y.abs() >= 1.0) {
@@ -105,16 +106,16 @@ pub fn process_razor_delta(
             sl.settle_until_ms = 0;
             sl.anti_rail_streak = 0;
             sl.med_x1 = 0.0;
-            if (sl.brake_until_ms - now_ms) <= 100 {
+            if (sl.brake_until_ms - now_ms) <= 90 {
                 sl.brake_until_ms = 0;
             }
         }
     }
     if !reversed {
         let alpha_v = if inst_vmag > prev_vmag {
-            clamp_f(dt_sec / (0.003 + dt_sec), 0.40, 0.85)
+            clamp_f(dt_sec / (0.0018 + dt_sec), 0.55, 0.90)
         } else {
-            clamp_f(dt_sec / (0.005 + dt_sec), 0.25, 0.78)
+            clamp_f(dt_sec / (0.0045 + dt_sec), 0.25, 0.78)
         };
         sl.kalman_vx += (inst_vx - sl.kalman_vx) * alpha_v;
         sl.kalman_vy += (inst_vy - sl.kalman_vy) * alpha_v;
@@ -150,7 +151,7 @@ pub fn process_razor_delta(
         t_dx = fx + rx; t_dy = fy + ry;
     }
 
-    // 3. Strict 100% debt repayment during flick tail -> EXACT 1:1 distance, dead-stop on target!
+    // 3. Strict 100% debt repayment during flick tail -> EXACT 1:1 distance, dead-stop on target
     if sl.settle_until_ms > 0 {
         let debt_mag = sl.lead_debt_x.hypot(sl.lead_debt_y);
         if now_ms > sl.settle_until_ms || debt_mag < 0.5 {
@@ -168,7 +169,6 @@ pub fn process_razor_delta(
                 sl.lead_debt_x -= ux * pay;
                 sl.lead_debt_y -= uy * pay;
             } else {
-                // Reversed into micro-aim -> immediate full 1:1 control
                 sl.lead_debt_x = 0.0;
                 sl.lead_debt_y = 0.0;
                 sl.settle_until_ms = 0;
@@ -176,23 +176,23 @@ pub fn process_razor_delta(
         }
     }
 
-    // 4. Crisp 1:1 Single-Flick Teleport Chunk (1 micro-charge + payable lead -> punchy snap, ZERO throw!)
+    // 4. Short-to-Medium Flick 1:1 Teleport Chunk (ignores micro-aim & tiny micro-flicks!)
     let chunk_val = clamp_f(cfg.chunk_px, 0.0, 60.0);
     let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
     let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.55);
 
-    if sl.med_x1 > 0.5 && smooth_spd < 0.48 {
+    if sl.med_x1 > 0.5 && smooth_spd < 0.38 {
         sl.med_x1 = 0.0;
     }
 
-    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 0.72 && inst_vmag >= 0.70 {
+    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 0.54 && inst_vmag >= 0.52 {
         sl.anti_rail_streak = sl.anti_rail_streak.saturating_add(1);
     } else if sl.boost_ema <= 0.0 {
         sl.anti_rail_streak = 0;
     }
 
     let charging = sl.boost_ema > 0.0;
-    let quick_flick = smooth_spd >= 0.88 && inst_vmag >= 1.05 && from_d >= (short_span * 0.011);
+    let quick_flick = smooth_spd >= 0.65 && inst_vmag >= 0.80 && raw_mag >= (short_span * 0.003);
     let start_batch = chunk_val >= 1.0
         && !pure_vert
         && sl.med_x1 < 0.5
@@ -200,7 +200,7 @@ pub fn process_razor_delta(
         && now_ms >= sl.brake_until_ms
         && (sl.anti_rail_streak >= 2 || quick_flick);
 
-    // Normal tracking, slow aim & post-flick micro-aim -> pure 120Hz 1:1
+    // Micro-aim, calm tracking & post-flick follow-through -> pure 120Hz 1:1
     if (!charging && !start_batch) || chunk_val < 1.0 {
         sl.boost_ema = 0.0;
         sl.v_intent_accum = 0.0;
@@ -223,10 +223,10 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // Single per-flick micro-charge: 10% -> 9ms, 50% -> 15.5ms, 100% -> 23.5ms (fires ONCE per flick -> no lag feel!)
+    // Tight micro-charge: 10% -> 5.9ms, 50% -> 9.5ms, 100% -> 14.0ms (catches short-medium flicks early!)
     let cn = clamp_f((chunk_val - 6.0) / 54.0, 0.0, 1.0);
-    let batch_ms = 6.5_f32 + cn * 13.5_f32;
-    let max_batch_px = short_span * (0.036_f32 + cn * 0.094_f32);
+    let batch_ms = 5.0_f32 + cn * 9.0_f32;
+    let max_batch_px = short_span * (0.024_f32 + cn * 0.066_f32);
 
     if !charging {
         sl.v_intent_accum = 0.0;
@@ -241,7 +241,7 @@ pub fn process_razor_delta(
     sl.v_intent_accum += dt_sec * 1000.0;
     let batch_mag = sl.accum_x.hypot(sl.accum_y);
 
-    let flick_ending = sl.v_intent_accum >= 5.0 && (smooth_spd < (sl.boost_ema * 0.58) || inst_vmag < 0.48);
+    let flick_ending = sl.v_intent_accum >= 4.0 && (smooth_spd < (sl.boost_ema * 0.55) || inst_vmag < 0.38);
     if !pure_vert && !flick_ending && batch_mag < max_batch_px && sl.v_intent_accum < batch_ms {
         if rev_flush_x != 0 || rev_flush_y != 0 {
             sl.moved_once = true; sl.last_emit_ms = now_ms;
@@ -250,13 +250,15 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // FIRE 1-FRAME TELEPORT: real earned batch + guaranteed-payable 1:1 lead (0 lead if flick already slowing!)
-    let (lx, ly) = if !pure_vert && !flick_ending && batch_mag > 1.0 {
+    // Minimum travel guard (0.75% screen ~= 8-10px): tiny micro-flicks stay 1:1 with zero jump!
+    let min_flick_px = short_span * 0.0075;
+    let (lx, ly) = if !pure_vert && batch_mag >= min_flick_px && inst_vmag >= 0.35 {
         let ux = sl.accum_x / batch_mag;
         let uy = sl.accum_y / batch_mag;
-        let lead_time_sec = 0.006_f32 + cn * 0.018_f32; // 50%: 15ms, 100%: 24ms
+        let decel_scale = if flick_ending { 0.50_f32 } else { 1.0_f32 };
+        let lead_time_sec = (0.007_f32 + cn * 0.018_f32) * decel_scale;
         let vel_px_s = smooth_spd.min(5.2) * short_span;
-        let batch_cap = batch_mag * (0.40_f32 + cn * 0.45_f32);
+        let batch_cap = batch_mag * (0.65_f32 + cn * 0.65_f32) * decel_scale;
         let span_cap = short_span * (0.030_f32 + cn * 0.110_f32);
         let lead_len = clamp_f(vel_px_s * lead_time_sec, 0.0, batch_cap.min(span_cap));
         (ux * lead_len, uy * lead_len)
@@ -276,9 +278,9 @@ pub fn process_razor_delta(
     if lx.hypot(ly) > 0.5 {
         sl.lead_debt_x = lx;
         sl.lead_debt_y = ly;
-        sl.settle_until_ms = now_ms + 110;
+        sl.settle_until_ms = now_ms + 115;
     }
-    sl.brake_until_ms = now_ms + 175;
+    sl.brake_until_ms = now_ms + 150;
     sl.med_x1 = 1.0;
 
     if sx != 0 || sy != 0 {
@@ -303,7 +305,7 @@ pub fn flush_end_of_flick(
     let (ax, ay) = (sl.accum_x, sl.accum_y);
     sl.accum_x = 0.0; sl.accum_y = 0.0;
     sl.boost_ema = 0.0; sl.v_intent_accum = 0.0; sl.anti_rail_streak = 0;
-    sl.brake_until_ms = now_ms + 175;
+    sl.brake_until_ms = now_ms + 150;
     sl.med_x1 = 1.0;
     if ax.hypot(ay) < 1.0 { return None; }
     let (hx, hy) = apply_head_snap(
