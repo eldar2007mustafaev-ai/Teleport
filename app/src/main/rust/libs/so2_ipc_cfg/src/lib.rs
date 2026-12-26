@@ -548,6 +548,7 @@ impl RelayTuningConfig {
 
 pub struct LiveConfigWatcher {
     last_mtime: Option<SystemTime>,
+    last_raw: String,
     pub reload_count: u64,
 }
 
@@ -555,24 +556,22 @@ impl LiveConfigWatcher {
     pub fn new() -> Self {
         Self {
             last_mtime: None,
+            last_raw: String::new(),
             reload_count: 0,
         }
     }
 
     pub fn poll_reload(&mut self, force: bool, current: &mut RelayTuningConfig) -> bool {
         let cfg_p = cfg_path();
-        let meta = match fs::metadata(&cfg_p) {
-            Ok(m) => m,
-            Err(_) => return false,
-        };
-        let mtime = meta.modified().ok();
-        if !force && mtime.is_some() && mtime == self.last_mtime {
-            return false;
-        }
+        let mtime = fs::metadata(&cfg_p).ok().and_then(|m| m.modified().ok());
         if let Ok(raw) = fs::read_to_string(&cfg_p) {
+            if !force && raw == self.last_raw {
+                return false;
+            }
             self.last_mtime = mtime;
             // Fortress v76: STRICTLY require authenticated TP76CFG encrypted config!
             if let Some(plain) = decrypt_and_verify_config(&raw) {
+                self.last_raw = raw;
                 *current = RelayTuningConfig::parse_kv(&plain);
                 self.reload_count += 1;
                 return true;

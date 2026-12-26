@@ -537,12 +537,14 @@ public class TeleportEngine {
 
     public static void setChunkPowerPct(int pct) {
         sChunkPowerPct = Math.max(10, Math.min(100, pct));
-        if (isIosPresetId(currentActivePreset) || !TouchRelayController.isUserRelayEnabled()) return;
-        TouchRelayController.setPresetAllowsRelay(true);
-        final String body = buildLiveRelayConfigBody();
+        if (isIosPresetId(currentActivePreset)) return;
         relayExecutor.execute(() -> {
+            boolean alive = TouchRelayController.isRelayDaemonAlive();
+            if (!TouchRelayController.isUserRelayEnabled() && !alive) return;
+            TouchRelayController.setUserRelayEnabled(true);
             TouchRelayController.setPresetAllowsRelay(true);
-            if (TouchRelayController.isRelayDaemonAlive()) {
+            final String body = buildLiveRelayConfigBody();
+            if (alive) {
                 TouchRelayController.pushLiveConfig(body);
             } else if (sEngineEnabled.get()) {
                 TouchRelayController.startRelayWithConfig(appContext, "razor", body);

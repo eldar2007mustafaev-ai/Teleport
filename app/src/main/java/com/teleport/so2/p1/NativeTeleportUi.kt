@@ -1557,7 +1557,7 @@ class NativeTeleportUi(
         }
         if (!prefs.getBoolean("tp_hard_key_activated_v332", false)) {
             isMainTeleportOn = false
-            showAuthScreen("Введите ключ для первого входа")
+            showAuthScreen("")
         } else {
             checkInitialAuth()
         }
@@ -11662,7 +11662,7 @@ class NativeTeleportUi(
 
     private fun checkInitialAuth() {
         if (!prefs.getBoolean("tp_hard_key_activated_v332", false)) {
-            showAuthScreen("Введите ключ для первого входа")
+            showAuthScreen("")
             return
         }
         val savedKey = bridge.getSavedKey()
@@ -11863,20 +11863,18 @@ class NativeTeleportUi(
         onboardingActiveStep = -1
         removePermissionOnboardingOverlay()
 
+        onboardingShizukuAutoGrantTried = false
+        if (!isShizukuPermissionGranted() && isShizukuBinderAlive()) {
+            onboardingQueue.add(PERM_STEP_SHIZUKU)
+        }
         if (Build.VERSION.SDK_INT >= 33 && !hasRuntimePermission("android.permission.POST_NOTIFICATIONS")) {
             onboardingQueue.add(PERM_STEP_NOTIFICATIONS)
-        }
-        if (!hasRuntimePermission("android.permission.RECORD_AUDIO")) {
-            onboardingQueue.add(PERM_STEP_MICROPHONE)
         }
         if (Build.VERSION.SDK_INT < 29 && !hasRuntimePermission("android.permission.WRITE_EXTERNAL_STORAGE")) {
             onboardingQueue.add(PERM_STEP_STORAGE)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !canDrawOverlayPermission()) {
             onboardingQueue.add(PERM_STEP_OVERLAY)
-        }
-        if (!isShizukuPermissionGranted() && isShizukuBinderAlive()) {
-            onboardingQueue.add(PERM_STEP_SHIZUKU)
         }
         if (onboardingQueue.isEmpty()) {
             showToast("Все разрешения уже выданы. Teleport PRO готов к работе.")
@@ -11905,10 +11903,23 @@ class NativeTeleportUi(
         return try { ShizukuManager.isBinderAlive() } catch (_: Throwable) { false }
     }
 
+    private var onboardingShizukuAutoGrantTried: Boolean = false
+
     private fun showNextPermissionOnboarding() {
         if (destroyed || !isUiAlive()) return
         removePermissionOnboardingOverlay()
         onboardingActiveStep = -1
+        while (onboardingStepPos < onboardingQueue.size) {
+            val cand = onboardingQueue[onboardingStepPos]
+            val alreadyOk = when (cand) {
+                PERM_STEP_SHIZUKU -> isShizukuPermissionGranted() || !isShizukuBinderAlive()
+                PERM_STEP_NOTIFICATIONS -> Build.VERSION.SDK_INT < 33 || hasRuntimePermission("android.permission.POST_NOTIFICATIONS")
+                PERM_STEP_STORAGE -> Build.VERSION.SDK_INT >= 29 || hasRuntimePermission("android.permission.WRITE_EXTERNAL_STORAGE")
+                PERM_STEP_OVERLAY -> Build.VERSION.SDK_INT < Build.VERSION_CODES.M || canDrawOverlayPermission()
+                else -> true
+            }
+            if (alreadyOk) onboardingStepPos++ else break
+        }
         if (onboardingStepPos >= onboardingQueue.size) {
             onboardingAwaitingSystem = false
             onboardingQueue.clear()
@@ -11917,6 +11928,30 @@ class NativeTeleportUi(
             return
         }
         val step = onboardingQueue[onboardingStepPos]
+        if (step != PERM_STEP_SHIZUKU && isShizukuPermissionGranted() && !onboardingShizukuAutoGrantTried) {
+            onboardingShizukuAutoGrantTried = true
+            runBg {
+                try {
+                    val pkg = activity.packageName
+                    com.teleport.so2.p0.TeleportEngine.execShizukuCommand(
+                        "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow; " +
+                        "cmd appops set " + pkg + " POST_NOTIFICATION allow; " +
+                        "pm grant " + pkg + " android.permission.POST_NOTIFICATIONS"
+                    )
+                    Thread.sleep(180L)
+                } catch (_: Throwable) {}
+                mainHandler.post { if (!destroyed) showNextPermissionOnboarding() }
+            }
+            return
+        }
+        if (step >= 0) {
+            onboardingActiveStep = step
+            if (step == PERM_STEP_OVERLAY) {
+                showToast("Включите «Поверх других приложений» для Teleport PRO")
+            }
+            launchPermissionStep(step)
+            return
+        }
         val overlay = buildPermissionStepOverlay(
             step = step,
             position = onboardingStepPos,
@@ -12435,7 +12470,7 @@ class NativeTeleportUi(
         if (!prefs.getBoolean("tp_hard_key_activated_v332", false)) {
             isMainTeleportOn = false
             refreshPowerStateUi(animate = false)
-            showAuthScreen("Введите ключ для первого входа")
+            if (!isAuthScreenShown) showAuthScreen("")
             return
         }
         runBg {
