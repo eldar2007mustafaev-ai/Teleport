@@ -390,7 +390,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode 357
-        versionName "357.0-LIVE-SLIDER-CRISP-CHUNKS"
+        versionName "357.0-ZERO-OVERSHOOT-CHUNKS"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
