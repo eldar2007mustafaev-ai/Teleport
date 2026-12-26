@@ -34,9 +34,9 @@ pub fn process_razor_delta(
     let short_span = sp_x.min(sp_y);
     let cs = dev.coord_scale.max(0.5);
 
-    // HUD button tap protection (< 0.6% screen) while preserving timestamp
+    // HUD tap protection (< 0.5% screen) while keeping frame timestamp for immediate flick catch
     let from_d = ((sl.real_x - sl.down_x) as f32).hypot((sl.real_y - sl.down_y) as f32);
-    if !sl.moved_once && from_d < (short_span * 0.006) {
+    if !sl.moved_once && from_d < (short_span * 0.005) {
         sl.last_hw_move_ms = now_ms;
         sl.last_hw_move_us = sample_us;
         dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
@@ -62,7 +62,7 @@ pub fn process_razor_delta(
     }
     sl.anchor_broken = true;
 
-    // 1. Clean symmetric velocity tracker (ONLY for flick detection, never alters sensitivity)
+    // 1. Clean symmetric velocity tracker (flick detection only, never scales sens)
     let inst_vx = (raw_dx as f32 / short_span) / dt_sec;
     let inst_vy = (raw_dy as f32 / short_span) / dt_sec;
     let prev_vmag = sl.kalman_vx.hypot(sl.kalman_vy);
@@ -92,9 +92,9 @@ pub fn process_razor_delta(
     }
     if !reversed {
         let alpha_v = if inst_vmag > prev_vmag {
-            clamp_f(dt_sec / (0.002 + dt_sec), 0.55, 0.90)
+            clamp_f(dt_sec / (0.0018 + dt_sec), 0.58, 0.90)
         } else {
-            clamp_f(dt_sec / (0.004 + dt_sec), 0.30, 0.80)
+            clamp_f(dt_sec / (0.0040 + dt_sec), 0.30, 0.80)
         };
         sl.kalman_vx += (inst_vx - sl.kalman_vx) * alpha_v;
         sl.kalman_vy += (inst_vy - sl.kalman_vy) * alpha_v;
@@ -105,12 +105,12 @@ pub fn process_razor_delta(
     sl.prev_speed = sl.last_speed; sl.last_speed = raw_mag; sl.last_spd_s = smooth_spd;
     sl.last_dx = raw_dx as f32; sl.last_dy = raw_dy as f32;
     sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
-    // ZERO synthetic lead, ZERO debt subtraction, ZERO EMA/Kalman drag -> pure 1:1
+    // Zero synthetic lead, zero debt drag, zero Kalman drag -> exact 1:1 stock sens
     sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0; sl.settle_until_ms = 0;
     sl.ema_vx = 0.0; sl.ema_vy = 0.0; sl.kalman_res_x = 0.0; sl.kalman_res_y = 0.0;
     breathe_contact_aux(sl, dev, now_ms);
 
-    // 2. Strictly linear 1:1 sensitivity (0% extra acceleration)
+    // 2. Strictly linear 1:1 base sensitivity
     let swapped = (surface_rot & 1) == 1;
     let gx = clamp_f(cfg.gain * cfg.gain_x * cfg.axis_scale_x, 0.50, 2.20);
     let gy = clamp_f(cfg.gain * cfg.gain_y * cfg.axis_scale_y, 0.50, 2.20);
@@ -124,26 +124,27 @@ pub fn process_razor_delta(
     let (cur_h, cur_v) = if swapped { (t_dy, t_dx) } else { (t_dx, t_dy) };
     let pure_vert = cfg.recoil_grip && cur_v.abs() > (cur_h.abs() * 1.60);
 
-    // Re-arm once finger slows back to tracking/micro-aim speed
-    if sl.med_x1 > 0.5 && smooth_spd < 0.48 {
+    // Re-arm once finger slows back to micro-aim/tracking speed
+    if sl.med_x1 > 0.5 && smooth_spd < 0.42 {
         sl.med_x1 = 0.0;
     }
 
-    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 0.78 && inst_vmag >= 0.75 {
+    // Short-to-medium flick detector (close micro-aim < 0.58 stays pure 120Hz 1:1)
+    if chunk_val >= 1.0 && !pure_vert && smooth_spd >= 0.58 && inst_vmag >= 0.56 {
         sl.anti_rail_streak = sl.anti_rail_streak.saturating_add(1);
     } else if sl.boost_ema <= 0.0 {
         sl.anti_rail_streak = 0;
     }
 
     let charging = sl.boost_ema > 0.0;
-    let quick_flick = smooth_spd >= 0.88 && inst_vmag >= 0.98 && raw_mag >= (short_span * 0.004);
+    let quick_flick = smooth_spd >= 0.68 && inst_vmag >= 0.82 && raw_mag >= (short_span * 0.0035);
     let start_chunk = chunk_val >= 1.0
         && !pure_vert
         && sl.med_x1 < 0.5
         && now_ms >= sl.brake_until_ms
         && (sl.anti_rail_streak >= 2 || quick_flick);
 
-    // 3. Normal aim, micro-aim on head & post-chunk landing -> raw 120Hz 1:1
+    // 3. Close micro-aim, tracking & smooth post-teleport glide -> raw 120Hz 1:1 (ZERO hitch!)
     if (!charging && !start_chunk) || chunk_val < 1.0 {
         sl.boost_ema = 0.0;
         sl.v_intent_accum = 0.0;
@@ -166,17 +167,19 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // 4. CRISP 1:1 SINGLE-FLICK TELEPORT CHUNK (100% earned pixels, ZERO synthetic acceleration!)
-    // 10%: ~8.5% span / 23ms | 50%: ~16.2% span / 34ms | 100%: ~26.0% span / 48ms
+    // 4. CRISP 1:1 TELEPORT CHUNK WITH SMOOTH POST-TELEPORT GLIDE (ZERO hard-brake stop!)
+    // Slider scaling (cn = 0.10 @ 10%, 0.50 @ 50%, 1.00 @ 100%):
+    //   10%:  5.4% span / 14.0ms
+    //   50%: 11.0% span / 22.0ms
+    //  100%: 18.0% span / 32.0ms
     let cn = clamp_f((chunk_val - 6.0) / 54.0, 0.0, 1.0);
-    let target_chunk_px = short_span * (0.065_f32 + cn * 0.195_f32);
-    let max_hold_ms = 20.0_f32 + cn * 28.0_f32;
+    let target_chunk_px = short_span * (0.040_f32 + cn * 0.140_f32);
+    let max_hold_ms = 12.0_f32 + cn * 20.0_f32;
 
     if !charging {
-        // Start elapsed hold timer cleanly at 0.0 on packet #1 (do not count pre-chunk dt!)
         sl.v_intent_accum = 0.0;
         sl.boost_ema = smooth_spd.max(inst_vmag);
-        sl.moved_once = true; // Ensure settle_exact_remainder always fires if thumb lifts mid-chunk
+        sl.moved_once = true;
     } else {
         let peak = smooth_spd.max(inst_vmag);
         if peak > sl.boost_ema { sl.boost_ema = peak; }
@@ -187,8 +190,8 @@ pub fn process_razor_delta(
     sl.accum_y += t_dy;
     let batch_mag = sl.accum_x.hypot(sl.accum_y);
 
-    // Only cut short if finger genuinely stops at target (>= 16ms elapsed & speed dropped hard)
-    let braking = sl.v_intent_accum >= 16.0 && inst_vmag < 0.38;
+    // Release immediately if finger slows to stop at target (>= 10ms elapsed)
+    let braking = sl.v_intent_accum >= 10.0 && inst_vmag < 0.35;
     if !pure_vert && !braking && batch_mag < target_chunk_px && sl.v_intent_accum < max_hold_ms {
         if rev_flush_x != 0 || rev_flush_y != 0 {
             sl.moved_once = true; sl.last_emit_ms = now_ms;
@@ -197,7 +200,7 @@ pub fn process_razor_delta(
         return dec;
     }
 
-    // FIRE REAL 1:1 TELEPORT CHUNK IN 1 FRAME + 1ms HARD-BRAKE ANCHOR (zero post-jump momentum!)
+    // FIRE 100% EARNED 1:1 TELEPORT CHUNK — NO hard-brake anchor so crosshair glides smoothly right after!
     let jx = sl.accum_x.trunc() as i32;
     let jy = sl.accum_y.trunc() as i32;
     sl.accum_x -= jx as f32;
@@ -206,7 +209,7 @@ pub fn process_razor_delta(
     sl.boost_ema = 0.0;
     sl.v_intent_accum = 0.0;
     sl.anti_rail_streak = 0;
-    sl.brake_until_ms = now_ms + 160;
+    sl.brake_until_ms = now_ms + 95;
     sl.med_x1 = 1.0;
 
     let sx = rev_flush_x + jx;
@@ -218,14 +221,14 @@ pub fn process_razor_delta(
         dec.step_x = sx;
         dec.step_y = sy;
         dec.fired_jerk = true;
-        dec.arm_hard_brake = true;
+        dec.arm_hard_brake = false;
         dec.arm_rebound_clamp = false;
         dec.sub_chunks = 1;
     }
     dec
 }
 
-/// Flushes 100% real earned pixels if finger stops dead on glass (18ms timer).
+/// Flushes 100% real earned pixels if finger stops dead on glass (14ms timer).
 #[inline]
 pub fn flush_end_of_flick(
     sl: &mut SlotState, _dev: &TouchDevice, _cfg: &RelayTuningConfig,
@@ -233,7 +236,7 @@ pub fn flush_end_of_flick(
 ) -> Option<(i32, i32)> {
     if sl.boost_ema <= 0.0 { return None; }
     sl.boost_ema = 0.0; sl.v_intent_accum = 0.0; sl.anti_rail_streak = 0;
-    sl.brake_until_ms = now_ms + 160;
+    sl.brake_until_ms = now_ms + 95;
     sl.med_x1 = 1.0;
     let jx = sl.accum_x.trunc() as i32;
     let jy = sl.accum_y.trunc() as i32;
