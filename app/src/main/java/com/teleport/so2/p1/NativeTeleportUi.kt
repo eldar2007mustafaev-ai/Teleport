@@ -1940,9 +1940,7 @@ class NativeTeleportUi(
         // Background Layer 4 (v309): winter snow/pretzels layer removed. Only the
         // transparent cyber HUD backdrop (glows, blueprint grid, scanlines) is drawn.
         snowBgView = null
-        rootLayout.addView(CyberBackdropView(activity), FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
+        // Clean iOS Liquid Glass backdrop without diagonal streak/grid
 
         // Foreground Responsive Container (.app-container max-width 500dp / 760dp tablet)
         contentLayer.removeAllViews()
@@ -2229,12 +2227,7 @@ class NativeTeleportUi(
             clipChildren = false
             applyGlass(this, GlassKind.SURFACE, 28, 1f, extraTopGreenery = winterThemeEnabled)
         }
-        header.addView(View(activity).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(CyberBrand.CYAN, Color.parseColor("#3B82F6"), Color.argb(0, 59, 130, 246))
-            ).apply { cornerRadius = dpf(999f) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)).apply { bottomMargin = dp(11) })
+        // Clean glass header top
 
         // Row 1: .top-brand-row
         val topRow = LinearLayout(activity).apply {
@@ -2283,22 +2276,24 @@ class NativeTeleportUi(
             gravity = Gravity.CENTER_VERTICAL
         }
         val nickTv = TextView(activity).apply {
-            text = (StrVault.d(31436, byteArrayOf(-111,31,7,113,16,63,-76,-48,40,31,-81,-48)) + ((nick).toString()) + StrVault.m(430140276, byteArrayOf(127,-128,-33,-41,43)))
-            setTextColor(Color.argb(199, 232, 242, 255))
-            textSize = 12f
+            text = "$nick · "
+            setTextColor(Color.argb(205, 232, 242, 255))
+            textSize = 11.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         topPlayerNick = nickTv
         val subTv = TextView(activity).apply {
-            text = "CYBER ENGINE  •  TELEPORT PRO"
-            setTextColor(CyberBrand.CYAN_SOFT)
-            textSize = 12f
+            text = "АКТИВНА"
+            setTextColor(theme().accentBright)
+            textSize = 11.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            isSingleLine = true
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
         topSubMini = subTv
-        metaRow.addView(nickTv)
+        metaRow.addView(nickTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         metaRow.addView(subTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         titleCol.addView(metaRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3553,26 +3548,41 @@ class NativeTeleportUi(
         // Uiverse 3D Emerald Glass Hub Card
         val hub = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            applyGlass(this, GlassKind.SURFACE, 26, 1.05f)
+            setPadding(dp(18), dp(16), dp(18), dp(18))
+            applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
-        hub.addView(TextView(activity).apply {
-            text = "TELEPORT PRO"
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            letterSpacing = 0.04f
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        hub.addView(TextView(activity).apply {
-            text = "СЕНСА И ДВИЖОК"
-            setTextColor(theme().accentBright)
-            textSize = 10f
-            letterSpacing = 0.14f
-            typeface = Typeface.create(monoFont(), Typeface.BOLD)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(2)
-            bottomMargin = dp(12)
-        })
+
+        // Наглядная очерёдность включения: 1 -> 2 -> 3
+        val shReadyNow = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+        val stepStrip = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val stepItems = listOf(
+            Triple("① Shizuku", shReadyNow, "Подключите Shizuku в шапке"),
+            Triple("② Профиль", hasUserSelectedPreset, "Выберите профиль в Шаге 1 ниже"),
+            Triple("③ Старт", isMainTeleportOn, "Включите движок и зайдите в игру")
+        )
+        stepItems.forEachIndexed { idx, (lbl, done, tip) ->
+            val pill = TextView(activity).apply {
+                text = if (done) "✓ " + lbl.substringAfter(" ") else lbl
+                setTextColor(if (done) Color.WHITE else Color.argb(205, 224, 236, 255))
+                textSize = 10.5f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                applyGlass(this, if (done) GlassKind.ACTIVE else GlassKind.CHIP, 999, 1f)
+                setOnClickListener { showToast(tip) }
+            }
+            stepStrip.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < 2) marginEnd = dp(6)
+            })
+        }
+        hub.addView(stepStrip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
 
         val topBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3584,15 +3594,15 @@ class NativeTeleportUi(
             gravity = Gravity.CENTER_VERTICAL
         }
         titleRow.addView(TextView(activity).apply {
-            text = StrVault.x(41002, byteArrayOf(-64,62,22,-40,-2,-47,-101,-54), byteArrayOf(106,75,109,2,43,-84,24,16,64))
+            text = "Движок: "
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 15.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         })
         val stWord = TextView(activity).apply {
-            text = StrVault.d(26976, byteArrayOf(-41,27,-107,-52,-86,34,60,78,-84,100,105,-14,82,-66,26,89))
-            setTextColor(Color.parseColor(StrVault.m(1322212667, byteArrayOf(36,-63,-33,-99,-106,44,-20))))
-            textSize = 15f
+            text = if (isMainTeleportOn) "ВКЛЮЧЕН" else "ВЫКЛЮЧЕН"
+            setTextColor(Color.parseColor(if (isMainTeleportOn) "#30D158" else "#FF453A"))
+            textSize = 15.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         }
         heroStateWord = stWord
@@ -3600,10 +3610,10 @@ class NativeTeleportUi(
         textCol.addView(titleRow)
 
         val chip = TextView(activity).apply {
-            text = StrVault.d(27013, byteArrayOf(115,119,-113,6,-30,-60,88,-83,80,-126,10,-31,85,60,69,59,-28,-46))
+            text = "БРИТВА 1.00x"
             setTextColor(Color.WHITE)
             textSize = 10.5f
-            tag = StrVault.k(601246913, 841040502, byteArrayOf(34,-27,46,36,-10,-15,52,17,38))
+            tag = "mono_keep"
             typeface = Typeface.create(monoFont(), Typeface.BOLD)
             setPadding(dp(10), dp(3), dp(10), dp(3))
             applyGlass(this, GlassKind.CHIP, 999, 1f)
@@ -3614,9 +3624,9 @@ class NativeTeleportUi(
         ).apply { topMargin = dp(6) })
 
         val presetTv = TextView(activity).apply {
-            text = StrVault.d(27050, byteArrayOf(61,10,127,102,104,-111,11,-115,-94,-53,-58,-47,-53,68,-64,-123,-72,119,1,68,-61,-118,37,81,-2,126,-86,-97,93,107,-83,60,44,107,-42,-123,31,-45,78,-105,81,-42,109,-88,-73,-9,76,25,-3,115,-58,-86,78,-82,-24,74,127,-65,-91,-18,26,-18,-78,32,-18,115,63,-17,15,-54,-115,-85,-102,-126,4,15,22,86,-102,-36,-61,65,82,-71,-77,-34,-98,110,78))
-            setTextColor(Color.argb(199, 232, 242, 255))
-            textSize = 12f
+            text = "1) Выбери профиль ниже → 2) Включи движок → 3) Запускай Standoff 2"
+            setTextColor(Color.argb(200, 232, 242, 255))
+            textSize = 11.5f
         }
         heroPresetTitle = presetTv
         textCol.addView(presetTv, LinearLayout.LayoutParams(
@@ -3636,10 +3646,10 @@ class NativeTeleportUi(
         ).apply { bottomMargin = dp(14) })
 
         val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val pBtn = createPrimaryButton(StrVault.d(27087, byteArrayOf(-108,-33,-105,-120,43,74,-118,-79,-94,77,13,-1,11,-93,4,90,-128,-86,105,51,-108,-34,-107,49,1,112,-68,-125,-89))) { toggleMainEnginePowerBtn() }
+        val pBtn = createPrimaryButton("⚡ Включить Teleport") { toggleMainEnginePowerBtn() }
         heroPowerBtn = pBtn
         btnRow.addView(pBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(10) })
-        btnRow.addView(createSecondaryButton(StrVault.d(27124, byteArrayOf(-103,39,-64,-79,-19,-2,39,-121,55,-75,67,-54,-46,-8,-117,73,-85,39,111,122,102,-128,117,-43,-82,74,-81,41,-44,40,1,-125,-52))) { activateMaxRazorTeleport() },
+        btnRow.addView(createSecondaryButton("⚡ Быстрая Бритва") { activateMaxRazorTeleport() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         hub.addView(btnRow)
         val launchGameBtn = createSecondaryButton("▶ Запустить Standoff 2") { launchStandoff2Game() }
@@ -3647,24 +3657,42 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
 
-        col.addView(registerMovableCard(StrVault.k(1195736105, 1160244838, byteArrayOf(62,-59,1,94,60,45,-116,-66,102,123,104,77,-109,64,27)), StrVault.m(2051985885, byteArrayOf(-15,-126,49,-82,1,22,-6,-28,85,16,94,63,20,-85,30,3,48,68,49,102,-124)), hub), LinearLayout.LayoutParams(
+        col.addView(registerMovableCard("card_engine_hub", "Движок Teleport", hub), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(6) })
+        ).apply { bottomMargin = dp(10) })
 
         // v350: global auto-apply active — manual save-all bar removed
 
         // Accordion 1: #accSensPresets (open by default) + Export/Import Native Cipher buttons
-        col.addView(registerMovableCard(StrVault.k(484684060, 1574814087, byteArrayOf(-11,86,-14,-9,65,-112,107,119,102,-47,-128,-117,-28,-33,-5,-128)), StrVault.d(10594, byteArrayOf(62,84,120,-26,-23,110,94,-17,115,53,31,22,41,24,-93,7,-3,-86,-21,124,-33,-17,-81,90,-3,61,55,-7,10)), createSpringAccordion(
-            prefKey = StrVault.x(34204, byteArrayOf(-88,64,-127,-8,20,-77,80), byteArrayOf(-79,-70,-20,26,-109,-30,61)),
-            iconGlyph = StrVault.m(1247879839, byteArrayOf(-29,8,-46)),
-            title = StrVault.d(27198, byteArrayOf(-20,-124,85,88,-21,113,-55,-116,72,-105,-91,-123,-57,56,22,97,-88,-62,49,118,54,-103,72,-119,14,73,90,-96,-126,-64,113,-121,60,-124,-57,-79,-7,69,11,102,-28,64,58,111,31,-46,-30,-87,-122,-41,-24,-50,52,37,4,-47,-116,26,-58,36)),
-            subtitle = StrVault.d(27235, byteArrayOf(16,-15,-90,84,56,-68,-9,41,-70,-45,-73,3,105,-74,-127,-127,-96,-41,-2,-125,66,-1,91,56,-103,-72,118,33,-88,17,-108,-113,71,18,107,33,71,-121,55,69,-125,-11,23,94,-74,-106,-92,-102,-14,34,-60,80,-96,-31,89,-40,-69,107,77,-111,68,-8,-121,68,-11,52,32,-98,-53,102,-26,72,-124,-74,-120,-65,14,122,-26,-30,112,-115,108,26,43,87,19,-53,113,45,-119,-80,88,37,-114,73,9,109,-106,1,-18,-10,73,-9,-24,-63,61)),
-            badgeText = StrVault.k(2116261188, 1765938282, byteArrayOf(31,75,-73,97,-109,-127,125,39,33,19,23,-95)),
+        col.addView(registerMovableCard("acc_sens_presets", "Профили и Демон", createSpringAccordion(
+            prefKey = "accSensPresets",
+            iconGlyph = "✦",
+            title = "Шаг 1 · Профили и Демон",
+            subtitle = "Сначала выбери стиль наводки, затем по желанию включи Демон кусков",
+            badgeText = "ШАГ 1 → 2",
             defaultOpen = true
         ) { body ->
+            body.addView(createSectionEyebrow("ШАГ 1 · ВЫБЕРИ ПРОФИЛЬ НАВОДКИ"))
+
+            val container = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                clipChildren = false
+                clipToPadding = false
+            }
+            profileCardsContainer = container
+            populateProfileCards(container, loadMergedProfiles())
+            body.addView(container, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) })
+
+            body.addView(View(activity).apply { setBackgroundColor(Color.argb(38, 255, 255, 255)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { bottomMargin = dp(6) })
+
+            body.addView(createSectionEyebrow("ШАГ 2 · ДЕМОН КУСКОВ (ПО ЖЕЛАНИЮ)"))
+
             body.addView(createSyncedToggleRow(
-                "Демон · Куски",
-                "Куски 1:1 (телепорт на флике без ускорения) · выкл на iOS",
+                "Демон · Куски (1:1 на флике)",
+                "Системный перехват касаний через Shizuku · выкл на iOS",
                 "tp_chunk_daemon_ui",
                 hasUserSelectedPreset && isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId),
                 beforeToggle = { next ->
@@ -3693,8 +3721,31 @@ class NativeTeleportUi(
                     com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwrNow)
                     com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(on)
                 }
-                showToast(if (on) "Демон кусков включён (работает только в Standoff 2)" else "Демон кусков выключен")
+                showToast(if (on) "Демон кусков включён (активен только в Standoff 2)" else "Демон кусков выключен")
             }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+
+            val daemonGuide = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), dp(11), dp(13), dp(11))
+                applyGlass(this, GlassKind.CARD, 18, 1f)
+            }
+            daemonGuide.addView(TextView(activity).apply {
+                text = "ℹ️ Зачем нужен Демон кусков?"
+                setTextColor(theme().accentBright)
+                textSize = 12f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
+            daemonGuide.addView(TextView(activity).apply {
+                text = "• Что делает: перехватывает быстрый флик и выдаёт его чётким 1:1 куском — прицел мгновенно переносится на цель без инерции и ускорения сенсы.
+• Когда включать: сначала выбери профиль выше и запусти движок, потом включай Демон (работает только внутри Standoff 2).
+• Когда НЕ нужен: если любишь обычное плавное ведение или выбран «iOS Плавный»."
+                setTextColor(Color.argb(205, 228, 238, 255))
+                textSize = 11f
+                setLineSpacing(dpf(2.5f), 1f)
+            })
+            body.addView(daemonGuide, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) })
 
@@ -3708,7 +3759,7 @@ class NativeTeleportUi(
                 "tp_chunk_power",
                 "Мощность кусков",
                 10, 100, 5,
-                "Размер куска 1:1 на флике · без ускорения сенсы",
+                "10–35% мягко · 50% баланс (рекомендуется) · 75–100% макс. рывок",
                 { "$it%" }
             ) {
                 if (!hasUserSelectedPreset || !isMainTeleportOn || isIosPresetId(currentPresetId)) {
@@ -3740,16 +3791,7 @@ class NativeTeleportUi(
             }
             body.addView(powerRow, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
-
-            val container = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                clipChildren = false
-                clipToPadding = false
-            }
-            profileCardsContainer = container
-            populateProfileCards(container, loadMergedProfiles())
-            body.addView(container)
+            ))
         }), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
@@ -3758,10 +3800,10 @@ class NativeTeleportUi(
         col.addView(registerMovableCard(StrVault.d(57399, byteArrayOf(-79,70,-107,-118,104,-62,111,-9,44,-60,-31,-40,40,104,-102,25)), StrVault.k(1340999174, 222865285, byteArrayOf(81,-20,-73,55,111,55,-31,42,-116,-62,-41,82,57,-14,13,-77,-35,-117,113,-10,31,125,-108,-49,-36,3,-50)), createSpringAccordion(
             prefKey = StrVault.x(61903, byteArrayOf(15,105,22,-41,92,-105,90), byteArrayOf(-85,101,-128,21,-119,83,-76)),
             iconGlyph = StrVault.m(762694592, byteArrayOf(-122,-117,24,-22)),
-            title = StrVault.k(1821388209, 253845044, byteArrayOf(61,-124,-39,-74,62,103,60,-105,36,-127,2,-36,-5,-68,-102,5,-1,-124,81,17,6,83,-95,98,1,-64,-50,123,-95,90,-48,1,70,-64,-62,-59,27,-33,-117,-48,32,18,45,-56,-95,-52,-75,83,22,16,95,64,111,-115,123,119)),
+            title = "PRO · Ручная настройка (14 ползунков)", 253845044, byteArrayOf(61,-124,-39,-74,62,103,60,-105,36,-127,2,-36,-5,-68,-102,5,-1,-124,81,17,6,83,-95,98,1,-64,-50,123,-95,90,-48,1,70,-64,-62,-59,27,-33,-117,-48,32,18,45,-56,-95,-52,-75,83,22,16,95,64,111,-115,123,119)),
             subtitle = StrVault.x(49362, byteArrayOf(61,-95,-83,-2,95,105,67,28,-86,11,-109,-99,122,-115,82,47,33,106,-15,99,105,40,54,-108,-31,-113,23,28,2,-126,-50,70,-70,-126,9,-48,17,-90,122,-78,122,-64,88,65,40,-50,118,-21,1,-81,1,-2,53,116,94), byteArrayOf(-125,39,64,-30,-126,56,-1,88,-38,39,-47,-21,101,16,-24,-106,55,-60,31,12,56,-117,-54,-76,-63,-101,-82,-120,92,75,-104,115,13,-27,106,110,113,52,84,-33,27,-107,-80,-6,-41,-85,44,47,127,80,63,92,-45,67,-123)),
             badgeText = shortProfileLabel(currentPresetId),
-            defaultOpen = true,
+            defaultOpen = false,
             onBadgeCreated = { activeConfigEditorBadge = it },
             onExpandControllerReady = { opener -> openCustomAccordionAction = opener }
         ) { body ->
@@ -5731,11 +5773,10 @@ class NativeTeleportUi(
     private fun buildProfileTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-        val card = Uiverse3dGlassLinearLayout(activity).apply {
+        val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            tintColor = theme().accentBright
-            applyTheme(theme())
             setPadding(dp(18), dp(18), dp(18), dp(18))
+            applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
 
         val nick = bridge.getSavedNickname().ifEmpty { StrVault.k(1628579862, 690279434, byteArrayOf(-64,-42,-65,123,108)) }
@@ -6382,7 +6423,7 @@ class NativeTeleportUi(
                             prefs.edit().putBoolean("tp_hard_key_activated_v332", true).commit()
                         }
                         val updatedNick = bridge.getSavedNickname().ifEmpty { StrVault.k(747121239, 1018986334, byteArrayOf(66,-49,56,-54,-96)) }
-                        topPlayerNick?.text = updatedNick
+                        topPlayerNick?.text = "$updatedNick · "
                         profNickText?.text = updatedNick
                         val activeSavedKey = bridge.getSavedKey().orEmpty()
                         profKeyMasked?.text = if (activeSavedKey.length >= 6) (StrVault.k(739083556, 1449728234, byteArrayOf(63,-43,42,-45,121,-102,-128,-65,-99,-20,-6,-92,-76)) + ((activeSavedKey.takeLast(4)).toString())) else StrVault.x(43195, byteArrayOf(-66,123,-38,-94,117,111,-63,-89,65,-56,-5,-97), byteArrayOf(53,-61,57,-8,78,-49,-48,-77,-6,-6,94,-8,-55))
@@ -8661,7 +8702,7 @@ class NativeTeleportUi(
             val clean = newNick.take(24)
             bridge.savePlayerNickname(clean)
             profNickText?.text = clean
-            topPlayerNick?.text = clean
+            topPlayerNick?.text = "$clean · "
             refreshAvatarDisplays()
             val avFile = if (avatarFile.exists() && avatarFile.length() > 64) avatarFile else null
             chatManager.updateProfile(clean, avFile)
