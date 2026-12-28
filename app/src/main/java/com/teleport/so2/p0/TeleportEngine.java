@@ -217,7 +217,7 @@ public class TeleportEngine {
                 if (isShizukuReady()) {
                     ShizukuManager.execCommand(
                             OemDisplayStretchLib.buildOemStretchPrepCmd() +
-                            StrVault.d(41817, new byte[]{-62,-85,103,-54,117,-39,-26,94,119,-1,-28,24,-111,-66,111,-102,11,-41,-40,-125,-104,11,-56,-122,-75,-63,126,-47,-117,-103,-101,77,120,-115,-117,-29,-53,11,75,-105,65,-105,-119,105,59,46,55,-35,77,-114,58,37,73,112,-101,-54,86,92}));
+                            "");
                     OemUninstallCleanupGuardLib.healOrphanedGraphicsOnStartupAsync(appContext);
                     final android.content.SharedPreferences fp = prefs;
                     if (!fp.getBoolean("v364_fps_lock_removed", false)) {
@@ -662,20 +662,17 @@ public class TeleportEngine {
         int touchSlop = (currentCurveMode == 0 && !currentInstantSnap) ? 2 : 0;
         int multiPress = currentInstantSnap ? 60 : ((currentCurveMode == 1) ? 80 : 100);
         String blockPeriod = (currentCurveMode == 3 && !currentInstantSnap) ? StrVault.d(7554, new byte[]{-118,-4,66}) : StrVault.d(11137, new byte[]{48,-1,-100});
-        String cmd = String.format(Locale.US,
-                "settings put system pointer_speed 0; " +
-                "settings put system touch_slop %d; " +
-                "settings put secure touch_blocking_period %s; " +
-                "settings put secure tap_duration_threshold 0.0; " +
-                "settings put secure multi_press_timeout %d; " +
-                "settings put system motion_engine_enabled 0; " +
+        String cmd = "settings put system pointer_speed 0 2>/dev/null; " +
+                "settings delete system touch_slop 2>/dev/null; " +
+                "settings delete secure touch_blocking_period 2>/dev/null; " +
+                "settings delete secure tap_duration_threshold 2>/dev/null; " +
+                "settings delete secure multi_press_timeout 2>/dev/null; " +
+                "settings put system motion_engine_enabled 0 2>/dev/null; " +
                 "setprop debug.sf.disable_backpressure 0 2>/dev/null; " +
                 "setprop debug.sf.enable_gl_backpressure 1 2>/dev/null; " +
                 "setprop debug.sf.latch_unsignaled 0 2>/dev/null; " +
                 "device_config put input_native_boot deep_press_enabled false 2>/dev/null; " +
-                "device_config put sensors high_sampling_rate_sensors_enabled %s 2>/dev/null;",
-                touchSlop, blockPeriod, multiPress,
-                highRateSensors ? "true" : "false");
+                "device_config put sensors high_sampling_rate_sensors_enabled " + (highRateSensors ? "true" : "false") + " 2>/dev/null;";
         execShizukuCommand(cmd);
         return dspJson;
     }
@@ -1101,59 +1098,47 @@ public class TeleportEngine {
     }
 
     private static String buildSharpLinearInputShellCmd(int presetIdNum) {
-        final String strat = "int1";
-        final String profTag;
-        final int lpMs, mpMs;
-        if (presetIdNum == 6 && hasFixsensLiveTuning) {
-            profTag = "custom_godmode"; lpMs = 100; mpMs = 80;
-        } else if (presetIdNum == 4) {
-            profTag = "rog_teleport"; lpMs = 100; mpMs = 80;
-        } else if (presetIdNum == 3) {
-            profTag = "ios_teleport"; lpMs = 150; mpMs = 110;
-        } else if (presetIdNum == 5) {
-            profTag = "adaptive_teleport"; lpMs = 100; mpMs = 80;
-        } else {
-            profTag = "razor_teleport"; lpMs = 100; mpMs = 80;
-        }
-        return "sp() { [ \"$(getprop \"$1\")\" = \"$2\" ] || setprop \"$1\" \"$2\" 2>/dev/null; }; "
-                + "dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
-                + "st() { settings put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
-                + "sp debug.so2.sens_profile \"\"; "
-                + "sp debug.velocitytracker.strategy " + strat + "; "
-                + "sp debug.velocitytracker.alt.strategy int1; "
-                + "sp debug.input.filter.type none; "
-                + "sp debug.inputconsumer.resample 0; "
-                + "sp debug.input.resampling.enabled 0; "
-                + "sp debug.input.coalesce_motion_events 0; "
-                + "sp debug.input.enable_motion_prediction 0; "
-                + "sp debug.input.motion_predictor.enabled 0; "
-                + "sp debug.input.smoothing 0; "
-                + "sp debug.velocitytracker.enable_prediction 0; "
-                + "sp debug.input.no_resampling 1; "
-                + "sp debug.input.no_resampling_consumer 1; "
-                + "sp debug.input.unbuffered_dispatch 1; "
-                + "sp debug.input.disable_smoothing 1; "
-                + "sp debug.oplus.touch.game_mode 1; "
-                + "sp debug.oplus.touch.report_rate 4; "
-                + "dc input_native_boot velocitytracker_strategy " + strat + "; "
-                + "dc input_native_boot resampling_enabled false; "
-                + "dc input_native_boot motion_predictor_enabled false; "
-                + "dc input_native_boot deep_press_enabled false; "
-                + "st system touch_sensitivity 1; "
-                + "st system pointer_speed 0; "
-                + "st secure tap_duration_threshold 0.0; st secure touch_blocking_period 0.0; "
-                + "st secure touch_slop 0; st global touch_slop 0; "
-                + "st secure long_press_timeout " + lpMs + "; st secure multi_press_timeout " + mpMs + "; "
+        // Anti-Ban: keep Android input/velocity/overlay props stock (zero debug.so2/debug.input/touch_slop markers)
+        return " "
+                + "setprop debug.velocitytracker.strategy '' 2>/dev/null; "
+                + "setprop debug.velocitytracker.alt.strategy '' 2>/dev/null; "
+                + "setprop debug.input.filter.type '' 2>/dev/null; "
+                + "setprop debug.inputconsumer.resample '' 2>/dev/null; "
+                + "setprop debug.input.resampling.enabled '' 2>/dev/null; "
+                + "setprop debug.input.coalesce_motion_events '' 2>/dev/null; "
+                + "setprop debug.input.enable_motion_prediction '' 2>/dev/null; "
+                + "setprop debug.input.motion_predictor.enabled '' 2>/dev/null; "
+                + "setprop debug.input.smoothing '' 2>/dev/null; "
+                + "setprop debug.velocitytracker.enable_prediction '' 2>/dev/null; "
+                + "setprop debug.input.no_resampling '' 2>/dev/null; "
+                + "setprop debug.input.no_resampling_consumer '' 2>/dev/null; "
+                + "setprop debug.input.unbuffered_dispatch '' 2>/dev/null; "
+                + "setprop debug.input.disable_smoothing '' 2>/dev/null; "
+                + "cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; "
+                + "cmd device_config delete input_native_boot resampling_enabled 2>/dev/null; "
+                + "cmd device_config delete input_native_boot motion_predictor_enabled 2>/dev/null; "
+                + "cmd device_config put input_native_boot deep_press_enabled false 2>/dev/null; "
+                + "settings put system touch_sensitivity 1 2>/dev/null; "
+                + "settings put system pointer_speed 0 2>/dev/null; "
+                + "settings delete secure tap_duration_threshold 2>/dev/null; "
+                + "settings delete secure touch_blocking_period 2>/dev/null; "
+                + "settings delete secure touch_slop 2>/dev/null; "
+                + "settings delete global touch_slop 2>/dev/null; "
+                + "settings delete secure long_press_timeout 2>/dev/null; "
+                + "settings delete secure multi_press_timeout 2>/dev/null; "
                 + "settings delete global block_untrusted_touches 2>/dev/null; "
-                + "sp debug.sf.disable_backpressure 0; "
-                + "sp debug.sf.enable_gl_backpressure 1; "
-                + "sp debug.sf.latch_unsignaled 0;";
+                + "settings delete secure block_untrusted_touches 2>/dev/null; "
+                + "settings delete system block_untrusted_touches 2>/dev/null; "
+                + "settings delete global maximum_obscuring_opacity_for_touch 2>/dev/null; "
+                + "setprop debug.sf.disable_backpressure 0 2>/dev/null; "
+                + "setprop debug.sf.enable_gl_backpressure 1 2>/dev/null; "
+                + "setprop debug.sf.latch_unsignaled 0 2>/dev/null;";
     }
 
     private static String buildSharpLinearResetShellCmd() {
         return "sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; "
                 + "dcd() { cmd device_config delete \"$1\" \"$2\" 2>/dev/null; }; "
-                + "sp debug.so2.sens_profile \"\"; sp debug.inputconsumer.resample 1; "
+                + " sp debug.inputconsumer.resample 1;; "
                 + "sp debug.input.no_resampling 0; sp debug.input.no_resampling_consumer 0; "
                 + "sp debug.input.resampling.enabled 1; sp debug.input.coalesce_motion_events 1; "
                 + "sp debug.input.unbuffered_dispatch 0; sp debug.input.disable_smoothing 0; "
@@ -1238,7 +1223,7 @@ public class TeleportEngine {
         if (enabled) {
             if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return;
             execShizukuCommand(
-                    StrVault.d(47190, new byte[]{30,-92,-109,-71,100,122,42,-40,-80,23,71,-71,4,72,-78,112,-51,-39,-59,-96,47,-71,-6,-124,-105,45,-22,-30,74,104,115,-68,-127,-121,66,-105,100,110,74,64,-12,76,-116,2,-80,17,-72}) +
+                    " " +
                     StrVault.d(50773, new byte[]{-2,83,57,8,103,-90,-105,6,-21,97,-78,-71,-72,-40,76,-12,-83,124,63,23,100,32,69,-121,-9,-127,-121,4,-100,-41,126,-61,-92,-55,-59,6,-74,101,43,35,23,-30,18,-41,-121}) +
                     "" +
                     "" +
@@ -1311,7 +1296,7 @@ public class TeleportEngine {
     public static void enableWideHitboxQuantization(boolean enable) {
         if (enable) {
             execShizukuCommand(
-                    StrVault.d(6433, new byte[]{-120,49,90,-102,99,-18,-118,-27,52,-126,-116,-105,98,109,-59,58,-112,72,3,-87,65,61,116,11,-23,-100,-45,-60,118,-51,14,28,-72,57,60,35,117,18,119,-94,70,33,94,-90,27,23,14}) +
+                    " " +
                     StrVault.d(10016, new byte[]{119,27,62,-83,63,-69,89,-71,5,-90,-73,91,46,-32,37,125,-59,-53,75,57,9,-97,-57,67,61,52,124,-87,117,-100,-20,-87,51,-62,-53,-70,-59,-62,98,115,-53,-87,-41,65,58,-124,71,-100,113,91,-108,-43,-20,-89,-87,61,100,11})
             );
         } else {
@@ -1870,7 +1855,7 @@ public class TeleportEngine {
                     StrVault.d(42486, new byte[]{57,-6,29,73,53,-39,-26,-105,-103,116,-24,-16,-85,-36,71,79,79,32,-118,-21,58,123,29,-117,119,50,29,109,-42,-2,-78,-74,11,4,-112,14,33,62,29,113,-104,10,-46,-9,23,-76,50,-111,-83,56,124,112,-71,-27,102,-58,-55,15}) +
                     StrVault.d(46069, new byte[]{124,-47,-71,76,104,-71,-61,-100,-43,-55,79,67,-78,59,-111,-124,-75,-45,71,-26,116,-88,-78,10,-80,93,-70,-92,-4,8,-36,-125,-43,-27,90,61,65,13,84,91,108,97,-128,-119,115,0,36,55,72,121,-85,-18,111,-19,-68,122,-42,104,-22,82,120,102,-30,-45,-96,-28,106,-30,19,-79,-17,-80,97,7,-78,-97,72,-87,53}) +
                     StrVault.d(49652, new byte[]{124,-40,-15,-103,35,103,111,-119,31,47,56,-29,82,-36,-9,-69,92,-32,96,10,-39,126,26,-69,-9,0,-68,35,76,83,-35,-25,13,-94,-4,-48,-32,13,102,71,-96,102,91,-97,22,21,-6,73,-123,13,61,53,-21,-110,-13,-42,-61,-6,95,39,-111,104,-46,-58}) +
-                    StrVault.d(53235, new byte[]{99,-58,103,-125,-93,48,101,-81,-85,-34,-81,28,100,112,124,114,-28,-80,-51,-57,110,56,112,2,113,-49,23,4,111,67,-53,88,109,47,-34,-19,-40,48,103,-108,74,24,4,-20,-9,-101,-4,82,-109});
+                    "";
             execShizukuCommand(cmd);
         } else {
             execShizukuCommand(

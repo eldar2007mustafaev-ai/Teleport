@@ -159,8 +159,6 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
             }
             let mut ai = InputAbsInfo::default();
             if unsafe { libc::ioctl(src_fd, (eviocgabs(code as u8)) as _, &mut ai) } >= 0 {
-                ai.fuzz = 0;
-                ai.flat = 0;
             } else {
                 match code {
                     ABS_MT_SLOT => {
@@ -271,8 +269,8 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
             let idx = code as usize;
             udev.absmin[idx] = ai.minimum;
             udev.absmax[idx] = ai.maximum;
-            udev.absfuzz[idx] = 0;
-            udev.absflat[idx] = 0;
+            udev.absfuzz[idx] = ai.fuzz;
+            udev.absflat[idx] = ai.flat;
         }
     }
 

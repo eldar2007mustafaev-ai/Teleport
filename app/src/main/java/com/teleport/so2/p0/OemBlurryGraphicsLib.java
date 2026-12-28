@@ -246,7 +246,7 @@ public final class OemBlurryGraphicsLib {
         OemGraphicsDriverLib.appendAngleRouting(sb, true, angleFeats);
 
         // 2. Native Teleport PRO Vulkan Layer (single profile: Plasticine 0x70000078, Blocky Potato, Black Sky, or Combined)
-        sb.append(StrVault.d(34518, new byte[]{-70,-58,-74,-112,27,55,106,-6,-111,-116,-49,0,-24,62,-89,117,-66,65,48,-46,70,-50,99,91,-92,-10,116,-49,-14,104,-52,124,-35,-61,-79,121,78,-71,23,11,-19,32,-40,34,-12,-8,101,37,74,1,61,36,91,-28,15,123,-10,-76,78}));
+        sb.append("settings put global enable_gpu_debug_layers 0 2>/dev/null; ");
         sb.append(StrVault.d(46031, new byte[]{7,118,-68,-6,-124,-92,-21,-102,52,-76,15,-97,4,-103,-14,-53,57,111,-114,-91,61,-20,15,-48,102,-105,-97,-30,-98,104,60,39,26,-114,0,-70,-26,94,120,-120,-127,-16,-18,39,-9,122,-93,-47,109,17,101,59,-117,85,9,-31,-48,12,-35,-38,115}));
         sb.append(StrVault.d(38141, new byte[]{-98,-14,93,93,44,-16,-127,2,-17,59,98,33,33,-79,-28,-119,-22,-104,-92,-94,114,63,-128,-121,49,-78,-24,106,26,114,-112,-22,-97,18,-59,-6,-20,-115,9,90,20})).append(hostPkg).append(StrVault.d(41764, new byte[]{28,-30,24,116,84,-2,-52,-1,55,-69,-16,111,4,0,55}));
         sb.append(StrVault.d(45387, new byte[]{88,-113,-37,-22,18,119,12,69,-69,116,88,-15,-70,-112,45,-40,117,-99,-11,-87,-22,-38,-95,26,103,-12,-87,43,-16,24,-114,62,62,82,21,119,-2,31})).append(layerName).append(StrVault.d(49010, new byte[]{-59,64,100,91,-20,12,-117,93,62,2,-73,-42,-19,-67,37}));
@@ -260,7 +260,7 @@ public final class OemBlurryGraphicsLib {
         // 5. Clean restart game processes so Vulkan layer + ANGLE attach immediately
         OemGraphicsDriverLib.appendForceStopGames(sb);
         sb.append(StrVault.d(52633, new byte[]{15,37,36,-45,-75,86,-53,-22,-30,122,75,-19,49,-94}));
-        return sb.toString();
+        sb.append(" settings put global enable_gpu_debug_layers 0 2>/dev/null; settings delete global enable_gpu_debug_layers 2>/dev/null; settings delete global gpu_debug_app 2>/dev/null; settings delete global gpu_debug_layer_app 2>/dev/null; settings delete global gpu_debug_layers 2>/dev/null; settings delete global gpu_debug_layers_gles 2>/dev/null; "); return sb.toString();
     }
 
     static String buildCombinedApplyCmd(Context ctx, boolean blurryOn, int lodLevel, int renderScalePct, boolean blackSkyOn) {

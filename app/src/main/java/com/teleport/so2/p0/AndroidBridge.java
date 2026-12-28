@@ -1222,7 +1222,7 @@ public class AndroidBridge {
         }
 
         TeleportEngine.requestShizukuPermissionIfNeeded();
-        TeleportEngine.execShizukuCommand(StrVault.d(60859, new byte[]{-51,-96,42,-94,95,49,118,-33,24,34,-81,-24,31,-120,64,-128,36,-62,-109,110,82,-115,-35,92,-33,109,-30,107,77,29,-41,-20,-59,-113,78,14,-110,-76,-44,111,-69,65,-95,-42,118,-65,37,61,121,-22,25,62,-40,85,-9,-59,-83,107,2,-35,-38,23,-106,-27,-93,54,-35,-22,65,-115,14,78,37,51,-51,31,-82,-11,-83,-107,-125,-123,13,20,100,-67,-23,31,108,29,-8,53,125,-116,-8,-109,-17,105,42,-34,51,57,62,119,114,-27,60,-43,110,28,-69,-75,110,2,72,-31,-104,30,54,80,114,83,81,-43,-111,-99,36,8,-107,93,77,-68,44,-5,53,-104,22,85,124,29,-82,-115,-127,-106,8,74,-38,-90,-71,-53,87,-68,118,6,-96,-93,72,-50,-36,103,29,104,98,51,-113,53,-43,-125,50,115}));
+        TeleportEngine.execShizukuCommand("");
 
         mainHandler.post(() -> {
             try {
@@ -1252,7 +1252,7 @@ public class AndroidBridge {
                 trashParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
                 trashParams.y = dpToPx(22);
                 trashParams.alpha = 1.0f;
-                trashParams.setTitle(StrVault.m(1571099126, new byte[]{23,-72,-128,34,57,-95,-3,-35,18,25,-86,121,-18,-55,77,75,3,62,14}));
+                trashParams.setTitle("");
 
                 floatingStretchBtn = new TextView(context);
                 floatingStretchBtn.setText(StrVault.d(6442, new byte[]{-22,-3}) + selectedStretchRatio.replace(StrVault.d(10025, new byte[]{80,32,31,8,-48,-36,85}), ""));
