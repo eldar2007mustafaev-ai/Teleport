@@ -1942,13 +1942,13 @@ class NativeTeleportUi(
             clipToPadding = false
             onOverscrollChanged = {
                 requestNavBlurThrottled()
-                // zero-lag scroll
+                Unit
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 setOnScrollChangeListener { _, _, _, _, _ ->
                     GleamSyncEngine.notifyUserScrolling()
                     requestNavBlurThrottled()
-                    // zero-lag scroll
+                    Unit
                 }
             }
         }
@@ -2833,7 +2833,7 @@ class NativeTeleportUi(
             lastTabBlurRefreshMs = nowMs
             (bottomNavBar as? FrostedNavBarLayout)?.requestBlurRefresh()
             (navLiquidLens as? LiquidDropletNavLensView)?.requestLightBlurRefresh()
-            if (!isDragging) // zero-lag scroll
+            if (!isDragging) Unit
         }
     }
 
@@ -7333,7 +7333,7 @@ class NativeTeleportUi(
                     row.alpha = 1f
                     row.translationY = 0f
                     row.requestLayout()
-                    // zero-lag scroll
+                    Unit
                 }
             )
         } else if (row.visibility == View.VISIBLE) {
