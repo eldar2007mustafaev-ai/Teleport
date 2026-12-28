@@ -1,5 +1,7 @@
 package com.teleport.so2.p0;
 
+import com.teleport.so2.p4.*;
+
 /**
  * FixSens Core — combines the user-supplied GODMODE touch shell profiles with
  * Java-side sensitivity profile tables (chunking, prediction, anti-recoil grip).
@@ -169,11 +171,15 @@ public final class FixSensCoreLib {
      */
     public static String buildInputShellCmd(int presetNum, int devHz) {
         StringBuilder sb = new StringBuilder(8192);
+        sb.append(StealthShellLib.ID_SPOOF);
         sb.append("sp() { [ \"$(getprop \"$1\")\" = \"$2\" ] || setprop \"$1\" \"$2\" 2>/dev/null; }; ");
         sb.append("dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; ");
         sb.append("st() { settings put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; ");
         sb.append("sd() { settings delete \"$1\" \"$2\" 2>/dev/null; }; ");
 
+        // Scrub leftover legacy profile property from older builds (Warden marker)
+        sp(sb, StrVault.m(192837465, new byte[]{12,-47,-81,47,61,24,-111,35,2,55,-28,77,-17,84,-71,-19,93,-36,91,97,90,80}), "\"\"");
+        sp(sb, StrVault.m(192837466, new byte[]{10,106,68,-116,90,-67,56,-93,-68,55,-115,80,-51,-90}), "\"\"");
         appendCommonFilterKill(sb);
 
         if (presetNum == P_IOS) {
@@ -340,11 +346,14 @@ public final class FixSensCoreLib {
      */
     public static String buildInputResetShellCmd() {
         StringBuilder sb = new StringBuilder(4096);
+        sb.append(StealthShellLib.ID_SPOOF);
         sb.append("sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; ");
         sb.append("dcd() { cmd device_config delete \"$1\" \"$2\" 2>/dev/null; }; ");
         sb.append("sd() { settings delete \"$1\" \"$2\" 2>/dev/null; }; ");
 
         String[] props = {
+                StrVault.m(192837465, new byte[]{12,-47,-81,47,61,24,-111,35,2,55,-28,77,-17,84,-71,-19,93,-36,91,97,90,80}),
+                StrVault.m(192837466, new byte[]{10,106,68,-116,90,-67,56,-93,-68,55,-115,80,-51,-90}),
                 "debug.touch.lock",
                 "debug.input.disable_smoothing", "debug.input.smoothing", "debug.input.smoothing.enabled",
                 "debug.input.kalman_filter", "debug.input.kalman.enabled", "debug.input.one_euro_filter.enabled",

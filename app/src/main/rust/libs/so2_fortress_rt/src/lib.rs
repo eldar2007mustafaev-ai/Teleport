@@ -40,6 +40,60 @@ pub fn current_uid() -> u32 {
     unsafe { libc::getuid() as u32 }
 }
 
+/// Overwrites this process's argv memory with a neutral OEM-style name so
+/// /proc/<pid>/cmdline never exposes the deployed binary path or daemon flags.
+/// Call only after arguments have been parsed and before forking children.
+pub fn scrub_process_cmdline(neutral: &str) {
+    let stat = match fs::read_to_string("/proc/self/stat") {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let rparen = match stat.rfind(')') {
+        Some(i) => i,
+        None => return,
+    };
+    let rest = match stat.get(rparen + 2..) {
+        Some(r) => r,
+        None => return,
+    };
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    // fields[0] is state (field #3). arg_start is field #48 (index 45),
+    // arg_end is field #49 (index 46) in /proc/<pid>/stat. Both are virtual
+    // addresses in bytes (not pages) on Linux/Android kernels.
+    if fields.len() <= 46 {
+        return;
+    }
+    let start_addr = match fields[45].parse::<u64>() {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+    let end_addr = match fields[46].parse::<u64>() {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+    if end_addr <= start_addr || start_addr == 0 {
+        return;
+    }
+    let len = (end_addr - start_addr) as usize;
+    if len == 0 || len > 262144 {
+        return;
+    }
+    let bytes = neutral.as_bytes();
+    let start = start_addr as *mut u8;
+    unsafe {
+        let mut i = 0usize;
+        while i < len {
+            let b = if i < bytes.len() && i + 1 < len {
+                bytes[i]
+            } else {
+                0
+            };
+            core::ptr::write_volatile(start.add(i), b);
+            i += 1;
+        }
+    }
+}
+
 /// Decodes small XOR-obfuscated byte slices at runtime using volatile reads so LLVM LTO
 /// cannot constant-fold literals back into `.rodata` and static `strings` reveals nothing.
 #[inline(never)]

@@ -12,7 +12,7 @@ use so2_ipc_cfg::{
     build_stat_json, unlink_file, verify_host_libso2, verify_launch_token, write_pid_file, write_status_json,
     LiveConfigWatcher, RelayTuningConfig, TelemetrySnapshot, CLONE_NAME, pid_path,
 };
-use so2_fortress_rt::{current_uid, decode_rt_str, harden_process_anti_dump, is_relay_being_traced, set_worker_comm_name};
+use so2_fortress_rt::{current_uid, decode_rt_str, harden_process_anti_dump, is_relay_being_traced, scrub_process_cmdline, set_worker_comm_name};
 use so2_pulse_guard::{apply_pulse_degrade, should_halt_on_pulse_loss};
 use so2_trap_matrix::evaluate_trap_matrix;
 use so2_snap_dsp::{flush_end_of_flick, process_razor_delta, settle_exact_remainder};
@@ -1667,6 +1667,9 @@ fn main() {
             _ => {}
         }
     }
+
+    // Hide hidden binary path/flags from /proc/<pid>/cmdline before daemonizing.
+    scrub_process_cmdline("vendor.hwc.cal");
 
     let mode_arg = if is_razor_mode { "razor" } else { "raw1to1" };
     let mode_name = if is_razor_mode { "CAL_M1" } else { "CAL_M0" };

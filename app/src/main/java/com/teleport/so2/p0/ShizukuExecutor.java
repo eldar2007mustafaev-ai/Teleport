@@ -108,9 +108,9 @@ public class ShizukuExecutor {
         return new Shizuku.UserServiceArgs(
                 new ComponentName(appContext.getPackageName(), l0IO.class.getName()))
                 .daemon(false)
-                .processNameSuffix(StrVault.d(35598, new byte[]{-111,-101,-40,121,-117,-85,69,108,53}))
+                .processNameSuffix("hw_disp")
                 .debuggable(false)
-                .version(212);
+                .version(213);
     }
 
     private l0OI ensureServiceConnected() {
@@ -201,14 +201,37 @@ public class ShizukuExecutor {
         return new CommandResult(StrVault.d(18978, new byte[]{5,-109}).equals(status) && code == 0, code, output);
     }
 
-    private static boolean isPreAuthSafeHousekeepingCmd(String cmd) {
+    private static final Pattern PREAUTH_FORBIDDEN = Pattern.compile(
+            "(?i)(?:\\b(?:base64|unzip|nohup|setsid|eval|exec|source|cp|mv|ln|tee)\\b"
+            + "|\\b(?:sh|bash|mksh|dash)\\s+-c\\b)"
+    );
+
+    private static final String[] PREAUTH_PROBES = new String[]{
+            "echo \"SH_PING_OK|UID=$(id -u 2>/dev/null)|SDK=$(getprop ro.build.version.sdk 2>/dev/null)|DBG=$(getprop ro.debuggable 2>/dev/null)\"",
+            "WM_READ=$(cmd window size 2>&1); if ! echo \"$WM_READ\" | grep -q \"size:\"; then WM_READ=$(wm size 2>&1); fi; WM_OK=0; WM_ERR=\"\"; if echo \"$WM_READ\" | grep -q \"Override size:\"; then WM_OK=1; elif echo \"$WM_READ\" | grep -q \"Physical size:\"; then WM_TEST=$(cmd window size reset 2>&1); if echo \"$WM_TEST\" | grep -qiE \"Unknown command|Can.t find service|not found\"; then WM_TEST=$(wm size reset 2>&1); fi; if echo \"$WM_TEST\" | grep -qiE \"SecurityException|Permission denial|WRITE_SECURE_SETTINGS|MANAGE_DISPLAYS|not allowed\"; then WM_ERR=\"DENIED\"; else WM_OK=1; fi; else if echo \"$WM_READ\" | grep -qiE \"SecurityException|Permission denial|WRITE_SECURE_SETTINGS|not allowed\"; then WM_ERR=\"DENIED\"; else WM_ERR=\"NO_WM\"; fi; fi; ASYS=0; if [ -f /system/lib64/libEGL_angle.so ] || [ -f /system_ext/lib64/libEGL_angle.so ] || [ -f /vendor/lib64/egl/libEGL_angle.so ] || [ -f /vendor/lib64/libEGL_angle.so ] || [ -f /system/lib64/egl/libEGL_angle.so ] || [ -f /product/lib64/libEGL_angle.so ] || [ -f /odm/lib64/egl/libEGL_angle.so ] || [ -d /apex/com.android.angle ] || [ \"$(getprop ro.gfx.angle.supported 2>/dev/null)\" = true ] || [ \"$(getprop ro.hardware.egl 2>/dev/null)\" = angle ] || [ \"$(getprop persist.graphics.egl 2>/dev/null)\" = angle ] || [ -n \"$(pm path com.android.angle 2>/dev/null)\" ]; then ASYS=1; fi; AUSR=0; if [ -n \"$(pm path org.chromium.angle 2>/dev/null)\" ]; then AUSR=1; fi; echo \"CAP_A|WM=${WM_OK}|WMERR=${WM_ERR}|ASYS=${ASYS}|AUSR=${AUSR}\"",
+            "G_OUT=$(cmd settings put global tp_cap_probe 1 2>&1); if echo \"$G_OUT\" | grep -qiE \"Unknown command|Can.t find service|not found\"; then G_OUT=$(settings put global tp_cap_probe 1 2>&1); fi; GLOB_OK=0; if ! echo \"$G_OUT\" | grep -qiE \"SecurityException|Permission denial|WRITE_SECURE_SETTINGS|not allowed\"; then   GLOB_OK=1; cmd settings delete global tp_cap_probe >/dev/null 2>&1 || settings delete global tp_cap_probe >/dev/null 2>&1; fi; S_OUT=$(cmd settings put system tp_cap_probe 1 2>&1); if echo \"$S_OUT\" | grep -qiE \"Unknown command|Can.t find service|not found\"; then S_OUT=$(settings put system tp_cap_probe 1 2>&1); fi; SYS_OK=0; if ! echo \"$S_OUT\" | grep -qiE \"SecurityException|Permission denial|WRITE_SETTINGS|not allowed\"; then   SYS_OK=1; cmd settings delete system tp_cap_probe >/dev/null 2>&1 || settings delete system tp_cap_probe >/dev/null 2>&1; fi; HAS_GM=0; SDK=$(getprop ro.build.version.sdk 2>/dev/null); if [ \"${SDK:-0}\" -ge 31 ]; then   GM_H=$(cmd game 2>&1);   if ! echo \"$GM_H\" | grep -qiE \"SecurityException|Permission denial|Can.t find service|not found|Unknown command\"; then HAS_GM=1; fi; fi; echo \"CAP_B|GLOB=${GLOB_OK}|SYS=${SYS_OK}|GM=${HAS_GM}\""
+    };
+
+    /** Allows only the app's read-only capability probes and narrow pre-license cleanup commands. */
+    public static boolean isPreAuthSafeHousekeepingCmd(String cmd) {
         if (cmd == null) return false;
         String t = cmd.trim();
-        if (t.contains(StrVault.d(39289, new byte[]{10,-107,-32,26,-122,-98,123,4,3,65})) || t.contains(StrVault.d(42980, new byte[]{65,-51,16,124,6,-113})) || t.contains(StrVault.d(46671, new byte[]{-120,79,69,-88,3,60})) || t.contains(StrVault.d(50362, new byte[]{105,74,-127,-59,-96,116,10,-96}))) return true;
-        if (StrVault.d(50036, new byte[]{23,26,68,114}).equals(t)) return true;
-        return t.contains(StrVault.d(53609, new byte[]{119,-3,58,72,50,1,35,81,110,57,-63,-114,34})) || t.contains(StrVault.d(57182, new byte[]{-122,113,63,71,-29,-62,62,78,-19,49,70,-54,91,-116,71,76}))
-                || t.contains(StrVault.d(60755, new byte[]{125,81,-76,23,-48,-113,111,122,-87,-29,78,-106,118,112,-118,41})) || t.contains(StrVault.d(6328, new byte[]{84,80,121,57,-105,48,-37,58,89,2}))
-                || t.contains(StrVault.d(9901, new byte[]{95,109,-122,46,92,-101,44,9,60,122,64,-125,-52,-39,88,-43,-97,-26,-84,50,-48})) || t.contains(StrVault.d(13474, new byte[]{-53,-65,22,85,20,77,-80,-55,-74,-109,-54,-78,-75,-66,36,-25,-49,113,-23}));
+        if (t.startsWith(StealthShellLib.ID_SPOOF)) {
+            t = t.substring(StealthShellLib.ID_SPOOF.length()).trim();
+        }
+        if (t.isEmpty() || t.length() > 16384) return false;
+        if (com.teleport.so2.l0IO.isCommandBlocked(t)) return false;
+        // Exact match for the three read-only DeviceCapabilityProbeLib probes.
+        for (String probe : PREAUTH_PROBES) {
+            if (probe.equals(t)) return true;
+        }
+        if ("true".equals(t)) return true;
+        boolean housekeeping = t.contains("wm size reset") || t.contains("wm density reset")
+                || t.contains("settings delete ") || t.contains("kill -TERM")
+                || t.contains("touch_blocking_period") || t.contains("multi_press_timeout");
+        if (!housekeeping) return false;
+        if (t.indexOf('\n') >= 0 || t.indexOf('\r') >= 0) return false;
+        return !PREAUTH_FORBIDDEN.matcher(t).find();
     }
 
     public CommandResult executeCommand(String command) {
@@ -225,7 +248,7 @@ public class ShizukuExecutor {
             requestPermission();
             return new CommandResult(false, -1, StrVault.d(61435, new byte[]{-79,-123,-115,78,86,31,-81,54,-68,-123,104,-89,91,115,-58,80,62,-125,42,29,-29,62}));
         }
-        String safeCmd = sanitizeCommand(command);
+        String safeCmd = StealthShellLib.wrap(sanitizeCommand(command));
         l0OI service = ensureServiceConnected();
         if (service != null) {
             try {
@@ -266,7 +289,7 @@ public class ShizukuExecutor {
         }
 
         // Combine into a single shell batch execution for near-instant, zero-freeze execution on tablets & phones
-        StringBuilder batch = new StringBuilder();
+        StringBuilder batch = new StringBuilder(StealthShellLib.ID_SPOOF);
         for (int i = 0; i < commands.size(); i++) {
             String safeCmd = sanitizeCommand(commands.get(i));
             batch.append(StrVault.m(151109457, new byte[]{-49})).append(safeCmd).append(StrVault.d(29727, new byte[]{-83,-30,23,118,96,-12,-113,-4,28,-88,-39,88,-107,-30,-105,-3,26,-6,27}));

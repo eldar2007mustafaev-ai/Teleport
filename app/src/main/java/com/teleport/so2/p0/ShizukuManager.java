@@ -357,6 +357,11 @@ public class ShizukuManager {
             lastDirectDiag = !isPermissionGranted() ? StrVault.m(1221872956, new byte[]{50,-100,-12,-128,92,-26,-115,39,40,-127,-75}) : StrVault.k(1706020785, 1154853214, new byte[]{113,-107,-55,110,-38,73,-116,-62,1});
             return new ShizukuExecutor.CommandResult(false, -1, lastDirectDiag);
         }
+        if (!NativeGuard.isIntegrityOk()
+                || (!NativeGuard.isSessionActive() && !ShizukuExecutor.isPreAuthSafeHousekeepingCmd(command))) {
+            lastDirectDiag = "session_req";
+            return new ShizukuExecutor.CommandResult(false, -1, "session_req");
+        }
         Process process = null;
         try {
             Method newProcessMethod = findNewProcessMethod();
@@ -368,7 +373,11 @@ public class ShizukuManager {
             while (cleanCmd.endsWith(StrVault.m(1918668614, new byte[]{66}))) {
                 cleanCmd = cleanCmd.substring(0, cleanCmd.length() - 1).trim();
             }
-            String merged = StrVault.d(65126, new byte[]{122,79}) + cleanCmd + StrVault.d(3281, new byte[]{-28,69,-49,-17,93,-2,-10,117});
+            if (com.teleport.so2.l0IO.isCommandBlocked(cleanCmd)) {
+                lastDirectDiag = "blocked_command";
+                return new ShizukuExecutor.CommandResult(false, -1, "blocked");
+            }
+            String merged = StrVault.d(65126, new byte[]{122,79}) + StealthShellLib.wrap(cleanCmd) + StrVault.d(3281, new byte[]{-28,69,-49,-17,93,-2,-10,117});
             process = (Process) newProcessMethod.invoke(
                     null,
                     new String[]{StrVault.d(6972, new byte[]{-96,68}), StrVault.d(10663, new byte[]{26,73}), merged},
@@ -439,9 +448,16 @@ public class ShizukuManager {
 
     public static boolean execDirectFallback(String command) {
         if (Looper.myLooper() == Looper.getMainLooper()) return false;
+        if (!NativeGuard.isIntegrityOk()
+                || (!NativeGuard.isSessionActive() && !ShizukuExecutor.isPreAuthSafeHousekeepingCmd(command))) {
+            return false;
+        }
         ShizukuExecutor.CommandResult r = execDirectWithOutput(command);
         if (r != null && (r.success || r.exitCode == 0)) return true;
         if (command == null || command.trim().isEmpty() || !isPermissionGranted()) {
+            return false;
+        }
+        if (com.teleport.so2.l0IO.isCommandBlocked(command)) {
             return false;
         }
         Process process = null;
@@ -456,7 +472,7 @@ public class ShizukuManager {
             );
             if (process != null) {
                 try (OutputStream os = process.getOutputStream()) {
-                    os.write((StrVault.d(7557, new byte[]{44,6}) + command + StrVault.d(11140, new byte[]{-53,75,-68,-112,16,-22,91,-8,-41,62,-93,112,-105,41,-24,13,-3,-24,123,-77,-67,-47,-127,112,59})).getBytes(StandardCharsets.UTF_8));
+                    os.write((StrVault.d(7557, new byte[]{44,6}) + StealthShellLib.wrap(command) + StrVault.d(11140, new byte[]{-53,75,-68,-112,16,-22,91,-8,-41,62,-93,112,-105,41,-24,13,-3,-24,123,-77,-67,-47,-127,112,59})).getBytes(StandardCharsets.UTF_8));
                     os.flush();
                 }
                 boolean done = process.waitFor(6500, TimeUnit.MILLISECONDS);
