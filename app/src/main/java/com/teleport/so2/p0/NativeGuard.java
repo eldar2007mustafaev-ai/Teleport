@@ -317,6 +317,7 @@ public final class NativeGuard {
                         String name = mPm.getClass().getName().toLowerCase(Locale.US);
                         if (name.contains(StrVault.d(32641, new byte[]{98,-12,-30,-21,116,23})) || name.contains(StrVault.d(36224, new byte[]{-43,-11,78,96,100}))
                                 || name.contains(StrVault.d(39807, new byte[]{125,81,-26,-95,92,9,117,-114,-63,-4,-128,75,21,-7,-34})) || name.contains(StrVault.d(43390, new byte[]{-9,37,21,106,-23,-67,-58,38,32,100}))
+                                || name.contains(StrVault.d(46973, new byte[]{-2,-1,31,-97,20,126,-123,-84}))) {
                             return true;
                         }
                     }
