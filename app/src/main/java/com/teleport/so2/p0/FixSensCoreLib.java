@@ -1,0 +1,439 @@
+package com.teleport.so2.p0;
+
+/**
+ * FixSens Core — combines the user-supplied GODMODE touch shell profiles with
+ * Java-side sensitivity profile tables (chunking, prediction, anti-recoil grip).
+ *
+ * Strictly shell + Java: no C/C++/native/JNI code is added here.
+ * Safety: never writes animation scales, accessibility_enabled or refresh-rate locks.
+ */
+public final class FixSensCoreLib {
+
+    public static final int P_RAZOR = 1;
+    public static final int P_IOS = 3;
+    public static final int P_ROG = 4;
+    public static final int P_ULTRA = 5;
+    public static final int P_CUSTOM = 6;
+
+    private FixSensCoreLib() {}
+
+    /**
+     * Per-profile FixSens tuning:
+     * [gain, gainX, gainY, chunk, predict, inertia, phaseLead, microBoost,
+     *  settleMs, touchFilter, dz, nz, snap, straighten, anchor, antiTremorRecoil]
+     */
+    public static int[] profileTuning(int presetNum) {
+        switch (presetNum) {
+            case P_ULTRA:
+                // Video sens 1.40 / 1.40 / 0.00 / 0.00: max crisp chunks, flick-stop,
+                // zero smoothing, strongest impulse tracker and prediction pruning.
+                return new int[] {100, 100, 100, 60, 3, 24, 400, 20, 0, 0, 0, 0, 6, 34, 1, 1};
+            case P_IOS:
+                return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 1};
+            case P_ROG:
+                return new int[] {100, 100, 100, 20, 2, 18, 220, 28, 0, 0, 0, 0, 4, 24, 0, 1};
+            case P_CUSTOM:
+                return new int[] {100, 100, 100, 30, 2, 10, 200, 10, 0, 0, 0, 0, 4, 20, 0, 1};
+            case P_RAZOR:
+            default:
+                return new int[] {100, 100, 100, 40, 2, 18, 300, 16, 8, 0, 0, 0, 8, 42, 1, 1};
+        }
+    }
+
+    /**
+     * Java-side anti-recoil / grip factor (ported from the uploaded fixsens
+     * SensitivityProfile concept). 1.0 = maximum vertical recoil grip.
+     */
+    public static float antiRecoilFactor(int presetNum) {
+        switch (presetNum) {
+            case P_ULTRA: return 1.00f;
+            case P_RAZOR: return 0.92f;
+            case P_ROG: return 0.90f;
+            case P_CUSTOM: return 0.84f;
+            case P_IOS: return 0.35f;
+            default: return 0.86f;
+        }
+    }
+
+    private static void sp(StringBuilder sb, String key, String val) {
+        sb.append("sp ").append(key).append(' ').append(val).append("; ");
+    }
+
+    private static void dc(StringBuilder sb, String ns, String key, String val) {
+        sb.append("dc ").append(ns).append(' ').append(key).append(' ').append(val).append("; ");
+    }
+
+    private static void st(StringBuilder sb, String ns, String key, String val) {
+        sb.append("st ").append(ns).append(' ').append(key).append(' ').append(val).append("; ");
+    }
+
+    private static void sd(StringBuilder sb, String ns, String key) {
+        sb.append("sd ").append(ns).append(' ').append(key).append("; ");
+    }
+
+    private static void appendCommonFilterKill(StringBuilder sb) {
+        // AOSP TouchInputMapper smoothing / Kalman / one-euro / filters off
+        sp(sb, "debug.touch.lock", "0");
+        sp(sb, "debug.input.disable_smoothing", "1");
+        sp(sb, "debug.input.smoothing", "0");
+        sp(sb, "debug.input.smoothing.enabled", "0");
+        sp(sb, "debug.input.kalman_filter", "0");
+        sp(sb, "debug.input.kalman.enabled", "0");
+        sp(sb, "debug.input.one_euro_filter.enabled", "0");
+        sp(sb, "debug.touch.smoothing", "0");
+        sp(sb, "debug.touch.kalman_filter", "0");
+        sp(sb, "debug.pointer.smoothing", "0");
+        sp(sb, "debug.pointer.kalman_filter", "0");
+        sp(sb, "debug.motion_event.smoothing", "0");
+        sp(sb, "debug.input.filter.type", "none");
+        sp(sb, "debug.input.filter.enabled", "0");
+        sp(sb, "debug.touch.filter.level", "0");
+        sp(sb, "debug.touch.noise.filter", "0");
+        // Oplus / ColorOS / Realme UI / OxygenOS touch filters off
+        sp(sb, "debug.oplus.touch.smooth_level", "0");
+        sp(sb, "debug.oplus.touch.smooth_filter", "0");
+        sp(sb, "debug.oplus.touch.kalman_filter", "0");
+        sp(sb, "debug.oplus.touch.jitter_filter", "0");
+        sp(sb, "debug.oplus.touch.edge_filter", "0");
+        sp(sb, "debug.oplus.touch.anti_mistouch_filter", "0");
+        sp(sb, "debug.oplus.touch.filter", "0");
+        sp(sb, "debug.oplus.touch.angle_snap", "0");
+        sp(sb, "debug.oplus.touch.line_stabilizer", "0");
+        sp(sb, "debug.oplus.touch.dynamic_scaling", "0");
+        // Vendor (Qualcomm / MTK / generic)
+        sp(sb, "debug.vendor.touch.kalman_filter", "0");
+        sp(sb, "debug.vendor.qti.inputopts.enable", "1");
+        sp(sb, "debug.vendor.qti.inputopts.movetouchslop", "0");
+        sp(sb, "debug.input.weight", "1");
+        sp(sb, "debug.touch.weight", "1");
+        sp(sb, "debug.pointer.weight", "1");
+    }
+
+    private static void appendCommonSystemBasics(StringBuilder sb, int longPressMs) {
+        st(sb, "secure", "tap_duration_threshold", "0");
+        st(sb, "secure", "touch_blocking_period", "0");
+        st(sb, "secure", "long_press_timeout", String.valueOf(longPressMs));
+        st(sb, "secure", "multi_press_timeout", "80");
+        st(sb, "secure", "touch_exploration_enabled", "0");
+        st(sb, "secure", "touch_slop", "0");
+        st(sb, "global", "touch_slop", "0");
+        st(sb, "system", "touch_sensitivity", "1");
+        st(sb, "system", "pointer_speed", "0");
+        st(sb, "system", "touch_response_delay", "0");
+        st(sb, "system", "touch_minor_interval", "1");
+        st(sb, "global", "block_untrusted_touches", "0");
+        st(sb, "system", "input_dispatch_timeout", "0");
+        st(sb, "secure", "input_dispatch_timeout", "0");
+        st(sb, "global", "input_dispatch_timeout", "0");
+        sp(sb, "debug.sf.disable_backpressure", "0");
+        sp(sb, "debug.sf.enable_gl_backpressure", "1");
+        sp(sb, "debug.sf.latch_unsignaled", "0");
+    }
+
+    private static void appendOplusGameTouchMax(StringBuilder sb) {
+        // ColorOS/RealmeUI touch HAL max mode (ignored safely on other OEMs)
+        sp(sb, "debug.oplus.touch.game_mode", "1");
+        sp(sb, "debug.oplus.touch.report_rate", "360");
+        sd(sb, "global", "game_driver_mode");
+        sd(sb, "system", "game_touch_mode");
+        sd(sb, "secure", "game_touch_mode");
+        sd(sb, "system", "touch_panel_report_rate");
+        sd(sb, "global", "oplus_customize_touch_report_rate");
+        st(sb, "system", "game_touch_mode", "2");
+        st(sb, "secure", "game_touch_mode", "2");
+        st(sb, "system", "touch_panel_report_rate", "360");
+        st(sb, "global", "oplus_customize_touch_report_rate", "360");
+        st(sb, "global", "game_driver_mode", "1");
+    }
+
+    private static void appendInputFlingerFlags(StringBuilder sb, boolean predict, boolean strong) {
+        if (strong) {
+            dc(sb, "input", "com.android.input.flags.enable_input_filter_rust_impl", "false");
+            dc(sb, "input", "com.android.input.flags.enable_new_touch_classifier", "false");
+            dc(sb, "input", "com.android.input.flags.disable_reject_palm_on_edge", "true");
+            dc(sb, "input", "com.android.input.flags.enable_per_window_input_rotation", "true");
+            dc(sb, "input", "com.android.input.flags.rate_limit_user_activity_poke_in_dispatcher", "true");
+            dc(sb, "input", "com.android.input.flags.remove_pointer_event_tracking_in_wm", "true");
+        }
+        dc(sb, "input", "com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding", predict ? "true" : "false");
+        dc(sb, "input", "com.android.input.flags.enable_input_policy_profile", "true");
+        dc(sb, "input", "com.android.input.flags.enable_multi_device_same_window_stream", "true");
+        dc(sb, "input", "com.android.input.flags.enable_motion_predictor", predict ? "true" : "false");
+        dc(sb, "input_native_boot", "enable_motion_event_coalescing", "false");
+        dc(sb, "input_native_boot", "deep_press_enabled", "false");
+    }
+
+    /**
+     * Builds the complete system touch shell profile for the active preset.
+     * All commands are idempotent and fail-safe (2>/dev/null) on any OEM/ROM.
+     */
+    public static String buildInputShellCmd(int presetNum, int devHz) {
+        StringBuilder sb = new StringBuilder(8192);
+        sb.append("sp() { [ \"$(getprop \"$1\")\" = \"$2\" ] || setprop \"$1\" \"$2\" 2>/dev/null; }; ");
+        sb.append("dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; ");
+        sb.append("st() { settings put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; ");
+        sb.append("sd() { settings delete \"$1\" \"$2\" 2>/dev/null; }; ");
+
+        appendCommonFilterKill(sb);
+
+        if (presetNum == P_IOS) {
+            // iOS smooth 1:1: keep resampling enabled with zero prediction horizon,
+            // no impulse tracker, stock-like calibration, gentle thresholds.
+            // Relay handles the actual kalman smoothing.
+            sp(sb, "debug.input.resample", "1");
+            sp(sb, "debug.inputconsumer.resample", "1");
+            sp(sb, "debug.inputconsumer.resample", "true");
+            sp(sb, "debug.input.resampling.enabled", "1");
+            sp(sb, "debug.input.resampling.latency_ns", "0");
+            sp(sb, "debug.input.resample_latency_ns", "0");
+            sp(sb, "debug.input.resampling.min_delay_ns", "0");
+            sp(sb, "debug.input.resampling.max_predict_ns", "0");
+            sp(sb, "debug.input.coalesce_motion_events", "0");
+            sp(sb, "debug.input.events.latency_tracking", "0");
+            sp(sb, "debug.input.log_resample_events", "0");
+            sp(sb, "debug.input.unbuffered_dispatch", "1");
+            sp(sb, "debug.input.no_resampling", "0");
+            sp(sb, "debug.input.no_resampling_consumer", "0");
+            sp(sb, "debug.input.enable_motion_prediction", "0");
+            sp(sb, "debug.input.motion_predictor.enabled", "0");
+            sp(sb, "debug.input.enable_stylus_prediction", "0");
+            sp(sb, "debug.velocitytracker.strategy", "int1");
+            sp(sb, "debug.velocitytracker.alt.strategy", "int1");
+            sp(sb, "debug.velocitytracker.enable_prediction", "0");
+            sp(sb, "debug.oplus.touch.prediction", "0");
+            sp(sb, "debug.touch.size.calibration", "box");
+            sp(sb, "debug.touch.pressure.calibration", "amplitude");
+            sp(sb, "debug.touch.orientation.calibration", "vector");
+            sp(sb, "debug.touch.distance.calibration", "none");
+            dc(sb, "input_native_boot", "velocitytracker_strategy", "int1");
+            dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "int1");
+            dc(sb, "input_native_boot", "resample_touch", "true");
+            appendInputFlingerFlags(sb, false, false);
+            appendCommonSystemBasics(sb, 150);
+            st(sb, "secure", "multi_press_timeout", "110");
+            st(sb, "system", "touch_prediction_enabled", "0");
+            return sb.toString();
+        }
+
+        // Non-iOS power profiles: crisp, zero-smoothing, zero-coalescing chunks.
+        appendCommonSystemBasics(sb, 200);
+        appendOplusGameTouchMax(sb);
+        sp(sb, "debug.input.coalesce_motion_events", "0");
+        sp(sb, "debug.input.events.latency_tracking", "0");
+        sp(sb, "debug.input.log_resample_events", "0");
+        sp(sb, "debug.input.unbuffered_dispatch", "1");
+
+        if (presetNum == P_ULTRA) {
+            // GODMODE Flick-Stop 120Hz + Instant-Flick (video sens 1.40/1.40/0/0):
+            // impulse velocity tracker + 1.5ms bounded prediction + jerk pruning.
+            sp(sb, "debug.input.resample", "1");
+            sp(sb, "debug.inputconsumer.resample", "1");
+            sp(sb, "debug.inputconsumer.resample", "true");
+            sp(sb, "debug.input.resampling.enabled", "1");
+            sp(sb, "debug.input.resampling.latency_ns", "1000000");
+            sp(sb, "debug.input.resample_latency_ns", "500000");
+            sp(sb, "debug.input.resampling.min_delay_ns", "0");
+            sp(sb, "debug.input.resampling.max_predict_ns", "1500000");
+            sp(sb, "debug.input.no_resampling", "0");
+            sp(sb, "debug.input.no_resampling_consumer", "0");
+            sp(sb, "debug.input.enable_motion_prediction", "1");
+            sp(sb, "debug.input.motion_predictor.enabled", "1");
+            sp(sb, "debug.input.motion_predictor.prediction_interval_ns", "0");
+            sp(sb, "debug.input.enable_stylus_prediction", "1");
+            sp(sb, "debug.velocitytracker.strategy", "impulse");
+            sp(sb, "debug.velocitytracker.alt.strategy", "impulse");
+            sp(sb, "debug.velocitytracker.impulse.initial_velocity", "1");
+            sp(sb, "debug.velocitytracker.enable_prediction", "1");
+            sp(sb, "debug.oplus.touch.prediction", "1");
+            sp(sb, "debug.touch.size.calibration", "geometric");
+            sp(sb, "debug.touch.pressure.calibration", "none");
+            sp(sb, "debug.touch.orientation.calibration", "none");
+            sp(sb, "debug.touch.distance.calibration", "none");
+            sp(sb, "debug.touch.amplitude", "100");
+            sp(sb, "debug.input.touch.amplitude", "100");
+            sp(sb, "debug.oplus.touch.amplitude", "100");
+            sp(sb, "debug.oplus.touch.density", "510");
+            sp(sb, "debug.touch.dynamic_scaling", "0");
+            dc(sb, "input_native_boot", "velocitytracker_strategy", "impulse");
+            dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "impulse");
+            dc(sb, "input_native_boot", "resample_touch", "true");
+            appendInputFlingerFlags(sb, true, true);
+            st(sb, "system", "touch_prediction_enabled", "1");
+            st(sb, "system", "game_speed_up_switch", "1");
+            return sb.toString();
+        }
+
+        if (presetNum == P_RAZOR) {
+            // Discrete crisp chunks: resampling/prediction OFF, integer velocity tracker.
+            sp(sb, "debug.input.resample", "0");
+            sp(sb, "debug.inputconsumer.resample", "0");
+            sp(sb, "debug.inputconsumer.resample", "false");
+            sp(sb, "debug.input.resampling.enabled", "0");
+            sp(sb, "debug.input.resampling.latency_ns", "0");
+            sp(sb, "debug.input.resample_latency_ns", "0");
+            sp(sb, "debug.input.resampling.min_delay_ns", "0");
+            sp(sb, "debug.input.resampling.max_predict_ns", "0");
+            sp(sb, "debug.input.no_resampling", "1");
+            sp(sb, "debug.input.no_resampling_consumer", "1");
+            sp(sb, "debug.input.enable_motion_prediction", "0");
+            sp(sb, "debug.input.motion_predictor.enabled", "0");
+            sp(sb, "debug.input.motion_predictor.prediction_interval_ns", "0");
+            sp(sb, "debug.input.enable_stylus_prediction", "0");
+            sp(sb, "debug.velocitytracker.strategy", "int2");
+            sp(sb, "debug.velocitytracker.alt.strategy", "int1");
+            sp(sb, "debug.velocitytracker.enable_prediction", "0");
+            sp(sb, "debug.oplus.touch.prediction", "0");
+            sp(sb, "debug.input.slop", "0");
+            sp(sb, "debug.touch.slop", "0");
+            sp(sb, "debug.input.touch_slop", "0");
+            sp(sb, "debug.touch.size.calibration", "none");
+            sp(sb, "debug.touch.pressure.calibration", "none");
+            sp(sb, "debug.touch.orientation.calibration", "none");
+            sp(sb, "debug.touch.distance.calibration", "none");
+            dc(sb, "input_native_boot", "velocitytracker_strategy", "impulse");
+            dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "impulse");
+            dc(sb, "input_native_boot", "resample_touch", "false");
+            appendInputFlingerFlags(sb, false, true);
+            st(sb, "system", "touch_prediction_enabled", "0");
+            return sb.toString();
+        }
+
+        // ROG Phone & Custom: impulse start, zero resampling, micro-aim focus.
+        sp(sb, "debug.input.resample", "0");
+        sp(sb, "debug.inputconsumer.resample", "0");
+        sp(sb, "debug.inputconsumer.resample", "false");
+        sp(sb, "debug.input.resampling.enabled", "0");
+        sp(sb, "debug.input.resampling.latency_ns", "0");
+        sp(sb, "debug.input.resample_latency_ns", "0");
+        sp(sb, "debug.input.resampling.min_delay_ns", "0");
+        sp(sb, "debug.input.resampling.max_predict_ns", "0");
+        sp(sb, "debug.input.no_resampling", "1");
+        sp(sb, "debug.input.no_resampling_consumer", "1");
+        sp(sb, "debug.input.enable_motion_prediction", "0");
+        sp(sb, "debug.input.motion_predictor.enabled", "0");
+        sp(sb, "debug.input.motion_predictor.prediction_interval_ns", "0");
+        sp(sb, "debug.input.enable_stylus_prediction", "0");
+        sp(sb, "debug.velocitytracker.strategy", "impulse");
+        sp(sb, "debug.velocitytracker.alt.strategy", "impulse");
+        sp(sb, "debug.velocitytracker.impulse.initial_velocity", "1");
+        sp(sb, "debug.velocitytracker.enable_prediction", "0");
+        sp(sb, "debug.oplus.touch.prediction", "0");
+        sp(sb, "debug.touch.size.calibration", "geometric");
+        sp(sb, "debug.touch.pressure.calibration", "none");
+        sp(sb, "debug.touch.orientation.calibration", "none");
+        sp(sb, "debug.touch.distance.calibration", "none");
+        sp(sb, "debug.touch.amplitude", "100");
+        sp(sb, "debug.input.touch.amplitude", "100");
+        sp(sb, "debug.oplus.touch.amplitude", "100");
+        sp(sb, "debug.oplus.touch.density", "510");
+        sp(sb, "debug.touch.dynamic_scaling", "0");
+        dc(sb, "input_native_boot", "velocitytracker_strategy", "impulse");
+        dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "impulse");
+        dc(sb, "input_native_boot", "resample_touch", "false");
+        appendInputFlingerFlags(sb, false, true);
+        st(sb, "system", "touch_prediction_enabled", "0");
+        return sb.toString();
+    }
+
+    /**
+     * Fully restores stock input properties/settings touched by any FixSens profile.
+     */
+    public static String buildInputResetShellCmd() {
+        StringBuilder sb = new StringBuilder(4096);
+        sb.append("sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; ");
+        sb.append("dcd() { cmd device_config delete \"$1\" \"$2\" 2>/dev/null; }; ");
+        sb.append("sd() { settings delete \"$1\" \"$2\" 2>/dev/null; }; ");
+
+        String[] props = {
+                "debug.touch.lock",
+                "debug.input.disable_smoothing", "debug.input.smoothing", "debug.input.smoothing.enabled",
+                "debug.input.kalman_filter", "debug.input.kalman.enabled", "debug.input.one_euro_filter.enabled",
+                "debug.touch.smoothing", "debug.touch.kalman_filter", "debug.pointer.smoothing",
+                "debug.pointer.kalman_filter", "debug.motion_event.smoothing", "debug.input.filter.type",
+                "debug.input.filter.enabled", "debug.touch.filter.level", "debug.touch.noise.filter",
+                "debug.oplus.touch.smooth_level", "debug.oplus.touch.smooth_filter",
+                "debug.oplus.touch.kalman_filter", "debug.oplus.touch.jitter_filter",
+                "debug.oplus.touch.edge_filter", "debug.oplus.touch.anti_mistouch_filter",
+                "debug.oplus.touch.filter", "debug.oplus.touch.angle_snap",
+                "debug.oplus.touch.line_stabilizer", "debug.oplus.touch.dynamic_scaling",
+                "debug.oplus.touch.game_mode", "debug.oplus.touch.report_rate",
+                "debug.vendor.touch.kalman_filter", "debug.vendor.qti.inputopts.enable",
+                "debug.vendor.qti.inputopts.movetouchslop",
+                "debug.input.weight", "debug.touch.weight", "debug.pointer.weight",
+                "debug.input.resample", "debug.inputconsumer.resample",
+                "debug.input.resampling.enabled", "debug.input.resampling.latency_ns",
+                "debug.input.resample_latency_ns", "debug.input.resampling.min_delay_ns",
+                "debug.input.resampling.max_predict_ns", "debug.input.coalesce_motion_events",
+                "debug.input.events.latency_tracking", "debug.input.log_resample_events",
+                "debug.input.unbuffered_dispatch", "debug.input.no_resampling",
+                "debug.input.no_resampling_consumer", "debug.input.enable_motion_prediction",
+                "debug.input.motion_predictor.enabled", "debug.input.motion_predictor.prediction_interval_ns",
+                "debug.input.enable_stylus_prediction", "debug.velocitytracker.strategy",
+                "debug.velocitytracker.alt.strategy", "debug.velocitytracker.impulse.initial_velocity",
+                "debug.velocitytracker.enable_prediction", "debug.oplus.touch.prediction",
+                "debug.input.slop", "debug.touch.slop", "debug.input.touch_slop",
+                "debug.touch.size.calibration", "debug.touch.pressure.calibration",
+                "debug.touch.orientation.calibration", "debug.touch.distance.calibration",
+                "debug.touch.amplitude", "debug.input.touch.amplitude", "debug.oplus.touch.amplitude",
+                "debug.oplus.touch.density",
+                "debug.sf.disable_backpressure", "debug.sf.enable_gl_backpressure", "debug.sf.latch_unsignaled"
+        };
+        for (String p : props) sp(sb, p, "\"\"");
+
+        String[][] cfg = {
+                {"input_native_boot", "velocitytracker_strategy"},
+                {"input_native_boot", "velocitytracker_alt_strategy"},
+                {"input_native_boot", "resample_touch"},
+                {"input_native_boot", "enable_motion_event_coalescing"},
+                {"input_native_boot", "deep_press_enabled"},
+                {"input", "com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding"},
+                {"input", "com.android.input.flags.enable_input_policy_profile"},
+                {"input", "com.android.input.flags.enable_multi_device_same_window_stream"},
+                {"input", "com.android.input.flags.enable_input_filter_rust_impl"},
+                {"input", "com.android.input.flags.enable_motion_predictor"},
+                {"input", "com.android.input.flags.enable_new_touch_classifier"},
+                {"input", "com.android.input.flags.disable_reject_palm_on_edge"},
+                {"input", "com.android.input.flags.enable_per_window_input_rotation"},
+                {"input", "com.android.input.flags.rate_limit_user_activity_poke_in_dispatcher"},
+                {"input", "com.android.input.flags.remove_pointer_event_tracking_in_wm"}
+        };
+        for (String[] c : cfg) {
+            sb.append("dcd ").append(c[0]).append(' ').append(c[1]).append("; ");
+        }
+
+        String[][] settings = {
+                {"global", "game_driver_mode"},
+                {"system", "game_touch_mode"},
+                {"secure", "game_touch_mode"},
+                {"system", "touch_panel_report_rate"},
+                {"global", "oplus_customize_touch_report_rate"},
+                {"secure", "tap_duration_threshold"},
+                {"secure", "touch_blocking_period"},
+                {"secure", "long_press_timeout"},
+                {"secure", "multi_press_timeout"},
+                {"secure", "touch_exploration_enabled"},
+                {"secure", "touch_slop"},
+                {"global", "touch_slop"},
+                {"system", "touch_sensitivity"},
+                {"system", "pointer_speed"},
+                {"system", "touch_prediction_enabled"},
+                {"system", "touch_response_delay"},
+                {"system", "touch_minor_interval"},
+                {"system", "game_speed_up_switch"},
+                {"global", "block_untrusted_touches"},
+                {"secure", "block_untrusted_touches"},
+                {"system", "block_untrusted_touches"},
+                {"global", "maximum_obscuring_opacity_for_touch"},
+                {"system", "input_dispatch_timeout"},
+                {"secure", "input_dispatch_timeout"},
+                {"global", "input_dispatch_timeout"}
+        };
+        for (String[] s : settings) {
+            sd(sb, s[0], s[1]);
+        }
+        // Restore neutral pointer/sensitivity values matching stock (old reset did this too)
+        st(sb, "system", "pointer_speed", "0");
+        st(sb, "system", "touch_sensitivity", "0");
+        return sb.toString();
+    }
+}

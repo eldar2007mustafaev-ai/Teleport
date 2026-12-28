@@ -923,16 +923,16 @@ public class TeleportEngine {
         final int devHz = getMaxSupportedFpsTier();
         int presetIdNum = 1;
         float gain = 1.00f, gainX = 1.00f, gainY = 1.00f;
-        float predictFrames = 2.0f, chunkPx = 38.0f, inertiaComp = 0.16f;
-        int linearMode = 1, anchorLock = 0;
+        float predictFrames = 2.0f, chunkPx = 40.0f, inertiaComp = 0.16f;
+        int linearMode = 1, anchorLock = 1;
         float dz = 0.00f, noiseZonePx = 0.00f, predictGain = 0.44f;
         int settleMs = 0; float settleDamp = 0.00f;
         float snapDeg = 8.0f, snapRPx = 1.35f, snapCapPx = 3.20f;
         float chunkSpdPxS = (devHz >= 140) ? 1450.0f : ((devHz >= 115) ? 1550.0f : 1680.0f);
         float straightenGain = 0.42f, kdecGain = 0.00f;
-        float tremorThPx = 0.00f; int tremorHoldMs = 0; float tremorDamp = 0.00f, microBoostGain = 0.14f;
+        float tremorThPx = 0.00f; int tremorHoldMs = 0; float tremorDamp = 0.00f, microBoostGain = 0.16f;
         float axisLock = 0.34f, axisCone = 0.28f;
-        int phaseLeadJerk = 1; float phaseGain = 2.80f;
+        int phaseLeadJerk = 1; float phaseGain = 3.00f;
         int reboundMs = 0; float reboundPx = 2.0f; int recoilGripFlag = 1;
         int chunkDiv = 68, maxHoldMs = 1, tapLockMs = 0; float tapLockPx = 0.0f;
         int gameAwareFlag = 1, adaptiveDzFlag = 0, axisRampFlag = 1;
@@ -940,14 +940,14 @@ public class TeleportEngine {
         float quantPx = 0.0f; int crispChunkMode = 1, virtualIdleLiftMs = 0, aimZoneMode = 1;
 
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
-            // 5 · УЛЬТРА (0% плавности, максимальные куски 56 + мощный выброс на флике)
+            // 5 · УЛЬТРА (видео-сенса 1.40/1.40/0/0: макс. куски 60 + флик-стоп + импульсный трекер)
             presetIdNum = 5;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 56.0f; phaseGain = 3.60f; phaseLeadJerk = 1;
+            chunkPx = 60.0f; phaseGain = 4.00f; phaseLeadJerk = 1;
             predictFrames = 3.0f; predictGain = 0.66f; inertiaComp = 0.24f;
             settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
             snapDeg = 6.0f; straightenGain = 0.34f; axisLock = 0.26f;
-            microBoostGain = 0.16f; anchorLock = 0; recoilGripFlag = 1;
+            microBoostGain = 0.20f; anchorLock = 1; recoilGripFlag = 1;
         } else if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) {
             // 6 · СВОЙ (чистая база под ручные ползунки, 0% плавности)
             presetIdNum = 6;
@@ -967,13 +967,13 @@ public class TeleportEngine {
             snapDeg = 0.0f; straightenGain = 0.00f; axisLock = 0.00f;
             microBoostGain = 0.00f; anchorLock = 0; recoilGripFlag = 1; crispChunkMode = 0;
         } else if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) {
-            // 4 · ROG PHONE (0% плавности, короткие быстрые куски 18 + микро-аим)
+            // 4 · ROG PHONE (0% плавности, короткие быстрые куски 20 + микро-аим)
             presetIdNum = 4;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 18.0f; phaseGain = 2.00f; phaseLeadJerk = 1;
+            chunkPx = 20.0f; phaseGain = 2.20f; phaseLeadJerk = 1;
             predictFrames = 2.0f; predictGain = 0.44f; inertiaComp = 0.18f;
             settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
-            snapDeg = 4.0f; straightenGain = 0.22f; axisLock = 0.18f;
+            snapDeg = 4.0f; straightenGain = 0.24f; axisLock = 0.18f;
             microBoostGain = 0.28f; anchorLock = 0; recoilGripFlag = 1;
         }
 
@@ -1015,6 +1015,14 @@ public class TeleportEngine {
             chunkPx = 0.0f;
             phaseGain = 0.0f;
         }
+
+        // Java-side FixSens anti-recoil grip (uploaded fixsens profile concept):
+        // strengthens micro-control on power profiles without touching 1:1 sens.
+        if (presetIdNum != 3 && recoilGripFlag != 0) {
+            float grip = FixSensCoreLib.antiRecoilFactor(presetIdNum);
+            microBoostGain = microBoostGain * (0.88f + 0.12f * grip);
+        }
+        microBoostGain = Math.max(0.0f, Math.min(0.60f, microBoostGain));
 
         gain = Math.max(0.50f, Math.min(2.50f, gain));
         gainX = Math.max(0.70f, Math.min(1.50f, gainX));
@@ -1120,75 +1128,11 @@ public class TeleportEngine {
     }
 
     private static String buildSharpLinearInputShellCmd(int presetIdNum) {
-        final String strat = "int1";
-        final String profTag;
-        final int lpMs, mpMs;
-        if (presetIdNum == 6 && hasFixsensLiveTuning) {
-            profTag = "custom_godmode"; lpMs = 100; mpMs = 80;
-        } else if (presetIdNum == 4) {
-            profTag = "rog_teleport"; lpMs = 100; mpMs = 80;
-        } else if (presetIdNum == 3) {
-            profTag = "ios_teleport"; lpMs = 150; mpMs = 110;
-        } else if (presetIdNum == 5) {
-            profTag = "adaptive_teleport"; lpMs = 100; mpMs = 80;
-        } else {
-            profTag = "razor_teleport"; lpMs = 100; mpMs = 80;
-        }
-        return "sp() { [ \"$(getprop \"$1\")\" = \"$2\" ] || setprop \"$1\" \"$2\" 2>/dev/null; }; "
-                + "dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
-                + "st() { settings put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
-                + "sp debug.so2.sens_profile \"\"; "
-                + "sp debug.velocitytracker.strategy " + strat + "; "
-                + "sp debug.velocitytracker.alt.strategy int1; "
-                + "sp debug.input.filter.type none; "
-                + "sp debug.inputconsumer.resample 0; "
-                + "sp debug.input.resampling.enabled 0; "
-                + "sp debug.input.coalesce_motion_events 0; "
-                + "sp debug.input.enable_motion_prediction 0; "
-                + "sp debug.input.motion_predictor.enabled 0; "
-                + "sp debug.input.smoothing 0; "
-                + "sp debug.velocitytracker.enable_prediction 0; "
-                + "sp debug.input.no_resampling 1; "
-                + "sp debug.input.no_resampling_consumer 1; "
-                + "sp debug.input.unbuffered_dispatch 1; "
-                + "sp debug.input.disable_smoothing 1; "
-                + "sp debug.oplus.touch.game_mode 1; "
-                + "sp debug.oplus.touch.report_rate 4; "
-                + "dc input_native_boot velocitytracker_strategy " + strat + "; "
-                + "dc input_native_boot resampling_enabled false; "
-                + "dc input_native_boot motion_predictor_enabled false; "
-                + "dc input_native_boot deep_press_enabled false; "
-                + "st system touch_sensitivity 1; "
-                + "st system pointer_speed 0; "
-                + "st secure tap_duration_threshold 0.0; st secure touch_blocking_period 0.0; "
-                + "st secure touch_slop 0; st global touch_slop 0; "
-                + "st secure long_press_timeout " + lpMs + "; st secure multi_press_timeout " + mpMs + "; "
-                + "st global block_untrusted_touches 0; "
-                + "sp debug.sf.disable_backpressure 0; "
-                + "sp debug.sf.enable_gl_backpressure 1; "
-                + "sp debug.sf.latch_unsignaled 0;";
+        return FixSensCoreLib.buildInputShellCmd(presetIdNum, getMaxSupportedFpsTier());
     }
 
     private static String buildSharpLinearResetShellCmd() {
-        return "sp() { setprop \"$1\" \"$2\" 2>/dev/null; }; "
-                + "dcd() { cmd device_config delete \"$1\" \"$2\" 2>/dev/null; }; "
-                + "sp debug.so2.sens_profile \"\"; sp debug.inputconsumer.resample 1; "
-                + "sp debug.input.no_resampling 0; sp debug.input.no_resampling_consumer 0; "
-                + "sp debug.input.resampling.enabled 1; sp debug.input.coalesce_motion_events 1; "
-                + "sp debug.input.unbuffered_dispatch 0; sp debug.input.disable_smoothing 0; "
-                + "sp debug.input.smoothing 1; sp debug.velocitytracker.strategy \"\"; "
-                + "sp debug.velocitytracker.alt.strategy \"\"; sp debug.velocitytracker.enable_prediction 1; "
-                + "sp debug.input.enable_motion_prediction 1; sp debug.input.enable_stylus_prediction 1; "
-                + "sp debug.input.motion_predictor.enabled 1; sp debug.oplus.touch.game_mode 0; "
-                + "sp debug.sf.disable_backpressure false; sp debug.sf.enable_gl_backpressure true; "
-                + "sp debug.sf.latch_unsignaled 0; "
-                + "dcd input_native_boot velocitytracker_strategy; dcd input_native_boot resampling_enabled; "
-                + "dcd input_native_boot motion_predictor_enabled; dcd input_native_boot deep_press_enabled; "
-                + "settings put system pointer_speed 0 2>/dev/null; settings put system touch_sensitivity 0 2>/dev/null; "
-                + "settings delete secure tap_duration_threshold 2>/dev/null; settings delete secure touch_blocking_period 2>/dev/null; "
-                + "settings delete secure touch_slop 2>/dev/null; settings delete global touch_slop 2>/dev/null; "
-                + "settings delete secure long_press_timeout 2>/dev/null; settings delete secure multi_press_timeout 2>/dev/null; "
-                + "settings delete global block_untrusted_touches 2>/dev/null;";
+        return FixSensCoreLib.buildInputResetShellCmd();
     }
 
     private static void commitParametersToNative() {
