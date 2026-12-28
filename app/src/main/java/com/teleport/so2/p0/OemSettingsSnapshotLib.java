@@ -80,9 +80,6 @@ final class OemSettingsSnapshotLib {
     static final String[][] CPU_KEYS = new String[][]{
             {StrVault.d(19962, new byte[]{19,-48,-13,-36,32,-99}), StrVault.d(23559, new byte[]{-92,-68,84,123,-74,28,125,-49,19})},
             {StrVault.d(27156, new byte[]{-108,-88,-45,98,-18,-27}), StrVault.d(30753, new byte[]{-115,-13,4,-13,83,98,-82,-86,74,-73,49,-12,-41,48,117,63,73,92,-112,108,59,98,-11,124,31,-28,80,-86,-13,27,-127,-60,-57,-20,-74})},
-            {StrVault.d(34350, new byte[]{-63,11,-67,-123,-79,114}), StrVault.d(37947, new byte[]{-50,-99,-3,-56,69,-115,-118,75,17,-111,-45,71,59,99,42,-53,-38,-99,-125,41,16,-34})},
-            {StrVault.d(41544, new byte[]{-1,115,82,-30,20,-86}), StrVault.d(45141, new byte[]{95,-118,-30,20,-73,55,-6,78,102,41,2,58,80,116,-50,-8,-53,-126,-89,-109,-80,-2,-92,-3,98,-12})},
-            {StrVault.d(48738, new byte[]{88,98,83,-83,-77,-1}), StrVault.d(52335, new byte[]{-3,27,60,114,-62,-99,12,-89,-93,30,-38,126,67,113,60,-84,-47,-45,80,-19,-51,83,12})},
             {StrVault.d(55932, new byte[]{96,106,-54,-32,100,-90}), StrVault.d(59529, new byte[]{105,111,-15,-49,0,50,51,-113,59,82,29,-96,-48,-15,17,56,-32,118,1,-96,-68,124,82,-107,37,102,90})},
             {StrVault.d(5126, new byte[]{-22,-7,108,53,50,-42}), StrVault.d(8723, new byte[]{102,8,117,51,-97,79,-118,-35,103,116,-93,11,-46,-2,98,47,-75,-12,-104,47,-115,6,-74,-34,-121,72,126})},
             {StrVault.d(12320, new byte[]{106,-24,46,-118,-114,113}), StrVault.d(15917, new byte[]{-55,-98,73,-60,90,-9,21,65,-27,-55})},
@@ -130,9 +127,6 @@ final class OemSettingsSnapshotLib {
             {StrVault.d(39304, new byte[]{111,-73,40,-8,48,1}), StrVault.d(42901, new byte[]{-83,68,71,-94,67,15,-85,62,-114,-76,20,82,127,-42,-108})},
             {StrVault.d(46498, new byte[]{-120,36,94,42,47,0}), StrVault.d(50095, new byte[]{-104,80,118,-34,-56,34,34,-29,-104,-9,26,86,27,-98,91,-96,82,11,-3,-60,94,25,-36,90})},
             {StrVault.d(53692, new byte[]{60,60,12,-56,92,103}), StrVault.d(57289, new byte[]{-43,121,91,106,121,-65,61,-110,-50,-114,29,98,-103,-58,-37,-126,-22,-99,-48,-71,-1,-121})},
-            {StrVault.d(60886, new byte[]{-53,116,-56,-67,96,86}), StrVault.d(6483, new byte[]{-107,-7,78,123,-122,-90,115,-48,47,94,-22,-69,87,-99,96,-49,-89,-125,-16,-16,-3,32})},
-            {StrVault.d(10080, new byte[]{-102,3,-12,-29,65,126}), StrVault.d(13677, new byte[]{98,45,11,-24,29,116,14,-78,-118,31,-75,-99,-110,118,51,-73,-4,-92,98,56,-7,73,114,79,-85,56})},
-            {StrVault.d(17274, new byte[]{19,2,50,98,24,115}), StrVault.d(20871, new byte[]{-63,-121,107,-58,-49,-107,-91,-66,54,-83,-2,-57,-81,100,-42,91,76,73,-48,-124,-72,-35,71})},
             {StrVault.d(24468, new byte[]{-91,122,123,-109,-49,-117}), StrVault.d(28065, new byte[]{1,-108,-114,-16,-90,103,-45,-24,-84,-123,38,-60,15,20,78,-21,62,54,2,-128,-93,103,-27,-73})},
             {StrVault.d(31662, new byte[]{-118,-23,-96,114,10,-28}), StrVault.d(35259, new byte[]{-114,96,89,-41,80,-101,-124,39,-21,-117,-104,4,-20,-108,-17,93,-38,-38,-43,-87})}
     };
@@ -177,6 +171,7 @@ final class OemSettingsSnapshotLib {
             List<String[]> missing = new ArrayList<>();
             for (String[] pair : pairs) {
                 if (pair == null || pair.length < 2) continue;
+                if ("window_animation_scale".equals(pair[1]) || "transition_animation_scale".equals(pair[1]) || "animator_duration_scale".equals(pair[1])) continue;
                 if (!sp.contains(prefKey(pair[0], pair[1]))) {
                     missing.add(pair);
                 }
@@ -231,10 +226,7 @@ final class OemSettingsSnapshotLib {
                 String pk = prefKey(pair[0], pair[1]);
                 if (!sp.contains(pk)) continue;
                 String orig = sp.getString(pk, NULL_SENTINEL);
-                if (("window_animation_scale".equals(pair[1]) || "transition_animation_scale".equals(pair[1]) || "animator_duration_scale".equals(pair[1]))
-                        && ("0".equals(orig) || "0.0".equals(orig) || "0.00".equals(orig))) {
-                    orig = "1.0";
-                }
+                if ("window_animation_scale".equals(pair[1]) || "transition_animation_scale".equals(pair[1]) || "animator_duration_scale".equals(pair[1])) continue;
                 if (orig == null || NULL_SENTINEL.equals(orig) || orig.isEmpty() || StrVault.d(16826, new byte[]{-59,-25,-64,-50}).equalsIgnoreCase(orig)) {
                     sb.append(StrVault.d(20423, new byte[]{66,36,80,60,78,111,48,-107,62,13,92,-2,114,-40,-91,114})).append(pair[0]).append(StrVault.m(595438549, new byte[]{23})).append(pair[1]).append(StrVault.d(24020, new byte[]{122,-80,-15,15,125,-70,26,121,119,-1,89,-98,31,-106}));
                 } else {

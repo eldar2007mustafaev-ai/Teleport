@@ -52,7 +52,6 @@ final class OemLightAutoOptLib {
             sb.append(StrVault.d(52309, new byte[]{4,-127,39,-58,-91,-68,69,84,-35,-33,-40,63,-26,-62,87,6,-99,-66,-120,-115,127,-76,48,9,4,21,95,4,-85,71,-89,-121,96,-101,-35,60,-99,116,-81,127,-75,-120,32,116,39,-33,-21,-120,-28,82,63,-25,41,17,79,39}));
             // Preserve gpu_debug_layer_app so Blurry Graphics PRO (VK_LAYER_TP_LOD) stays intact!
         }
-        sb.append("for k in window_animation_scale transition_animation_scale animator_duration_scale; do v=$(settings get global $k 2>/dev/null | tr -d '\\r\\n '); case \"$v\" in 0|0.0|0.00) settings put global $k 1.0 >/dev/null 2>&1;; esac; done;\n");
         return sb.toString();
     }
 }

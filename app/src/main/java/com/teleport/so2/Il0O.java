@@ -218,7 +218,7 @@ public class Il0O extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
-        com.teleport.so2.p1.UiverseSplashHost.attach(this, rootContainer, splash);
+        try { com.teleport.so2.p1.UiverseSplashHost.attach(this, rootContainer, splash); } catch (Throwable ignored) {}
         setContentView(rootContainer);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
             rootContainer.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -507,7 +507,7 @@ public class Il0O extends Activity {
             return;
         }
         applySafeOrientation();
-        FramePacerMonitor.attach(this);
+        try { FramePacerMonitor.attach(this); } catch (Throwable ignored) {}
         ServerPulseGuard.setForeground(true);
         if (nativeUi != null) {
             nativeUi.onResume();

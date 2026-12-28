@@ -269,16 +269,16 @@ public class TeleportEngine {
     public static synchronized String applyAspectRatioStretchSync(String ratio) {
         if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return "";
         if (!ShizukuManager.isPermissionGranted()) return "";
-        if (!DeviceCapabilityProbeLib.probe(appContext, false).wmSizeAvailable) return "";
+        if (!DeviceCapabilityProbeLib.probe(appContext, false).wmSizeAvailable
+                && !DeviceCapabilityProbeLib.probe(appContext, true).wmSizeAvailable) return "";
         final String cleanRatio = (ratio == null || ratio.trim().isEmpty()) ? lastSelectedRatio : ratio.trim().toUpperCase(Locale.US);
         lastSelectedRatio = cleanRatio;
         if (appContext != null) {
-            appContext.getSharedPreferences(StrVault.d(48983, new byte[]{82,-126,104,123,74,98,-12,42,-66,-36,-90,114,13,115}), Context.MODE_PRIVATE)
-                    .edit().putString(StrVault.d(52566, new byte[]{-95,16,-84,55,-66,0,-120,-41,123,-109,-23,-37,6,53,28,69,45}), cleanRatio).apply();
+            appContext.getSharedPreferences(StrVault.d(14911, new byte[]{-69,38,-81,34,39,-38,-121,54,56,-101,-78,126,-63,73}), Context.MODE_PRIVATE)
+                    .edit().putString("stretch_ratio_val", cleanRatio).apply();
         }
         try {
-            int physW;
-            int physH;
+            int physW, physH;
             int[] phys = queryPhysicalSizeViaShizuku();
             if (phys != null) {
                 physW = phys[0];
@@ -289,84 +289,76 @@ public class TeleportEngine {
                 physW = isNaturalLandscapeDevice ? natL : natS;
                 physH = isNaturalLandscapeDevice ? natS : natL;
             }
-
-            if (physW < 480 || physH < 480) {
-                return "";
-            }
+            if (physW < 480 || physH < 480) return "";
             boolean panelNaturalLandscape = physW > physH;
             int natS = Math.min(physW, physH);
             int natL = Math.max(physW, physH);
+            float nativeAspect = (float) natL / (float) natS;
             int tS = natS;
             int tL = natL;
-            boolean shrinkRatio = cleanRatio.startsWith(StrVault.x(57299, new byte[]{28,82,13}, new byte[]{94,-39,29,-40}));
 
-            if (shrinkRatio) {
+            if (cleanRatio.startsWith("SHRINK-")) {
                 int pct = 84;
-                try { pct = Math.max(50, Math.min(96, Integer.parseInt(cleanRatio.substring(StrVault.m(636371914, new byte[]{-84,-10,-32,112,-87,-74,-5}).length())))); } catch (Throwable ignored) {}
-                // True Standoff 2 Shrink ("Стяг" — exact opposite of Stretch):
-                // Keeps the long side native (`tL = natL`) and narrows ONLY the short side (`tS = natS * scale`),
-                // making the logical landscape aspect WIDER than the physical display (top/bottom bars on Step 1 ->
-                // horizontal compression from the left & right sides on Step 2)!
-                // Works identically on both portrait phones and landscape tablets via `panelNaturalLandscape`.
-                float scale = pct / 100.0f;
-                tS = Math.max(360, Math.round(natS * scale));
+                try { pct = Math.max(50, Math.min(96, Integer.parseInt(cleanRatio.substring(7)))); } catch (Throwable ignored) {}
+                tS = Math.max(480, Math.round(natS * (pct / 100.0f)));
                 tL = natL;
-            } else if (StrVault.k(641071053, 698675412, new byte[]{-19,81,84}).equals(cleanRatio)) {
-                tL = natS;
-            } else if (StrVault.m(477988122, new byte[]{121,-8,-120}).equals(cleanRatio) || StrVault.m(1682621361, new byte[]{-119,-110,-75,-122,111,114,31,10}).equals(cleanRatio)) {
-                tL = Math.round(natS * (5.0f / 3.0f));
-            } else if (StrVault.k(275198221, 958081658, new byte[]{59,47,-115}).equals(cleanRatio)) {
-                tL = Math.round(natS * 1.25f);
-            } else if (StrVault.m(725008983, new byte[]{-17,56,-6}).equals(cleanRatio)) {
-                tL = Math.round(natS * (4.0f / 3.0f));
-            } else if (StrVault.m(1241703140, new byte[]{30,-55,-97,96,-10}).equals(cleanRatio)) {
-                tL = Math.round(natS * 1.6f);
-            } else if (StrVault.k(673881864, 784615861, new byte[]{-25,120,41}).equals(cleanRatio)) {
-                tL = Math.round(natS * 1.5f);
-            } else if (StrVault.x(10411, new byte[]{-63,-55}, new byte[]{36,82}).equals(cleanRatio)) {
-                tL = Math.round(natS * (16.0f / 9.0f));
-            } else if (StrVault.m(319362688, new byte[]{-41,-30,-87,-44}).equals(cleanRatio)) {
-                tL = Math.round(natS * (21.0f / 9.0f));
             } else {
-                // Unknown profile: fail visibly instead of silently applying 4:3.
-                return "";
+                float targetAspect;
+                if ("1:1".equals(cleanRatio)) targetAspect = 1.0f;
+                else if ("5:4".equals(cleanRatio)) targetAspect = 1.25f;
+                else if ("4:3".equals(cleanRatio)) targetAspect = 4.0f / 3.0f;
+                else if ("3:2".equals(cleanRatio)) targetAspect = 1.5f;
+                else if ("16:10".equals(cleanRatio)) targetAspect = 1.6f;
+                else if ("5:3".equals(cleanRatio) || "PAD-WIDE".equals(cleanRatio)) targetAspect = 5.0f / 3.0f;
+                else if ("16:9".equals(cleanRatio)) targetAspect = 16.0f / 9.0f;
+                else if ("21:9".equals(cleanRatio)) targetAspect = 21.0f / 9.0f;
+                else return "";
+
+                // Always fit cleanly inside physical panel bounds so Android 12-16 WMS never rejects wide presets (21:9, 16:9, 5:3 on tablets)!
+                if (targetAspect <= nativeAspect) {
+                    tS = natS;
+                    tL = Math.round(natS * targetAspect);
+                } else {
+                    tL = natL;
+                    tS = Math.max(480, Math.round(natL / targetAspect));
+                }
             }
 
-            // Preserve the requested geometry on every panel size. Fixed 480x640
-            // minimums used to silently turn 16:9 and other ratios into different
-            // aspect ratios on compact displays.
-            boolean squareRatio = StrVault.k(420982305, 847563594, new byte[]{107,-84,-26}).equals(cleanRatio);
-            if (squareRatio) {
-                int side = Math.max(2, Math.min(natS, Math.min(tS, tL)));
-                if ((side & 1) == 1) side -= 1;
+            if ("1:1".equals(cleanRatio)) {
+                int side = Math.max(480, Math.min(natS, Math.min(tS, tL)));
+                side -= (side & 1);
                 tS = side;
                 tL = side;
+            } else {
+                tS = Math.max(480, tS - (tS & 1));
+                tL = Math.max(480, tL - (tL & 1));
             }
 
-            // WindowManager expects practical, positive dimensions. Round down to
-            // even values so the ratio error stays bounded and never grows a side.
-            tS = Math.max(2, tS - (tS & 1));
-            tL = Math.max(2, tL - (tL & 1));
-
-            // Do not clamp wide presets to the panel's native long side.
-            // A 21:9 virtual display on a 20:9 panel must be allowed to request
-            // a virtual long side larger than the physical panel; clamping here
-            // silently converted 21:9 back to the device's native aspect ratio.
-            // WindowManager validates whether the device/OEM accepts that override.
             int outW = panelNaturalLandscape ? tL : tS;
             int outH = panelNaturalLandscape ? tS : tL;
 
-            // v239: NEVER reset wm density during stretch/shrink (preserves user's custom Developer Options DPI!)
             if (appContext != null && OemBlurryGraphicsLib.isWmDownscaleActive(appContext)) {
                 restorePreDownscaleDensityIfSaved();
                 OemBlurryGraphicsLib.setWmDownscaleActive(appContext, false);
             }
             boolean applied = execWmSizeUniversal(outW, outH);
+            // OEM fallback: some Android 13-16 ROMs reject override < 52% of physical long side (e.g. 1:1 on 20:9 phone) -> scale proportionally!
+            if (!applied && tL < Math.round(natL * 0.52f)) {
+                float up = (natL * 0.54f) / (float) Math.max(1, tL);
+                int altS = Math.round(tS * up);
+                int altL = Math.round(tL * up);
+                altS -= (altS & 1);
+                altL -= (altL & 1);
+                int altW = panelNaturalLandscape ? altL : altS;
+                int altH = panelNaturalLandscape ? altS : altL;
+                if (execWmSizeUniversal(altW, altH)) {
+                    applied = true;
+                    outW = altW;
+                    outH = altH;
+                }
+            }
             DisplayStretchGuard.markStretchActive(appContext, applied);
             if (applied) OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
-            // Stretch changes the logical display size. Re-apply the current touch
-            // sensitivity profile whenever the relay is active, even if the cached
-            // engine flag briefly became stale during the display-mode transition.
             if (applied && (sEngineEnabled.get() || TouchRelayController.isRelayDaemonAlive())) {
                 final String liveBody = buildLiveRelayConfigBody();
                 relayExecutor.execute(() -> {
@@ -378,8 +370,8 @@ public class TeleportEngine {
                     }
                 });
             }
-            SafeDiagLogger.logAction(StrVault.m(959549879, new byte[]{2,107,-7,49,114,-45,-41}), StrVault.d(31918, new byte[]{-79,-56,92,20,20,56,-121,-102,-94,-74,-58,-3,-71,1}) + cleanRatio + StrVault.m(378211459, new byte[]{-53,46,107,-99,16,-41,-121,40,24}) + applied + (applied ? (StrVault.x(22929, new byte[]{89,98,100}, new byte[]{54,-82,35}) + outW + "x" + outH) : ""));
-            return applied ? (outW + StrVault.m(1746577059, new byte[]{76}) + outH) : "";
+            SafeDiagLogger.logAction("DISPLAY", "Stretch ratio=" + cleanRatio + " applied=" + applied + (applied ? (" " + outW + "x" + outH) : ""));
+            return applied ? (outW + "x" + outH) : "";
         } catch (Throwable ignored) {
             return "";
         }
@@ -1212,9 +1204,6 @@ public class TeleportEngine {
                     StrVault.d(21437, new byte[]{-45,-103,-111,119,118,-115,41,-75,-7,100,-42,-122,58,-73,89,-112,-59,16,40,22,-70,-115,105,-114,-49,1,-119,112,16,-108,-77,91,39,-117,-54,72,-68,-30,-52,85,-45,-84,21,-7,-112,18}) +
                     StrVault.d(25020, new byte[]{-52,16,-109,24,24,68,86,-71,-24,93,-63,0,-32,-109,73,27,-57,90,41,-22,-93,69,20,26,-116,-9,5,-63,56,109,-101,121,70,-52,-30,-88,-106,-95,-72,-23,23,-103,-21,127,90,-46,59}) +
                     StrVault.d(28603, new byte[]{99,-18,104,-24,-27,-73,60,-123,114,108,-99,-74,124,85,-49,1,63,72,-122,24,107,-30,-28,40,25,-12,84,-128,-83,26,-71,-53,20,57,-86,-42,51,76,-115,3,-37,-94,17,96,31,-34}) +
-                    StrVault.d(32186, new byte[]{112,-37,124,-102,109,-59,-113,-127,55,1,106,76,51,51,69,26,17,46,-40,5,-75,44,-90,27,-76,60,-28,-25,-113,50,-8,13,68,75,-49,-48,86,122,-61,-60,45,5,-34,-112,-1,-55,7,-28}) +
-                    StrVault.d(35769, new byte[]{117,32,116,-20,69,118,26,-38,64,-74,-17,70,93,-111,95,-118,-100,68,50,77,53,-106,-90,-13,-33,124,-84,108,73,86,-22,83,71,-26,-32,-5,86,-16,-127,106,-51,-7,3,-70,22,122,105,-102,-79,-103,-66,-23}) +
-                    StrVault.d(39352, new byte[]{-17,121,8,2,5,22,-95,91,-84,-66,-96,-120,84,-61,49,49,19,-58,-88,100,6,25,107,2,104,122,-89,-110,72,77,-27,-7,-41,52,-78,28,81,54,99,-52,26,101,-74,46,-62,-38,-110,125,76}) +
                     StrVault.d(42935, new byte[]{-55,-31,96,50,-13,-52,2,53,21,-125,29,-125,60,-74,-80,-76,-64,-76,-28,-55,-122,110,-76,-55,115,-114,68,5,78,102,18,-87,-42,116,5,119,-107,87,106,-42,90,-70,22,-23}) +
                     StrVault.d(46518, new byte[]{-113,-96,60,-55,81,70,113,116,-44,-26,-90,-103,-126,-85,43,82,11,42,-75,29,-102,85,-74,-45,39,15,-97,118,79,68,67,-72,-75,-69,98,95,-36,-58,-60,-79,-57,-32,-58,-77}) +
                     StrVault.d(50101, new byte[]{-30,-81,-60,37,11,-55,92,47,87,48,-73,35,-67,75,13,20,84,-99,-48,112,-26,111,81,109,7,-27,-18,-71,51,-106,69,97,-39,81,10,-5,-32,37,83,49,-51,24,34,-123,-96,-2,-19,-36,116,23,-19,-118})

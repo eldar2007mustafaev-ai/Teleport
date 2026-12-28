@@ -3524,6 +3524,27 @@ class NativeTeleportUi(
     // =========================================================================
     // TAB 0: #tabSens (ГЛАВНОЕ — ALL 5 ACCORDIONS 1:1 FROM index.html!)
     // =========================================================================
+    private fun launchStandoff2Game() {
+        val pkg = StrVault.d(53917, byteArrayOf(-59,13,-68,-25,-14,-53,-96,78,26,105,-72,-23,-110,-56,75,125,83,72,-21,4,98,-82))
+        try {
+            val launchIntent = activity.packageManager.getLaunchIntentForPackage(pkg)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                activity.startActivity(launchIntent)
+                showToast("▶ Запуск Standoff 2...")
+                return
+            }
+        } catch (_: Throwable) {}
+        if (com.teleport.so2.p0.TeleportEngine.isShizukuReady()) {
+            runBg {
+                com.teleport.so2.p0.TeleportEngine.execShizukuCommand(StrVault.d(57411, byteArrayOf(20,-23,100,58,120,-26,-87,-59,-1,56)) + pkg + StrVault.d(61103, byteArrayOf(-103,-44,-19,29,53,-117,4,-107,87,107,108,40,38,84,-94,4,-114,-44,-73,59,120,-77,70,107,12,77,-98,13,127,26,-120,42,-39,-12,125,72,5,2,58,11,-74,50,26,84,-76,-118,-60,22,-108,-71,94,-3,-73,-90)))
+            }
+            showToast("▶ Запуск Standoff 2 через Shizuku...")
+        } else {
+            showToast("Standoff 2 не найден на устройстве")
+        }
+    }
+
     private fun buildSensTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
@@ -3619,6 +3640,10 @@ class NativeTeleportUi(
         btnRow.addView(createSecondaryButton(StrVault.d(27124, byteArrayOf(-103,39,-64,-79,-19,-2,39,-121,55,-75,67,-54,-46,-8,-117,73,-85,39,111,122,102,-128,117,-43,-82,74,-81,41,-44,40,1,-125,-52))) { activateMaxRazorTeleport() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         hub.addView(btnRow)
+        val launchGameBtn = createSecondaryButton("▶ Запустить Standoff 2") { launchStandoff2Game() }
+        hub.addView(launchGameBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
 
         col.addView(registerMovableCard(StrVault.k(1195736105, 1160244838, byteArrayOf(62,-59,1,94,60,45,-116,-66,102,123,104,77,-109,64,27)), StrVault.m(2051985885, byteArrayOf(-15,-126,49,-82,1,22,-6,-28,85,16,94,63,20,-85,30,3,48,68,49,102,-124)), hub), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT

@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 final class OemDisplayStretchLib {
 
     private static final Pattern PHYS_WM_PAT = Pattern.compile(StrVault.d(41028, new byte[]{39,-88,5,34,27,-31,-24,-6,117,-51,-118,-56,-74,-68,-9,123,25,-93,13,14,123,59,-126,-124,33,-1,-49,80}));
-    private static final Pattern OVERRIDE_WM_PAT = Pattern.compile(StrVault.d(44635, new byte[]{-37,120,55,-43,71,-87,-22,92,-56,-53,-77,116,-115,-99,95,122,-99,-67,-16,102,-118,-59,122,-18,62,-102,-37,-70,105,20,49,22,-13,104,93,9,24,-25,49,73,-128}));
+    private static final Pattern OVERRIDE_WM_PAT = Pattern.compile("(?i)Override\s+size:\s*(\d+)x(\d+)");
     private static final Pattern DUMPSYS_INIT_PAT = Pattern.compile(StrVault.d(48242, new byte[]{30,89,8,-118,41,-49,-3,52,89,-2,-103,-33,-110,81,-113,-41}));
     private static final Pattern DISPLAY_ID_PAT = Pattern.compile(StrVault.d(51849, new byte[]{27,103,59,-128,-20,14,-28,40,56,-71,-97,-121,19,70,37,90,-46}));
 
@@ -46,16 +46,6 @@ final class OemDisplayStretchLib {
     }
 
     static int queryActiveDisplayId() {
-        try {
-            String out = ShizukuManager.execCommandOutput(StrVault.d(8475, new byte[]{17,69,4,29,15,-99,41,65,-9,-39,-77,46,-46,111,61,-65,-109,65,-45,65,-125,-112,-28,-73,82,19,76,-36,-98,-26,-96,-22,-76,125,-123,-116,75,111,81,-49,-30,98,-75,-51,29,33,18,-96,-128,124,111,-35,104,-2,-100,-35,-53,-114}));
-            if (out != null && !out.isEmpty()) {
-                Matcher m = DISPLAY_ID_PAT.matcher(out);
-                if (m.find()) {
-                    int id = Integer.parseInt(m.group(1));
-                    if (id >= 0 && id <= 8) return id;
-                }
-            }
-        } catch (Throwable ignored) {}
         return 0;
     }
 
@@ -105,12 +95,24 @@ final class OemDisplayStretchLib {
     private static boolean checkOutputHasOverride(String state, int targetW, int targetH) {
         if (state == null || state.isEmpty()) return false;
         Matcher matcher = OVERRIDE_WM_PAT.matcher(state);
+        boolean sawOverride = false;
         while (matcher.find()) {
+            sawOverride = true;
             try {
                 int w = Integer.parseInt(matcher.group(1));
                 int h = Integer.parseInt(matcher.group(2));
                 if (matchesTargetWithOemTolerance(w, h, targetW, targetH)) return true;
             } catch (Throwable ignored) {}
+        }
+        if (!sawOverride) {
+            Matcher pm = PHYS_WM_PAT.matcher(state);
+            if (pm.find()) {
+                try {
+                    int pw = Integer.parseInt(pm.group(1));
+                    int ph = Integer.parseInt(pm.group(2));
+                    if (matchesTargetWithOemTolerance(pw, ph, targetW, targetH)) return true;
+                } catch (Throwable ignored) {}
+            }
         }
         return false;
     }

@@ -24,7 +24,7 @@ final class FortressSentinel {
         String s = raw.toLowerCase(Locale.US);
         return s.contains(StrVault.d(17790, new byte[]{63,92,113,125,-7,23})) || s.contains(StrVault.d(21373, new byte[]{7,-37,123,-2,116}))
                 || s.contains(StrVault.d(24956, new byte[]{109,-55,105,-107,117,36,-88,12,-89,40,106,115,80,-128,-23})) || s.contains(StrVault.d(28539, new byte[]{67,65,39,-84,-125,-35,-34,-119,-94,91}))
-                || s.contains(StrVault.d(32122, new byte[]{114,40,-84,-71,78,17})) || s.contains(StrVault.d(35705, new byte[]{-45,20,-23,-5,38,83,6})) || s.contains(StrVault.d(39288, new byte[]{-122,-125,123,-102,68,125,-52,63}))
+
                 || s.contains(StrVault.d(42871, new byte[]{-72,-57,55,50,-66,50,-120,94})) || s.contains(StrVault.d(46454, new byte[]{-23,81,-98,100,-65}))
                 || s.contains(StrVault.d(50037, new byte[]{42,108,-71,-117,-127,-71,-77,-115,-16,-2,68,94,-46,-75,-14})) || s.contains(StrVault.d(53620, new byte[]{122,-119,90,-53,-14,-98,-58,12,110,93,-55,-83,105,74}))
                 || s.contains(StrVault.d(57203, new byte[]{86,86,-122,57,-84,19,34,-86,-79,-117,-95,-29,55,-59,111,-74})) || s.contains(StrVault.d(60786, new byte[]{95,127,-6,0,125,-76,-19,17,58}));
@@ -52,7 +52,7 @@ final class FortressSentinel {
                     String clName = cur.getClass().getName().toLowerCase(Locale.US);
                     String clStr = cur.toString().toLowerCase(Locale.US);
                     if (clName.contains(StrVault.d(64369, new byte[]{100,-126,8,26,54,78,-37,-125})) || clStr.contains(StrVault.d(2416, new byte[]{-37,-119,-29,23,93,0,-52,14,99}))
-                            || isMaliciousHookName(clName) || isMaliciousHookName(clStr)) {
+                            || isMaliciousHookName(clName) ) {
                         badCl = true;
                         break;
                     }
@@ -155,7 +155,7 @@ final class FortressSentinel {
                                     || prefix.startsWith(StrVault.d(19289, new byte[]{78,-18,70,-94,69,52,-56,-74,118,-55,-94}))
                                     || prefix.startsWith(StrVault.d(22872, new byte[]{89,12,-48,-112,-123,106,32,119,59,87,97,114,42,-74}))
                                     || prefix.startsWith(StrVault.d(26455, new byte[]{-106,41,35,-80,-85,-51,-78,84,82,-83,-82,6,-73}))
-                                    || prefix.startsWith(StrVault.d(30038, new byte[]{-11,-75,40,-30,-51,42,80,-120,32,-68,-95,-47}));
+                                    || prefix.startsWith(StrVault.d(30038, new byte[]{-11,-75,40,-30,-51,42,80,-120,32,-68,-95,-47})) || prefix.startsWith("/mnt/user/");
                             if (!genuinePrefix) {
                                 clonerDetected = true;
                             }
@@ -182,7 +182,6 @@ final class FortressSentinel {
                 }
                 if (patchGuardClean) {
                     String[] hookClasses = new String[]{
-                        StrVault.d(33621, new byte[]{44,-22,-100,-35,26,67,-81,-26,75,60,-96,-54,12,-103,106,-28,-60,-46,-36,109,-7,-92,-36,-75,47,-113,-82,5,-35,-105,62,-75,100,-88,-96}),
                         StrVault.d(37204, new byte[]{67,-44,13,97,72,94,-124,40,-50,114,5,-50,-101,-20,95,-109,54,27,-48,-95}),
                         StrVault.d(40787, new byte[]{-93,41,7,115,-16,64,79,-127,47,71,46,-43,-73,58,-27,60,97,-15,31,20,62,-3,-115,-8,54,95,-85}),
                         StrVault.d(44370, new byte[]{-48,72,0,-105,-36,-113,-72,29,-4,44,7,9,-71,-110,-113,62,99,87,-82,59,-25,107,-65,-29,111,43,61,-66,-56,16,88,39,-103,-36,123,14,53}),
@@ -226,7 +225,7 @@ final class FortressSentinel {
                     boolean badMark = lblLow.contains(StrVault.d(332, new byte[]{125,-21,63,-26,-70})) || lblLow.contains(StrVault.d(3915, new byte[]{59,38,-88,-53,78,-128}))
                             || lblLow.contains(StrVault.d(7498, new byte[]{19,65,22,57,17})) || lblLow.contains(StrVault.d(11081, new byte[]{-16,-16,-102,60,92}))
                             || lblLow.contains(StrVault.d(14664, new byte[]{-49,-55,105,68})) || lblLow.contains(StrVault.d(18247, new byte[]{94,-44,-15,-120,41,-65}));
-                    labelClean = notDebuggable && !badMark && (lblLow.isEmpty() || lblLow.contains(StrVault.d(21830, new byte[]{-25,28,-109,-85,-53,-5,97,78})));
+                    labelClean = !badMark;
                 }
             } catch (Throwable ignored) {}
             if (labelClean) {

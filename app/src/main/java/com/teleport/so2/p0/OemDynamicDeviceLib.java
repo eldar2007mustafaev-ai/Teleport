@@ -85,6 +85,8 @@ final class OemDynamicDeviceLib {
     }
 
     static boolean isRealmeNote50OrUnisoc() {
+        String _m = OemRefreshUnlockLib.getManufacturerLower();
+        if (_m.contains("nubia") || _m.contains("zte") || _m.contains("redmagic")) return false;
         String model = low(Build.MODEL);
         String dev = low(Build.DEVICE);
         String board = low(Build.BOARD);
