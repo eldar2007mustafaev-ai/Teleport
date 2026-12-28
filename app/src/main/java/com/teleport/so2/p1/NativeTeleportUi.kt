@@ -1808,6 +1808,18 @@ class NativeTeleportUi(
 
     private fun loadAssetFont(path: String, fallback: Typeface): Typeface {
         return try {
+            // iOS-like weighted family: Inter Regular + Bold so Typeface.BOLD picks a real weight.
+            if (android.os.Build.VERSION.SDK_INT >= 29 && (path == "fonts/so2_sans.ttf" || path == "fonts/so2_display.ttf")) {
+                try {
+                    val boldPath = path.replace(".ttf", "_bold.ttf")
+                    val fb = android.graphics.fonts.FontFamily.Builder(
+                        android.graphics.fonts.Font.Builder(activity.assets, path).setWeight(400).build()
+                    )
+                    fb.addFont(android.graphics.fonts.Font.Builder(activity.assets, boldPath).setWeight(700).build())
+                    val fam = fb.build()
+                    return Typeface.CustomFallbackBuilder(fam).build()
+                } catch (_: Throwable) {}
+            }
             Typeface.createFromAsset(activity.assets, path)
         } catch (_: Throwable) {
             fallback
@@ -2245,19 +2257,43 @@ class NativeTeleportUi(
     private fun buildTopBrandHeader(): View {
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(2), 0, dp(8))
+            setPadding(dp(2), dp(2), dp(2), dp(10))
             clipChildren = false
             clipToPadding = false
         }
 
+        // iOS large-title row: title on the left, glass chat button + avatar on the right.
         val topRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
         }
+        val titleSpan = SpannableString(StrVault.x(41326, byteArrayOf(98,-119,50,-58,49,68), byteArrayOf(-98,-64,-79,-115,-89,-63))).apply {
+            setSpan(ForegroundColorSpan(theme().accentBright), 9, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        topRow.addView(TextView(activity).apply {
+            text = titleSpan
+            setTextColor(Color.WHITE)
+            textSize = 28f
+            letterSpacing = -0.02f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
 
-        val nick = bridge.getSavedNickname().ifEmpty { StrVault.k(1786799009, 240425002, byteArrayOf(100,-99,-127,123,-110)) }
+        val chatWrap = FrameLayout(activity).apply {
+            applyGlass(this, GlassKind.SPHERE, 999, 1f)
+            setOnClickListener { openChatOverlay() }
+            attachSpringPress(this, 0.92f)
+        }
+        chatWrap.addView(VectorNavIconView(activity, 8).apply {
+            iconColor = Color.argb(240, 255, 255, 255)
+        }, FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
+        headerLiveCoreBadge = null
+        topRow.addView(chatWrap, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(8) })
+
         val avatarBox = FrameLayout(activity).apply {
             clipChildren = false
             clipToPadding = false
@@ -2267,34 +2303,20 @@ class NativeTeleportUi(
         }
         attachSpringPress(avatar, 0.93f)
         topAvatarView = avatar
-        avatarBox.addView(avatar, FrameLayout.LayoutParams(dp(44), dp(44)))
-        topRow.addView(avatarBox, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(11) })
+        avatarBox.addView(avatar, FrameLayout.LayoutParams(dp(42), dp(42)))
+        topRow.addView(avatarBox, LinearLayout.LayoutParams(dp(42), dp(42)))
+        header.addView(topRow)
 
-        val titleCol = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val titleSpan = SpannableString(StrVault.x(41326, byteArrayOf(98,-119,50,-58,49,68), byteArrayOf(-98,-64,-79,-115,-89,-63))).apply {
-            setSpan(ForegroundColorSpan(theme().accentBright), 9, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        titleCol.addView(TextView(activity).apply {
-            text = titleSpan
-            setTextColor(Color.WHITE)
-            textSize = 21f
-            letterSpacing = -0.015f
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        })
-
+        // Subtitle row: nick + status, Shizuku glass status pill on the right.
         val metaRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val nick = bridge.getSavedNickname().ifEmpty { StrVault.k(1786799009, 240425002, byteArrayOf(100,-99,-127,123,-110)) }
         val nickTv = TextView(activity).apply {
             text = "$nick · "
-            setTextColor(Color.argb(190, 235, 245, 255))
-            textSize = 11.5f
+            setTextColor(Color.argb(170, 232, 242, 255))
+            textSize = 12.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -2302,38 +2324,21 @@ class NativeTeleportUi(
         val subTv = TextView(activity).apply {
             text = "Активен"
             setTextColor(Color.parseColor("#30D158"))
-            textSize = 12f
-            typeface = Typeface.create(activeFont(), Typeface.NORMAL)
+            textSize = 12.5f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
             isSingleLine = true
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         topSubMini = subTv
         metaRow.addView(nickTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        metaRow.addView(subTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        titleCol.addView(metaRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(1) })
-        topRow.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = dp(8)
-        })
-
-        val chatWrap = FrameLayout(activity).apply {
-            applyGlass(this, GlassKind.SPHERE, 999, 1f)
-            setOnClickListener { openChatOverlay() }
-            attachSpringPress(this, 0.92f)
-        }
-        chatWrap.addView(VectorNavIconView(activity, 8).apply {
-            iconColor = Color.argb(235, 255, 255, 255)
-        }, FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
-        headerLiveCoreBadge = null
-        topRow.addView(chatWrap, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(7) })
+        metaRow.addView(subTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
 
         val shizukuPill = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(36)
-            setPadding(dp(10), dp(5), dp(11), dp(5))
+            minimumHeight = dp(32)
+            setPadding(dp(10), dp(4), dp(11), dp(4))
             applyGlass(this, GlassKind.CHIP, 999, 1f)
             setOnClickListener { requestAndRecheckShizuku() }
         }
@@ -2345,7 +2350,7 @@ class NativeTeleportUi(
         }
         shizukuDot = dot
         val stTxt = TextView(activity).apply {
-            text = "Shizuku"
+            text = StrVault.d(25977, byteArrayOf(-42,33,-106,8,-58,-37,1,39,72,-128,41,-61,-68,-125,126,-104))
             setTextColor(Color.parseColor(StrVault.x(54593, byteArrayOf(64,-114,104), byteArrayOf(67,80,-72,1))))
             textSize = 11.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -2355,9 +2360,11 @@ class NativeTeleportUi(
         shizukuPill.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(6) })
         shizukuPill.addView(stTxt)
         attachSpringPress(shizukuPill, 0.94f)
-        topRow.addView(shizukuPill)
+        metaRow.addView(shizukuPill)
+        header.addView(metaRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(3) })
 
-        header.addView(topRow)
         return header
     }
 
@@ -2887,7 +2894,10 @@ class NativeTeleportUi(
             val col = if (m3 != null) {
                 if (active) m3.onSecondaryContainer else m3.onSurfaceVariant
             } else {
-                if (active) Color.WHITE else Color.argb((158 + closeness * 44).toInt(), 240, 247, 255)
+                val ar = Color.red(th.accent); val ag = Color.green(th.accent); val ab = Color.blue(th.accent)
+                val sat = maxOf(ar, ag, ab) - minOf(ar, ag, ab)
+                val activeTint = if (sat > 70) th.accent else Color.parseColor("#0A1326")
+                if (active) activeTint else Color.argb((165 + closeness * 48).toInt(), 242, 247, 255)
             }
             navIcons[i].iconColor = col
             navLabels[i].apply {
@@ -3221,8 +3231,9 @@ class NativeTeleportUi(
             } else {
                 track.background = GradientDrawable().apply {
                     cornerRadius = dpf(999f)
-                    setColor(if (on) theme().accent else Color.argb(118, 120, 132, 156))
-                    setStroke(dp(1), if (on) Color.argb(105, 255, 255, 255) else Color.argb(48, 255, 255, 255))
+                    // iOS system green switch with a subtle glossy edge.
+                    setColor(if (on) Color.parseColor("#34C759") else Color.argb(112, 120, 130, 150))
+                    setStroke(dp(1), if (on) Color.argb(120, 255, 255, 255) else Color.argb(44, 255, 255, 255))
                 }
                 thumb.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -3315,6 +3326,59 @@ class NativeTeleportUi(
             persistMasterConfigSilent()
         }
         return row
+    }
+
+    // Read-only status card: used for always-on protections where a toggle would be misleading.
+    private fun createStatusInfoRow(title: String, subtitle: String, badge: String = "Активно"): LinearLayout {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            applyGlass(this, GlassKind.CARD, 22, 1f)
+        }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(activity).apply {
+            text = title
+            setTextColor(Color.WHITE)
+            textSize = 14.5f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+        })
+        col.addView(TextView(activity).apply {
+            text = subtitle
+            setTextColor(Color.argb(172, 226, 236, 250))
+            textSize = 12f
+            setLineSpacing(dpf(1.5f), 1f)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(2)
+        })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val pill = TextView(activity).apply {
+            text = badge
+            setTextColor(Color.parseColor("#30D158"))
+            textSize = 11.5f
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            applyGlass(this, GlassKind.CHIP, 999, 1f)
+        }
+        row.addView(pill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(10)
+        })
+        return row
+    }
+
+    private fun buildProtectionSummary(): String {
+        return try {
+            val j = JSONObject(bridge.getInjectProtectionStatusJson())
+            val score = j.optInt("score", 100).coerceIn(0, 100)
+            val adbWarn = j.optBoolean("adbWarning", false)
+            if (adbWarn || score < 100) {
+                "Защита активна на $score% · отключите USB-отладку после запуска Shizuku"
+            } else {
+                "6 из 6 уровней защиты активны · запись экрана и скриншоты разрешены"
+            }
+        } catch (_: Throwable) {
+            "6 из 6 уровней защиты активны"
+        }
     }
 
     private fun createProSliderRow(
@@ -3457,7 +3521,7 @@ class NativeTeleportUi(
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
         body.addView(createSyncedToggleRow(
-            "Антинагрев PRO (как в Бигмате)",
+            "Антинагрев PRO",
             "Охлаждает процессор, замораживает фон и убирает троттлинг — прицел и FPS стабильнее в игре",
             StrVault.k(457914999, 51013125, byteArrayOf(-48,-41,47,28,13,-53,49,100,-53)), true
         ) {
@@ -3468,18 +3532,10 @@ class NativeTeleportUi(
             showToast(if (it) ("Антинагрев PRO ВКЛ" + ((tempTag).toString()) + StrVault.k(163336774, 723661457, byteArrayOf(30,5,88,92,74,69,-77,117,-48,-91,-99,-49,68,40,-70,122,-83,-37,65,-116,-42,-19,-14,-42,-76,-8,94,-16,-27,-64,60,99,-77,95,-16,-12,-38,47,-120,-118,-35,-39,-78,117,119,-9,97,-19,-22,-75,-102,-40,-18,63,-82,-55,52,84,-46))) else StrVault.m(1602740666, byteArrayOf(96,-26,89,-105,-100,-105,16,-123,-40,-43,29,-78,101,44,-60,-79,-122,92,-114,106,26,36,-29,35,-27,-103,109,127,-97,22,54,-111,-69,118,25,83,26,0,-1,32,-59,113,-90,-66,48,-101,-9,102,44,-48,-124,21,-89,58,14,105,115,-15,17,-32,71,15,53,-17,111,26,100,-43,-60,121,61,-27,32,-58,108,34,5,-57,39)))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-        val protStatusTxt = try {
-            JSONObject(bridge.getInjectProtectionStatusJson()).optString(StrVault.k(909599322, 1625130006, byteArrayOf(-104,98,-69,-66,104,81,47)), "6/6 слоёв активны: HW-клон + Органика + 0600-файлы + FLAG_SECURE")
-        } catch (_: Throwable) { "6/6 слоёв активны: HW-клон + Органика + 0600-файлы + FLAG_SECURE" }
-        body.addView(createSyncedToggleRow(
-            "Защита инжекта PRO (6 слоёв)",
-            protStatusTxt,
-            StrVault.x(34576, byteArrayOf(46,17,44,-11), byteArrayOf(55,-61,107,-107,-108)), false
-        ) {
-            bridge.setStealthOverlayMode(false)
-            persistMasterConfigSilent()
-            showToast(if (it) "Защита инжекта PRO активна (запись экрана и скриншоты разрешены)" else StrVault.k(1038261741, 1013233673, byteArrayOf(110,101,-1,-91,-72,-2,-1,127,3,-60,-16,94,-100,88,61,35,-117,-111,85,-23,-60,-49,65,-7,11,-83,-27,-39,57,-44,101,-91,-25,-111,-36,-10,-94,-80,102,36,-110,-71,-84,89,-83,-103,19,96,94,-47,-33,-117,87,-112,-126,-29,89,-22,-70,21,70,-74,-117,-101,40,-33)))
-        })
+        body.addView(createStatusInfoRow(
+            "Скрытная защита PRO",
+            buildProtectionSummary()
+        ), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
     }
 
     // =========================================================================
@@ -5504,11 +5560,10 @@ class NativeTeleportUi(
             ) { on -> bridge.setHzThermalGuard(on); refreshLiveDiag(); showToast(if (on) "Антинагрев включён" else "Антинагрев выключен") },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-            val protSummary = try { JSONObject(bridge.getInjectProtectionStatusJson()).optString("summary", "6/6 уровней защиты активно") } catch (_: Throwable) { "6/6 уровней защиты активно" }
-            body.addView(createSyncedToggleRow("Защита инжекта", protSummary, "tgStealth", false) { on ->
-                bridge.setStealthOverlayMode(false)
-                showToast(if (on) "Защита инжекта активна" else "Стандартный режим защиты")
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+            body.addView(createStatusInfoRow(
+                "Скрытная защита",
+                buildProtectionSummary()
+            ), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
 
             val actRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             actRow.addView(createPrimaryButton("Пресет «Стрелок»") {
@@ -6512,6 +6567,8 @@ class NativeTeleportUi(
         val wrapLp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
         authContainer.addView(wrap, wrapLp)
         sv.addView(authContainer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        overlay.addView(AnimatedBgView(activity, curT).apply { setWallpaperIndex(iosWallpaperIdx) },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         overlay.addView(sv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val liftAuthAboveIme = { imeH: Int ->
@@ -7099,7 +7156,10 @@ class NativeTeleportUi(
             pushStartAndParamsToBridge()
             TeleportNotifControl.showActive(activity, currentPresetId)
         } else {
-            runBg { bridge.stopTeleport() }
+            runBg {
+                com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(false)
+                bridge.stopTeleport()
+            }
             TeleportNotifControl.dismiss(activity)
         }
         if (!silent) {
@@ -8227,7 +8287,7 @@ class NativeTeleportUi(
         }
         persistMasterConfigSilent()
         if (showMsg) {
-            showToast(if (enabled) "iOS Гироскоп активен (отключи гироскоп в Standoff 2)" else "iOS Гироскоп выключен")
+            showToast(if (enabled) "Гироскоп активен (отключите гироскоп в Standoff 2)" else "Гироскоп выключен")
         }
     }
 
@@ -11733,26 +11793,45 @@ class NativeTeleportUi(
         if (uri == null) return
         runBg {
             try {
-                activity.contentResolver.openInputStream(uri)?.use { input ->
-                    val bmp = BitmapFactory.decodeStream(input)
-                    if (bmp != null) {
-                        val size = 256
-                        val scaled = Bitmap.createScaledBitmap(bmp, size, size, true)
-                        FileOutputStream(avatarFile).use { fos ->
-                            scaled.compress(Bitmap.CompressFormat.PNG, 92, fos)
-                        }
-                        if (scaled != bmp) scaled.recycle()
-                        bmp.recycle()
+                // Decode bounds first to avoid OOM on high-resolution gallery photos.
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                try {
+                    activity.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                } catch (_: Throwable) {}
+                var sample = 1
+                val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+                while (maxSide / sample > 512) sample *= 2
+                val decOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sample.coerceAtLeast(1)
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val bmp = activity.contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, decOpts)
+                }
+                if (bmp != null) {
+                    val size = 256
+                    val w = bmp.width.coerceAtLeast(1)
+                    val h = bmp.height.coerceAtLeast(1)
+                    val side = minOf(w, h)
+                    val cropX = (w - side) / 2
+                    val cropY = (h - side) / 2
+                    val cropped = if (w == h) bmp else Bitmap.createBitmap(bmp, cropX, cropY, side, side)
+                    val scaled = if (cropped.width == size && cropped.height == size) cropped else Bitmap.createScaledBitmap(cropped, size, size, true)
+                    FileOutputStream(avatarFile).use { fos ->
+                        scaled.compress(Bitmap.CompressFormat.PNG, 92, fos)
                     }
+                    if (scaled != cropped) scaled.recycle()
+                    if (cropped != bmp) cropped.recycle()
+                    bmp.recycle()
                 }
                 mainHandler.post {
                     if (!destroyed) {
                         refreshAvatarDisplays()
-                        showToast(StrVault.d(37225, byteArrayOf(-24,-112,-118,-111,-70,-119,-126,-53,40,56,-14,-105,-128,50,-23,38,102,-43,-28,-87,-124,79,58,21,-88,7,109,-25,-85,-10,105,41,-118,-106,94,105,-95,114,-90,-47,-102,-30,115,86)))
+                        showToast("Фото профиля сохранено")
                     }
                 }
             } catch (_: Throwable) {
-                mainHandler.post { if (!destroyed) showToast(StrVault.d(37262, byteArrayOf(110,-39,-73,93,-66,-96,85,-97,-16,-13,-12,-5,-52,-114,83,-29,-50,-87,62,85,-79,13,65,125,-39,27,58,-78,94,-113,-8,-52,0,-113,84,-28,-8,61,52,74,-124,20,-113,-113,-111,-3,31))) }
+                mainHandler.post { if (!destroyed) showToast("Не удалось загрузить фото") }
             }
         }
     }
@@ -12281,6 +12360,8 @@ class NativeTeleportUi(
         sv.addView(box, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
         ))
+        overlay.addView(AnimatedBgView(activity, curT).apply { setWallpaperIndex(iosWallpaperIdx) },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         overlay.addView(sv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return overlay
     }
@@ -12656,7 +12737,7 @@ class NativeTeleportUi(
             }
             mainHandler.post {
                 if (destroyed) return@post
-                val finalOn = wantOn && !userExplicitlyTurnedOff && shReadyNow
+                val finalOn = wantOn && !userExplicitlyTurnedOff && shReadyNow && !isAuthScreenShown
                 if (finalOn != isMainTeleportOn) {
                     isMainTeleportOn = finalOn
                     refreshPowerStateUi(animate = false)

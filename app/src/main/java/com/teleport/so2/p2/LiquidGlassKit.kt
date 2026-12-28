@@ -237,9 +237,9 @@ object LiquidGlassCatalog {
     val IOS_WALLPAPERS = listOf("Океан", "Индиго", "Аврора", "Закат", "Графит")
 
     val FONTS = listOf(
-        FontOption(StrVault.x(51489, byteArrayOf(-50,48), byteArrayOf(-69,-83)), StrVault.m(299828905, byteArrayOf(6,100)), StrVault.k(1988365857, 258383344, byteArrayOf(-22,-63,78,70,-125,-120,12,8,10,-6,-37,-47,102,-114,-95,67,44,77))),
-        FontOption(StrVault.x(27992, byteArrayOf(-14,-111), byteArrayOf(105,60)), StrVault.m(33092852, byteArrayOf(39,14,-35,-8)), StrVault.k(545741475, 442700732, byteArrayOf(0,-23,-118,66,-108,-107,-117,-5,-1,-25,-9,-61,-54,67,24,-11,-58,-105))),
-        FontOption(StrVault.x(42472, byteArrayOf(-13,-71,91), byteArrayOf(2,82,-117,58)), StrVault.m(441092192, byteArrayOf(12,47,41,54)), StrVault.k(1031014257, 1521445334, byteArrayOf(28,-93,85,-122,59,-91,-60,94,107,-96,-67,-63,-93,73,-59,-61,20,-89,97,106,-116)))
+        FontOption("sans", "Интер", "fonts/so2_sans.ttf"),
+        FontOption("mono", "Моно", "fonts/so2_mono.ttf"),
+        FontOption("display", "Заголовки", "fonts/so2_display.ttf")
     )
 
     fun withAlpha(color: Int, alphaFraction: Float): Int {
@@ -2674,7 +2674,7 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
 
     init {
         driftPhase = 0f
-        startInfiniteDrift()
+        // Animator starts lazily when the view becomes attached, visible and resumed.
     }
 
     private fun startInfiniteDrift() {
@@ -2684,7 +2684,7 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener { anim ->
-                if (!isAttachedToWindow || LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) return@addUpdateListener
+                if (!isAttachedToWindow || !isShown || LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) return@addUpdateListener
                 if (GleamSyncEngine.isScrollingNow()) return@addUpdateListener
                 val now = android.os.SystemClock.uptimeMillis()
                 if (now - lastBgFrameMs < 40L) return@addUpdateListener
@@ -2697,18 +2697,30 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
     }
 
     fun pause() { driftAnim?.pause() }
-    fun resume() { driftAnim?.resume() }
+    fun resume() {
+        if (driftAnim == null) startInfiniteDrift() else driftAnim?.resume()
+    }
     fun release() { driftAnim?.cancel(); driftAnim = null }
 
-    // Do not keep an infinite animator invalidating an off-screen/detached view.
+    // Do not keep an infinite animator invalidating an off-screen/hidden/detached view.
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        resume()
+        if (isShown && windowVisibility == VISIBLE) resume() else pause()
     }
 
     override fun onDetachedFromWindow() {
         pause()
         super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == VISIBLE && isAttachedToWindow && windowVisibility == VISIBLE) resume() else pause()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && isAttachedToWindow && isShown) resume() else pause()
     }
 
     fun setTheme(newTheme: LiquidTheme) {

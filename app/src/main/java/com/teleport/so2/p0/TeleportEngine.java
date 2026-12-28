@@ -1184,7 +1184,10 @@ public class TeleportEngine {
         } catch (Throwable ignored) {}
 
         final String liveCfg = buildLiveRelayConfigBody();
-        relayExecutor.execute(() -> TouchRelayController.startRelayWithConfig(appContext, "direct", liveCfg));
+        // Only DEMON with its daemon enabled uses chunk-teleport relay mode.
+        // Gyro-only (no daemon) always uses raw 1:1 relay so gyro calibration stays untouched.
+        final String relayMode = (TouchRelayController.isUserRelayEnabled() && isDemonPresetId(currentActivePreset)) ? "razor" : "raw1to1";
+        relayExecutor.execute(() -> TouchRelayController.startRelayWithConfig(appContext, relayMode, liveCfg));
 
         StringBuilder cmd = new StringBuilder();
         // Multi-OEM Refresh Rate Unlock (Realme/OPPO min=1 -> targetHz, all others 100% hard lock)

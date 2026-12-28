@@ -218,7 +218,6 @@ public class Il0O extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
-        try { com.teleport.so2.p1.UiverseSplashHost.attach(this, rootContainer, splash); } catch (Throwable ignored) {}
         setContentView(rootContainer);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
             rootContainer.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -255,6 +254,7 @@ public class Il0O extends Activity {
                     final String finalReason = guardReason;
                     final String errMsg = StrVault.d(34428, new byte[]{-118,-87,9,-39,118,93,93,-13,26,94,-121,-82,-29,67,120,-21,-12}) + finalReason + StrVault.m(1436743239, new byte[]{-110});
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
                         bootStatus.setTextColor(Color.parseColor(StrVault.d(30845, new byte[]{-21,-7,12,-5,-114,-117,118})));
                         bootStatus.setText(errMsg);
                         if (splashView != null) splashView.showError(errMsg);
@@ -266,17 +266,20 @@ public class Il0O extends Activity {
                 TeleportEngine.init(Il0O.this);
                 final boolean shizukuReady = TeleportEngine.isShizukuReady() || ShizukuManager.isPermissionGranted();
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     if (splashView != null) splashView.setStage(1, "Проверка Shizuku…");
                 });
                 final AndroidBridge bridge = new AndroidBridge(Il0O.this);
                 activeBridge = bridge;
 
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     if (splashView != null) splashView.setStage(2, null);
                 });
                 try { Thread.sleep(150L); } catch (InterruptedException ignored) {}
 
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     if (splashView != null) splashView.setStage(3, null);
                     try {
                         nativeUi = new NativeTeleportUi(Il0O.this, bridge);
@@ -302,6 +305,7 @@ public class Il0O extends Activity {
                         );
                         Runnable revealMain = () -> {
                             try {
+                                if (isFinishing() || isDestroyed()) return;
                                 if (mainView.getParent() == null) {
                                     rootContainer.addView(mainView, 0, mainLp);
                                 }
@@ -995,12 +999,14 @@ public class Il0O extends Activity {
     protected void onDestroy() {
         ++displayChangeGeneration;
         displayChangePending = false;
+        splashView = null;
         if (isStretchedActive || DisplayStretchGuard.isStretchMarkedActive(this)) {
             isStretchedActive = false;
             TeleportEngine.resetResolutionToNative();
         }
-        super.onDestroy();
         notifSyncListener = null;
+        try { TeleportNotifControl.attachUiListener(null); } catch (Throwable ignored) {}
+        try { ServerPulseGuard.attachListener(null); } catch (Throwable ignored) {}
         FramePacerMonitor.detach();
         if (nativeUi != null) {
             try { nativeUi.onDestroy(); } catch (Throwable ignored) {}
@@ -1012,5 +1018,6 @@ public class Il0O extends Activity {
         }
         removeCrosshairOverlay();
         removeFloatingButton();
+        super.onDestroy();
     }
 }

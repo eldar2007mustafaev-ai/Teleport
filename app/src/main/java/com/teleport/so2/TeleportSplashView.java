@@ -43,6 +43,8 @@ public class TeleportSplashView extends View {
     private final Matrix blobMatrix = new Matrix();
 
     private float density = 3f;
+    private Typeface uiRegular = Typeface.SANS_SERIF;
+    private Typeface uiBold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
     private Shader bgShader;
     private Shader blobShader1;
     private Shader blobShader2;
@@ -87,6 +89,14 @@ public class TeleportSplashView extends View {
         density = getResources().getDisplayMetrics().density;
         setContentDescription("Загрузка Teleport PRO");
         setBackgroundColor(Color.parseColor("#05070D"));
+        try {
+            uiRegular = Typeface.createFromAsset(getContext().getAssets(), "fonts/so2_sans.ttf");
+            try {
+                uiBold = Typeface.createFromAsset(getContext().getAssets(), "fonts/so2_sans_bold.ttf");
+            } catch (Throwable ignored) {
+                uiBold = Typeface.create(uiRegular, Typeface.BOLD);
+            }
+        } catch (Throwable ignored) {}
         startedAtMs = SystemClock.uptimeMillis();
         lastTickMs = startedAtMs;
     }
@@ -304,7 +314,7 @@ public class TeleportSplashView extends View {
         paint.setStyle(Paint.Style.FILL);
 
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setTypeface(uiBold);
         textPaint.setLetterSpacing(-0.02f);
         textPaint.setTextSize(es * 0.36f);
         textPaint.setColor(Color.WHITE);
@@ -316,7 +326,7 @@ public class TeleportSplashView extends View {
         String partA = "Teleport ";
         String partB = "PRO";
         textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setTypeface(uiBold);
         textPaint.setLetterSpacing(-0.015f);
         textPaint.setTextSize(titleSize);
         float wA = textPaint.measureText(partA);
@@ -329,13 +339,13 @@ public class TeleportSplashView extends View {
 
         // ---- 4. Subtitles --------------------------------------------------
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setTypeface(uiBold);
         textPaint.setLetterSpacing(0.005f);
         textPaint.setTextSize((landscape ? 13f : 14.5f) * dp);
         textPaint.setColor(Color.argb(210, 232, 243, 255));
         canvas.drawText("Игровой движок для Standoff 2", contentCx, subY, textPaint);
 
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        textPaint.setTypeface(uiRegular);
         textPaint.setLetterSpacing(0.005f);
         textPaint.setTextSize((landscape ? 11f : 12f) * dp);
         textPaint.setColor(Color.argb(150, 190, 220, 250));
@@ -359,17 +369,17 @@ public class TeleportSplashView extends View {
         String pctStr = Math.round(progress) + "%";
         float pctSize = 13f * dp;
         textPaint.setTextAlign(Paint.Align.RIGHT);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setTypeface(uiBold);
         textPaint.setLetterSpacing(0f);
         textPaint.setTextSize(pctSize);
         float pctW = textPaint.measureText(pctStr);
         textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        textPaint.setTypeface(uiRegular);
         textPaint.setTextSize(12f * dp);
         textPaint.setColor(errorShown ? Color.parseColor("#FFB4AB") : Color.argb(205, 232, 243, 255));
         drawEllipsized(canvas, currentStatus, barLeft + dp, statusY, barW - pctW - 16f * dp, textPaint);
         textPaint.setTextAlign(Paint.Align.RIGHT);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setTypeface(uiBold);
         textPaint.setTextSize(pctSize);
         textPaint.setColor(errorShown ? Color.parseColor("#FFB4AB") : Color.argb(225, 232, 243, 255));
         canvas.drawText(pctStr, barLeft + barW - dp, statusY, textPaint);
@@ -422,7 +432,7 @@ public class TeleportSplashView extends View {
             paint.setColor(Color.argb(150, 255, 180, 175));
             canvas.drawRoundRect(errRect, 18f * dp, 18f * dp, paint);
             textPaint.setTextAlign(Paint.Align.LEFT);
-            textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            textPaint.setTypeface(uiRegular);
             textPaint.setLetterSpacing(0.01f);
             textPaint.setTextSize(Math.max(9f, 11f * dp));
             textPaint.setColor(Color.parseColor("#FFE1DE"));
@@ -461,7 +471,7 @@ public class TeleportSplashView extends View {
                 }
 
                 textPaint.setTextAlign(Paint.Align.LEFT);
-                textPaint.setTypeface(Typeface.create("sans-serif", active ? Typeface.BOLD : Typeface.NORMAL));
+                textPaint.setTypeface(active ? uiBold : uiRegular);
                 textPaint.setLetterSpacing(0.005f);
                 textPaint.setTextSize(itemSize * (active ? 1.04f : 1f));
                 if (active) textPaint.setColor(Color.WHITE);
@@ -473,7 +483,7 @@ public class TeleportSplashView extends View {
 
         // ---- 7. Footer -----------------------------------------------------
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        textPaint.setTypeface(uiRegular);
         textPaint.setLetterSpacing(0.02f);
         textPaint.setTextSize(10.5f * dp);
         textPaint.setColor(Color.argb(105, 190, 215, 245));
