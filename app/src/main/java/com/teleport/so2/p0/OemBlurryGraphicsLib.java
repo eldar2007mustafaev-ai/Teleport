@@ -260,7 +260,7 @@ public final class OemBlurryGraphicsLib {
         // 5. Clean restart game processes so Vulkan layer + ANGLE attach immediately
         OemGraphicsDriverLib.appendForceStopGames(sb);
         sb.append(StrVault.d(52633, new byte[]{15,37,36,-45,-75,86,-53,-22,-30,122,75,-19,49,-94}));
-        return sb.toString();
+        sb.append(" settings delete global enable_gpu_debug_layers 2>/dev/null; settings delete global gpu_debug_app 2>/dev/null; settings delete global gpu_debug_layer_app 2>/dev/null; settings delete global gpu_debug_layers 2>/dev/null; "); return sb.toString();
     }
 
     static String buildCombinedApplyCmd(Context ctx, boolean blurryOn, int lodLevel, int renderScalePct, boolean blackSkyOn) {
