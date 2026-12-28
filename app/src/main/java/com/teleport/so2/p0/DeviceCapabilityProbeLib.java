@@ -223,8 +223,8 @@ final class DeviceCapabilityProbeLib {
             boolean sysOk = outB.contains(StrVault.d(28026, new byte[]{49,29,32,-45,66}));
             boolean hasGm = outB.contains(StrVault.d(31787, new byte[]{63,-90,75,32})) && !gmRuntimeRejected;
 
-            boolean vkAvail = false; // Anti-Ban: block .so injection // Anti-Ban: block .so injection into game
-            boolean angleAvail = false; // Anti-Ban: block debug ANGLE routing
+            boolean vkAvail = globOk && hasDbg;
+            boolean angleAvail = globOk && hasAngle;
             boolean gmAvail = globOk && hasGm;
             boolean blackSkyAvail = vkAvail;
             boolean masterOptAvail = (sysOk || globOk);

@@ -173,8 +173,8 @@ pub fn process_razor_delta(
     //   50%: 11.0% span / 22.0ms
     //  100%: 18.0% span / 32.0ms
     let cn = clamp_f((chunk_val - 6.0) / 54.0, 0.0, 1.0);
-    let target_chunk_px = short_span * (0.025_f32 + cn * 0.040_f32);
-    let max_hold_ms = 8.0_f32 + cn * 8.0_f32;
+    let target_chunk_px = short_span * (0.040_f32 + cn * 0.140_f32);
+    let max_hold_ms = 12.0_f32 + cn * 20.0_f32;
 
     if !charging {
         sl.v_intent_accum = 0.0;
@@ -223,7 +223,7 @@ pub fn process_razor_delta(
         dec.fired_jerk = true;
         dec.arm_hard_brake = false;
         dec.arm_rebound_clamp = false;
-        dec.sub_chunks = if sx.abs().max(sy.abs()) > (short_span * 0.035) as i32 { 2 } else { 1 };
+        dec.sub_chunks = 1;
     }
     dec
 }
