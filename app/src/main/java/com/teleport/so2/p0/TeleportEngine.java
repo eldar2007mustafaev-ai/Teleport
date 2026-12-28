@@ -648,6 +648,10 @@ public class TeleportEngine {
     public static void stopTeleport() {
         SafeDiagLogger.logAction(StrVault.m(66231382, new byte[]{-103,11,-103,-54,6,-38}), StrVault.k(418084562, 713737307, new byte[]{62,41,43,91,-59,122,103,-115,-77,42,109,-96,31,28,-39,17,-78,34,3,-44,82,-60,17}) + currentActivePreset + ")");
         sEngineEnabled.set(false);
+        // A full engine stop must also release the DEMON relay ownership flag,
+        // otherwise a later login/session restore could re-open the relay with stale state.
+        TouchRelayController.setUserRelayEnabled(false);
+        TouchRelayController.setPresetAllowsRelay(false);
         ScheduledFuture<?> prev = pendingCommitTask;
         if (prev != null) {
             prev.cancel(true);

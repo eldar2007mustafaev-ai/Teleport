@@ -7045,10 +7045,10 @@ class NativeTeleportUi(
     }
 
     private fun selectTeleportPreset(presetId: String, silent: Boolean) {
-        if (!silent) {
-            hasUserSelectedPreset = true
-            prefs.edit().putBoolean("tp_user_selected_preset_v339", true).commit()
-        }
+        // A selected profile always counts as an explicit user choice (e.g. the quick "Резкий" action),
+        // otherwise setMainEnginePower(true, silent = true) would silently refuse to start the engine.
+        hasUserSelectedPreset = true
+        prefs.edit().putBoolean("tp_user_selected_preset_v339", true).commit()
         val resolved = if (isValidProfileId(presetId)) presetId else StrVault.m(1807116914, byteArrayOf(88,20,67,-128,-41,-18,88,50,-21,-61,58,-45))
         currentPresetId = resolved
         isPadModeEnabled = false
@@ -12702,10 +12702,12 @@ class NativeTeleportUi(
             }
         }
         registerGyroSensorIfNeeded()
-        animatedBgView?.resume()
-        hdBgView?.resume()
-        shaderFxView?.resume()
-        snowBgView?.resume()
+        if (!isAuthScreenShown) {
+            animatedBgView?.resume()
+            hdBgView?.resume()
+            shaderFxView?.resume()
+            snowBgView?.resume()
+        }
         gyroRadarView?.resume()
         if (uiEditMode) startUiEditWiggle()
         runBg {
