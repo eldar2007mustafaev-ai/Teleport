@@ -176,81 +176,37 @@ object LiquidGlassCatalog {
             dotEnd = Color.parseColor("#E2E8F0")
         ),
         LiquidTheme(
-            name = StrVault.d(33680, byteArrayOf(96,125,-99,-44,-71,-10,-16,-99,51,20,14,10,-105,57,49,68,107,-103,-33,49,-6,111,13,-62,10,-49,90,43,96,53,58,-47,81,-92,-13,70,83,37,-94,-63,-27,115,48,110,-22,70)),
-            bgBase = Color.parseColor(StrVault.m(1813675002, byteArrayOf(-1,106,-4,-117,15,17,-75))),
-            bgDeep1 = Color.parseColor(StrVault.k(321197254, 523258562, byteArrayOf(109,112,-37,-111,38,102,-29))),
-            bgDeep2 = Color.parseColor(StrVault.x(26631, byteArrayOf(-67,-40,-88), byteArrayOf(-115,2,11,-12))),
-            accent = Color.parseColor(StrVault.m(949602417, byteArrayOf(57,-69,25,83,-49,97,-68))),
-            accentBright = Color.parseColor(StrVault.k(517287680, 1295231286, byteArrayOf(-109,87,-98,-49,2,2,121))),
-            sec = Color.parseColor(StrVault.x(29504, byteArrayOf(-89,-127,62), byteArrayOf(-101,-26,-125,-72))),
-            dotStart = Color.parseColor(StrVault.m(1653774609, byteArrayOf(-101,-65,36,25,-20,102,126))),
-            dotEnd = Color.parseColor(StrVault.k(1010924740, 1213618612, byteArrayOf(124,-36,14,81,96,-99,6)))
+            name = "Графитовый Титан",
+            bgBase = Color.parseColor("#09090B"),
+            bgDeep1 = Color.parseColor("#1C1C1E"),
+            bgDeep2 = Color.parseColor("#27272A"),
+            accent = Color.parseColor("#D1D1D6"),
+            accentBright = Color.parseColor("#F5F5F7"),
+            sec = Color.parseColor("#71717A"),
+            dotStart = Color.parseColor("#D1D1D6"),
+            dotEnd = Color.parseColor("#2C2C2E")
         ),
         LiquidTheme(
-            name = StrVault.d(33733, byteArrayOf(40,64,88,69,-113,-128,-100,-66,92,73,47,-16,-6,108,32,113,64,-42,89,54,62,14,-118,18,33,51,24,102,116,95,-51,73,13,-15,-46,-42,-38,-2)),
-            bgBase = Color.parseColor(StrVault.x(55279, byteArrayOf(22,-51,114), byteArrayOf(-128,31,8,81))),
-            bgDeep1 = Color.parseColor(StrVault.m(2108921135, byteArrayOf(1,43,-26,20,-101,89,-97))),
-            bgDeep2 = Color.parseColor(StrVault.k(892021132, 1660193726, byteArrayOf(-86,127,-85,-110,-77,-34,7))),
-            accent = Color.parseColor(StrVault.x(20179, byteArrayOf(-60,65,25), byteArrayOf(-26,-49,-94,-26))),
-            accentBright = Color.parseColor(StrVault.m(1013438789, byteArrayOf(-5,52,-85,-1,-88,-86,24))),
-            sec = Color.parseColor(StrVault.k(1062068177, 419386531, byteArrayOf(29,-77,13,-92,-12,-41,70))),
-            dotStart = Color.parseColor(StrVault.x(10580, byteArrayOf(-128,-15,50), byteArrayOf(-21,110,71,80))),
-            dotEnd = Color.parseColor(StrVault.m(854238277, byteArrayOf(30,30,83,-49,-19,107,26)))
+            name = "Кибер Синий",
+            bgBase = Color.parseColor("#060D1A"),
+            bgDeep1 = Color.parseColor("#0E172C"),
+            bgDeep2 = Color.parseColor("#152342"),
+            accent = Color.parseColor("#38BDF8"),
+            accentBright = Color.parseColor("#9CD8F0"),
+            sec = Color.parseColor("#2563EB"),
+            dotStart = Color.parseColor("#38BDF8"),
+            dotEnd = Color.parseColor("#1D4ED8")
         ),
         LiquidTheme(
-            name = StrVault.d(33786, byteArrayOf(-106,60,107,-100,35,27,-10,-56,-70,-128,-49,-35,98,37,12,-125,-70,59,28,-32,16,-56,31,-59,-1,-117,122,3,47,-58,21,72,28,-12,126,79,-108,-8,-35,60,-63)),
-            bgBase = Color.parseColor(StrVault.k(959895665, 2125103973, byteArrayOf(108,-70,108,25,4,17,-9))),
-            bgDeep1 = Color.parseColor(StrVault.x(3803, byteArrayOf(-32,46,66), byteArrayOf(76,81,53,-82))),
-            bgDeep2 = Color.parseColor(StrVault.m(987531932, byteArrayOf(-122,-73,-105,-43,13,5,6))),
-            accent = Color.parseColor(StrVault.k(1944495881, 1442741043, byteArrayOf(-22,116,17,68,62,-77,-122))),
-            accentBright = Color.parseColor(StrVault.x(30752, byteArrayOf(18,97,-12), byteArrayOf(120,-7,-8,-51))),
-            sec = Color.parseColor(StrVault.m(738088390, byteArrayOf(48,-30,-64,-3,65,-82,-114))),
-            dotStart = Color.parseColor(StrVault.k(472935431, 2123930702, byteArrayOf(31,52,-94,114,-52,65,36))),
-            dotEnd = Color.parseColor(StrVault.x(3368, byteArrayOf(-84,-33,-100), byteArrayOf(45,-23,41,67)))
-        ),
-        LiquidTheme(
-            name = StrVault.d(33839, byteArrayOf(-31,115,-30,-128,-11,2,36,-119,29,50,-124,81,121,-41,20,80,-27,89,-20,39,15,113,-122,-125,81,-24,87,-103,-21,87,76,-114,-83,-56)),
-            bgBase = Color.parseColor(StrVault.m(1065122490, byteArrayOf(44,-122,124,-51,-57,-72,46))),
-            bgDeep1 = Color.parseColor(StrVault.k(1077287814, 318069174, byteArrayOf(112,86,-114,27,124,4,17))),
-            bgDeep2 = Color.parseColor(StrVault.x(49663, byteArrayOf(21,-93,-36), byteArrayOf(106,-18,7,-118))),
-            accent = Color.parseColor(StrVault.m(1530942349, byteArrayOf(19,-24,120,-69,-82,109,-63))),
-            accentBright = Color.parseColor(StrVault.k(770069195, 1193627788, byteArrayOf(77,82,-4,85,-102,-68,-85))),
-            sec = Color.parseColor(StrVault.x(46045, byteArrayOf(61,67,-19), byteArrayOf(-60,108,-35,97))),
-            dotStart = Color.parseColor(StrVault.m(708440229, byteArrayOf(82,-118,29,54,15,65,97))),
-            dotEnd = Color.parseColor(StrVault.k(1527342493, 1512159233, byteArrayOf(3,33,-36,32,-37,121,81)))
-        ),
-        LiquidTheme(
-            name = StrVault.d(33892, byteArrayOf(-35,-12,-11,-110,-54,-108,-112,35,-38,84,-120,79,18,69,58,124,-56,34,-23,105,-12,83,-34,-31,-78,51,-2,-5,112,117,-49,-119,52,-56,4,67,34,-22,21,68,107,-1,78,11,6)),
-            bgBase = Color.parseColor(StrVault.x(52704, byteArrayOf(-88,84,41), byteArrayOf(113,-24,-6,-93))),
-            bgDeep1 = Color.parseColor(StrVault.m(415492652, byteArrayOf(-57,-29,6,-14,-101,-100,100))),
-            bgDeep2 = Color.parseColor(StrVault.k(1130087407, 1669081330, byteArrayOf(-65,-119,-86,-6,-19,-53,-121))),
-            accent = Color.parseColor(StrVault.x(60106, byteArrayOf(46,-50,-65), byteArrayOf(-89,-114,-19,-58))),
-            accentBright = Color.parseColor(StrVault.m(766103854, byteArrayOf(55,25,33,99,38,122,2))),
-            sec = Color.parseColor(StrVault.k(53238140, 169965182, byteArrayOf(-69,-84,-86,-80,47,21,53))),
-            dotStart = Color.parseColor(StrVault.x(17192, byteArrayOf(-117,-20,72), byteArrayOf(64,122,-41,-1))),
-            dotEnd = Color.parseColor(StrVault.m(491953063, byteArrayOf(-73,61,-88,62,106,81,112)))
-        ),
-        LiquidTheme(
-            name = StrVault.d(33945, byteArrayOf(-49,89,95,-23,-2,-15,-122,127,109,-62,-52,-7,87,-58,123,117,110,118,53,-117,-4,90,20,68,-88,98,-110,-85,14,34,90,-76,-36,-6,69,2,-80,69,-54,48,-85,-21,42,-28,35,61,84,-99,-68,11)),
-            bgBase = Color.parseColor(StrVault.k(471269360, 1018409263, byteArrayOf(106,106,-86,-17,-18,48,52))),
-            bgDeep1 = Color.parseColor(StrVault.x(28133, byteArrayOf(78,40,-112), byteArrayOf(59,-36,126,61))),
-            bgDeep2 = Color.parseColor(StrVault.m(1426297670, byteArrayOf(-97,-56,-41,82,-21,-92,100))),
-            accent = Color.parseColor(StrVault.k(1570217031, 996161585, byteArrayOf(-75,-63,-7,118,-34,-9,55))),
-            accentBright = Color.parseColor(StrVault.x(23007, byteArrayOf(73,33,-17), byteArrayOf(-111,125,71,-113))),
-            sec = Color.parseColor(StrVault.m(1468768949, byteArrayOf(-125,-31,-102,-95,118,0,69))),
-            dotStart = Color.parseColor(StrVault.k(1078110519, 120485919, byteArrayOf(60,63,73,-57,-120,-28,61))),
-            dotEnd = Color.parseColor(StrVault.x(26234, byteArrayOf(48,95,123), byteArrayOf(93,-125,-125,97)))
-        ),
-        LiquidTheme(
-            name = StrVault.d(33998, byteArrayOf(98,52,-15,14,-66,-89,-64,60,-51,-121,110,4,119,-76,-85,-30,-80,79,61,-59,-49,-40,-13,25,-126,110,37,13,-61,26,-28,84,56,-53,-69,-118,-95,-35,18,16,-127)),
-            bgBase = Color.parseColor(StrVault.m(133794941, byteArrayOf(57,-64,-21,81,14,-1,-4))),
-            bgDeep1 = Color.parseColor(StrVault.k(1060305152, 412778869, byteArrayOf(-7,16,67,-20,-43,18,88))),
-            bgDeep2 = Color.parseColor(StrVault.x(25041, byteArrayOf(82,-64,-91), byteArrayOf(55,-8,33,-3))),
-            accent = Color.parseColor(StrVault.m(262218167, byteArrayOf(84,18,84,98,25,9,-10))),
-            accentBright = Color.parseColor(StrVault.k(257402135, 2052339486, byteArrayOf(16,-26,-27,-98,28,-55,-103))),
-            sec = Color.parseColor(StrVault.x(3689, byteArrayOf(-71,-64,1), byteArrayOf(37,119,125,-19))),
-            dotStart = Color.parseColor(StrVault.m(1780591171, byteArrayOf(124,106,-123,51,-32,-126,107))),
-            dotEnd = Color.parseColor(StrVault.k(877547854, 1405702217, byteArrayOf(54,67,98,17,-81,115,-53)))
+            name = "Красный Рубин",
+            bgBase = Color.parseColor("#14070B"),
+            bgDeep1 = Color.parseColor("#240B14"),
+            bgDeep2 = Color.parseColor("#30101A"),
+            accent = Color.parseColor("#FF453A"),
+            accentBright = Color.parseColor("#FCA5A5"),
+            sec = Color.parseColor("#E11D48"),
+            dotStart = Color.parseColor("#FF453A"),
+            dotEnd = Color.parseColor("#BE123C")
         )
     )
 

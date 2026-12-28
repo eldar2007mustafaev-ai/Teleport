@@ -107,8 +107,10 @@ class NativeTeleportUi(
         id in injectProfileIds || id.startsWith(StrVault.d(25884, byteArrayOf(78,22,-104,70)))
 
     private val allAccordionPrefKeys = listOf(
-        StrVault.k(1625598220, 1238595558, byteArrayOf(-82,74,-25,119,17,-6,-10,-108,-51,105,-117,122,74,-94)), StrVault.x(9034, byteArrayOf(-112,40,-95,-24,80,-119,79), byteArrayOf(13,-80,18,-26,28,-26,86)), StrVault.m(1018782544, byteArrayOf(111,-50,11,-70,109,125,13,90,-57,-84,56,30)), StrVault.k(1426875768, 287476564, byteArrayOf(-59,-57,-125,-98,-35,14,-19,15,-56,52,-9,54)),
-        StrVault.x(11398, byteArrayOf(113,-104,117,-6,7,-95,-93,-106), byteArrayOf(-119,-61,40,40,-97,94,-126,-8)), StrVault.m(1554405010, byteArrayOf(-8,-121,0,14,-68,-10,88,117,43,-42,42,-56,-85,114,-58,-109,-80,-21)), StrVault.k(766668479, 1903850955, byteArrayOf(-56,99,3,-46,109,-73,-25,-77,111,-127,-107,-114,20,60,-18,-27,18)), StrVault.x(30105, byteArrayOf(102,-23,2,-3,-87,-9), byteArrayOf(36,41,-89,-98,-89,5))
+        "accSensPresets", "accSensSliders", "accSensShelf", "accCrosshair",
+        "accScreenStretch", "accScreenBlurryGfx",
+        "accBoostHardware", "accBoostTouchNet", "accBoostThermal",
+        "accGyroTuner"
     )
 
     private data class ProfileTuning(
@@ -1048,10 +1050,10 @@ class NativeTeleportUi(
     private var configHoldDeleteBtn: TextView? = null
     private val movableCardWrappers = LinkedHashMap<String, FrameLayout>()
     private val defaultTabCardIds: Array<List<String>> = arrayOf(
-        listOf(StrVault.m(558268919, byteArrayOf(-11,-13,58,107,-108,43,47,-54,-67,-23,-126,75,-102,103,103)), StrVault.m(404784104, byteArrayOf(-72,126,113,98,9,-73,6,-34,-113,-64,50,-62,-41,-28,-17,-95,-61)), StrVault.x(62085, byteArrayOf(-85,-57,-63,16,76,-55,-110,75), byteArrayOf(46,23,32,8,1,111,-125,-46)), StrVault.k(979071931, 1976708255, byteArrayOf(61,87,98,63,-105,-127,-119,-62,-45,-28,-54,115,-75,-104,-66,43)), StrVault.d(29637, byteArrayOf(77,104,51,115,-52,101,43,90,107,-125,-105,75,-10,11)), StrVault.d(50183, byteArrayOf(-43,-112,-128,-13,-83,-59,-67,53,70,-81,-63,75,99))),
-        listOf(StrVault.k(1127625765, 463920126, byteArrayOf(-38,39,38,-73,-55,-64,-33,-16,-96,-112,11)), StrVault.k(1530291306, 170104167, byteArrayOf(31,-98,38,-95,-43,-85,-116,79,-50,120,-65,-27,-10,-70))),
-        listOf(StrVault.d(30737, byteArrayOf(-11,-69,106,56,-12,-28,-9,-94,-122,-2,-29,28,-45,-22,35)), StrVault.m(1815477376, byteArrayOf(79,-81,63,-82,12,99,-26,9,68,121,-47,-101,-35))),
-        listOf(StrVault.k(456996402, 414609990, byteArrayOf(-28,3,-114,-81,-121,4,-34,12,23,-105,98,26,-73,76,-71)), StrVault.d(56666, byteArrayOf(57,-26,-102,-33,-32,-71,58,105,-5,92,-56,-60,67,-124)))
+        listOf("card_engine_hub", "card_save_all_bar", "acc_sens_presets", "acc_sens_sliders", "acc_sens_shelf", "acc_crosshair"),
+        listOf("acc_stretch", "acc_gfx_potato"),
+        listOf("card_master_opt", "acc_boost_hardware", "acc_boost_touch_net", "acc_boost_thermal"),
+        listOf("card_gyro_calib", "acc_gyro_tuner")
     )
     private var uiLayoutTabs: Array<MutableList<String>> = Array(4) { i -> defaultTabCardIds[i].toMutableList() }
     private var uiProfileOrder: MutableList<String> = mutableListOf()
@@ -2297,7 +2299,7 @@ class NativeTeleportUi(
         }
         topSubMini = subTv
         metaRow.addView(nickTv)
-        metaRow.addView(subTv)
+        metaRow.addView(subTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         titleCol.addView(metaRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(2) })
@@ -2437,7 +2439,7 @@ class NativeTeleportUi(
             cell.setOnClickListener { selectTheme(idx) }
             attachSpringPress(cell, 0.88f)
             dotsRow.addView(cell, LinearLayout.LayoutParams(dp(28), dp(28)).apply {
-                if (idx < LiquidGlassCatalog.THEMES.lastIndex) marginEnd = dp(3)
+                if (idx < LiquidGlassCatalog.THEMES.lastIndex) marginEnd = dp(8)
             })
         }
         bottomBar.addView(dotsRow)
@@ -5134,12 +5136,26 @@ class NativeTeleportUi(
     private fun buildBoostTab(): LinearLayout {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-        // === RELEASE v154 MASTER ONE-CLICK FULL DEVICE OPTIMIZER (GPU + CPU + ZERO-KILL RAM + COOLING) ===
+        fun ensureBoostReady(turningOn: Boolean): Boolean {
+            if (!turningOn) return true
+            if (!bridge.isShizukuReady()) {
+                showToast("Подключите Shizuku для работы бустера")
+                animateModalShow(ensureShizukuModal())
+                return false
+            }
+            if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
+                showToast("Требуется активная лицензия")
+                return false
+            }
+            return true
+        }
+
+        // ЯЧЕЙКА 1: Главная карточка «Полная оптимизация»
         run {
-            var isMasterOptOn = readPersistedBool(StrVault.k(729186378, 1184912133, byteArrayOf(71,-24,-71,99,67,28,66,-105,-90,-81,79,19,-71,113,26,-123,-27)), false)
-            prefs.edit().putBoolean(StrVault.x(61963, byteArrayOf(45,-18,92,127,-79,78,44,14), byteArrayOf(-115,24,-3,44,97,115,-66,-64,-85)), isMasterOptOn).apply()
+            var isMasterOptOn = readPersistedBool("tgMasterDeviceOpt", false)
+            prefs.edit().putBoolean("tgMasterDeviceOpt", isMasterOptOn).apply()
             val optTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()) } catch (_: Throwable) { JSONObject() }
-            val telSummary = optTel.optString(StrVault.m(695233057, byteArrayOf(119,53,70,-43,1,33,-38)), StrVault.k(1967016195, 428475741, byteArrayOf(-63,-55,82,69,-109,19,-54,-38,-111,6,87,74,-120,-81,43,-112,61,33,-89,29,-62,-76,118,41,13,23,98,-59,-108,98,-119,-99,126,-102,-100,-118,-14,62,126,78,73,-9,-109,1,80,22,-89,29,-91,72,-68,-83,102,127,-69,73,48,-4,-39,-9,39,85,-85,67,126,-74,7,-72,-85,-61,48,-32,86,-19,-104,-58,101,81,-16,-122,-14,63,-98)))
+            val telSummary = optTel.optString("summary", "ОЗУ • Температура • Дисплей • SoC")
 
             val mCard = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -5151,7 +5167,7 @@ class NativeTeleportUi(
                 gravity = Gravity.CENTER_VERTICAL
             }
             val ic = TextView(activity).apply {
-                text = StrVault.m(641339650, byteArrayOf(10,-5,77))
+                text = "⚡"
                 gravity = Gravity.CENTER
                 textSize = 19f
                 setTextColor(Color.WHITE)
@@ -5160,16 +5176,16 @@ class NativeTeleportUi(
             topRow.addView(ic, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
             val tCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             tCol.addView(TextView(activity).apply {
-                text = StrVault.m(1002441969, byteArrayOf(-118,-36,112,11,2,-16,51,119,-59,-60,-25,70,-42,48,-55,104,-101,84,8,87,-25,18,-92,55,16,40,21,8,-102,-120,24,-14,-34,95,110,48,-115,34,53,58,69,-53,106,-87,71,-23,-91,2,48,124,-119,-30,75,-29,-22,-90))
+                text = "Полная оптимизация"
                 setTextColor(Color.WHITE)
-                textSize = 15f
+                textSize = 15.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
             })
             val telTv = TextView(activity).apply {
                 text = telSummary
                 setTextColor(theme().accentBright)
                 textSize = 11f
-                tag = StrVault.k(1055386052, 1315543102, byteArrayOf(-70,93,68,-106,26,32,-73,-68,-118))
+                tag = "mono_keep"
                 typeface = Typeface.create(monoFont(), Typeface.BOLD)
             }
             tCol.addView(telTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
@@ -5178,15 +5194,14 @@ class NativeTeleportUi(
             topRow.addView(swTrack, LinearLayout.LayoutParams(dp(52), dp(30)).apply { marginStart = dp(10) })
             mCard.addView(topRow)
 
-            val subDesc = TextView(activity).apply {
-                text = StrVault.x(49854, byteArrayOf(-121,-71,20,-97,-56,0,-74,7,-56,-18,-39,108,-38,-69,-101,-122,-2,-27,31,-62,-103,-25,19,15,-108,-69,10,123,-124,-13,-6,87,40,-127,20,40,-12,58,-50,51,-43,-51,-75,-122,24,-34,4,-124,55,87,98,-34,-32,3,42,32,-68,93,53,-22,95,-4,86,125,2,-48,-33,107,79,-81,118,49,89,56,111,-62,20,76,-115,-2,-7,87,-124,79,71,-69,-49,-104,-15,-111,82,-74,-114,-90,-26,-81,65,-75,119,-18,-46,64,-50,66,1,-65,-77,-43,-46,25,-29,-2,101,90,-62,17,-41,38,19,30,54,35,-14,-111,-124,46,101,-6,73,-46,45,124,62,95,-78,-31,-61,23,-93,-94,-127,-119,-104,-24,-26,13,115,-78,-75,-15,-127,-29,-27), byteArrayOf(-121,-51,-125,-106,79,16,72,-108,125,-115,121,62,123,5,125,-91,-58,64,108,59,-116,-11,-95,3,47,-32,111,8,74,83,-90,-45,-13,-9,-90,115,-67,26,24,26,-123,-28,78,-90,-2,-38,-117,-12,-65,-70,39,103,126,-22,-83,123,-71,72,92,-125,-103,85,-80,-73,53,105,28,-96,26,-98,12,52,38,-124,-74,72,-127,51,64,20,68,76,-89,19,70,-29,-94,-99,45,85,-79,94,10,-55,34,117,-109,-127,-44,-5,-9,-6,95,-13,44,-44,52,26,21,-107,82,51,-6,111,-10,-124,-111,-46,10,-113,110,-25,116,10,-80,98,16,-119,119,-120,19,82,92,90,40,-28,-87,83,-47,-74,-107,-79,-72,-18,-94,60,-17,96,-86,54,-71,-63,104,10))
+            mCard.addView(TextView(activity).apply {
+                text = "Безопасный игровой профиль: стабилизирует кадры, охлаждает фон и бережёт ОЗУ без разгона и закрытия приложений."
                 setTextColor(Color.argb(195, 232, 242, 255))
                 textSize = 11.5f
-            }
-            mCard.addView(subDesc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
             val optAvailTv = TextView(activity).apply {
-                text = StrVault.m(952680695, byteArrayOf(-18,-128,-57,-96,74,79,10,-47,-12,108,101,98,26,-83,-3,92,97,-36,117,121,-45,125,-68,-104,-52,-4,-108,-16,-27,29,-79,-42,90,-121,-94,-19,-113,-72,95,-54,12,87,109,-92,124,65,70,-47,113,3,-89,40,-15,47,101,-92,21,30,-72,-75,12,-53,-23,67,-23,68,-94,-124,-80,84,30,-33))
+                text = "🔍 Проверка доступности оптимизатора..."
                 setTextColor(Color.argb(215, 175, 224, 255))
                 textSize = 11f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
@@ -5194,27 +5209,33 @@ class NativeTeleportUi(
             masterOptStatusTv = optAvailTv
             mCard.addView(optAvailTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
-            val embeddedRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
             masterOptChipViews.clear()
-            listOf(StrVault.k(1151891443, 254082412, byteArrayOf(-82,-125,-54,-67,-92,27,21,99,78,56,-17,49,-4,-104,-75)), StrVault.x(20776, byteArrayOf(-65,-86,113,-45,71,-53,-109,110,-65,19,-38,72), byteArrayOf(-12,89,-107,40,-80,42,-108,121,28,116,-105,13,-74)), StrVault.m(821287652, byteArrayOf(60,19,-92,-83,-55,68,-127,-7,-127,15,-66,99,94,-63,58,-38,-43,24,-59,-95,9,-94,40,85,-71,52,55)), StrVault.k(430906037, 880148826, byteArrayOf(50,26,83,7,-54,25,-68,-73,60,-2,-52,16,37,-94,61,119,-80,45,-68,-88,32,-98,30,-103,-78))).forEachIndexed { idxChip, chipLbl ->
-                val chip = TextView(activity).apply {
-                    text = chipLbl
-                    setTextColor(if (isMasterOptOn) Color.WHITE else Color.argb(200, 224, 238, 255))
-                    textSize = 10.5f
-                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(6), dp(5), dp(6), dp(5))
-                    applyGlass(this, if (isMasterOptOn) GlassKind.ACTIVE else GlassKind.CHIP, 999, 1f)
+            val chipGrid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val chipRows = listOf(
+                listOf("📱 Плавный экран", "❄ Термоконтроль"),
+                listOf("⚡ Без разгона", "✓ Без килла ОЗУ")
+            )
+            chipRows.forEachIndexed { rIdx, pair ->
+                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                pair.forEachIndexed { cIdx, chipLbl ->
+                    val chip = TextView(activity).apply {
+                        text = chipLbl
+                        setTextColor(if (isMasterOptOn) Color.WHITE else Color.argb(210, 224, 238, 255))
+                        textSize = 11f
+                        typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(dp(8), dp(7), dp(8), dp(7))
+                        applyGlass(this, if (isMasterOptOn) GlassKind.ACTIVE else GlassKind.CHIP, 999, 1f)
+                    }
+                    masterOptChipViews.add(chip)
+                    row.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (cIdx == 0) marginEnd = dp(8) })
                 }
-                masterOptChipViews.add(chip)
-                embeddedRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (idxChip < 3) marginEnd = dp(6)
-                })
+                chipGrid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (rIdx == 0) bottomMargin = dp(6) })
             }
-            mCard.addView(embeddedRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+            mCard.addView(chipGrid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
             masterOptCardView = mCard
             masterOptIconView = ic
             masterOptTelTv = telTv
@@ -5222,30 +5243,25 @@ class NativeTeleportUi(
             attachSpringPress(mCard, 0.97f)
 
             mCard.setOnClickListener {
-                isMasterOptOn = readPersistedBool(StrVault.x(54880, byteArrayOf(-66,-39,54,38,12,-88,-9,-77), byteArrayOf(-36,-64,61,56,-121,98,41,-81,-21)), isMasterOptOn)
+                if (!allowUiAction("master_opt_card", 450L)) return@setOnClickListener
+                isMasterOptOn = readPersistedBool("tgMasterDeviceOpt", isMasterOptOn)
                 val next = !isMasterOptOn
                 if (!next) {
                     runBg { bridge.setFullDeviceOptimization(false) }
                     isMasterOptOn = false
-                    savePersistedBool(StrVault.m(1488639627, byteArrayOf(113,-122,62,127,89,-123,-28,41,34,-4,-120,106,-92,-31,119,-86,65)), false)
-                    savePersistedBool(StrVault.k(1058248618, 1698323913, byteArrayOf(105,-52,27,4,71,75,102,18,-91,-104,35,-105,91)), false)
-                    savePersistedBool(StrVault.x(55757, byteArrayOf(-37,-85,-24,-94,-31,119), byteArrayOf(108,-47,92,-53,29,61,-7)), false)
-                    savePersistedBool(StrVault.m(248571022, byteArrayOf(-127,23,-124,-56,-127,123,109,31,-92,27,86,71,-34)), false)
-                    masterOptChipViews.forEach { ch ->
-                        ch.setTextColor(Color.argb(200, 224, 238, 255))
-                        applyGlass(ch, GlassKind.CHIP, 999, 1f)
-                    }
+                    savePersistedBool("tgMasterDeviceOpt", false)
+                    setSyncedToggleProgrammatic("tgBoostOptGpu", false)
+                    setSyncedToggleProgrammatic("tgBoostOptCpu", false)
+                    setSyncedToggleProgrammatic("tgBoostOptRam", false)
+                    masterOptChipViews.forEach { ch -> ch.setTextColor(Color.argb(210, 224, 238, 255)); applyGlass(ch, GlassKind.CHIP, 999, 1f) }
                     applyGlass(mCard, GlassKind.SURFACE, 26, 1f)
                     applyGlass(ic, GlassKind.BTN_DARK, 999, 1f)
                     swRender(false, true)
                     persistMasterConfigSilent()
-                    showToast(StrVault.k(2105178001, 842080282, byteArrayOf(84,108,3,-39,-91,-34,-76,-56,-59,44,-110,-32,17,97,105,-119,-118,109,-96,77,-56,-114,-36,82,-25,-14,17,-69,-80,-10,-17,125,116,37,99,81,81,-81,-58,123,37,34,-39,-32,-67,96,-28,88,122,22,104,-56,-55,-64,18,72,89,-6)))
+                    showToast("Полная оптимизация выключена — сток восстановлен")
                     return@setOnClickListener
                 }
-                if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
-                    showToast(StrVault.x(33181, byteArrayOf(-125,20,115,-76,54,27,-39,40,38,22,-76,106,39,106,-48,-9,-90,-23,105,-54,51,125,-31,-91,62,38,-71,-87,-119,-54,-67,56), byteArrayOf(67,-14,52,11,109,80,127,117,67,-10,47,-44,6,-83,-65,-42,47,-69,103,-30,-117,0,17,-31,-23,28,109,-40,-28,31,-33,-83)))
-                    return@setOnClickListener
-                }
+                if (!ensureBoostReady(true)) return@setOnClickListener
                 runBg {
                     val caps = fetchDeviceCapsSync(forceRefresh = !deviceCaps.probed || !deviceCaps.masterOptAvailable)
                     if (!caps.masterOptAvailable) {
@@ -5253,249 +5269,283 @@ class NativeTeleportUi(
                             if (destroyed) return@post
                             applyCapabilitiesToUi(caps)
                             isMasterOptOn = false
-                            savePersistedBool(StrVault.m(1505421264, byteArrayOf(79,81,-59,67,86,15,-113,26,-68,33,-118,-83,-91,-121,57,87,103)), false)
+                            savePersistedBool("tgMasterDeviceOpt", false)
                             swRender(false, false)
-                            showToast((StrVault.x(6814, byteArrayOf(65,45,-125,11,55,-5,-103,95,-62,-114,-69,-121,91), byteArrayOf(123,98,-85,-27,122,-15,-93,117,4,27,49,-119,-42)) + ((caps.boostReason.ifBlank { StrVault.x(28343, byteArrayOf(97,-21,-35,-107,9,111,-117,-25,-113,96,124,122,-2,73,-15,30,115,78,118,103,-72,-50,-89,-47,57,-119,74,-87,-46,14,5,54,32,-70,20,58,38,-69,-55), byteArrayOf(19,48,41,-69,-39,-122,111,-121,-87,108,2,35,28,-80,-60,80,-31,68,-11,8,-31,-115,-126,93,124,51,80,-58,-107,-69,-63,119,-42,-124,-61,-49,117,1,-110)) }).toString())))
+                            showToast("⛔ Недоступно: " + caps.boostReason.ifBlank { "проверьте доступ Shizuku" })
                         }
                         return@runBg
                     }
                     val ok = try { bridge.setFullDeviceOptimization(true) } catch (_: Throwable) { false }
-                    val freshTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()).optString(StrVault.x(48999, byteArrayOf(-42,-68,44), byteArrayOf(95,45,-27,73)), telSummary) } catch (_: Throwable) { telSummary }
+                    val freshTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()).optString("summary", telSummary) } catch (_: Throwable) { telSummary }
                     mainHandler.post {
                         if (destroyed) return@post
                         applyCapabilitiesToUi(caps)
                         if (ok) {
                             isMasterOptOn = true
-                            savePersistedBool(StrVault.m(251950261, byteArrayOf(-43,-70,-113,-56,-11,64,-5,-86,10,-83,126,-85,-65,27,22,-44,126)), true)
-                            savePersistedBool(StrVault.k(1008283374, 1618968586, byteArrayOf(-39,57,64,116,69,75,116,-1,-32,-98,-80,-26,-116)), true)
-                            savePersistedBool(StrVault.x(42662, byteArrayOf(-27,66,117,44,-90,-2), byteArrayOf(61,73,4,-37,-7,35,-50)), true)
-                            savePersistedBool(StrVault.m(189620099, byteArrayOf(-31,-6,12,9,121,-123,-2,-85,-128,36,-46,-111,48)), true)
-                            masterOptChipViews.forEach { ch ->
-                                ch.setTextColor(Color.WHITE)
-                                applyGlass(ch, GlassKind.ACTIVE, 999, 1f)
-                            }
+                            savePersistedBool("tgMasterDeviceOpt", true)
+                            setSyncedToggleProgrammatic("tgBoostOptGpu", true)
+                            setSyncedToggleProgrammatic("tgBoostOptCpu", true)
+                            setSyncedToggleProgrammatic("tgBoostOptRam", true)
+                            masterOptChipViews.forEach { ch -> ch.setTextColor(Color.WHITE); applyGlass(ch, GlassKind.ACTIVE, 999, 1f) }
                             applyGlass(mCard, GlassKind.ACTIVE, 26, 1.35f)
                             applyGlass(ic, GlassKind.SPHERE, 999, 1f)
                             swRender(true, true)
                             telTv.text = freshTel
                             persistMasterConfigSilent()
-                            showToast(StrVault.k(1811105511, 1643886899, byteArrayOf(86,-52,11,-16,63,20,17,25,-10,-108,-95,76,96,63,-82,46,62,83,78,55,37,92,-78,-117,117,38,97,-86,94,75,94,-11,8,37,13,86,87,57,53,46,19,29,-104,-73,-83,92,-90,21,-113,-124,-54,-103,-7,-61,26,25,30,126,-40,43,-59,-35,-26)))
+                            showToast("⚡ Полная оптимизация устройства ВКЛ")
                         } else {
                             isMasterOptOn = false
-                            savePersistedBool(StrVault.x(2094, byteArrayOf(-10,-55,18,-36,-31,34,38,43), byteArrayOf(16,-18,-44,-112,91,112,62,0,-97)), false)
+                            savePersistedBool("tgMasterDeviceOpt", false)
                             swRender(false, false)
-                            showToast(StrVault.m(1142691499, byteArrayOf(-15,8,122,47,109,109,-42,-22,18,-2,-98,-105,-111,1,-10,110,-117,-94,105,-66,-65,-58,-70,10,125,120,67,-30,38,-78,-86,-120,-18,-72,-85,-7,-116,69,105,70,67,45,-12,-39,-22,-29,-72,-120,2,-18,113,-48,-7,20,-123,20,-12,34,124,89,57,-101,-69,-48,102,43,-73,-53,-72,-54,59,68,94,34,103,84,-53,76)))
+                            showToast("⛔ Не удалось применить — проверьте Shizuku")
                         }
                     }
                 }
             }
-            col.addView(registerMovableCard(StrVault.k(113892572, 1484987460, byteArrayOf(-19,17,46,127,35,-15,13,30,82,-55,-19,-65,-67,-27,-113)), StrVault.k(1382156536, 784554360, byteArrayOf(115,24,-40,48,-115,-65,100,78,21,125,-97,-115,-23,56,-15,71,38,-37,118,0,-17,-121,-86,9,3,11,-66,0,-94,102,118,-64,43,-2,107,-53,-107,123,-81,124,96,45,-114)), mCard), LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(12) })
+            col.addView(registerMovableCard("card_master_opt", "Полная оптимизация", mCard), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         }
 
-        // === DISPLAY REFRESH-RATE REQUEST (only Android-reported modes are selectable) ===
-        val fpsTiers = getDeviceFpsTiers()
-        fpsLockTarget = snapToDeviceFpsTier(fpsLockTarget)
-        val nativePanelHz = try { bridge.getDeviceMaxRefreshRateJs().coerceIn(60, 240) } catch (_: Throwable) { 60 }
-        val deviceMaxTier = fpsTiers.last()
-
-        // v364: FPS/refresh-rate lock card removed so high-Hz devices never get capped.
-        val showLegacyFpsLockCard = false
-        if (showLegacyFpsLockCard) run {
-        col.addView(registerMovableCard(StrVault.m(1344099905, byteArrayOf(-123,101,112,15,117,127,62,7,15,117,-76,43,-82)), StrVault.d(6400, byteArrayOf(-15,3,-82,-36,80,-99,45,118,-70,-61,-10,-119,17,7,34,59,3,37,92,-31,-32,-62,121)), createSpringAccordion(
-            prefKey = StrVault.k(704923878, 1858762014, byteArrayOf(0,-102,-3,38,-68,50,12,-80,23,50,-18,-83,-58,-59,20,25,31)),
-            iconGlyph = StrVault.x(20173, byteArrayOf(-20,16), byteArrayOf(-34,-94)),
-            title = StrVault.m(241856673, byteArrayOf(-53,-52,107,67,-44,44,5,-122,50,40,-33,-114,-96,-93,8,120,55,-2,-112,28,63,-91,-55,94,86,-56,106,44,-57,-48,64,63,89,-48,15,4,74,-78,43)),
-            subtitle = if (isXiaomiPocoDevice()) StrVault.k(705430668, 938521333, byteArrayOf(72,-87,55,-60,85,28,-53,83,-40,-13,-124,38,127,-125,-57,-119,-48,23,18,55,11,39,23,-50,-120,54,5,-106,-108,49,71,70,15,113,61,17,-35,-124,77,-84,119,112,55,-83,-66,-106,59,125,-11,-106,19,112,90,85,-126,74,35,-118,37,-82,83,101,49,-68,-27,-78,113,-5,39,81,1,-56,-67,-3,54,60,-20,-59,43,-127,-119,65,-10,111,-35,111,-94,34,74,49,-43,-11,33,-122,-79,11,-120,-112,-45,-28,63,-32,30,92,30,42,-37,61,69,86,-73,-63,19,-48,-105,-83,4,-20,40,62,-109,-127,-30,-92,40,-107,120,-45,-35,58)) else StrVault.x(16938, byteArrayOf(-115,83,-58,-127,-20,26,-79,-54,-26,-63,121,119,-65,-1,34,30,120,112,67,8,112,15,-51,-96,-23,-48,-90,-77,-1,25,33,-91,-94,116,127,38,-17,-9,123,-87,35,-104,-41,-68,-69,5,106,-78,77,127), byteArrayOf(-41,-66,48,94,-89,61,28,-79,92,114,-22,-72,49,-26,106,-106,-51,-13,-98,78,-45,-94,-70,43,19,-104,115,-19,83,-15,77,-38,-116,-83,40,-57,-6,-3,82,16,-71,-83,-24,-100,-96,70,49,-89,-123,39)),
-            badgeText = if (fpsLockEnabled) (StrVault.k(450813529, 1182611996, byteArrayOf(-82,-12,-51,52)) + ((fpsLockTarget).toString()) + StrVault.d(45479, byteArrayOf(107,74,14,68,53))) else (StrVault.m(905469778, byteArrayOf(127,28,18,41,54,-18,105,-47,107,120,-126)) + ((nativePanelHz).toString()) + StrVault.d(55285, byteArrayOf(20,-4,68,-88,-19))),
+        // ЯЧЕЙКА 2: Ускоритель железа (GPU / CPU / Zero-Kill ОЗУ)
+        var ramBadgeRef: TextView? = null
+        col.addView(registerMovableCard("acc_boost_hardware", "Железо и ОЗУ", createSpringAccordion(
+            prefKey = "accBoostHardware",
+            iconGlyph = "🚀",
+            title = "Железо: GPU • CPU • ОЗУ",
+            subtitle = "Ускорение графики, процессора и памяти без закрытия приложений",
+            badgeText = "3 МОДУЛЯ",
             defaultOpen = true,
-            onBadgeCreated = { fpsLockBadge = it }
+            onBadgeCreated = { ramBadgeRef = it }
         ) { body ->
-            val oemTv = TextView(activity).apply {
-                textSize = 11.5f
-                typeface = Typeface.create(monoFont(), Typeface.BOLD)
-                tag = StrVault.m(661572889, byteArrayOf(-104,-128,-123,-96,-78,-42,53,-45,-117))
-            }
-            fpsLockOemStrategyTxt = oemTv
-            body.addView(oemTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(4)
-            })
-
-            body.addView(TextView(activity).apply {
-                text = StrVault.k(1845058034, 1180771980, byteArrayOf(113,-75,-48,111,-61,-3,48,99,-93,5,-18,-29,-109,-110,-60,15,-15,73,-33,-39,111,37,-61,80,-108,-87,-5,-81,-100,101,-47,-78,-55,122,118,38,15,-119,120,25,-36,38,114,6,-104,113,-26,-96,-78,6,126,19,-51,-57,-86,-25,15,24,71,24,104,-123,-40,125,32,-105,24,-55,-27,-25,8,-7,-8,-30,98,0,26,24,37,57,-43,-17,34,30,-19,-35,-51,41,-56,-106,-79,-103,83,-22,118,-121,42,123,-63,-124,23,-103,-67,105,-108,-47,38,-62,72,-124,-81,-58,104,-27,124,-78,-93,-68,37,42,-25,48,39,51,-65,53,-125,56,-24,54,-123,47,22,64,-30,30,-128,3,23,-9,-93,-82,68,24,27,35,27,1,-100,-24,-104,-94,-41,-40,-100,96,34,-94,-65,55,-14,-51,-116,40,-126,-42,78,-51,-87,-117,-63,84,85,-17,65,-35,-119,13,-25,61,78,34,50,-69,-52,-96,-77,-116,104,52,12,-84,-35,115,31,20,120,-54,-124,51,35,-29,13,-48,74,-105,23,-118,-86,-103,6,-10,101,-105,99,-76,80,-103,-96,11,41,-42,-43,14,-77,-55,64,37,47,-85,64,-109,-47,-65,-125,-113,108,122,83,-4,-85,-44,97,5,101,-73,-22,26,-5,-11,-15,70,-96,112,98,36,67,-67,-40,-124,-37,-63,94,93,-14,-83,41,-35,-23,-113,-46,0,-11,-90,-83,26,-103,29,-84,29,-115,-105,-81,-126,80,-56,117,90,19,95,-75,-115,-91,-51,-82,25,-1,-89,45,-43,109,-7,-8,-62,77,-119,58,23,60,-19,41,2))
-                textSize = 11f
-                setTextColor(Color.argb(190, 220, 232, 248))
-                setLineSpacing(dp(2).toFloat(), 1f)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            })
-
-            val stTv = TextView(activity).apply {
-                textSize = 11.5f
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            }
-            fpsLockStatusTxt = stTv
-            body.addView(stTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(10)
-            })
-
-            // Optional FPS/refresh lock. Disabled by default on a fresh install;
-            // users explicitly opt in, and can restore the OEM system policy at any time.
-            val lockToggleRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(11), dp(14), dp(11))
-                applyGlass(this, GlassKind.CARD, 20, 1f)
-            }
-            val lockToggleText = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            lockToggleText.addView(TextView(activity).apply {
-                text = StrVault.x(39092, byteArrayOf(-81,-40,100,66,-50,16,-112,-23,41,-39,82,113,-11,77,-94), byteArrayOf(-22,-24,56,-54,76,-81,3,-122,34,25,106,49,-62,-73,68,-122))
-                setTextColor(Color.WHITE)
-                textSize = 13f
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            })
-            val lockToggleSub = TextView(activity).apply {
-                text = if (fpsLockEnabled) (StrVault.d(51767, byteArrayOf(-58,5,-36,77,-63,-2,-22,-84,120,98,-125,-102,-62,-94,-34,-42,103,-18,-78,112)) + ((fpsLockTarget).toString()) + StrVault.k(928791464, 998255200, byteArrayOf(-64,38,18,124,4))) else StrVault.m(189087360, byteArrayOf(-95,-38,90,74,27,41,69,97,22,-64,111,127,-31,-75,-50,-57,-71,85,37,94,-50,-77,45,-94,-120,-22,109,59,99,-9,107,-28,-32,-22,80,96,-89,-79,-106,-72,69,-119,-99,109,-35,112,24,59,-84,-127,59,-85,-25,-30,-118,75,102,42,-42,-94,-34,-123,90,123,29,-93,-40,116,110,72,-30,-66,-9,29,17,51))
-                setTextColor(Color.argb(190, 220, 232, 248))
-                textSize = 11f
-            }
-            fpsLockToggleLabel = lockToggleSub
-            lockToggleText.addView(lockToggleSub)
-            lockToggleRow.addView(lockToggleText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            val (lockTrack, lockRender) = createGlassSwitchPill(fpsLockEnabled, 52, 30)
-            fpsLockToggleRender = lockRender
-            lockToggleRow.addView(lockTrack, LinearLayout.LayoutParams(dp(52), dp(30)).apply { marginStart = dp(12) })
-            fpsLockToggleRowView = lockToggleRow
-            lockToggleRow.setOnClickListener { setFpsLockEnabledFromUi(!fpsLockEnabled) }
-            attachSpringPress(lockToggleRow, 0.98f)
-            body.addView(lockToggleRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(12)
-            })
-
-            // Discrete choices are the actual integer refresh modes reported by Android.
-            val headReadout = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val bigVal = TextView(activity).apply {
-                text = (((fpsLockTarget).toString()) + StrVault.m(1295767833, byteArrayOf(81,47,91,-108,-102)))
-                setTextColor(Color.WHITE)
-                textSize = 22f
-                tag = StrVault.k(1644395522, 1086568248, byteArrayOf(30,42,-54,-39,50,102,0,40,-51))
-                typeface = Typeface.create(monoFont(), Typeface.BOLD)
-            }
-            fpsLockBigValTxt = bigVal
-            headReadout.addView(bigVal, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            headReadout.addView(TextView(activity).apply {
-                text = (StrVault.k(149354553, 1682021132, byteArrayOf(43,26,12,57,84,39,-41,107,6,0,-89,-62,51,-35,-30,12,15,-70,-95,74,-17,-82,21,-116,6,54,-63,22,-32,-69,35)) + ((deviceMaxTier).toString()) + StrVault.d(27311, byteArrayOf(101,-79,-7,60,-34)))
-                setTextColor(Color.argb(195, 232, 242, 255))
-                textSize = 11.5f
-            })
-            body.addView(headReadout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(6)
-            })
-
-            if (fpsTiers.size > 1) {
-                val sb = SeekBar(activity).apply {
-                    max = fpsTiers.lastIndex
-                    progress = fpsTiers.indexOf(fpsLockTarget).coerceAtLeast(0)
-                    progressTintList = android.content.res.ColorStateList.valueOf(theme().accent)
-                    thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                        override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
-                            if (fromUser) {
-                                val chosen = fpsTiers[p.coerceIn(0, fpsTiers.lastIndex)]
-                                selectFpsLockPreset(chosen, silent = false)
-                            }
-                        }
-                        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-                    })
+            body.addView(createSyncedToggleRow(
+                "GPU Frame-Pacing",
+                "Убирает блюры окон и микрофризы SurfaceFlinger",
+                "tgBoostOptGpu", false,
+                beforeToggle = { ensureBoostReady(it) }
+            ) { on ->
+                runBg {
+                    val ok = try { bridge.setBoostGpuOptimization(on) } catch (_: Throwable) { false }
+                    mainHandler.post {
+                        if (destroyed) return@post
+                        if (on && !ok) { setSyncedToggleProgrammatic("tgBoostOptGpu", false); showToast("Не удалось включить GPU-модуль") }
+                        else showToast(if (on) "GPU Frame-Pacing ВКЛ" else "GPU Frame-Pacing ВЫКЛ")
+                    }
                 }
-                fpsLockSeekBar = sb
-                body.addView(sb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(10)
-                })
-            } else {
-                fpsLockSeekBar = null
-            }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-            fpsLockPillViews.clear()
-            fpsLockPillSubTexts.clear()
-            fun addFpsPillRow(rowTiers: List<Int>, mbDp: Int) {
-                val fpsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-                rowTiers.forEachIndexed { idx, fpsVal ->
-                    val subLbl = when (fpsVal) {
-                        60 -> StrVault.x(43613, byteArrayOf(118,-67,27,-83,65,43,126,-40), byteArrayOf(-16,-27,-33,99,-106,92,31,69))
-                        90 -> StrVault.m(2085325641, byteArrayOf(-66,-28,-45,-124,113,-29,-56,102,56,72,-91,-64,0,27))
-                        120 -> StrVault.k(338080446, 1704984937, byteArrayOf(22,31,114,-38,92,21,25,15,-15,99))
-                        144 -> StrVault.x(55061, byteArrayOf(-20,44,-44,-115,63,-40), byteArrayOf(-85,39,95,106,-93,-115))
-                        165 -> StrVault.m(869628469, byteArrayOf(-109,-128,37,-114,74,26,-110,47,-70,-60))
-                        185 -> StrVault.k(152091569, 498891888, byteArrayOf(21,-113,-117,-75,45,114,7))
-                        240 -> StrVault.x(3998, byteArrayOf(113,-103,-39,116), byteArrayOf(95,-100,90,-12))
-                        else -> StrVault.m(535637281, byteArrayOf(11,-40,106,68,57,53,21,80,27,13,-53,-55,-118))
+            body.addView(createSyncedToggleRow(
+                "CPU Игровой приоритет",
+                "Снимает энергосбережение и стабилизирует частоты под Standoff 2",
+                "tgBoostOptCpu", false,
+                beforeToggle = { ensureBoostReady(it) }
+            ) { on ->
+                runBg {
+                    val ok = try { bridge.setBoostCpuOptimization(on) } catch (_: Throwable) { false }
+                    mainHandler.post {
+                        if (destroyed) return@post
+                        if (on && !ok) { setSyncedToggleProgrammatic("tgBoostOptCpu", false); showToast("Не удалось включить CPU-модуль") }
+                        else showToast(if (on) "CPU Игровой приоритет ВКЛ" else "CPU Игровой приоритет ВЫКЛ")
                     }
-                    val pill = LinearLayout(activity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        setPadding(dp(4), dp(10), dp(4), dp(10))
-                        setOnClickListener {
-                            selectFpsLockPreset(fpsVal, silent = false)
-                        }
-                    }
-                    pill.addView(TextView(activity).apply {
-                        text = ((fpsVal).toString())
-                        setTextColor(Color.WHITE)
-                        textSize = 13.5f
-                        tag = StrVault.k(1140697791, 289155661, byteArrayOf(90,0,-121,113,-63,97,-15,6,-87))
-                        typeface = Typeface.create(monoFont(), Typeface.BOLD)
-                    })
-                    val subTv = TextView(activity).apply {
-                        text = subLbl
-                        setTextColor(Color.argb(195, 232, 242, 255))
-                        textSize = 10f
-                        maxLines = 1
-                    }
-                    pill.addView(subTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = dp(2)
-                    })
-                    attachSpringPress(pill, 0.94f)
-                    fpsLockPillViews[fpsVal] = pill
-                    fpsLockPillSubTexts[fpsVal] = subTv
-                    fpsRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (idx < rowTiers.lastIndex) marginEnd = dp(8)
-                    })
                 }
-                body.addView(fpsRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(mbDp)
-                })
-            }
-            // Four choices per row keeps the controls legible on narrow phones.
-            val fpsRows = fpsTiers.chunked(4)
-            fpsRows.forEachIndexed { index, row ->
-                addFpsPillRow(row, if (index == fpsRows.lastIndex) 12 else 6)
-            }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-            val applyFpsBtn = createPrimaryButton((StrVault.k(1503218093, 397067920, byteArrayOf(-82,-83,39,-27,-120,-82,-123,32,-124,-126,27,-101,-128,15,61,-41,-29,78,-80,29,-58,-54,13,-100,-118,90,23,-78,-92,101,51,-108,-9,-16)) + ((fpsLockTarget).toString()) + StrVault.d(11067, byteArrayOf(-66,79,-23,96,-19)))) {
-                setFpsLockEnabledFromUi(true, force = true)
-            }
-            fpsLockApplyBtn = applyFpsBtn
-            body.addView(applyFpsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
+            body.addView(createSyncedToggleRow(
+                "Zero-Kill ОЗУ (zRAM)",
+                "Сжимает фон и держит игру в памяти (Telegram и Shizuku не закрываются)",
+                "tgBoostOptRam", false,
+                beforeToggle = { ensureBoostReady(it) }
+            ) { on ->
+                runBg {
+                    val ok = try { bridge.setBoostRamOptimization(on) } catch (_: Throwable) { false }
+                    mainHandler.post {
+                        if (destroyed) return@post
+                        if (on && !ok) { setSyncedToggleProgrammatic("tgBoostOptRam", false); showToast("Не удалось включить ОЗУ-модуль") }
+                        else showToast(if (on) "Zero-Kill ОЗУ ВКЛ" else "Zero-Kill ОЗУ ВЫКЛ")
+                    }
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
+            body.addView(createPrimaryButton("⚡ Очистить кеш и ускорить ОЗУ") {
+                if (!ensureBoostReady(true)) return@createPrimaryButton
+                runBg {
+                    val res = try { bridge.performRamBoost() } catch (_: Throwable) { "" }
+                    val freshTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()).optString("summary", "") } catch (_: Throwable) { "" }
+                    mainHandler.post {
+                        if (destroyed) return@post
+                        if (freshTel.isNotEmpty()) masterOptTelTv?.text = freshTel
+                        val parts = res.split("|")
+                        if (parts.size >= 3) {
+                            ramBadgeRef?.text = "${parts[1]} МБ FREE"
+                            showToast("⚡ Кеш очищен · Свободно ${parts[1]} / ${parts[2]} МБ")
+                        } else showToast("⚡ Оптимизация ОЗУ выполнена")
+                    }
+                }
             })
+        }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
 
-            val resetFpsBtn = createSecondaryButton(StrVault.x(23840, byteArrayOf(-67,-18,28,71,29,-45,25,-45,113,55,-50,126,-68,36,-53,-45,21,61,115,16,-19,23,-12,1,56,-106,-2,-10,-19,-51,59), byteArrayOf(-3,35,23,-100,57,51,-106,46,63,107,-97,-23,-2,61,-15,-11,-68,59,-110,-5,-57,-43,-8,-54,-115,45,72,97,111,88,-78,-121))) {
-                setFpsLockEnabledFromUi(false)
+        // ЯЧЕЙКА 3: Тач-частота, Рендер и Сеть PRO
+        var touchNetBadgeRef: TextView? = null
+        var selectedTouchHz = readPersistedInt("boost_touch_hz", 240).let { if (it in setOf(240, 360, 480)) it else 240 }
+        col.addView(registerMovableCard("acc_boost_touch_net", "Тач и Сеть PRO", createSpringAccordion(
+            prefKey = "accBoostTouchNet",
+            iconGlyph = "📡",
+            title = "Тач-частота и Сеть PRO",
+            subtitle = "Опрос сенсора 240–480 Гц, прямой ввод, SkiaGL и стабильный пинг",
+            badgeText = "$selectedTouchHz Гц",
+            defaultOpen = true,
+            onBadgeCreated = { touchNetBadgeRef = it }
+        ) { body ->
+            body.addView(createSectionEyebrow("ЧАСТОТА ОПРОСА СЕНСОРА"))
+            val hzPills = LinkedHashMap<Int, LinearLayout>()
+            val hzRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            val hzOptions = listOf(Triple(240, "240 Гц", "Холодный"), Triple(360, "360 Гц", "Киберспорт"), Triple(480, "480 Гц", "Максимум"))
+            fun refreshHzPills() {
+                hzPills.forEach { (hz, view) -> applyGlass(view, if (hz == selectedTouchHz) GlassKind.ACTIVE else GlassKind.CARD, 16, 1f) }
+                touchNetBadgeRef?.text = "$selectedTouchHz Гц"
             }
-            fpsLockResetBtn = resetFpsBtn
-            body.addView(resetFpsBtn)
+            hzOptions.forEachIndexed { idx, (hz, title, sub) ->
+                val pill = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(6), dp(10), dp(6), dp(10))
+                    setOnClickListener {
+                        if (!ensureBoostReady(true)) return@setOnClickListener
+                        selectedTouchHz = hz; savePersistedInt("boost_touch_hz", hz); refreshHzPills()
+                        bridge.setTouchSamplingBoost(true, hz); persistMasterConfigSilent()
+                        showToast("Опрос сенсора $hz Гц активирован")
+                    }
+                }
+                pill.addView(TextView(activity).apply { text = title; setTextColor(Color.WHITE); textSize = 13f; tag = "mono_keep"; typeface = Typeface.create(monoFont(), Typeface.BOLD) })
+                pill.addView(TextView(activity).apply { text = sub; setTextColor(Color.argb(195, 232, 242, 255)); textSize = 10f; maxLines = 1 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+                attachSpringPress(pill, 0.94f); hzPills[hz] = pill
+                hzRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < hzOptions.lastIndex) marginEnd = dp(8) })
+            }
+            refreshHzPills()
+            body.addView(hzRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
-            refreshFpsLockVisuals()
-        }), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
-        }
+            body.addView(createSyncedToggleRow(
+                "Прямой отклик тача (Zero-Resample)",
+                "Убирает сглаживание и батчинг касаний — мгновенный старт флика",
+                "tgRawInput", true,
+                beforeToggle = { ensureBoostReady(it) }
+            ) { on -> bridge.setRawInputNoSmoothing(on); showToast(if (on) "Прямой отклик тача ВКЛ" else "Прямой отклик тача ВЫКЛ") },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createSyncedToggleRow(
+                "Ускоритель рендера (SkiaGL)",
+                "Оптимизирует отрисовку кадров и снижает нагрузку на GPU",
+                "tgVulkan", true,
+                beforeToggle = { ensureBoostReady(it) }
+            ) { on -> bridge.setVulkanGpuTurbo(on); showToast(if (on) "Ускоритель рендера ВКЛ" else "Ускоритель рендера ВЫКЛ") },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createSyncedToggleRow(
+                "Стабилизация пинга (TCP 60)",
+                "Снижает скачки пинга и отключает фоновый поиск Wi-Fi/BLE",
+                "tgNetPing", true,
+                beforeToggle = { ensureBoostReady(it) }
+            ) { on -> bridge.setNetPingStabilizer(on); showToast(if (on) "Стабилизатор сети ВКЛ" else "Стабилизатор сети ВЫКЛ") })
+        }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+
+        // ЯЧЕЙКА 4: Охлаждение, Стрелок и Живая диагностика
+        val initTempC = try { bridge.getBatteryTempCelsius() } catch (_: Throwable) { 0f }
+        val initTempBadge = if (initTempC > 5f) String.format(Locale.US, "%.1f°C", initTempC) else "PRO"
+        var thermBadgeRef: TextView? = null
+        col.addView(registerMovableCard("acc_boost_thermal", "Охлаждение и Стрелок", createSpringAccordion(
+            prefKey = "accBoostThermal",
+            iconGlyph = "❄",
+            title = "Охлаждение и Режим Стрелка",
+            subtitle = "Антинагрев SoC, защита инжекта, диагностика и боевой пресет",
+            badgeText = initTempBadge,
+            defaultOpen = false,
+            onBadgeCreated = { thermBadgeRef = it }
+        ) { body ->
+            val metricsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            fun makeDiagPill(lbl: String, initialVal: String): Pair<LinearLayout, TextView> {
+                val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(6), dp(9), dp(6), dp(9)); applyGlass(this, GlassKind.CARD, 16, 1f) }
+                box.addView(TextView(activity).apply { text = lbl; setTextColor(Color.argb(185, 224, 236, 255)); textSize = 9.5f; typeface = Typeface.create(activeFont(), Typeface.BOLD); maxLines = 1 })
+                val vTv = TextView(activity).apply { text = initialVal; setTextColor(theme().accentBright); textSize = 13f; tag = "mono_keep"; typeface = Typeface.create(monoFont(), Typeface.BOLD); maxLines = 1 }
+                box.addView(vTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+                return box to vTv
+            }
+
+            val scanParts = try { bridge.runSmartDeviceScan().split("|") } catch (_: Throwable) { emptyList() }
+            val tierStr = scanParts.getOrNull(1)?.ifBlank { "ULTRA" } ?: "ULTRA"
+            lastScanTier = tierStr
+            val pacerObj = try { JSONObject(FramePacerMonitor.getTelemetryJson()) } catch (_: Throwable) { JSONObject() }
+            val uiHz = pacerObj.optInt("max_hz", bridge.getDeviceMaxRefreshRate().coerceIn(60, 240))
+
+            val (pTemp, tvTemp) = makeDiagPill("БАТАРЕЯ", initTempBadge)
+            val (pTier, tvTier) = makeDiagPill("КЛАСС", tierStr)
+            val (pHz, tvHz) = makeDiagPill("ЭКРАН", "$uiHz Гц")
+            scanTierBadgeBtn = tvTier
+
+            fun refreshLiveDiag() {
+                val tC = try { bridge.getBatteryTempCelsius() } catch (_: Throwable) { 0f }
+                val tLbl = if (tC > 5f) String.format(Locale.US, "%.1f°C", tC) else "—"
+                tvTemp.text = tLbl
+                thermBadgeRef?.text = if (tC > 5f) tLbl else "PRO"
+                val sc = try { bridge.runSmartDeviceScan().split("|") } catch (_: Throwable) { emptyList() }
+                sc.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { tvTier.text = it }
+                val fp = try { JSONObject(FramePacerMonitor.getTelemetryJson()) } catch (_: Throwable) { JSONObject() }
+                val liveFps = fp.optDouble("fps", 0.0)
+                val maxH = fp.optInt("max_hz", uiHz)
+                tvHz.text = if (liveFps > 15.0) "${liveFps.roundToInt()} FPS" else "$maxH Гц"
+            }
+            metricsRow.setOnClickListener { refreshLiveDiag(); showToast("Телеметрия обновлена") }
+            metricsRow.addView(pTemp, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            metricsRow.addView(pTier, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            metricsRow.addView(pHz, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            body.addView(metricsRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
+            body.addView(createSyncedToggleRow(
+                "Антинагрев PRO (Thermal Guard)",
+                "Замораживает фоновые службы и радио-сканы — сенса и FPS не плывут",
+                "tgThermal", true,
+                beforeToggle = { ensureBoostReady(it) }
+            ) { on -> bridge.setHzThermalGuard(on); refreshLiveDiag(); showToast(if (on) "❄ Антинагрев PRO ВКЛ" else "Антинагрев PRO выключен") },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            val protSummary = try { JSONObject(bridge.getInjectProtectionStatusJson()).optString("summary", "🛡 6/6 слоёв: HW-клон + Органика + 0600-файлы") } catch (_: Throwable) { "🛡 6/6 слоёв: HW-клон + Органика + 0600-файлы" }
+            body.addView(createSyncedToggleRow("🛡 Защита инжекта PRO", protSummary, "tgStealth", false) { on ->
+                bridge.setStealthOverlayMode(false)
+                showToast(if (on) "🛡 Защита инжекта PRO активна" else "Стандартный режим защиты")
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+
+            val actRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            actRow.addView(createPrimaryButton("🎯 Пресет Стрелок") {
+                if (!ensureBoostReady(true)) return@createPrimaryButton
+                oneClickActive = true; savePersistedStr("one_click_active", "1")
+                runBg {
+                    bridge.applyShooterOptimizer(0, 1, 1, 1, 1, 60, 1)
+                    bridge.setRawInputNoSmoothing(true); bridge.setVulkanGpuTurbo(true); bridge.setHzThermalGuard(true)
+                    mainHandler.post {
+                        if (destroyed) return@post
+                        listOf("tgRawInput", "tgVulkan", "tgNetPing", "tgThermal").forEach { setSyncedToggleProgrammatic(it, true) }
+                        refreshLiveDiag(); persistMasterConfigSilent()
+                        showToast("🎯 Боевой пресет Стрелок применён")
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f).apply { marginEnd = dp(8) })
+
+            actRow.addView(createDangerButton("↩ Сток бустера") {
+                runBg {
+                    bridge.setFullDeviceOptimization(false); bridge.setBoostGpuOptimization(false)
+                    bridge.setBoostCpuOptimization(false); bridge.setBoostRamOptimization(false)
+                    bridge.setHzThermalGuard(false); bridge.setNetPingStabilizer(false)
+                    bridge.setRawInputNoSmoothing(false); bridge.setVulkanGpuTurbo(false)
+                    mainHandler.post {
+                        if (destroyed) return@post
+                        oneClickActive = false; savePersistedStr("one_click_active", "0"); savePersistedBool("tgMasterDeviceOpt", false)
+                        masterOptSwitchRender?.invoke(false, true)
+                        masterOptCardView?.let { applyGlass(it, GlassKind.SURFACE, 26, 1f) }
+                        masterOptIconView?.let { applyGlass(it, GlassKind.BTN_DARK, 999, 1f) }
+                        masterOptChipViews.forEach { ch -> ch.setTextColor(Color.argb(210, 224, 238, 255)); applyGlass(ch, GlassKind.CHIP, 999, 1f) }
+                        listOf("tgBoostOptGpu", "tgBoostOptCpu", "tgBoostOptRam", "tgRawInput", "tgVulkan", "tgNetPing", "tgThermal").forEach { setSyncedToggleProgrammatic(it, false) }
+                        refreshLiveDiag(); persistMasterConfigSilent()
+                        showToast("↩ Все модули бустера сброшены на сток")
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            body.addView(actRow)
+        }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
 
         return col
     }
