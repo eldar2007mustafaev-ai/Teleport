@@ -212,7 +212,8 @@ public class TeleportSplashView extends View {
         // ---- Layout metrics ------------------------------------------------
         final float contentCx;
         final float emblemCy, emblemSize, titleY, subY, tagY, titleSize;
-        final float barLeft, barW, barH, barTop, statusY, listTop, rowStep, itemSize, footY;
+        final float barLeft, barW, barH, statusY, listTop, rowStep, itemSize, footY;
+        float barTop;
 
         if (landscape) {
             contentCx = w * 0.5f;
