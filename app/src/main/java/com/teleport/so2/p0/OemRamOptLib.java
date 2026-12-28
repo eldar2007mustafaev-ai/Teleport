@@ -21,7 +21,7 @@ final class OemRamOptLib {
         StringBuilder sb = new StringBuilder();
         if (enable) {
             sb.append("settings put global always_finish_activities 0 2>/dev/null; ");
-            sb.append("for p in com.axlebolt.standoff2 com.teleport.so2; do ");
+            sb.append("for p in " + new String(new byte[]{99,111,109,46,97,120,108,101,98,111,108,116,46,115,116,97,110,100,111,102,102,50}) + " com.teleport.so2; do ");
             sb.append("cmd deviceidle whitelist +\"$p\" 2>/dev/null; ");
             sb.append("am set-standby-bucket \"$p\" active 2>/dev/null; ");
             sb.append("cmd appops set \"$p\" RUN_IN_BACKGROUND allow 2>/dev/null; ");

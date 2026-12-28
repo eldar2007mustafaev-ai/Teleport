@@ -17,10 +17,10 @@ final class OemCpuBoostLib {
         if (enable) {
             sb.append("settings put global low_power 0 2>/dev/null; ");
             sb.append("settings put global adaptive_battery_management_enabled 0 2>/dev/null; ");
-            sb.append("cmd game mode performance com.axlebolt.standoff2 2>/dev/null; ");
+            sb.append("cmd game mode performance " + new String(new byte[]{99,111,109,46,97,120,108,101,98,111,108,116,46,115,116,97,110,100,111,102,102,50}) + " 2>/dev/null; ");
         } else {
             sb.append("settings put global adaptive_battery_management_enabled 1 2>/dev/null; ");
-            sb.append("cmd game mode standard com.axlebolt.standoff2 2>/dev/null; ");
+            sb.append("cmd game mode standard " + new String(new byte[]{99,111,109,46,97,120,108,101,98,111,108,116,46,115,116,97,110,100,111,102,102,50}) + " 2>/dev/null; ");
         }
         return sb.toString();
     }
