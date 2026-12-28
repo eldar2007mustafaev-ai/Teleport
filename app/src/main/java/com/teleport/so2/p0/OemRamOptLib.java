@@ -8,10 +8,9 @@ import com.teleport.so2.p4.*;
  * Multi-OEM Non-Destructive RAM Optimization Library (Android 10-16):
  * STRICTLY ZERO BACKGROUND PROCESS KILLING!
  * - Never calls am kill-all / am force-stop / killall on user apps!
- * - Frees storage/disk caches safely via `true
-true
- *   so inactive RAM pages compress seamlessly without closing Telegram, Discord, Music, or Shizuku
- * - Keeps Standoff 2, Teleport PRO & Shizuku Teleport pinned in active standby & Doze whitelist
+ * - Keeps background activities alive (always_finish_activities=0)
+ * - Pins Standoff 2 & Teleport PRO in active standby & the Doze whitelist,
+ *   so apps stay resident in RAM without closing Telegram, Discord, Music, or Shizuku
  */
 final class OemRamOptLib {
 
