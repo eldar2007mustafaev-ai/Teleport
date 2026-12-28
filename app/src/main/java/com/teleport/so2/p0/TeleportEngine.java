@@ -540,9 +540,14 @@ public class TeleportEngine {
             low = StrVault.d(47639, new byte[]{-89,-69,90,120,-102,-16,-54,-65,84,-123,78,-39});
         }
         currentActivePreset = low;
+        boolean isDemonNow = isDemonPresetId(low);
         boolean isIosNow = isIosPresetId(low);
-        TouchRelayController.setPresetAllowsRelay(!isIosNow);
-        if ((isIosNow || !TouchRelayController.isUserRelayEnabled()) && !TouchRelayController.isGyroNeedsRelay()) {
+        if (!isDemonNow) {
+            // Only DEMON may use the relay chunk daemon; smooth / raw profiles never do.
+            TouchRelayController.setUserRelayEnabled(false);
+        }
+        TouchRelayController.setPresetAllowsRelay(isDemonNow);
+        if ((!isDemonNow || !TouchRelayController.isUserRelayEnabled()) && !TouchRelayController.isGyroNeedsRelay()) {
             relayExecutor.execute(TouchRelayController::stopRelay);
         }
         isTabletDeviceMode = false;
@@ -555,6 +560,11 @@ public class TeleportEngine {
         return id != null && StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(id.trim().toLowerCase(Locale.US));
     }
 
+    /** Only the DEMON profile is allowed to use the touch relay daemon (flick chunks). */
+    public static boolean isDemonPresetId(String id) {
+        return id != null && "adaptive_auto".equals(id.trim().toLowerCase(Locale.US));
+    }
+
     private static volatile int sChunkPowerPct = 50;
 
     public static int getChunkPowerPct() {
@@ -563,7 +573,7 @@ public class TeleportEngine {
 
     public static void setChunkPowerPct(int pct) {
         sChunkPowerPct = Math.max(10, Math.min(100, pct));
-        if (isIosPresetId(currentActivePreset)) return;
+        if (!isDemonPresetId(currentActivePreset)) return;
         relayExecutor.execute(() -> {
             boolean alive = TouchRelayController.isRelayDaemonAlive();
             if (!TouchRelayController.isUserRelayEnabled() && !alive) return;
@@ -587,7 +597,7 @@ public class TeleportEngine {
         if (!ShizukuManager.isPermissionGranted() || !NativeGuard.isSessionActive()) return;
         if (gyroOn) {
             final String body = buildLiveRelayConfigBody();
-            final String mode = (TouchRelayController.isUserRelayEnabled() && !isIosPresetId(currentActivePreset)) ? "razor" : "raw1to1";
+            final String mode = (TouchRelayController.isUserRelayEnabled() && isDemonPresetId(currentActivePreset)) ? "razor" : "raw1to1";
             relayExecutor.execute(() -> TouchRelayController.startRelayWithConfig(appContext, mode, body));
         } else if (!TouchRelayController.isUserRelayEnabled() || isIosPresetId(currentActivePreset)) {
             relayExecutor.execute(TouchRelayController::stopRelay);
@@ -599,10 +609,15 @@ public class TeleportEngine {
             TouchRelayController.setUserRelayEnabled(false);
             return;
         }
+        if (enabled && currentActivePreset != null && !currentActivePreset.isEmpty() && !isDemonPresetId(currentActivePreset)) {
+            // Demon daemon is exclusive to the DEMON profile.
+            TouchRelayController.setUserRelayEnabled(false);
+            return;
+        }
         TouchRelayController.setUserRelayEnabled(enabled);
         if (!enabled && !TouchRelayController.isGyroNeedsRelay()) {
             relayExecutor.execute(TouchRelayController::stopRelay);
-        } else if (sEngineEnabled.get() && !isIosPresetId(currentActivePreset)) {
+        } else if (sEngineEnabled.get() && isDemonPresetId(currentActivePreset)) {
             TouchRelayController.setPresetAllowsRelay(true);
             commitParametersToNative();
         }
@@ -878,6 +893,13 @@ public class TeleportEngine {
                 TouchRelayController.pushLiveConfig(body);
             }
         });
+        // Custom profile works without the daemon: live-apply slider changes to the
+        // system touch profile immediately (debounced upstream by UI auto-apply).
+        if (sEngineEnabled.get() && ("custom_user".equals(currentActivePreset) || (currentActivePreset != null && currentActivePreset.startsWith("imp_")))) {
+            stretchExecutor.execute(() -> {
+                try { ShizukuManager.execCommand(buildSharpLinearInputShellCmd(6)); } catch (Throwable ignored) {}
+            });
+        }
     }
 
     private static void hydrateSavedUiProfileTuningIfNeeded(String presetId) {
@@ -1005,12 +1027,12 @@ public class TeleportEngine {
             axisRampFlag = (snapDeg <= 0.1f) ? 0 : 1;
         }
 
-        if (presetIdNum != 3 && TouchRelayController.isUserRelayEnabled()) {
-            if (!hasFixsensLiveTuning) {
-                float pwr = Math.max(10, Math.min(100, sChunkPowerPct)) / 100.0f;
-                chunkPx = 6.0f + pwr * 54.0f;
-                phaseGain = 0.50f + pwr * 3.50f;
-            }
+        // Relay chunk teleport is exclusive to DEMON (preset 5) and only while its daemon
+        // is actually running. All other profiles are raw 1:1 (non-daemon) paths.
+        if (presetIdNum == 5 && TouchRelayController.isUserRelayEnabled()) {
+            float pwr = Math.max(10, Math.min(100, sChunkPowerPct)) / 100.0f;
+            chunkPx = 6.0f + pwr * 54.0f;
+            phaseGain = 0.50f + pwr * 3.50f;
         } else {
             chunkPx = 0.0f;
             phaseGain = 0.0f;
@@ -1128,6 +1150,11 @@ public class TeleportEngine {
     }
 
     private static String buildSharpLinearInputShellCmd(int presetIdNum) {
+        if (presetIdNum == 6) {
+            // Custom (non-daemon) profile: map manual sliders into the system touch profile.
+            FixSensCoreLib.setCustomShellTuning(fsPredictDeci, fsInertiaPct, fsPhaseLeadPct,
+                    fsMicroBoostPct, fsSettleMs, fsSettleDampPct, fsSnapDeciDeg, fsStraightenPct);
+        }
         return FixSensCoreLib.buildInputShellCmd(presetIdNum, getMaxSupportedFpsTier());
     }
 

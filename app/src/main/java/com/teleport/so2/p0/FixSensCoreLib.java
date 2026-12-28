@@ -19,6 +19,30 @@ public final class FixSensCoreLib {
 
     private FixSensCoreLib() {}
 
+    // Live custom-profile parameters used to shape the non-daemon system touch
+    // profile (no relay/daemon required). Updated from TeleportEngine before commit.
+    private static volatile int customPredictDeci = 0;
+    private static volatile int customInertiaPct = 0;
+    private static volatile int customPhaseLeadPct = 0;
+    private static volatile int customMicroBoostPct = 0;
+    private static volatile int customSettleMs = 0;
+    private static volatile int customFilterPct = 0;
+    private static volatile int customSnapDeciDeg = 0;
+    private static volatile int customStraightenPct = 0;
+
+    public static void setCustomShellTuning(int predictDeci, int inertiaPct, int phaseLeadPct,
+                                            int microBoostPct, int settleMs, int filterPct,
+                                            int snapDeciDeg, int straightenPct) {
+        customPredictDeci = Math.max(0, Math.min(50, predictDeci));
+        customInertiaPct = Math.max(0, Math.min(60, inertiaPct));
+        customPhaseLeadPct = Math.max(0, Math.min(400, phaseLeadPct));
+        customMicroBoostPct = Math.max(0, Math.min(60, microBoostPct));
+        customSettleMs = Math.max(0, Math.min(35, settleMs));
+        customFilterPct = Math.max(0, Math.min(90, filterPct));
+        customSnapDeciDeg = Math.max(0, Math.min(150, snapDeciDeg));
+        customStraightenPct = Math.max(0, Math.min(55, straightenPct));
+    }
+
     /**
      * Per-profile FixSens tuning:
      * [gain, gainX, gainY, chunk, predict, inertia, phaseLead, microBoost,
@@ -27,18 +51,22 @@ public final class FixSensCoreLib {
     public static int[] profileTuning(int presetNum) {
         switch (presetNum) {
             case P_ULTRA:
-                // Video sens 1.40 / 1.40 / 0.00 / 0.00: max crisp chunks, flick-stop,
-                // zero smoothing, strongest impulse tracker and prediction pruning.
+                // DEMON (daemon-only): video sens 1.40 / 1.40 / 0.00 / 0.00.
+                // Max crisp chunks, flick-stop, zero smoothing, impulse tracker.
                 return new int[] {100, 100, 100, 60, 3, 24, 400, 20, 0, 0, 0, 0, 6, 34, 1, 1};
             case P_IOS:
+                // SMOOTH 1:1: resampling + soft filtering, no chunks, no daemon.
                 return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 1};
             case P_ROG:
-                return new int[] {100, 100, 100, 20, 2, 18, 220, 28, 0, 0, 0, 0, 4, 24, 0, 1};
-            case P_CUSTOM:
-                return new int[] {100, 100, 100, 30, 2, 10, 200, 10, 0, 0, 0, 0, 4, 20, 0, 1};
+                // SOFT CONTROL: smooth tracking + anti-tremor, no chunks, no daemon.
+                return new int[] {100, 100, 100, 0, 0, 0, 0, 12, 6, 26, 0, 0, 0, 18, 1, 1};
             case P_RAZOR:
+                // SHARP NO-DAEMON: pure raw 1:1, zero acceleration/inertia/prediction.
+                return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+            case P_CUSTOM:
             default:
-                return new int[] {100, 100, 100, 40, 2, 18, 300, 16, 8, 0, 0, 0, 8, 42, 1, 1};
+                // Manual profile (non-daemon): neutral base for personal tuning.
+                return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         }
     }
 
@@ -48,12 +76,12 @@ public final class FixSensCoreLib {
      */
     public static float antiRecoilFactor(int presetNum) {
         switch (presetNum) {
-            case P_ULTRA: return 1.00f;
-            case P_RAZOR: return 0.92f;
-            case P_ROG: return 0.90f;
-            case P_CUSTOM: return 0.84f;
+            case P_ULTRA: return 1.00f; // Demon: max recoil grip
+            case P_ROG: return 0.92f;   // Soft control: steady spray
+            case P_RAZOR: return 0.60f; // Raw sharp: no synthetic boost
+            case P_CUSTOM: return 0.70f;
             case P_IOS: return 0.35f;
-            default: return 0.86f;
+            default: return 0.70f;
         }
     }
 
@@ -296,15 +324,77 @@ public final class FixSensCoreLib {
             sp(sb, "debug.touch.pressure.calibration", "none");
             sp(sb, "debug.touch.orientation.calibration", "none");
             sp(sb, "debug.touch.distance.calibration", "none");
-            dc(sb, "input_native_boot", "velocitytracker_strategy", "impulse");
-            dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "impulse");
+            sp(sb, "debug.touch.amplitude", "100");
+            sp(sb, "debug.input.touch.amplitude", "100");
+            sp(sb, "debug.oplus.touch.amplitude", "100");
+            sp(sb, "debug.touch.dynamic_scaling", "0");
+            dc(sb, "input_native_boot", "velocitytracker_strategy", "int2");
+            dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "int1");
             dc(sb, "input_native_boot", "resample_touch", "false");
             appendInputFlingerFlags(sb, false, true);
             st(sb, "system", "touch_prediction_enabled", "0");
+            st(sb, "secure", "long_press_timeout", "160");
+            st(sb, "secure", "multi_press_timeout", "60");
             return sb.toString();
         }
 
-        // ROG Phone & Custom: impulse start, zero resampling, micro-aim focus.
+        if (presetNum == P_ROG) {
+            // SOFT CONTROL (no daemon): smooth tracking with light one-euro filter,
+            // lsq2 velocity tracker and gentle axis stabilisation.
+            sp(sb, "debug.input.resample", "0");
+            sp(sb, "debug.inputconsumer.resample", "0");
+            sp(sb, "debug.inputconsumer.resample", "false");
+            sp(sb, "debug.input.resampling.enabled", "0");
+            sp(sb, "debug.input.resampling.latency_ns", "0");
+            sp(sb, "debug.input.resample_latency_ns", "0");
+            sp(sb, "debug.input.resampling.min_delay_ns", "0");
+            sp(sb, "debug.input.resampling.max_predict_ns", "0");
+            sp(sb, "debug.input.no_resampling", "1");
+            sp(sb, "debug.input.no_resampling_consumer", "1");
+            sp(sb, "debug.input.enable_motion_prediction", "0");
+            sp(sb, "debug.input.motion_predictor.enabled", "0");
+            sp(sb, "debug.input.motion_predictor.prediction_interval_ns", "0");
+            sp(sb, "debug.input.enable_stylus_prediction", "0");
+            sp(sb, "debug.input.disable_smoothing", "0");
+            sp(sb, "debug.input.filter.enabled", "1");
+            sp(sb, "debug.input.filter.type", "one_euro");
+            sp(sb, "debug.input.one_euro_filter.enabled", "1");
+            sp(sb, "debug.touch.filter.level", "1");
+            sp(sb, "debug.touch.noise.filter", "1");
+            sp(sb, "debug.oplus.touch.jitter_filter", "1");
+            sp(sb, "debug.oplus.touch.smooth_level", "1");
+            sp(sb, "debug.oplus.touch.smooth_filter", "0");
+            sp(sb, "debug.oplus.touch.angle_snap", "1");
+            sp(sb, "debug.oplus.touch.line_stabilizer", "1");
+            sp(sb, "debug.oplus.touch.filter", "0");
+            sp(sb, "debug.velocitytracker.strategy", "lsq2");
+            sp(sb, "debug.velocitytracker.alt.strategy", "lsq2");
+            sp(sb, "debug.velocitytracker.enable_prediction", "0");
+            sp(sb, "debug.oplus.touch.prediction", "0");
+            sp(sb, "debug.touch.size.calibration", "box");
+            sp(sb, "debug.touch.pressure.calibration", "amplitude");
+            sp(sb, "debug.touch.orientation.calibration", "vector");
+            sp(sb, "debug.touch.distance.calibration", "none");
+            sp(sb, "debug.touch.amplitude", "100");
+            sp(sb, "debug.input.touch.amplitude", "100");
+            sp(sb, "debug.oplus.touch.amplitude", "100");
+            sp(sb, "debug.touch.dynamic_scaling", "0");
+            dc(sb, "input_native_boot", "velocitytracker_strategy", "lsq2");
+            dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "lsq2");
+            dc(sb, "input_native_boot", "resample_touch", "false");
+            appendInputFlingerFlags(sb, false, false);
+            st(sb, "system", "touch_prediction_enabled", "0");
+            st(sb, "secure", "long_press_timeout", "220");
+            st(sb, "secure", "multi_press_timeout", "100");
+            return sb.toString();
+        }
+
+        // CUSTOM (no daemon): manual sliders shape the system touch pipeline.
+        boolean smoothMode = customFilterPct >= 15 || customInertiaPct >= 10 || customSettleMs >= 6;
+        boolean boostMode = customPredictDeci >= 15 || customMicroBoostPct >= 15
+                || customPhaseLeadPct >= 180 || customSnapDeciDeg >= 40;
+        String customStrat = smoothMode ? "lsq2" : (boostMode ? "impulse" : "int1");
+        String customStratAlt = smoothMode ? "lsq2" : (boostMode ? "impulse" : "int1");
         sp(sb, "debug.input.resample", "0");
         sp(sb, "debug.inputconsumer.resample", "0");
         sp(sb, "debug.inputconsumer.resample", "false");
@@ -315,29 +405,51 @@ public final class FixSensCoreLib {
         sp(sb, "debug.input.resampling.max_predict_ns", "0");
         sp(sb, "debug.input.no_resampling", "1");
         sp(sb, "debug.input.no_resampling_consumer", "1");
-        sp(sb, "debug.input.enable_motion_prediction", "0");
-        sp(sb, "debug.input.motion_predictor.enabled", "0");
+        sp(sb, "debug.input.enable_motion_prediction", boostMode ? "1" : "0");
+        sp(sb, "debug.input.motion_predictor.enabled", boostMode ? "1" : "0");
         sp(sb, "debug.input.motion_predictor.prediction_interval_ns", "0");
         sp(sb, "debug.input.enable_stylus_prediction", "0");
-        sp(sb, "debug.velocitytracker.strategy", "impulse");
-        sp(sb, "debug.velocitytracker.alt.strategy", "impulse");
-        sp(sb, "debug.velocitytracker.impulse.initial_velocity", "1");
-        sp(sb, "debug.velocitytracker.enable_prediction", "0");
-        sp(sb, "debug.oplus.touch.prediction", "0");
-        sp(sb, "debug.touch.size.calibration", "geometric");
-        sp(sb, "debug.touch.pressure.calibration", "none");
-        sp(sb, "debug.touch.orientation.calibration", "none");
+        if (smoothMode) {
+            int lvl = Math.max(1, Math.min(3, 1 + customFilterPct / 30));
+            sp(sb, "debug.input.disable_smoothing", "0");
+            sp(sb, "debug.input.filter.enabled", "1");
+            sp(sb, "debug.input.filter.type", "one_euro");
+            sp(sb, "debug.input.one_euro_filter.enabled", "1");
+            sp(sb, "debug.touch.filter.level", String.valueOf(lvl));
+            sp(sb, "debug.touch.noise.filter", "1");
+            sp(sb, "debug.oplus.touch.jitter_filter", "1");
+            sp(sb, "debug.oplus.touch.smooth_level", "1");
+            sp(sb, "debug.oplus.touch.smooth_filter", "0");
+            sp(sb, "debug.oplus.touch.angle_snap", "1");
+            sp(sb, "debug.oplus.touch.line_stabilizer", "1");
+            sp(sb, "debug.touch.size.calibration", "box");
+            sp(sb, "debug.touch.pressure.calibration", "amplitude");
+            sp(sb, "debug.touch.orientation.calibration", "vector");
+        } else {
+            sp(sb, "debug.input.disable_smoothing", "1");
+            sp(sb, "debug.input.filter.enabled", "0");
+            sp(sb, "debug.input.filter.type", "none");
+            sp(sb, "debug.touch.size.calibration", "none");
+            sp(sb, "debug.touch.pressure.calibration", "none");
+            sp(sb, "debug.touch.orientation.calibration", "none");
+        }
+        sp(sb, "debug.velocitytracker.strategy", customStrat);
+        sp(sb, "debug.velocitytracker.alt.strategy", customStratAlt);
+        if (boostMode) sp(sb, "debug.velocitytracker.impulse.initial_velocity", "1");
+        sp(sb, "debug.velocitytracker.enable_prediction", boostMode ? "1" : "0");
+        sp(sb, "debug.oplus.touch.prediction", boostMode ? "1" : "0");
         sp(sb, "debug.touch.distance.calibration", "none");
         sp(sb, "debug.touch.amplitude", "100");
         sp(sb, "debug.input.touch.amplitude", "100");
         sp(sb, "debug.oplus.touch.amplitude", "100");
-        sp(sb, "debug.oplus.touch.density", "510");
         sp(sb, "debug.touch.dynamic_scaling", "0");
-        dc(sb, "input_native_boot", "velocitytracker_strategy", "impulse");
-        dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "impulse");
+        dc(sb, "input_native_boot", "velocitytracker_strategy", customStrat);
+        dc(sb, "input_native_boot", "velocitytracker_alt_strategy", customStratAlt);
         dc(sb, "input_native_boot", "resample_touch", "false");
-        appendInputFlingerFlags(sb, false, true);
-        st(sb, "system", "touch_prediction_enabled", "0");
+        appendInputFlingerFlags(sb, boostMode, smoothMode);
+        st(sb, "system", "touch_prediction_enabled", boostMode ? "1" : "0");
+        st(sb, "secure", "long_press_timeout", String.valueOf(160 + Math.min(80, customSettleMs * 2)));
+        st(sb, "secure", "multi_press_timeout", String.valueOf(80 + Math.min(60, customFilterPct)));
         return sb.toString();
     }
 
