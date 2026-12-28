@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -14,22 +15,21 @@ import android.os.SystemClock;
 import android.view.View;
 
 /**
- * Full-screen boot splash for Teleport PRO.
- *
- * Visual language: deep navy tech background, neon cyan glow, segmented
- * telemetry ring with lightning emblem, TELEPORT PRO branding, animated
- * progress bar with percentage, sequential boot checklist and PRO/DARE
- * footer credits. Uses a two-column layout on wide/landscape screens.
+ * iOS 26 style boot splash for Teleport PRO: liquid dark wallpaper,
+ * glass monogram, clean typography and a single progress card.
  */
 public class TeleportSplashView extends View {
     private static final long MIN_VISIBLE_MS = 2300L;
     private static final String[] STAGE_LABELS = new String[]{
-            "Инициализация Teleport Engine...",
-            "Проверка Shizuku [ВЫКЛ]",
-            "Адаптация профилей наводки и бустера...",
-            "Синхронизация с сервером..."
+            "Подготовка движка…",
+            "Проверка Shizuku…",
+            "Загрузка профилей…",
+            "Подключение к серверу…"
     };
     private static final float[] STAGE_TARGETS = new float[]{10f, 36f, 66f, 90f, 100f};
+    private static final int ACCENT = Color.parseColor("#0A84FF");
+    private static final int ACCENT_BRIGHT = Color.parseColor("#64D2FF");
+    private static final int ACCENT_VIOLET = Color.parseColor("#5E5CE6");
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -39,18 +39,21 @@ public class TeleportSplashView extends View {
     private final RectF barRect = new RectF();
     private final RectF barFillRect = new RectF();
     private final RectF errRect = new RectF();
+    private final RectF emblemRect = new RectF();
+    private final Matrix blobMatrix = new Matrix();
 
     private float density = 3f;
     private Shader bgShader;
-    private Shader glowShader;
+    private Shader blobShader1;
+    private Shader blobShader2;
+    private Shader blobShader3;
     private int cachedW = 0;
     private int cachedH = 0;
 
-    private int stage = 0; // 0..3 boot stages, 4 = complete
+    private int stage = 0;
     private int overrideStage = -1;
     private String stageOverride = null;
     private float progress = 0f;
-    private float ringAngle = -90f;
     private float pulse = 0f;
     private float timeSec = 0f;
     private float shimmer = 0f;
@@ -83,7 +86,7 @@ public class TeleportSplashView extends View {
     private void init() {
         density = getResources().getDisplayMetrics().density;
         setContentDescription("Загрузка Teleport PRO");
-        setBackgroundColor(CyberBrand.DEEP);
+        setBackgroundColor(Color.parseColor("#05070D"));
         startedAtMs = SystemClock.uptimeMillis();
         lastTickMs = startedAtMs;
     }
@@ -144,10 +147,8 @@ public class TeleportSplashView extends View {
         float dt = Math.min(0.05f, Math.max(0f, (now - lastTickMs) / 1000f));
         lastTickMs = now;
         timeSec += dt;
-        ringAngle += dt * 42f;
-        if (ringAngle > 360f) ringAngle -= 360f;
-        pulse = (float) (0.5f + 0.5f * Math.sin(timeSec * 1.9f));
-        shimmer = (shimmer + dt * 0.42f) % 1f;
+        pulse = (float) (0.5f + 0.5f * Math.sin(timeSec * 1.8f));
+        shimmer = (shimmer + dt * 0.38f) % 1f;
 
         if (!errorShown) {
             if (completeRequested) {
@@ -177,17 +178,21 @@ public class TeleportSplashView extends View {
         if (w <= 0 || h <= 0) return;
         bgShader = new LinearGradient(0f, 0f, w, h,
                 new int[]{
-                        Color.parseColor("#02050D"),
-                        Color.parseColor("#061326"),
-                        Color.parseColor("#071B33"),
-                        Color.parseColor("#030812")
-                }, new float[]{0f, 0.34f, 0.68f, 1f}, Shader.TileMode.CLAMP);
-        glowShader = new RadialGradient(w * 0.5f, h * 0.30f, Math.max(w, h) * 0.60f,
-                new int[]{
-                        Color.argb(70, 34, 211, 238),
-                        Color.argb(34, 37, 99, 235),
-                        Color.TRANSPARENT
-                }, new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+                        Color.parseColor("#05070D"),
+                        Color.parseColor("#0A1326"),
+                        Color.parseColor("#111F3D"),
+                        Color.parseColor("#05070D")
+                }, new float[]{0f, 0.36f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        float maxDim = Math.max(w, h);
+        blobShader1 = new RadialGradient(0f, 0f, maxDim * 0.72f,
+                new int[]{Color.argb(185, 10, 132, 255), Color.argb(70, 10, 132, 255), Color.TRANSPARENT},
+                new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+        blobShader2 = new RadialGradient(0f, 0f, maxDim * 0.66f,
+                new int[]{Color.argb(165, 94, 92, 230), Color.argb(60, 94, 92, 230), Color.TRANSPARENT},
+                new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+        blobShader3 = new RadialGradient(0f, 0f, maxDim * 0.58f,
+                new int[]{Color.argb(120, 100, 210, 255), Color.argb(40, 100, 210, 255), Color.TRANSPARENT},
+                new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
     }
 
     @Override
@@ -204,138 +209,138 @@ public class TeleportSplashView extends View {
         final float hDp = h / dp;
         final boolean landscape = w > h * 1.15f;
 
-        // ---- Layout metrics -------------------------------------------------
-        final float emblemCx, emblemCy, emblemR, brandCx;
-        final float titleY, subY, tagY, titleSize;
-        float barTop;
-        final float barLeft, barW, barH;
-        final float listTop, rowStep;
-        final float statusSize, pctSize, itemSize;
-        final float foot1Y, foot2Y, footSize;
+        // ---- Layout metrics ------------------------------------------------
+        final float contentCx;
+        final float emblemCy, emblemSize, titleY, subY, tagY, titleSize;
+        final float barLeft, barW, barH, barTop, statusY, listTop, rowStep, itemSize, footY;
 
         if (landscape) {
-            emblemCx = w * 0.27f;
-            emblemCy = h * 0.34f;
-            emblemR = Math.min(w * 0.095f, h * 0.15f);
-            brandCx = emblemCx;
+            contentCx = w * 0.5f;
+            emblemCy = h * 0.29f;
+            emblemSize = Math.min(w * 0.12f, h * 0.18f);
             titleSize = Math.min(w * 0.048f, 34f * dp);
-            titleY = emblemCy + emblemR * 1.58f + 12f * dp;
-            subY = titleY + 21f * dp;
-            tagY = subY + 16f * dp;
-            float rightCx = w * 0.72f;
-            barW = Math.min(w * 0.46f, 380f * dp);
-            barLeft = rightCx - barW * 0.5f;
+            titleY = emblemCy + emblemSize * 0.5f + 34f * dp;
+            subY = titleY + 22f * dp;
+            tagY = subY + 17f * dp;
+            barW = Math.min(w * 0.52f, 400f * dp);
+            barLeft = contentCx - barW * 0.5f;
             barH = 6f * dp;
-            barTop = h * 0.44f;
-            listTop = barTop + barH + 20f * dp;
-            rowStep = Math.max(13f * dp, Math.min(19f * dp, h * 0.047f));
-            statusSize = 10.5f * dp;
-            pctSize = 13.5f * dp;
-            itemSize = 9.6f * dp;
-            foot1Y = h - 24f * dp;
-            foot2Y = h - 10f * dp;
-            footSize = 8.2f * dp;
+            barTop = Math.max(tagY + 26f * dp, h * 0.60f);
+            statusY = barTop - 12f * dp;
+            listTop = barTop + barH + 24f * dp;
+            rowStep = Math.max(14f * dp, Math.min(20f * dp, h * 0.048f));
+            itemSize = 10.4f * dp;
+            footY = h - 22f * dp;
         } else {
-            float compact = hDp < 620f ? Math.max(0.78f, hDp / 620f) : 1f;
-            emblemCx = cx;
-            emblemCy = h * (compact < 1f ? 0.255f : 0.295f);
-            emblemR = Math.min(w * 0.172f, h * (compact < 1f ? 0.072f : 0.082f));
-            brandCx = cx;
-            titleSize = Math.min(w * 0.118f, 46f * dp);
-            titleY = emblemCy + emblemR * 1.58f + 30f * dp * compact;
-            subY = titleY + 30f * dp * compact;
-            tagY = subY + 23f * dp * compact;
-            barW = Math.min(w - 64f * dp, 356f * dp);
+            float compact = hDp < 640f ? Math.max(0.80f, hDp / 640f) : 1f;
+            contentCx = cx;
+            emblemCy = h * (compact < 1f ? 0.235f : 0.27f);
+            emblemSize = Math.min(w * 0.25f, dp * (compact < 1f ? 88f : 100f));
+            titleSize = Math.min(w * 0.105f, 38f * dp);
+            titleY = emblemCy + emblemSize * 0.5f + 42f * dp * compact;
+            subY = titleY + 23f * dp * compact;
+            tagY = subY + 18f * dp * compact;
+            barW = Math.min(w - 56f * dp, 356f * dp);
             barLeft = cx - barW * 0.5f;
-            barH = 7f * dp;
-            barTop = Math.max(tagY + 58f * dp * compact, h * (compact < 1f ? 0.56f : 0.605f));
-            if (barTop > h * 0.70f) barTop = h * 0.64f;
-            listTop = barTop + barH + (compact < 1f ? 26f : 31f) * dp * compact;
-            rowStep = 21f * dp * Math.max(0.82f, compact);
-            statusSize = 11.5f * dp * Math.max(0.90f, compact);
-            pctSize = 15f * dp * Math.max(0.90f, compact);
-            itemSize = 10.4f * dp * Math.max(0.88f, compact);
-            foot1Y = h - 47f * dp;
-            foot2Y = h - 27f * dp;
-            footSize = 9.2f * dp;
+            barH = 6f * dp;
+            barTop = Math.max(tagY + 26f * dp * compact, h * (compact < 1f ? 0.58f : 0.61f));
+            if (barTop > h * 0.70f) barTop = h * 0.65f;
+            statusY = barTop - 12f * dp;
+            listTop = barTop + barH + (compact < 1f ? 26f : 32f) * dp * compact;
+            rowStep = 21f * dp * Math.max(0.84f, compact);
+            itemSize = 10.8f * dp * Math.max(0.90f, compact);
+            footY = h - 30f * dp;
         }
 
-        // ---- 1. Deep navy gradient base + central cyan bloom ----------------
+        // ---- 1. Liquid wallpaper background --------------------------------
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(bgShader);
         canvas.drawRect(0f, 0f, w, h, paint);
-        paint.setShader(glowShader);
+        paint.setShader(null);
+
+        float t = timeSec * 0.24f;
+        drawBlob(canvas, blobShader1, w * (0.20f + 0.10f * (float) Math.sin(t)), h * (0.18f + 0.05f * (float) Math.cos(t)), w, h);
+        drawBlob(canvas, blobShader2, w * (0.86f - 0.09f * (float) Math.cos(t * 0.9f)), h * (0.62f + 0.06f * (float) Math.sin(t * 0.8f)), w, h);
+        drawBlob(canvas, blobShader3, w * (0.28f + 0.12f * (float) Math.sin(t * 1.1f + 1.4f)), h * (0.88f + 0.04f * (float) Math.cos(t + 0.6f)), w, h);
+
+        // Soft top highlight + bottom vignette for depth.
+        paint.setShader(new LinearGradient(0f, 0f, 0f, h * 0.45f,
+                new int[]{Color.argb(22, 255, 255, 255), Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
+        canvas.drawRect(0f, 0f, w, h * 0.45f, paint);
+        paint.setShader(new RadialGradient(cx, h * 0.44f, Math.max(w, h) * 0.78f,
+                new int[]{Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(120, 0, 2, 8)},
+                new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
         canvas.drawRect(0f, 0f, w, h, paint);
         paint.setShader(null);
 
-        // Fine blueprint grid.
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1f, 0.55f * dp));
-        paint.setColor(Color.argb(12, 103, 232, 249));
-        float gridStep = 40f * dp;
-        for (float x = cx % gridStep; x < w; x += gridStep) {
-            canvas.drawLine(x, 0f, x, h, paint);
-        }
-        for (float y = 0f; y < h; y += gridStep) {
-            canvas.drawLine(0f, y, w, y, paint);
-        }
-
-        // Floating telemetry particles.
+        // ---- 2. Glass monogram ---------------------------------------------
+        float es = emblemSize * (1f + 0.018f * pulse);
+        emblemRect.set(contentCx - es * 0.5f, emblemCy - es * 0.5f, contentCx + es * 0.5f, emblemCy + es * 0.5f);
+        float er = es * 0.29f;
         paint.setStyle(Paint.Style.FILL);
-        int particleCount = landscape ? 18 : 26;
-        for (int i = 0; i < particleCount; i++) {
-            float seed = i * 12.9898f;
-            float px = ((float) Math.sin(seed) * 0.5f + 0.5f) * w;
-            float drift = (timeSec * (0.006f + (i % 5) * 0.0022f) + i * 0.137f) % 1f;
-            float py = (1f - drift) * h;
-            float twinkle = 0.25f + 0.55f * (float) Math.abs(Math.sin(timeSec * (0.7f + (i % 4) * 0.23f) + i));
-            float size = (1.1f + (i % 3) * 0.65f) * dp;
-            paint.setColor(Color.argb((int) (72 * twinkle), 103, 232, 249));
-            canvas.drawCircle(px, py, size, paint);
-        }
-
-        // Subtle horizontal scan glow behind the emblem.
-        paint.setShader(new LinearGradient(0f, emblemCy - 1.2f * dp, 0f, emblemCy + 1.2f * dp,
-                new int[]{Color.TRANSPARENT, Color.argb(48, 103, 232, 249), Color.TRANSPARENT},
+        paint.setShader(new RadialGradient(contentCx, emblemCy, es * 1.05f,
+                new int[]{Color.argb((int) (92 + 26 * pulse), 100, 210, 255), Color.TRANSPARENT},
                 null, Shader.TileMode.CLAMP));
-        canvas.drawRect(0f, emblemCy - 2.2f * dp, w, emblemCy + 2.2f * dp, paint);
+        canvas.drawCircle(contentCx, emblemCy, es * 1.05f, paint);
+        paint.setShader(new LinearGradient(emblemRect.left, emblemRect.top, emblemRect.right, emblemRect.bottom,
+                new int[]{Color.parseColor("#1B8DFF"), Color.parseColor("#0A6BE8"), Color.parseColor("#5E5CE6")},
+                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(emblemRect, er, er, paint);
+        paint.setShader(new LinearGradient(0f, emblemRect.top, 0f, emblemRect.top + es * 0.5f,
+                new int[]{Color.argb(110, 255, 255, 255), Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
+        canvas.save();
+        clipPath.reset();
+        clipPath.addRoundRect(emblemRect, er, er, Path.Direction.CW);
+        canvas.clipPath(clipPath);
+        canvas.drawRect(emblemRect.left, emblemRect.top, emblemRect.right, emblemRect.top + es * 0.5f, paint);
+        canvas.restore();
         paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1f, 1.1f * dp));
+        paint.setColor(Color.argb(118, 255, 255, 255));
+        RectF insetRect = new RectF(emblemRect.left + dp, emblemRect.top + dp, emblemRect.right - dp, emblemRect.bottom - dp);
+        canvas.drawRoundRect(insetRect, er - dp, er - dp, paint);
+        paint.setStyle(Paint.Style.FILL);
 
-        // ---- 2. Hero emblem --------------------------------------------------
-        CyberBrand.drawEmblem(canvas, emblemCx, emblemCy, emblemR, ringAngle, pulse, 1f);
-
-        // ---- 3. Brand title: TELEPORT PRO (white + cyan) --------------------
-        Typeface titleTf = Typeface.create("sans-serif-condensed", Typeface.BOLD);
-        textPaint.setTypeface(titleTf);
-        textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setLetterSpacing(0.13f);
-        textPaint.setTextSize(titleSize);
-        String partA = "TELEPORT ";
-        String partB = "PRO";
-        float wA = textPaint.measureText(partA);
-        float wB = textPaint.measureText(partB);
-        float totalW = wA + wB;
-        float titleStartX = brandCx - totalW * 0.5f;
-        textPaint.setColor(Color.WHITE);
-        canvas.drawText(partA, titleStartX, titleY, textPaint);
-        textPaint.setColor(CyberBrand.CYAN);
-        canvas.drawText(partB, titleStartX + wA, titleY, textPaint);
-
-        // ---- 4. Subtitles ----------------------------------------------------
         textPaint.setTextAlign(Paint.Align.CENTER);
         textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        textPaint.setLetterSpacing(0.34f);
-        textPaint.setTextSize((landscape ? 11.4f : 13f) * dp);
-        textPaint.setColor(CyberBrand.CYAN_SOFT);
-        canvas.drawText("TELEPORT ENGINE", brandCx, subY, textPaint);
+        textPaint.setLetterSpacing(-0.02f);
+        textPaint.setTextSize(es * 0.36f);
+        textPaint.setColor(Color.WHITE);
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        float tpY = emblemCy - (fm.ascent + fm.descent) * 0.5f;
+        canvas.drawText("TP", contentCx, tpY, textPaint);
+
+        // ---- 3. Brand title ------------------------------------------------
+        String partA = "Teleport ";
+        String partB = "PRO";
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setLetterSpacing(-0.015f);
+        textPaint.setTextSize(titleSize);
+        float wA = textPaint.measureText(partA);
+        float wB = textPaint.measureText(partB);
+        float titleStartX = contentCx - (wA + wB) * 0.5f;
+        textPaint.setColor(Color.WHITE);
+        canvas.drawText(partA, titleStartX, titleY, textPaint);
+        textPaint.setColor(ACCENT_BRIGHT);
+        canvas.drawText(partB, titleStartX + wA, titleY, textPaint);
+
+        // ---- 4. Subtitles --------------------------------------------------
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setLetterSpacing(0.005f);
+        textPaint.setTextSize((landscape ? 13f : 14.5f) * dp);
+        textPaint.setColor(Color.argb(210, 232, 243, 255));
+        canvas.drawText("Игровой движок для Standoff 2", contentCx, subY, textPaint);
 
         textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        textPaint.setLetterSpacing(0.11f);
-        textPaint.setTextSize((landscape ? 8.4f : 9.6f) * dp);
-        textPaint.setColor(Color.parseColor("#8FA9C7"));
-        canvas.drawText("MOBILE GAMING UTILITY  •  OPTIMIZER", brandCx, tagY, textPaint);
+        textPaint.setLetterSpacing(0.005f);
+        textPaint.setTextSize((landscape ? 11f : 12f) * dp);
+        textPaint.setColor(Color.argb(150, 190, 220, 250));
+        canvas.drawText("Работает через Shizuku · без Root", contentCx, tagY, textPaint);
 
-        // ---- 5. Progress block -----------------------------------------------
+        // ---- 5. Progress bar -----------------------------------------------
         barRect.set(barLeft, barTop, barLeft + barW, barTop + barH);
         float radius = barH * 0.5f;
 
@@ -343,7 +348,7 @@ public class TeleportSplashView extends View {
         if (errorShown) {
             currentStatus = "Ошибка запуска";
         } else if (completeRequested || stage >= STAGE_LABELS.length) {
-            currentStatus = "Готово. Запуск Teleport PRO";
+            currentStatus = "Готово";
         } else if (stage == overrideStage && stageOverride != null) {
             currentStatus = stageOverride;
         } else {
@@ -351,148 +356,138 @@ public class TeleportSplashView extends View {
         }
 
         String pctStr = Math.round(progress) + "%";
-        textPaint.setTextSize(pctSize);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        float pctW = textPaint.measureText(pctStr);
-        float statusY = barTop - 12f * dp;
-
-        textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setLetterSpacing(0.02f);
-        textPaint.setTextSize(statusSize);
-        textPaint.setColor(errorShown ? Color.parseColor("#FCA5A5") : Color.parseColor("#D9F4FF"));
-        drawEllipsized(canvas, currentStatus, barLeft, statusY, barW - pctW - 12f * dp, textPaint);
+        float pctSize = 13f * dp;
         textPaint.setTextAlign(Paint.Align.RIGHT);
-        textPaint.setTextSize(pctSize);
         textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        textPaint.setColor(errorShown ? Color.parseColor("#FCA5A5") : CyberBrand.CYAN);
-        canvas.drawText(pctStr, barLeft + barW, statusY, textPaint);
+        textPaint.setLetterSpacing(0f);
+        textPaint.setTextSize(pctSize);
+        float pctW = textPaint.measureText(pctStr);
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        textPaint.setTextSize(12f * dp);
+        textPaint.setColor(errorShown ? Color.parseColor("#FFB4AB") : Color.argb(205, 232, 243, 255));
+        drawEllipsized(canvas, currentStatus, barLeft + dp, statusY, barW - pctW - 16f * dp, textPaint);
+        textPaint.setTextAlign(Paint.Align.RIGHT);
+        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        textPaint.setTextSize(pctSize);
+        textPaint.setColor(errorShown ? Color.parseColor("#FFB4AB") : Color.argb(225, 232, 243, 255));
+        canvas.drawText(pctStr, barLeft + barW - dp, statusY, textPaint);
 
-        // Track.
+        // Glass track.
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.argb(155, 8, 23, 40));
+        paint.setColor(Color.argb(120, 255, 255, 255));
+        canvas.drawRoundRect(new RectF(barLeft, barTop, barLeft + barW, barTop + barH + 0f), radius, radius, paint);
+        paint.setColor(Color.argb(70, 8, 14, 26));
         canvas.drawRoundRect(barRect, radius, radius, paint);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1f, 1f * dp));
-        paint.setColor(Color.argb(95, 34, 130, 170));
+        paint.setStrokeWidth(Math.max(1f, 0.8f * dp));
+        paint.setColor(Color.argb(46, 255, 255, 255));
         canvas.drawRoundRect(barRect, radius, radius, paint);
+        paint.setStyle(Paint.Style.FILL);
 
-        // Filled portion with cyan-to-blue gradient and clipped shimmer.
+        // Filled part.
         float pct = Math.max(0f, Math.min(100f, progress)) / 100f;
         if (pct > 0.001f) {
             float fillRight = barLeft + barW * pct;
             barFillRect.set(barLeft, barTop, fillRight, barTop + barH);
-            // Halo around the bar end.
-            float endX = fillRight;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new RadialGradient(endX, barTop + barH * 0.5f, 20f * dp,
-                    new int[]{Color.argb(125, 34, 211, 238), Color.TRANSPARENT},
-                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawCircle(endX, barTop + barH * 0.5f, 20f * dp, paint);
-            paint.setShader(null);
-
             barPaint.setShader(new LinearGradient(barLeft, 0f, barLeft + barW, 0f,
-                    new int[]{
-                            Color.parseColor("#22D3EE"),
-                            Color.parseColor("#38BDF8"),
-                            Color.parseColor("#3B82F6")
-                    }, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                    new int[]{ACCENT, Color.parseColor("#38BDF8"), ACCENT_BRIGHT},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             canvas.save();
             clipPath.reset();
             clipPath.addRoundRect(barFillRect, radius, radius, Path.Direction.CW);
             canvas.clipPath(clipPath);
             canvas.drawRect(barFillRect, barPaint);
-            // Moving shimmer beam.
             float beamX = barLeft - 48f * dp + (barW + 96f * dp) * shimmer;
             paint.setShader(new LinearGradient(beamX - 34f * dp, 0f, beamX + 34f * dp, 0f,
-                    new int[]{Color.TRANSPARENT, Color.argb(135, 255, 255, 255), Color.TRANSPARENT},
+                    new int[]{Color.TRANSPARENT, Color.argb(110, 255, 255, 255), Color.TRANSPARENT},
                     null, Shader.TileMode.CLAMP));
             canvas.drawRect(barFillRect, paint);
             canvas.restore();
             paint.setShader(null);
         }
 
-        // ---- 6. Sequential boot checklist / error panel ----------------------
+        // ---- 6. Boot checklist / error panel -------------------------------
         if (errorShown) {
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
-            float errTop = listTop - 8f * dp;
-            float errBottom = Math.min(h - 64f * dp, errTop + 76f * dp);
+            float errTop = listTop - 6f * dp;
+            float errBottom = Math.min(h - 64f * dp, errTop + 78f * dp);
             errRect.set(barLeft, errTop, barLeft + barW, errBottom);
-            paint.setColor(Color.argb(150, 60, 12, 20));
-            canvas.drawRoundRect(errRect, 14f * dp, 14f * dp, paint);
+            paint.setColor(Color.argb(130, 255, 69, 58));
+            canvas.drawRoundRect(errRect, 18f * dp, 18f * dp, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1f * dp);
-            paint.setColor(Color.argb(140, 248, 113, 113));
-            canvas.drawRoundRect(errRect, 14f * dp, 14f * dp, paint);
+            paint.setColor(Color.argb(150, 255, 180, 175));
+            canvas.drawRoundRect(errRect, 18f * dp, 18f * dp, paint);
             textPaint.setTextAlign(Paint.Align.LEFT);
             textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             textPaint.setLetterSpacing(0.01f);
-            textPaint.setTextSize(Math.max(9f, 10.5f * dp * (landscape ? 0.9f : 1f)));
-            textPaint.setColor(Color.parseColor("#FECACA"));
-            drawMultiline(canvas, errorText, barLeft + 14f * dp, errTop + 20f * dp, barW - 28f * dp, 15f * dp, 3);
+            textPaint.setTextSize(Math.max(9f, 11f * dp));
+            textPaint.setColor(Color.parseColor("#FFE1DE"));
+            drawMultiline(canvas, errorText, barLeft + 16f * dp, errTop + 22f * dp, barW - 32f * dp, 16f * dp, 3);
         } else {
-            float dotX = barLeft + 5.5f * dp;
-            float textX = barLeft + 21f * dp;
+            float dotX = barLeft + 7f * dp;
+            float textX = barLeft + 26f * dp;
             for (int i = 0; i < STAGE_LABELS.length; i++) {
                 float rowY = listTop + i * rowStep;
                 boolean done = i < stage;
                 boolean active = i == stage && stage < STAGE_LABELS.length;
                 String label = (i == overrideStage && stageOverride != null) ? stageOverride : STAGE_LABELS[i];
 
-                // Status indicator.
-                float dotY = rowY - 3.6f * dp;
+                float dotY = rowY - 3.8f * dp;
                 if (done) {
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.argb(56, 100, 210, 255));
+                    canvas.drawCircle(dotX, dotY, 7f * dp, paint);
                     linePaint.setStyle(Paint.Style.STROKE);
                     linePaint.setStrokeCap(Paint.Cap.ROUND);
-                    linePaint.setStrokeWidth(1.5f * dp);
-                    linePaint.setColor(CyberBrand.CYAN_SOFT);
-                    canvas.drawLine(dotX - 3.2f * dp, dotY, dotX - 0.6f * dp, dotY + 2.8f * dp, linePaint);
-                    canvas.drawLine(dotX - 0.6f * dp, dotY + 2.8f * dp, dotX + 4.0f * dp, dotY - 3.0f * dp, linePaint);
+                    linePaint.setStrokeWidth(1.6f * dp);
+                    linePaint.setColor(Color.parseColor("#64D2FF"));
+                    canvas.drawLine(dotX - 3.2f * dp, dotY, dotX - 0.7f * dp, dotY + 2.6f * dp, linePaint);
+                    canvas.drawLine(dotX - 0.7f * dp, dotY + 2.6f * dp, dotX + 3.8f * dp, dotY - 2.8f * dp, linePaint);
                 } else if (active) {
                     paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(Color.argb((int) (70 + 60 * pulse), 34, 211, 238));
-                    canvas.drawCircle(dotX, dotY, 5.6f * dp, paint);
-                    paint.setColor(CyberBrand.CYAN_SOFT);
-                    canvas.drawCircle(dotX, dotY, 2.4f * dp, paint);
+                    paint.setColor(Color.argb((int) (70 + 50 * pulse), 10, 132, 255));
+                    canvas.drawCircle(dotX, dotY, 7f * dp, paint);
+                    paint.setColor(ACCENT_BRIGHT);
+                    canvas.drawCircle(dotX, dotY, 2.7f * dp, paint);
                 } else {
                     linePaint.setStyle(Paint.Style.STROKE);
                     linePaint.setStrokeWidth(1.2f * dp);
-                    linePaint.setColor(Color.argb(95, 110, 145, 175));
-                    canvas.drawCircle(dotX, dotY, 3.1f * dp, linePaint);
+                    linePaint.setColor(Color.argb(90, 170, 195, 225));
+                    canvas.drawCircle(dotX, dotY, 3.4f * dp, linePaint);
                 }
 
                 textPaint.setTextAlign(Paint.Align.LEFT);
                 textPaint.setTypeface(Typeface.create("sans-serif", active ? Typeface.BOLD : Typeface.NORMAL));
-                textPaint.setLetterSpacing(0.02f);
-                textPaint.setTextSize(itemSize * (active ? 1.06f : 1f));
-                if (active) textPaint.setColor(CyberBrand.ICE);
-                else if (done) textPaint.setColor(Color.parseColor("#7DD3FC"));
-                else textPaint.setColor(Color.parseColor("#557290"));
+                textPaint.setLetterSpacing(0.005f);
+                textPaint.setTextSize(itemSize * (active ? 1.04f : 1f));
+                if (active) textPaint.setColor(Color.WHITE);
+                else if (done) textPaint.setColor(Color.argb(205, 180, 225, 255));
+                else textPaint.setColor(Color.argb(125, 170, 198, 230));
                 drawEllipsized(canvas, label, textX, rowY, barLeft + barW - textX, textPaint);
             }
         }
 
-        // ---- 7. Footer credits ------------------------------------------------
-        textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        textPaint.setLetterSpacing(0.14f);
-        textPaint.setTextSize(footSize);
-        String left = "ВЕРСИЯ PRO  •  РАЗРАБОТКА: ";
-        String madeBy = "DARE";
-        float lw = textPaint.measureText(left);
-        float dw = textPaint.measureText(madeBy);
-        float fx = cx - (lw + dw) * 0.5f;
-        textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setColor(Color.parseColor("#6C88A7"));
-        canvas.drawText(left, fx, foot1Y, textPaint);
-        textPaint.setColor(CyberBrand.CYAN_SOFT);
-        canvas.drawText(madeBy, fx + lw, foot1Y, textPaint);
+        // ---- 7. Footer -----------------------------------------------------
         textPaint.setTextAlign(Paint.Align.CENTER);
         textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        textPaint.setLetterSpacing(0.20f);
-        textPaint.setTextSize(footSize * 0.93f);
-        textPaint.setColor(Color.parseColor("#526B87"));
-        canvas.drawText("POWERED BY TELEPORT ENGINE", cx, foot2Y, textPaint);
+        textPaint.setLetterSpacing(0.02f);
+        textPaint.setTextSize(10.5f * dp);
+        textPaint.setColor(Color.argb(105, 190, 215, 245));
+        canvas.drawText("Teleport Engine", cx, footY, textPaint);
+    }
+
+    private void drawBlob(Canvas canvas, Shader shader, float cx, float cy, float w, float h) {
+        if (shader == null) return;
+        blobMatrix.reset();
+        blobMatrix.setTranslate(cx, cy);
+        shader.setLocalMatrix(blobMatrix);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(shader);
+        canvas.drawRect(0f, 0f, w, h, paint);
+        paint.setShader(null);
     }
 
     private void drawEllipsized(Canvas canvas, String text, float x, float baseline, float maxWidth, Paint paint) {
@@ -518,24 +513,15 @@ public class TeleportSplashView extends View {
         float y = baseline;
         while (start < normalized.length() && line < maxLines) {
             int end = normalized.length();
-            boolean truncated = false;
-            while (end > start && textPaint.measureText(normalized, start, end) > maxWidth) {
+            while (end > start + 1 && textPaint.measureText(normalized, start, end) > maxWidth) {
                 end--;
-                truncated = true;
             }
-            if (end <= start) break;
             String part = normalized.substring(start, end).trim();
-            if (line == maxLines - 1 && (end < normalized.length() || truncated)) {
-                while (part.length() > 1 && textPaint.measureText(part + "…") > maxWidth) {
-                    part = part.substring(0, part.length() - 1);
-                }
-                part = part + "…";
-            }
             canvas.drawText(part, x, y, textPaint);
             start = end;
             while (start < normalized.length() && normalized.charAt(start) == ' ') start++;
-            line++;
             y += lineH;
+            line++;
         }
     }
 }

@@ -266,7 +266,7 @@ public class Il0O extends Activity {
                 TeleportEngine.init(Il0O.this);
                 final boolean shizukuReady = TeleportEngine.isShizukuReady() || ShizukuManager.isPermissionGranted();
                 runOnUiThread(() -> {
-                    if (splashView != null) splashView.setStage(1, "Проверка Shizuku [" + (shizukuReady ? "ВКЛ" : "ВЫКЛ") + "]");
+                    if (splashView != null) splashView.setStage(1, "Проверка Shizuku…");
                 });
                 final AndroidBridge bridge = new AndroidBridge(Il0O.this);
                 activeBridge = bridge;
