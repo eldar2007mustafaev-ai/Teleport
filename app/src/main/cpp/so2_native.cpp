@@ -1748,11 +1748,19 @@ static jstring jni_m34_encrypt_relay_config(JNIEnv *env, jclass, jstring jPlainC
 
     // Determine whether Silent Degrade Trap should be silently embedded in encrypted config
     // v128: Only trip on confirmed tamper/debugger (never falsely trigger 15-FPS trap on OEM libc or seamless restore!)
+    static std::atomic<int64_t> g_m34_elf_disk_ts{0};
+    static std::atomic<bool> g_m34_elf_disk_ok{true};
+    int64_t m34NowMs = monotonic_ms_fast();
+    int64_t m34PrevMs = g_m34_elf_disk_ts.load();
+    if (m34PrevMs == 0 || m34NowMs < m34PrevMs || (m34NowMs - m34PrevMs) >= 10000LL) {
+        g_m34_elf_disk_ok.store(so2_shield::verify_self_elf_on_disk(reinterpret_cast<const void *>(&sha256_transform)));
+        g_m34_elf_disk_ts.store(m34NowMs);
+    }
     bool degraded = g_lock3_honeypot_poisoned.load()
                     || !verify_lock5_elf_integrity()
                     || !so2_shield::verify_multifn_code_seal()
                     || is_tracer_attached()
-                    || !so2_shield::verify_self_elf_on_disk(reinterpret_cast<const void *>(&sha256_transform));
+                    || !g_m34_elf_disk_ok.load();
     if (!plain.empty() && plain.back() != '\n') plain.push_back('\n');
     bool pulseOk = so2_pulse::is_pulse_alive();
     if (!pulseOk) degraded = true;
@@ -2019,12 +2027,21 @@ static jstring jni_m36_verify_and_seal_server_resp(
     if (!srvSig.empty()) {
         struct timespec rts{};
         time_t nowT = (clock_gettime(CLOCK_REALTIME, &rts) == 0) ? rts.tv_sec : 0;
-        struct tm utcTm{};
-        gmtime_r(&nowT, &utcTm);
-        char dayBuf[16] = {0};
-        snprintf(dayBuf, sizeof(dayBuf), "%04d-%02d-%02d", utcTm.tm_year + 1900, utcTm.tm_mon + 1, utcTm.tm_mday);
-        std::string expSig = compute_daily_hmac_internal(key + "|" + hwid + "|" + nonce + SO2_OBF("|ok"), dayBuf);
-        if (!ct_equals(to_lower_ascii(srvSig), to_lower_ascii(expSig))) {
+        std::string srvSigLow = to_lower_ascii(srvSig);
+        std::string sigMat = key + "|" + hwid + "|" + nonce + SO2_OBF("|ok");
+        bool sigOk = false;
+        const time_t offsets[3] = {0, -86400, 86400};
+        for (int oi = 0; oi < 3 && !sigOk; ++oi) {
+            time_t candT = nowT + offsets[oi];
+            struct tm utcTm{};
+            gmtime_r(&candT, &utcTm);
+            char dayBuf[16] = {0};
+            snprintf(dayBuf, sizeof(dayBuf), "%04d-%02d-%02d", utcTm.tm_year + 1900, utcTm.tm_mon + 1, utcTm.tm_mday);
+            if (ct_equals(srvSigLow, to_lower_ascii(compute_daily_hmac_internal(sigMat, dayBuf)))) {
+                sigOk = true;
+            }
+        }
+        if (!sigOk) {
             return env->NewStringUTF("");
         }
     }

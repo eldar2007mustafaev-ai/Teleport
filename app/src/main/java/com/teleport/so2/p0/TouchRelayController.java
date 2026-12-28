@@ -19,6 +19,9 @@ public final class TouchRelayController {
     private static final boolean TOUCH_RELAY_ENABLED = true;
     private static volatile boolean sUserRelayEnabled = false;
     private static volatile boolean sPresetAllowsRelay = true;
+    private static volatile boolean sGyroNeedsRelay = false;
+    public static void setGyroNeedsRelay(boolean needed) { sGyroNeedsRelay = needed; }
+    public static boolean isGyroNeedsRelay() { return sGyroNeedsRelay; }
     public static void setUserRelayEnabled(boolean enabled) { sUserRelayEnabled = enabled; }
     public static boolean isUserRelayEnabled() { return sUserRelayEnabled; }
     public static void setPresetAllowsRelay(boolean allowed) { sPresetAllowsRelay = allowed; }
@@ -148,7 +151,7 @@ public final class TouchRelayController {
     }
 
     static void pushLiveConfig(String cfgBody) {
-        if (!TOUCH_RELAY_ENABLED || !sUserRelayEnabled || !sPresetAllowsRelay || cfgBody == null || cfgBody.isEmpty()) return;
+        if (!TOUCH_RELAY_ENABLED || ((!sUserRelayEnabled || !sPresetAllowsRelay) && !sGyroNeedsRelay) || cfgBody == null || cfgBody.isEmpty()) return;
         String encrypted = NativeGuard.encryptRelayConfig(cfgBody);
         if (encrypted == null || !encrypted.startsWith(StrVault.d(53520, new byte[]{-69,116,54,88,-102,-30,101,-48}))) return;
         lastConfigBody = encrypted;
@@ -182,7 +185,7 @@ public final class TouchRelayController {
     }
 
     static String startRelay(Context ctx, String mode) {
-        if (!TOUCH_RELAY_ENABLED || !sUserRelayEnabled || !sPresetAllowsRelay) {
+        if (!TOUCH_RELAY_ENABLED || ((!sUserRelayEnabled || !sPresetAllowsRelay) && !sGyroNeedsRelay)) {
             return "";
         }
         explicitStopRequested = false;
@@ -260,7 +263,7 @@ public final class TouchRelayController {
     }
 
     static boolean isRelayDaemonAlive() {
-        if (!TOUCH_RELAY_ENABLED || !sUserRelayEnabled || !sPresetAllowsRelay) return false;
+        if (!TOUCH_RELAY_ENABLED || ((!sUserRelayEnabled || !sPresetAllowsRelay) && !sGyroNeedsRelay)) return false;
         if (explicitStopRequested) return false;
         if (!ShizukuManager.isPermissionGranted()) return false;
         synchronized (relayLock) {

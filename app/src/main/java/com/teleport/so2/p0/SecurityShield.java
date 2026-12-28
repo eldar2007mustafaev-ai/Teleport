@@ -97,8 +97,8 @@ public class SecurityShield {
             String m7 = StrVault.d(45020, new byte[]{65,119,-18,-104,-76,-90,-119});
             while ((line = br.readLine()) != null) {
                 String low = line.toLowerCase(Locale.US);
-                if (low.contains(m1) || low.contains(m2) || low.contains(m3)
-                        || low.contains(m4) || low.contains(m5) || low.contains(m6) || low.contains(m7)) {
+                if (low.contains(m1) || low.contains(m2)
+                        || low.contains(m4) || low.contains(m6) || low.contains(m7)) {
                     return true;
                 }
             }

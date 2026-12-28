@@ -211,7 +211,7 @@ fn spawn_display_and_game_monitor() {
                 let had_touch = cur_epoch != last_epoch;
                 last_epoch = cur_epoch;
                 // v350: Screen-recording & VirtualDisplay-proof focus/rotation monitor (Android 14-16 / One UI)
-                let mon_cmd = r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); fi; echo "ROT:$R"; if dumpsys activity activities 2>/dev/null | grep -qiE '(topResumedActivity|mResumedActivity|ResumedActivity).*(standoff2|axlebolt)'; then echo "GAME:1"; elif dumpsys window 2>/dev/null | grep -qiE '(mCurrentFocus|mFocusedApp).*(standoff2|axlebolt)'; then echo "GAME:1"; else F=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window\{'); echo "GAME:0:$F"; fi"#;
+                let mon_cmd = r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); fi; echo "ROT:$R"; if dumpsys activity activities 2>/dev/null | grep -qiE '(topResumedActivity|mResumedActivity|ResumedActivity).*(standoff2|axlebolt|standleo|standknife|standchill|stendoff)'; then echo "GAME:1"; elif dumpsys window 2>/dev/null | grep -qiE '(mCurrentFocus|mFocusedApp).*(standoff2|axlebolt|standleo|standknife|standchill|stendoff)'; then echo "GAME:1"; else F=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window\{'); echo "GAME:0:$F"; fi"#;
                 let out = Command::new("sh").args(["-c", mon_cmd]).output();
                 let mut rot_changed = false;
                 if let Ok(o) = out {
@@ -649,7 +649,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 };
                 let mut did_timer_emit = false;
 
-                for s in 0..16 {
+                for s in 0..GYRO_SLOT {
                     let sl = &mut slots[s];
                     if !sl.active || !sl.is_aim_slot {
                         continue;
@@ -835,8 +835,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
             if gyro_allowed && (gyro_dx_sum.abs() > 1e-6 || gyro_dy_sum.abs() > 1e-6) {
                 let g_span = short_span as f32;
-                gyro_acc_x += gyro_dx_sum * g_span;
-                gyro_acc_y += gyro_dy_sum * g_span;
+                let rot_sign = if is_portrait_panel && (cur_rot & 3) == 3 { -1.0_f32 } else { 1.0_f32 };
+                gyro_acc_x += gyro_dx_sum * g_span * rot_sign;
+                gyro_acc_y += gyro_dy_sum * g_span * rot_sign;
                 let gx_step = gyro_acc_x.trunc() as i32;
                 let gy_step = gyro_acc_y.trunc() as i32;
                 if gx_step != 0 || gy_step != 0 {
@@ -1077,7 +1078,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     last_hw_syn_us = sample_us;
 
                     if dev.is_protocol_a {
-                        for s in 0..16 {
+                        for s in 0..GYRO_SLOT {
                             if slots[s].active && !proto_a_seen[s] {
                                 slots[s].pending_lift = true;
                             }
@@ -1090,7 +1091,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     // STEP 1: Pre-lift exact remainder settlement for aim-zone fingers
                     if effective_razor {
                         let mut pre_lift_flushed = false;
-                        for s in 0..16 {
+                        for s in 0..GYRO_SLOT {
                             let sl = &mut slots[s];
                             if sl.pending_lift && sl.active && sl.is_aim_slot && sl.moved_once && !sl.virtually_lifted {
                                 if let Some((nx, ny)) = settle_exact_remainder(sl, &dev, cfg.strict_1x_distance, now_ms) {
@@ -1112,7 +1113,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         // STEP 1B (v82 Bugfix #1): Atomic Virtual Re-Touch pre-pass BEFORE Step 2!
                         // Emits clean down-anchor frame with synced BTN_TOUCH without corrupting other slots' frames.
                         let mut pre_wake_flushed = false;
-                        for s in 0..16 {
+                        for s in 0..GYRO_SLOT {
                             let sl = &mut slots[s];
                             if sl.active && sl.pending_pos && !sl.pending_lift && !sl.pending_down && sl.virtually_lifted {
                                 let rdx = sl.real_x - sl.prev_real_x;
@@ -1161,7 +1162,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     // 2) If a slot gets pending_down while already active, close old tracking ID (-1) first!
                     {
                         let mut pre_reopen_flushed = false;
-                        for s in 0..16 {
+                        for s in 0..GYRO_SLOT {
                             let sl = &mut slots[s];
                             if sl.pending_down && sl.active && !sl.virtually_lifted {
                                 ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
@@ -1191,7 +1192,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         }
 
                         let mut fast_tap_flushed = false;
-                        for s in 0..16 {
+                        for s in 0..GYRO_SLOT {
                             let sl = &mut slots[s];
                             if sl.pending_down && sl.pending_lift {
                                 sl.pending_down = false;
@@ -1225,7 +1226,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
 
                     // STEP 2: Atomic MT Protocol B frame assembly
-                    for s in 0..16 {
+                    for s in 0..GYRO_SLOT {
                         let _other_virt_active = slots.iter().enumerate().any(|(j, st)| j != s && st.active && !st.virtually_lifted);
                         let sl = &mut slots[s];
 
@@ -1442,16 +1443,14 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 let target_x = start_x + dec.step_x;
                                 let target_y = start_y + dec.step_y;
                                 for part in 1..=n_parts {
-                                    let px = if part == n_parts {
-                                        target_x
-                                    } else {
-                                        start_x + (dec.step_x * part) / n_parts
-                                    };
-                                    let py = if part == n_parts {
-                                        target_y
-                                    } else {
-                                        start_y + (dec.step_y * part) / n_parts
-                                    };
+                                    let px = clamp_i(
+                                        if part == n_parts { target_x } else { start_x + (dec.step_x * part) / n_parts },
+                                        dev.min_x + 1, dev.max_x - 1,
+                                    );
+                                    let py = clamp_i(
+                                        if part == n_parts { target_y } else { start_y + (dec.step_y * part) / n_parts },
+                                        dev.min_y + 1, dev.max_y - 1,
+                                    );
                                     if px != sl.virt_x || py != sl.virt_y {
                                         sl.virt_x = px;
                                         sl.virt_y = py;

@@ -53,11 +53,30 @@ public class O0lI extends Service {
     @Override
     @SuppressWarnings("deprecation")
     public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent != null ? intent.getAction() : null;
+        boolean fgStarted = false;
+        if (ACTION_START.equals(action)) {
+            try {
+                Notification n = TeleportNotifControl.buildNotificationForReplayService(this);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(
+                            TeleportNotifControl.NOTIF_ID,
+                            n,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    );
+                } else {
+                    startForeground(TeleportNotifControl.NOTIF_ID, n);
+                }
+                fgStarted = true;
+            } catch (Throwable t) {
+                stopSelfSafely();
+                return START_NOT_STICKY;
+            }
+        }
         if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive() || !O0Il.m16() || !ServerPulseGuard.isServerReachable()) {
             stopSelfSafely();
             return START_NOT_STICKY;
         }
-        String action = intent != null ? intent.getAction() : null;
         if (ACTION_STOP.equals(action)) {
             ReplayBufferEngine.stop(this);
             stopSelfSafely();
@@ -76,18 +95,7 @@ public class O0lI extends Service {
                 stopSelfSafely();
                 return START_NOT_STICKY;
             }
-            try {
-                Notification n = TeleportNotifControl.buildNotificationForReplayService(this);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                            TeleportNotifControl.NOTIF_ID,
-                            n,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                    );
-                } else {
-                    startForeground(TeleportNotifControl.NOTIF_ID, n);
-                }
-            } catch (Throwable t) {
+            if (!fgStarted) {
                 stopSelfSafely();
                 return START_NOT_STICKY;
             }

@@ -360,9 +360,10 @@ public final class NativeGuard {
                 PackageInfo info = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
                 SigningInfo signingInfo = info.signingInfo;
                 if (signingInfo != null) {
-                    sigs = signingInfo.hasMultipleSigners()
-                            ? signingInfo.getApkContentsSigners()
-                            : signingInfo.getSigningCertificateHistory();
+                    sigs = signingInfo.getApkContentsSigners();
+                    if (sigs == null || sigs.length == 0) {
+                        sigs = signingInfo.getSigningCertificateHistory();
+                    }
                 }
             } else {
                 PackageInfo info = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES);

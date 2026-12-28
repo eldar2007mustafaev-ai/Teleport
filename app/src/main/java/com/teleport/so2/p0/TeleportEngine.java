@@ -523,7 +523,7 @@ public class TeleportEngine {
         currentActivePreset = low;
         boolean isIosNow = isIosPresetId(low);
         TouchRelayController.setPresetAllowsRelay(!isIosNow);
-        if (isIosNow || !TouchRelayController.isUserRelayEnabled()) {
+        if ((isIosNow || !TouchRelayController.isUserRelayEnabled()) && !TouchRelayController.isGyroNeedsRelay()) {
             relayExecutor.execute(TouchRelayController::stopRelay);
         }
         isTabletDeviceMode = false;
@@ -563,13 +563,25 @@ public class TeleportEngine {
         return TouchRelayController.isUserRelayEnabled();
     }
 
+    public static void ensureGyroRelayState(boolean gyroOn) {
+        TouchRelayController.setGyroNeedsRelay(gyroOn);
+        if (!ShizukuManager.isPermissionGranted() || !NativeGuard.isSessionActive()) return;
+        if (gyroOn) {
+            final String body = buildLiveRelayConfigBody();
+            final String mode = (TouchRelayController.isUserRelayEnabled() && !isIosPresetId(currentActivePreset)) ? "razor" : "raw1to1";
+            relayExecutor.execute(() -> TouchRelayController.startRelayWithConfig(appContext, mode, body));
+        } else if (!TouchRelayController.isUserRelayEnabled() || isIosPresetId(currentActivePreset)) {
+            relayExecutor.execute(TouchRelayController::stopRelay);
+        }
+    }
+
     public static void setChunkDaemonEnabled(boolean enabled) {
         if (enabled && !ShizukuManager.isPermissionGranted()) {
             TouchRelayController.setUserRelayEnabled(false);
             return;
         }
         TouchRelayController.setUserRelayEnabled(enabled);
-        if (!enabled) {
+        if (!enabled && !TouchRelayController.isGyroNeedsRelay()) {
             relayExecutor.execute(TouchRelayController::stopRelay);
         } else if (sEngineEnabled.get() && !isIosPresetId(currentActivePreset)) {
             TouchRelayController.setPresetAllowsRelay(true);
@@ -975,9 +987,11 @@ public class TeleportEngine {
         }
 
         if (presetIdNum != 3 && TouchRelayController.isUserRelayEnabled()) {
-            float pwr = Math.max(10, Math.min(100, sChunkPowerPct)) / 100.0f;
-            chunkPx = 6.0f + pwr * 54.0f;
-            phaseGain = 0.50f + pwr * 3.50f;
+            if (!hasFixsensLiveTuning) {
+                float pwr = Math.max(10, Math.min(100, sChunkPowerPct)) / 100.0f;
+                chunkPx = 6.0f + pwr * 54.0f;
+                phaseGain = 0.50f + pwr * 3.50f;
+            }
         } else {
             chunkPx = 0.0f;
             phaseGain = 0.0f;

@@ -54,7 +54,8 @@ def resolveExpectedCertSha256 = {
     if (releaseKsFile.exists()) {
         String h = computeKeystoreCertSha256(releaseKsFile, resolvedStorePass(), resolvedKeyAlias())
         if (h) return h
-        // Fallback when keystore password/alias was not matched: hash keystore bytes & store fallback jks
+        throw new GradleException("ShieldSeal: keystore.jks exists but cert SHA-256 could not be read! Check KEYSTORE_PASSWORD / KEY_ALIAS.")
+        // unreachable fallback removed
         String rawH = computeRawKeystoreFileSha256(releaseKsFile)
         if (rawH) {
             try {

@@ -8117,6 +8117,7 @@ class NativeTeleportUi(
         val deadzone = (sliderValues[StrVault.x(32598, byteArrayOf(26,-53,-23,-10,109,-83,43,-115), byteArrayOf(-6,-127,-57,21,-68,-19,-119,-12))] ?: 2).coerceIn(0, 30)
         try {
             com.teleport.so2.p0.IosGyroEngine.configure(activity.applicationContext, enabled, sensPct, smoothPct, deadzone)
+            runBg { try { com.teleport.so2.p0.TeleportEngine.ensureGyroRelayState(enabled) } catch (_: Throwable) {} }
         } catch (_: Throwable) {}
         if (!enabled) {
             filteredPitchDeg = 0f
@@ -12545,9 +12546,10 @@ class NativeTeleportUi(
         runBg {
             val wantOn = isMainTeleportOn || readPersistedBool("tp_main_engine_on_v339", false)
             val wantDaemonNow = wantOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId)
+            val shReadyNow = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
             val engineAlive = try { com.teleport.so2.p0.TeleportEngine.isEngineRunning() } catch (_: Throwable) { false }
             val daemonLive = try { bridge.isTouchRelayDaemonAlive() } catch (_: Throwable) { false }
-            if (wantOn && !userExplicitlyTurnedOff && !isAuthScreenShown && bridge.isShizukuReady()) {
+            if (wantOn && !userExplicitlyTurnedOff && !isAuthScreenShown && shReadyNow) {
                 if (!engineAlive || (wantDaemonNow && !daemonLive)) {
                     com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(wantDaemonNow)
                     val t = readProfileTuning(currentPresetId)
@@ -12557,7 +12559,7 @@ class NativeTeleportUi(
             }
             mainHandler.post {
                 if (destroyed) return@post
-                val finalOn = wantOn && !userExplicitlyTurnedOff
+                val finalOn = wantOn && !userExplicitlyTurnedOff && shReadyNow
                 if (finalOn != isMainTeleportOn) {
                     isMainTeleportOn = finalOn
                     refreshPowerStateUi(animate = false)

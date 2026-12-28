@@ -68,6 +68,7 @@ import javax.crypto.spec.GCMParameterSpec;
 public class AndroidBridge {
 
     private final AtomicBoolean activateInFlight = new AtomicBoolean(false);
+    private volatile boolean cleanedUp = false;
     private static final String PREF_FIRST_LOGIN_DONE = StrVault.d(22567, new byte[]{60,8,-9,90,29,55,-25,-28,-114,-7,-94,47,-118,-95,-73,20,90,-62,-91,-56,-108,-41});
     private static final String KEYSTORE_ALIAS_STRONGBOX = StrVault.d(26150, new byte[]{-117,34,-7,-16,-89,14,125,127,5,-77,-55,121,-91,-44,94,-118,41,-60,94,-4,43,-50,-93,27,-18,51,64,-58,-31});
     private static final String KEYSTORE_ALIAS_TEE = StrVault.d(29733, new byte[]{14,-3,-13,54,-121,109,-48,-71,33,-47,37,11,17,75,-43,-126,67,-48,17,-125,15,13,27});
@@ -1042,7 +1043,11 @@ public class AndroidBridge {
     }
 
     public void cleanup() {
+        cleanedUp = true;
         try { mainHandler.removeCallbacksAndMessages(null); } catch (Throwable ignored) {}
+        try { networkExecutor.shutdownNow(); } catch (Throwable ignored) {}
+        try { capsuleExecutor.shutdownNow(); } catch (Throwable ignored) {}
+        try { memoryExecutor.shutdownNow(); } catch (Throwable ignored) {}
         try {
             detachTrashOverlaySafe();
             if (floatingStretchBtn != null) {
@@ -1062,8 +1067,11 @@ public class AndroidBridge {
         mainHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
+                if (cleanedUp) return;
                 final Runnable self = this;
+                try {
                 networkExecutor.execute(() -> {
+                    if (cleanedUp) return;
                     try {
                         if (isClientTampered()) {
                             forceKickExpiredUser(StrVault.d(30674, new byte[]{-88,11,13,25,-6,-85,120,-100,-93,-51,43,26,92,35,-89,-21,-123,-107,48,-87,-10,26,-41,-85,-121,-127,32,9,93,3,24,11,-52,-127,-113,-124,55,93,110,66,44,97,-26,10,2,112,81,-6,0,74,-82,26,-15,51,-99,9,-40,70,108}));
@@ -1109,9 +1117,10 @@ public class AndroidBridge {
                         } catch (Exception ignored) {}
                         }
                     } catch (Throwable ignored) {} finally {
-                        mainHandler.postDelayed(self, 30000);
+                        if (!cleanedUp) mainHandler.postDelayed(self, 30000);
                     }
                 });
+                } catch (Throwable ignored) {}
             }
         }, 30000);
     }

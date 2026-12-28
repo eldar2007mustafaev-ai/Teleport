@@ -70,6 +70,7 @@ class TeleportChatManager(private val context: Context) {
     @Volatile private var closed = false
     @Volatile private var authRejected = false
     @Volatile private var reconnectAttempts = 0
+    private var reconnectRunnable: Runnable? = null
 
     @Volatile var currentRoom: String = StrVault.d(55556, byteArrayOf(-64,21,-39,88,-33,11))
         private set
@@ -189,15 +190,20 @@ class TeleportChatManager(private val context: Context) {
         if (closed || authRejected || !NativeGuard.isSessionActive()) return
         reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(5)
         val delayMs = (2000L * reconnectAttempts).coerceAtMost(12000L)
-        mainHandler.postDelayed({
+        reconnectRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
             if (!closed && !authRejected && ws == null && NativeGuard.isSessionActive()) {
                 connect(activeKey, myHwid, pendingNick, pendingAvatarFile)
             }
-        }, delayMs)
+        }
+        reconnectRunnable = r
+        mainHandler.postDelayed(r, delayMs)
     }
 
     fun disconnect() {
         closed = true
+        reconnectRunnable?.let { mainHandler.removeCallbacks(it) }
+        reconnectRunnable = null
         connecting.set(false)
         try { ws?.close(1000, StrVault.d(28131, byteArrayOf(46,112,-119))) } catch (_: Throwable) {}
         ws = null
