@@ -906,19 +906,7 @@ object LiveCardBackdropBlurEngine {
         }
     }
 
-    fun markBackdropDirty(forceImmediate: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return
-        backdropDirty = true
-        val now = android.os.SystemClock.uptimeMillis()
-        if (forceImmediate) {
-            lastRecordMs = 0L
-            lastBgTickInvalidateMs = now
-            invalidateVisibleHosts()
-        } else if (now - lastBgTickInvalidateMs >= 48L) {
-            lastBgTickInvalidateMs = now
-            invalidateVisibleHosts()
-        }
-    }
+    fun markBackdropDirty(forceImmediate: Boolean) { return }
 
     private var invalidateScheduled: Boolean = false
     private val frameInvalidateCallback = android.view.Choreographer.FrameCallback {
@@ -926,17 +914,7 @@ object LiveCardBackdropBlurEngine {
         invalidateVisibleHostsNow()
     }
 
-    fun invalidateVisibleHosts() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return
-        if (invalidateScheduled || hostViews.isEmpty()) return
-        invalidateScheduled = true
-        try {
-            android.view.Choreographer.getInstance().postFrameCallback(frameInvalidateCallback)
-        } catch (_: Throwable) {
-            invalidateScheduled = false
-            invalidateVisibleHostsNow()
-        }
-    }
+    fun invalidateVisibleHosts() { return }
 
     private fun invalidateVisibleHostsNow() {
         if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return
@@ -1078,22 +1056,7 @@ object LiveCardBackdropBlurEngine {
         return swBmp?.takeIf { !it.isRecycled }
     }
 
-    fun drawAlignedBackdrop(canvas: Canvas, host: View): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canvas.isHardwareAccelerated) return false
-        if (isNavBarCapturing || isRecordingBg || FrostedGlassBlurEngine.isFastCapturePass) return false
-        val bgV = bgRef?.get() ?: return false
-        if (!bgV.isAttachedToWindow || bgV.width <= 0 || bgV.height <= 0 || !host.isAttachedToWindow) return false
-        bgV.getLocationInWindow(bgWinLoc)
-        host.getLocationInWindow(hostWinLoc)
-        val dx = (bgWinLoc[0] - hostWinLoc[0]).toFloat()
-        val dy = (bgWinLoc[1] - hostWinLoc[1]).toFloat()
-        val node = ensureGpuBlurredNode(bgV) ?: return false
-        canvas.save()
-        canvas.translate(dx, dy)
-        canvas.drawRenderNode(node)
-        canvas.restore()
-        return true
-    }
+    fun drawAlignedBackdrop(canvas: Canvas, host: View): Boolean = false
 }
 
 
@@ -1158,18 +1121,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
         invalidate()
     }
 
-    fun requestBlurRefresh() {
-        dirtyBlur = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Hardware GPU RenderNode path: 0ms CPU cost -> update EVERY scroll frame at 60-120 FPS!
-            invalidate()
-        } else {
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now - lastCaptureMs >= 33L) {
-                invalidate()
-            }
-        }
-    }
+    fun requestBlurRefresh() { /* zero-lag frosted glass */ }
 
     /**
      * Draws the exact live backdrop (theme + chrome + falling snow/pretzels + SCROLLED content
@@ -1243,26 +1195,31 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
             borderPaint.shader = null
             borderPaint.color = m3.outline
         } else {
-            borderPaint.strokeWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1.1f, context.resources.displayMetrics)
+            val ar = Color.red(theme.accent); val ag = Color.green(theme.accent); val ab = Color.blue(theme.accent)
+            borderPaint.strokeWidth = (1.15f * density).coerceAtLeast(1.1f)
             frostTintPaint.color = Color.WHITE
             frostTintPaint.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 intArrayOf(
-                    Color.argb(66, 255, 255, 255),
-                    Color.argb(88, 18, 22, 30),
-                    Color.argb(46, 235, 242, 255)
+                    Color.argb(214, (22 + ar / 12).coerceAtMost(60), (26 + ag / 12).coerceAtMost(65), (38 + ab / 10).coerceAtMost(80)),
+                    Color.argb(226, 12, 16, 26),
+                    Color.argb(210, (18 + ar / 14).coerceAtMost(55), (22 + ag / 14).coerceAtMost(60), (34 + ab / 12).coerceAtMost(72))
                 ),
-                floatArrayOf(0f, 0.55f, 1f),
+                floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
             )
             borderPaint.shader = LinearGradient(
                 0f, 0f, w.toFloat(), h.toFloat(),
-                intArrayOf(Color.argb(195, 255, 255, 255), Color.argb(44, 255, 255, 255), Color.argb(128, 255, 255, 255)),
-                null,
+                intArrayOf(
+                    Color.argb(215, 255, 255, 255),
+                    Color.argb(58, 255, 255, 255),
+                    Color.argb(155, (180 + ar / 4).coerceAtMost(255), (185 + ag / 4).coerceAtMost(255), (195 + ab / 4).coerceAtMost(255))
+                ),
+                floatArrayOf(0f, 0.48f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
-        dirtyBlur = true
+        dirtyBlur = false
     }
 
     private fun refreshSoftwareBlurFallback(w: Int, h: Int) {
@@ -1309,34 +1266,16 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
         val h = height
         if (w <= 0 || h <= 0) return
         val r = if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) (20f * density).coerceAtMost(min(w, h) * 0.5f) else min(w, h) * 0.5f
-
-        canvas.save()
-        canvas.clipPath(clipPath)
-        val navBaseBg = if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) Color.BLACK else theme.bgDeep1
-        if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) {
-            canvas.drawRect(boundsRect, frostTintPaint)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated && !isCapturing) {
-            isCapturing = true
-            LiveCardBackdropBlurEngine.isNavBarCapturing = true
-            try {
-                getLocationInWindow(navLoc)
-                val node = hwBlurHolder as? HardwareBackdropBlurNode
-                node?.recordAndDraw(canvas, w, h, navBaseBg, zoom = 1f) { rc ->
-                    drawLiveBackdropAligned(rc, navLoc[0].toFloat(), navLoc[1].toFloat(), 1f, 1f, fastMode = false)
-                }
-            } catch (_: Throwable) {
-            } finally {
-                LiveCardBackdropBlurEngine.isNavBarCapturing = false
-                isCapturing = false
-            }
-        } else {
-            canvas.drawColor(Color.argb(72, 12, 15, 22))
-        }
+        canvas.drawRoundRect(boundsRect, r, r, frostTintPaint)
         if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.MATERIAL3) {
-            canvas.drawRect(boundsRect, frostTintPaint)
+            blurPaint.shader = null
+            blurPaint.color = Color.argb(46, 255, 255, 255)
+            val topH = (h * 0.36f).coerceAtLeast(10f)
+            canvas.save()
+            canvas.clipPath(clipPath)
+            canvas.drawRect(0f, 0f, w.toFloat(), topH, blurPaint)
+            canvas.restore()
         }
-        canvas.restore()
-
         val half = borderPaint.strokeWidth * 0.5f
         canvas.drawRoundRect(
             half, half, w - half, h - half,
@@ -1445,17 +1384,7 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
         if (isHeld) invalidate()
     }
 
-    fun requestLightBlurRefresh() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            invalidate()
-        } else {
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now - lastCaptureMs >= 33L) {
-                lastCaptureMs = 0L
-                invalidate()
-            }
-        }
-    }
+    fun requestLightBlurRefresh() { /* zero-lag droplet lens */ }
 
     private fun scheduleWobble() {
         if (!isHeld || wobbleScheduled || !isAttachedToWindow) return
@@ -1516,7 +1445,7 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
         }
     }
 
-        override fun onDraw(canvas: Canvas) {
+    override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
@@ -1559,48 +1488,27 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
             return
         }
 
-        val bar = parentBarRef?.get()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated && !isCapturing && bar != null) {
-            val node = hwBlurHolder as? HardwareBackdropBlurNode
-            if (node != null) {
-                isCapturing = true
-                LiveCardBackdropBlurEngine.isNavBarCapturing = true
-                try {
-                    bar.getLocationInWindow(barLoc)
-                    val winX = barLoc[0].toFloat() + left.toFloat() + translationX
-                    val winY = barLoc[1].toFloat() + top.toFloat() + translationY
-                    dropPath.reset()
-                    dropPath.addRoundRect(boundsRect, r, r, Path.Direction.CW)
-                    canvas.save()
-                    canvas.clipPath(dropPath)
-                    node.recordAndDraw(canvas, width, height, theme.bgDeep1, zoom = if (isHeld) 1.09f else 1.04f) { rc ->
-                        bar.drawLiveBackdropAligned(rc, winX, winY, 1f, 1f, fastMode = false)
-                    }
-                    canvas.restore()
-                } catch (_: Throwable) {
-                } finally {
-                    LiveCardBackdropBlurEngine.isNavBarCapturing = false
-                    isCapturing = false
-                }
-            }
-        }
-
         if (lgLensW != w || lgLensH != h) {
             lgLensW = w; lgLensH = h
+            val ar = Color.red(theme.accent); val ag = Color.green(theme.accent); val ab = Color.blue(theme.accent)
             glassTintPaint.shader = LinearGradient(
                 0f, 0f, w, h,
-                intArrayOf(Color.argb(86, 255, 255, 255), Color.argb(28, 215, 232, 255), Color.argb(62, 255, 255, 255)),
+                intArrayOf(
+                    Color.argb(104, 255, 255, 255),
+                    Color.argb(46, (180 + ar / 4).coerceAtMost(255), (195 + ag / 4).coerceAtMost(255), (215 + ab / 5).coerceAtMost(255)),
+                    Color.argb(78, 255, 255, 255)
+                ),
                 floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
             )
             lgLensSpecPaint.shader = LinearGradient(
                 0f, 0f, 0f, (h * 0.46f).coerceAtLeast(8f),
-                intArrayOf(Color.argb(110, 255, 255, 255), Color.TRANSPARENT),
+                intArrayOf(Color.argb(118, 255, 255, 255), Color.TRANSPARENT),
                 null, Shader.TileMode.CLAMP
             )
             borderPaint.strokeWidth = (1.25f * density).coerceAtLeast(1.1f)
             borderPaint.shader = LinearGradient(
                 0f, 0f, w, h,
-                intArrayOf(Color.argb(240, 255, 255, 255), Color.argb(65, 255, 255, 255), Color.argb(185, 255, 255, 255)),
+                intArrayOf(Color.argb(242, 255, 255, 255), Color.argb(66, 255, 255, 255), Color.argb(190, 255, 255, 255)),
                 floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
             )
         }
@@ -1689,19 +1597,9 @@ class LiquidGlassDrawable(
         return false
     }
 
-    private fun shouldDrawLiveBackdropBlur(host: View): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return false
-        if (kind != GlassKind.SURFACE) return false
-        return !hasGlassSurfaceAncestor(host)
-    }
+    private fun shouldDrawLiveBackdropBlur(host: View): Boolean = false
 
-    fun attachHostView(v: View) {
-        hostViewRef = WeakReference(v)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && kind == GlassKind.SURFACE) {
-            LiveCardBackdropBlurEngine.registerHost(v)
-        }
-    }
+    fun attachHostView(v: View) { hostViewRef = WeakReference(v) }
 
     override fun getOutline(outline: android.graphics.Outline) {
         val b = bounds
@@ -2544,8 +2442,8 @@ class LiquidGlassDrawable(
                     (b0 * (1f - mix) + ab * mix).toInt().coerceIn(0, 255)
                 )
                 basePaint.shader = when (kind) {
-                    GlassKind.SURFACE -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,44), tint(24,28,38,76), tint(230,238,255,34)), floatArrayOf(0f,0.48f,1f), Shader.TileMode.CLAMP)
-                    GlassKind.CARD -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,34), tint(20,24,32,64), tint(225,235,250,26)), floatArrayOf(0f,0.52f,1f), Shader.TileMode.CLAMP)
+                    GlassKind.SURFACE -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,58), tint(18,22,34,132), tint(220,234,255,44)), floatArrayOf(0f,0.46f,1f), Shader.TileMode.CLAMP)
+                    GlassKind.CARD -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,42), tint(14,18,28,112), tint(215,230,250,34)), floatArrayOf(0f,0.50f,1f), Shader.TileMode.CLAMP)
                     GlassKind.ACTIVE -> LinearGradient(0f, 0f, w, h, intArrayOf(tint(255,255,255,88), tint(210,222,240,56), tint(255,255,255,72)), floatArrayOf(0f,0.52f,1f), Shader.TileMode.CLAMP)
                     GlassKind.DANGER -> LinearGradient(0f, 0f, w, h, intArrayOf(Color.argb(122,239,68,68), Color.argb(82,153,27,27)), null, Shader.TileMode.CLAMP)
                     GlassKind.NAV_BAR -> LinearGradient(0f, 0f, 0f, h, intArrayOf(tint(255,255,255,54), tint(22,26,36,102)), null, Shader.TileMode.CLAMP)
@@ -2638,18 +2536,17 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
     private fun startInfiniteDrift() {
         driftAnim?.cancel()
         driftAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 22000L
+            duration = 28000L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener { anim ->
                 if (!isAttachedToWindow || LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) return@addUpdateListener
+                if (GleamSyncEngine.isScrollingNow()) return@addUpdateListener
                 val now = android.os.SystemClock.uptimeMillis()
-                val stepMs = AutoGraphicsProfile.chromeTickMs().coerceAtLeast(24L)
-                if (now - lastBgFrameMs < stepMs) return@addUpdateListener
+                if (now - lastBgFrameMs < 33L) return@addUpdateListener
                 lastBgFrameMs = now
                 driftPhase = (anim.animatedValue as? Float) ?: 0f
                 invalidate()
-                LiveCardBackdropBlurEngine.markBackdropDirty(forceImmediate = false)
             }
             start()
         }
@@ -3124,12 +3021,7 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
         }
     }
 
-    private fun scheduleChromeTick() {
-        if (chromeReleased || chromePaused || chromeLoopScheduled || !isAttachedToWindow) return
-        if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3 || shaderId == "off") return
-        chromeLoopScheduled = true
-        postOnAnimationDelayed(chromeTickRunnable, AutoGraphicsProfile.chromeTickMs().coerceAtLeast(33L))
-    }
+    private fun scheduleChromeTick() { chromeLoopScheduled = false }
 
     private fun stopChromeTick() {
         removeCallbacks(chromeTickRunnable)

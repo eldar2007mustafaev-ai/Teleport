@@ -1263,24 +1263,7 @@ class NativeTeleportUi(
         }
     }
 
-    private fun requestNavBlurThrottled() {
-        val nav = bottomNavBar as? FrostedNavBarLayout
-        val lens = navLiquidLens as? LiquidDropletNavLensView
-        if (!uiEditMode) {
-            nav?.requestBlurRefresh()
-            lens?.requestLightBlurRefresh()
-            return
-        }
-        val now = SystemClock.uptimeMillis()
-        val minInterval = if (activeDraggedCardId != null) 140L else 110L
-        if (now - lastEditBlurRefreshMs >= minInterval) {
-            lastEditBlurRefreshMs = now
-            nav?.requestBlurRefresh()
-            if (activeDraggedCardId == null) {
-                lens?.requestLightBlurRefresh()
-            }
-        }
-    }
+    private fun requestNavBlurThrottled() { /* zero-lag scroll */ }
 
     private val uiEditWiggleCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -1959,13 +1942,13 @@ class NativeTeleportUi(
             clipToPadding = false
             onOverscrollChanged = {
                 requestNavBlurThrottled()
-                LiveCardBackdropBlurEngine.invalidateVisibleHosts()
+                // zero-lag scroll
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 setOnScrollChangeListener { _, _, _, _, _ ->
                     GleamSyncEngine.notifyUserScrolling()
                     requestNavBlurThrottled()
-                    LiveCardBackdropBlurEngine.invalidateVisibleHosts()
+                    // zero-lag scroll
                 }
             }
         }
@@ -2850,7 +2833,7 @@ class NativeTeleportUi(
             lastTabBlurRefreshMs = nowMs
             (bottomNavBar as? FrostedNavBarLayout)?.requestBlurRefresh()
             (navLiquidLens as? LiquidDropletNavLensView)?.requestLightBlurRefresh()
-            if (!isDragging) LiveCardBackdropBlurEngine.invalidateVisibleHosts()
+            if (!isDragging) // zero-lag scroll
         }
     }
 
@@ -3145,7 +3128,7 @@ class NativeTeleportUi(
             minimumHeight = dp(48)
             setPadding(dp(18), dp(13), dp(18), dp(13))
             applyGlass(this, GlassKind.ACTIVE, 999, 1f)
-            setOnClickListener { if (allowUiAction("pbtn_${text.hashCode()}", 320L)) onClick() }
+            setOnClickListener { if (allowUiAction("pbtn_${text.hashCode()}", 120L)) onClick() }
             attachSpringPress(this, 0.96f)
         }
     }
@@ -3160,7 +3143,7 @@ class NativeTeleportUi(
             minimumHeight = dp(46)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             applyGlass(this, GlassKind.BTN_DARK, 999, 1f)
-            setOnClickListener { if (allowUiAction("sbtn_${text.hashCode()}", 320L)) onClick() }
+            setOnClickListener { if (allowUiAction("sbtn_${text.hashCode()}", 120L)) onClick() }
             attachSpringPress(this, 0.96f)
         }
     }
@@ -3175,7 +3158,7 @@ class NativeTeleportUi(
             minimumHeight = dp(46)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             applyGlass(this, GlassKind.DANGER, 999, 1f)
-            setOnClickListener { if (allowUiAction("dbtn_${text.hashCode()}", 320L)) onClick() }
+            setOnClickListener { if (allowUiAction("dbtn_${text.hashCode()}", 120L)) onClick() }
             attachSpringPress(this, 0.96f)
         }
     }
@@ -3341,7 +3324,7 @@ class NativeTeleportUi(
         attachSpringPress(row, 0.98f)
 
         row.setOnClickListener {
-            if (!allowUiAction("tg_$prefKey", 450L)) return@setOnClickListener
+            if (!allowUiAction("tg_$prefKey", 140L)) return@setOnClickListener
             val next = !readPersistedBool(prefKey, defaultVal)
             if (beforeToggle != null && !beforeToggle(next)) {
                 return@setOnClickListener
@@ -5194,8 +5177,8 @@ class NativeTeleportUi(
         run {
             var isMasterOptOn = readPersistedBool("tgMasterDeviceOpt", false)
             prefs.edit().putBoolean("tgMasterDeviceOpt", isMasterOptOn).apply()
-            val optTel = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()) } catch (_: Throwable) { JSONObject() }
-            val telSummary = optTel.optString("summary", "ОЗУ • Температура • Дисплей • SoC")
+            val telSummary = "ОЗУ • Температура • Дисплей • SoC"
+            runBg { val t = try { JSONObject(bridge.getDeviceOptimizationTelemetryJson()).optString("summary", telSummary) } catch (_: Throwable) { telSummary }; mainHandler.post { if (!destroyed) masterOptTelTv?.text = t } }
 
             val mCard = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -5283,7 +5266,7 @@ class NativeTeleportUi(
             attachSpringPress(mCard, 0.97f)
 
             mCard.setOnClickListener {
-                if (!allowUiAction("master_opt_card", 450L)) return@setOnClickListener
+                if (!allowUiAction("master_opt_card", 180L)) return@setOnClickListener
                 isMasterOptOn = readPersistedBool("tgMasterDeviceOpt", isMasterOptOn)
                 val next = !isMasterOptOn
                 if (!next) {
@@ -7013,7 +6996,7 @@ class NativeTeleportUi(
 
     private fun toggleMainEnginePowerBtn() {
         val now = System.currentTimeMillis()
-        if (now - lastToggleAt < 500L) return
+        if (now - lastToggleAt < 200L) return
         lastToggleAt = now
         setMainEnginePower(!isMainTeleportOn, silent = false)
     }
@@ -7350,7 +7333,7 @@ class NativeTeleportUi(
                     row.alpha = 1f
                     row.translationY = 0f
                     row.requestLayout()
-                    LiveCardBackdropBlurEngine.invalidateVisibleHosts()
+                    // zero-lag scroll
                 }
             )
         } else if (row.visibility == View.VISIBLE) {
