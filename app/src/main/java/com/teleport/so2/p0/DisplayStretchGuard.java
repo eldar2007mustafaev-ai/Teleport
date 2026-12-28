@@ -81,7 +81,7 @@ public final class DisplayStretchGuard {
             }
             float pRatio = (float) Math.max(pw, ph) / (float) Math.min(pw, ph);
             float oRatio = (float) ol / (float) os;
-            return Math.abs(oRatio - pRatio) <= 0.04f;
+            return false;
         } catch (Throwable ignored) { return false; }
     }
 

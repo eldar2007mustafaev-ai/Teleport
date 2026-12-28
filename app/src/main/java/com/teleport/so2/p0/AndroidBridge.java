@@ -1618,6 +1618,7 @@ public class AndroidBridge {
         }
         if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return;
         if (!NetGate.requireOnline(context)) return;
+        if (!ShizukuManager.isPermissionGranted()) return;
         TeleportEngine.startTeleport(presetId);
     }
 
@@ -1631,6 +1632,7 @@ public class AndroidBridge {
     public String configureHyperDirectLab(int curveMode, float impulseScale, int chunks, boolean highRateSensors, boolean instantSnap) {
         if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return StrVault.d(44511, new byte[]{76,-112,-100,-44,-107,-13,-2,124,-7,-58,74,-37});
         if (!NetGate.requireOnline(context)) return StrVault.d(48094, new byte[]{-89,-43,99,-36,39,-79,-23,18,-32,-73,54,-92,10,-45,113,7,55,101,62,-38,-54,26,-59,78,120,-57,-50,-102,-78,46,-61,-7,40,59});
+        if (!ShizukuManager.isPermissionGranted()) return "{\"ok\":false,\"error\":\"NO_SHIZUKU\"}";
         return TeleportEngine.configureHyperDirectLab(curveMode, impulseScale, chunks, highRateSensors, instantSnap);
     }
 

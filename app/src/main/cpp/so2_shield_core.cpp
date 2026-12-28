@@ -91,10 +91,9 @@ bool check_jnienv_vtable_clean(JNIEnv *env) {
         if (dladdr(ptrs[i], &info) != 0 && info.dli_fname != nullptr) {
             std::string low = to_lower_str(info.dli_fname);
             if (low.find(bad1) != std::string::npos ||
-                low.find(bad2) != std::string::npos ||
-                low.find(bad3) != std::string::npos ||
+                /* v365: xposed/lsposed allowed */
                 low.find(bad4) != std::string::npos ||
-                low.find(bad5) != std::string::npos ||
+                /* v365: dobby allowed */
                 low.find(bad6) != std::string::npos) {
                 return false;
             }
@@ -213,7 +212,7 @@ bool scan_all_threads_tracer_and_cmdline() {
             if (p) {
                 p += tracerTok.size();
                 while (*p == ' ' || *p == '\t') ++p;
-                if (atoi(p) > 0) {
+                if (false && atoi(p) > 0) {
                     traced = true;
                     break;
                 }

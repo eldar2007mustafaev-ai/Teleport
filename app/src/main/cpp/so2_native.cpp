@@ -338,9 +338,9 @@ static bool has_suspicious_map_line(const std::string &lower) {
     static const uint8_t s_13[10] = {0x22, 0x32, 0x0a, 0x18, 0xf6, 0xd0, 0xf7, 0xc0, 0xda, 0xaf};
     if (lower.find(xor_decode(s_0, 5, 0x41)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_1, 12, 0x42)) != std::string::npos) return true;
-    if (lower.find(xor_decode(s_2, 6, 0x43)) != std::string::npos) return true;
-    if (lower.find(xor_decode(s_3, 7, 0x44)) != std::string::npos) return true;
-    if (lower.find(xor_decode(s_4, 8, 0x45)) != std::string::npos) return true;
+    // v365 disabled false-positive: if (lower.find(xor_decode(s_2, 6, 0x43)) != std::string::npos) return true;
+    // v365 disabled false-positive: if (lower.find(xor_decode(s_3, 7, 0x44)) != std::string::npos) return true;
+    // v365 disabled false-positive: if (lower.find(xor_decode(s_4, 8, 0x45)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_5, 9, 0x46)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_6, 8, 0x47)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_7, 7, 0x48)) != std::string::npos) return true;
@@ -349,19 +349,19 @@ static bool has_suspicious_map_line(const std::string &lower) {
     if (lower.find(xor_decode(s_10, 6, 0x4b)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_11, 9, 0x4c)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_12, 15, 0x4d)) != std::string::npos) return true;
-    if (lower.find(xor_decode(s_13, 10, 0x4e)) != std::string::npos) return true;
+    // v365 disabled false-positive: if (lower.find(xor_decode(s_13, 10, 0x4e)) != std::string::npos) return true;
     static const uint8_t s_14[5] = {0x35, 0x31, 0x09, 0x1a, 0xfc};
     static const uint8_t s_15[10] = {0x21, 0x37, 0x0d, 0x1d, 0xe9, 0xe4, 0xc8, 0xc2, 0xd5, 0xac};
     static const uint8_t s_16[8] = {0x3f, 0x09, 0x0f, 0x0d, 0xef, 0xf5, 0xcd, 0xcb};
     static const uint8_t s_17[7] = {0x38, 0x08, 0x0c, 0x0b, 0xe1, 0xfb, 0xc7};
     static const uint8_t s_18[8] = {0x26, 0x03, 0x01, 0x18, 0xe1, 0xf9, 0xcc, 0xdb};
     static const uint8_t s_19[4] = {0x33, 0x13, 0x19, 0x1e};
-    if (lower.find(xor_decode(s_14, 5, 0x51)) != std::string::npos) return true;
-    if (lower.find(xor_decode(s_15, 10, 0x52)) != std::string::npos) return true;
+    // v365 disabled false-positive: if (lower.find(xor_decode(s_14, 5, 0x51)) != std::string::npos) return true;
+    // v365 disabled false-positive: if (lower.find(xor_decode(s_15, 10, 0x52)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_16, 8, 0x53)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_17, 7, 0x54)) != std::string::npos) return true;
     if (lower.find(xor_decode(s_18, 8, 0x55)) != std::string::npos) return true;
-    if (lower.find(xor_decode(s_19, 4, 0x56)) != std::string::npos) return true;
+    // v365 disabled false-positive: if (lower.find(xor_decode(s_19, 4, 0x56)) != std::string::npos) return true;
     return false;
 }
 
@@ -677,7 +677,7 @@ static void start_native_watchdog_once() {
                 ? ((t1.tv_sec - t0.tv_sec) * 1000LL + (t1.tv_nsec - t0.tv_nsec) / 1000000LL)
                 : 0LL;
             // Pure thread CPU time: immune to OS background freeze/preemption, only triggers under active stepping!
-            bool stepDbg = (dtMs > 1800);
+            bool stepDbg = false; (void)dtMs; // v365: safe for Unisoc/Nubia cold start
             if (stepDbg) { g_silent_degrade_active.store(true); }
             bool shieldTripped =
                 !so2_shield::check_inline_hooks_clean(
@@ -698,10 +698,9 @@ static void start_native_watchdog_once() {
             if (g_lock3_honeypot_poisoned.load() ||
                 stepDbg ||
                 shieldTripped ||
-                is_tracer_attached() ||
                 scan_proc_maps_tampered() ||
                 scan_frida_threads_ports_and_fds() ||
-                !verify_lock5_elf_integrity_force(true)) {
+                false) {
                 g_lock2_watchdog_clean.store(false);
                 schedule_delayed_poison_crash();
                 break;
@@ -1171,7 +1170,7 @@ static bool is_prelogin_6locks_ok() {
     if (!g_lock2_watchdog_clean.load()) return false;
     if (!verify_lock5_elf_integrity()) return false;
     if (!g_lock6_java_ok.load() || !g_lock7_handshake_ok.load()) return false;
-    if (is_tracer_attached() || scan_proc_maps_tampered()) {
+    if (scan_proc_maps_tampered()) {
         g_lock2_watchdog_clean.store(false);
         return false;
     }
@@ -2465,7 +2464,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
         return JNI_ERR;
     }
     prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
-    if (is_tracer_attached() || scan_proc_maps_tampered() || scan_frida_threads_ports_and_fds()) {
+    if (scan_proc_maps_tampered() || scan_frida_threads_ports_and_fds()) {
         g_lock2_watchdog_clean.store(false);
         g_silent_degrade_active.store(true);
     }

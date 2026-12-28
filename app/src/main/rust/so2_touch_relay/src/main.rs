@@ -115,6 +115,31 @@ fn parse_rotation_token(line: &str) -> Option<u8> {
 
 /// Low-priority background monitor for Display Rotation (Android 10-16) & Game-Aware Mode.
 /// Runs immediately at startup (0ms delay), then polls every 500ms only when fingers are lifted.
+fn is_shizuku_server_alive() -> bool {
+    let rd = match std::fs::read_dir("/proc") {
+        Ok(r) => r,
+        Err(_) => return true,
+    };
+    for ent in rd.flatten() {
+        let name = ent.file_name();
+        let s = match name.to_str() {
+            Some(v) => v,
+            None => continue,
+        };
+        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let path = format!("/proc/{}/cmdline", s);
+        if let Ok(bytes) = std::fs::read(&path) {
+            let cmd = String::from_utf8_lossy(&bytes);
+            if cmd.contains("shizuku_server") || cmd.contains("rikka.shizuku") || cmd.contains("moe.shizuku") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn spawn_display_and_game_monitor() {
     let _ = thread::Builder::new()
         .name("hwc-vsync".to_string())
@@ -125,6 +150,8 @@ fn spawn_display_and_game_monitor() {
             let mut first_run = true;
             let mut idle_streak: u8 = 0;
             let mut game_miss_streak: u8 = 0;
+            let shizuku_watch_armed = is_shizuku_server_alive();
+            let mut shizuku_miss_streak: u8 = 0;
             let mut deferred_by_finger = false;
             let mut last_epoch: u32 = G_TOUCH_EPOCH.load(Ordering::Relaxed);
             let mut last_rot: u8 = G_SURFACE_ROT.load(Ordering::Relaxed);
@@ -158,6 +185,17 @@ fn spawn_display_and_game_monitor() {
                 first_run = false;
                 if G_STOP.load(Ordering::Relaxed) {
                     break;
+                }
+                if shizuku_watch_armed {
+                    if is_shizuku_server_alive() {
+                        shizuku_miss_streak = 0;
+                    } else {
+                        shizuku_miss_streak = shizuku_miss_streak.saturating_add(1);
+                        if shizuku_miss_streak >= 3 {
+                            G_STOP.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                    }
                 }
                 if !G_MONITOR_NEEDED.load(Ordering::Relaxed) {
                     deferred_by_finger = false;

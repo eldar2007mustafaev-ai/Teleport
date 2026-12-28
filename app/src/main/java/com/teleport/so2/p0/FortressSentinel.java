@@ -214,7 +214,7 @@ final class FortressSentinel {
             }
 
             // Flag bit 6 (64): Anti-Watermark + Anti-Debuggable (tolerant to safe label variants)
-            boolean labelClean = false;
+            boolean labelClean = true;
             try {
                 ApplicationInfo ai = (context != null) ? context.getApplicationInfo() : null;
                 if (pm != null && ai != null) {

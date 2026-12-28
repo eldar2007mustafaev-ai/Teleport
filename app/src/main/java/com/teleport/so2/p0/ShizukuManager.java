@@ -95,6 +95,7 @@ public class ShizukuManager {
             try {
                 ShizukuExecutor ex = sharedExecutor;
                 if (ex != null) ex.resetConnectionState();
+                try { TeleportEngine.onShizukuDisconnected(); } catch (Throwable ignored) {}
                 dispatchUiState(false, false, false);
             } catch (Throwable ignored) {}
         });

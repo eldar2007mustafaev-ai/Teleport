@@ -1418,7 +1418,7 @@ class NativeTeleportUi(
                     if (!hardOk || !natOk) {
                         enforceAuthGateSentinel(hardOk, natOk)
                     }
-                    if (shReady != cachedShizukuReady) {
+                    if (shReady != cachedShizukuReady || (!shReady && isMainTeleportOn)) {
                         refreshShizukuIndicator(shReady)
                     }
                 }
@@ -3666,7 +3666,12 @@ class NativeTeleportUi(
                 "tp_chunk_daemon_ui",
                 hasUserSelectedPreset && isMainTeleportOn && chunkDaemonEnabled && !isIosPresetId(currentPresetId),
                 beforeToggle = { next ->
-                    if (!hasUserSelectedPreset || !isMainTeleportOn) {
+                    if (next && !bridge.isShizukuReady()) {
+                        setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
+                        showToast("Подключите Shizuku для работы кусков")
+                        animateModalShow(ensureShizukuModal())
+                        false
+                    } else if (!hasUserSelectedPreset || !isMainTeleportOn) {
                         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
                         showSelectConfigFirstModal(false)
                         false
@@ -6904,10 +6909,17 @@ class NativeTeleportUi(
     }
 
     private fun activateMaxRazorTeleport() {
-        selectTeleportPreset(StrVault.x(23399, byteArrayOf(-117,-69,49,117,-75,-111), byteArrayOf(105,113,-41,10,-85,102)), silent = true)
+        if (!bridge.isShizukuReady()) {
+            isMainTeleportOn = false
+            refreshPowerStateUi(animate = false)
+            showToast("Подключите Shizuku для запуска Бритвы")
+            animateModalShow(ensureShizukuModal())
+            return
+        }
+        selectTeleportPreset("hyper_direct", silent = true)
         persistMasterConfigSilent()
         setMainEnginePower(true, silent = true)
-        showToast(StrVault.d(36337, byteArrayOf(81,-21,-93,31,-118,-32,-4,-84,-109,99,110,-53,10,-76,36,68,22,13,37,-25,7,-86,59,90,52,57,-14,-28,93,-19,-126,-80,70,121,42,26,-13,-11,-106,-69,108,118,-125,28,20,-46,2,42,88,-23,-63,103,1,4,21,-117,-108)))
+        if (isMainTeleportOn) showToast("1 · БРИТВА (СВЕРХРЕЗКИЙ) ВКЛЮЧЕН")
     }
 
     private fun toggleMainEnginePowerBtn() {
@@ -6922,6 +6934,17 @@ class NativeTeleportUi(
             isMainTeleportOn = false
             refreshPowerStateUi(animate = false)
             if (!silent) showSelectConfigFirstModal(false)
+            return
+        }
+        if (turnOn && !bridge.isShizukuReady()) {
+            isMainTeleportOn = false
+            chunkDaemonEnabled = false
+            prefs.edit().putBoolean("tp_main_engine_on_v339", false).putBoolean("tp_chunk_daemon_pref", false).commit()
+            refreshPowerStateUi(animate = false)
+            if (!silent) {
+                showToast("Подключите Shizuku для запуска Teleport")
+                animateModalShow(ensureShizukuModal())
+            }
             return
         }
         if (turnOn) userExplicitlyTurnedOff = false else if (!silent) userExplicitlyTurnedOff = true
@@ -11654,6 +11677,9 @@ class NativeTeleportUi(
         }
         if (ready && shizukuModal?.visibility == View.VISIBLE) {
             shizukuModal?.visibility = View.GONE
+        } else if (!ready && isMainTeleportOn) {
+            setMainEnginePower(false, silent = true)
+            showToast("Shizuku отключён — Teleport остановлен")
         }
         if (ready != deviceCaps.shizukuReady || !deviceCaps.probed) {
             if (ready) showShizukuLoading("Синхронизация Shizuku...")

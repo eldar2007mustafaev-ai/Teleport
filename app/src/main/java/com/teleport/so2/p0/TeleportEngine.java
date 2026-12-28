@@ -355,6 +355,16 @@ public class TeleportEngine {
                     applied = true;
                     outW = altW;
                     outH = altH;
+                } else {
+                    int minSafeL = Math.round(natL * 0.54f);
+                    minSafeL -= (minSafeL & 1);
+                    int fW = panelNaturalLandscape ? minSafeL : natS;
+                    int fH = panelNaturalLandscape ? natS : minSafeL;
+                    if (execWmSizeUniversal(fW, fH)) {
+                        applied = true;
+                        outW = fW;
+                        outH = fH;
+                    }
                 }
             }
             DisplayStretchGuard.markStretchActive(appContext, applied);
@@ -499,6 +509,10 @@ public class TeleportEngine {
         if (cleanPreset.startsWith(StrVault.d(15392, new byte[]{62,21,-25,19,-121,-1,33,80,-32,110,-110,-58}))) { applyAspectRatioStretch(cleanPreset.substring(StrVault.d(18975, new byte[]{-115,-128,81,98,-30,48,91,126,-58,60,-128,-64}).length()).trim()); return; }
         if (StrVault.d(22558, new byte[]{-18,1,-77,-15,-106,-126,-117,-1,23,87,16,-64,-42,-30,-91,-3,-9,-48,66,57}).equalsIgnoreCase(cleanPreset)) { releaseBoxToFullStretch(); return; }
         if (StrVault.d(26141, new byte[]{35,-82,113,-25,-74,117,18,51,-72,-1,-106,47,-86}).equalsIgnoreCase(cleanPreset)) { resetResolutionToNative(); return; }
+        if (!ShizukuManager.isPermissionGranted()) {
+            sEngineEnabled.set(false);
+            return;
+        }
         sEngineEnabled.set(true);
         String low = cleanPreset.toLowerCase(Locale.US);
         if (!low.startsWith(StrVault.d(44573, new byte[]{109,75,119,49}))
@@ -550,6 +564,10 @@ public class TeleportEngine {
     }
 
     public static void setChunkDaemonEnabled(boolean enabled) {
+        if (enabled && !ShizukuManager.isPermissionGranted()) {
+            TouchRelayController.setUserRelayEnabled(false);
+            return;
+        }
         TouchRelayController.setUserRelayEnabled(enabled);
         if (!enabled) {
             relayExecutor.execute(TouchRelayController::stopRelay);
@@ -557,6 +575,18 @@ public class TeleportEngine {
             TouchRelayController.setPresetAllowsRelay(true);
             commitParametersToNative();
         }
+    }
+
+    public static void onShizukuDisconnected() {
+        sEngineEnabled.set(false);
+        TouchRelayController.setUserRelayEnabled(false);
+        TouchRelayController.markExplicitStopRequested();
+        ScheduledFuture<?> prev = pendingCommitTask;
+        if (prev != null) {
+            prev.cancel(true);
+            pendingCommitTask = null;
+        }
+        try { if (O0Il.isLoaded()) O0Il.m28(); } catch (Throwable ignored) {}
     }
 
     public static boolean isEngineRunning() {
@@ -592,6 +622,10 @@ public class TeleportEngine {
 
     public static String configureHyperDirectLab(int curveMode, float impulseScale, int chunks, boolean highRateSensors, boolean instantSnap) {
         if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return StrVault.d(51222, new byte[]{71,-99,-71,-38,90,0,23,-42,107,38,75,0});
+        if (!ShizukuManager.isPermissionGranted()) {
+            sEngineEnabled.set(false);
+            return "{\"ok\":false,\"error\":\"NO_SHIZUKU\"}";
+        }
         currentCurveMode = Math.max(0, Math.min(3, curveMode));
         currentImpulseScale = Math.max(1.0f, Math.min(20.0f, impulseScale));
         currentDirectChunks = Math.max(1, Math.min(250, chunks));
@@ -1126,6 +1160,7 @@ public class TeleportEngine {
 
     private static void commitParametersToNative() {
         if (!NativeGuard.isSessionActive() || !sEngineEnabled.get()) return;
+        if (!ShizukuManager.isPermissionGranted()) { sEngineEnabled.set(false); return; }
         int hz = getMaxSupportedFpsTier();
         boolean explicitFpsLock = false;
         if (appContext != null) {
