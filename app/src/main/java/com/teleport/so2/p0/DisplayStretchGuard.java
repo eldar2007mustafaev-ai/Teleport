@@ -75,14 +75,66 @@ public final class DisplayStretchGuard {
                     || (Math.abs(ow - ph) <= 16 && Math.abs(oh - pw) <= 16)) return true;
             int os = Math.min(ow, oh), ol = Math.max(ow, oh);
             if (ctx != null) {
+                android.content.SharedPreferences sp = ctx.getApplicationContext()
+                        .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                int bw = sp.getInt("oem_base_w", 0);
+                int bh = sp.getInt("oem_base_h", 0);
+                if (bw >= 480 && bh >= 480 && ((Math.abs(ow - bw) <= 16 && Math.abs(oh - bh) <= 16)
+                        || (Math.abs(ow - bh) <= 16 && Math.abs(oh - bw) <= 16))) return true;
                 int ns = ProfileManager.getNativeShort(ctx, 0);
                 int nl = ProfileManager.getNativeLong(ctx, 0);
                 if (ns > 0 && nl > 0 && Math.abs(os - ns) <= 16 && Math.abs(ol - nl) <= 16) return true;
             }
             float pRatio = (float) Math.max(pw, ph) / (float) Math.min(pw, ph);
             float oRatio = (float) ol / (float) os;
-            return false;
+            // Same aspect ratio as physical panel = OEM FHD+/QHD+ resolution scaling, NOT an active stretch
+            return Math.abs(oRatio - pRatio) <= 0.025f;
         } catch (Throwable ignored) { return false; }
+    }
+
+    static int[] queryActiveBaseSize(Context ctx) {
+        try {
+            String out = runReliableShell("wm size 2>&1 || cmd window size 2>&1", false);
+            if (out != null && !out.isEmpty()) {
+                Matcher pm = PHYS_PAT.matcher(out);
+                if (pm.find()) {
+                    int pw = Integer.parseInt(pm.group(1));
+                    int ph = Integer.parseInt(pm.group(2));
+                    if (pw >= 480 && ph >= 480) {
+                        Matcher om = OVR_PAT.matcher(out);
+                        if (om.find()) {
+                            int ow = Integer.parseInt(om.group(1));
+                            int oh = Integer.parseInt(om.group(2));
+                            if (ow >= 480 && oh >= 480) {
+                                float pRatio = (float) Math.max(pw, ph) / (float) Math.min(pw, ph);
+                                float oRatio = (float) Math.max(ow, oh) / (float) Math.min(ow, oh);
+                                if (Math.abs(oRatio - pRatio) <= 0.025f && !isStretchMarkedActive(ctx)) {
+                                    if (ctx != null) {
+                                        ctx.getApplicationContext()
+                                                .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                                                .edit().putInt("oem_base_w", ow).putInt("oem_base_h", oh).apply();
+                                    }
+                                    return new int[]{ow, oh};
+                                }
+                            }
+                        } else if (ctx != null && !isStretchMarkedActive(ctx)) {
+                            ctx.getApplicationContext()
+                                    .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                                    .edit().remove("oem_base_w").remove("oem_base_h").apply();
+                        }
+                        if (ctx != null && isStretchMarkedActive(ctx)) {
+                            android.content.SharedPreferences sp = ctx.getApplicationContext()
+                                    .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                            int bw = sp.getInt("oem_base_w", 0);
+                            int bh = sp.getInt("oem_base_h", 0);
+                            if (bw >= 480 && bh >= 480) return new int[]{bw, bh};
+                        }
+                        return new int[]{pw, ph};
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return OemDisplayStretchLib.queryTruePhysicalSize();
     }
 
     static boolean syncAndCheckActiveOnDevice(Context ctx) {
@@ -108,6 +160,19 @@ public final class DisplayStretchGuard {
         }
         if (!ShizukuManager.isPermissionGranted()) return false;
         try {
+            int oemW = 0, oemH = 0;
+            if (ctx != null) {
+                android.content.SharedPreferences sp = ctx.getApplicationContext()
+                        .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                oemW = sp.getInt("oem_base_w", 0);
+                oemH = sp.getInt("oem_base_h", 0);
+            }
+            if (oemW >= 480 && oemH >= 480) {
+                if (OemDisplayStretchLib.applyUniversalWmSize(oemW, oemH)) {
+                    markStretchActive(ctx, false);
+                    return true;
+                }
+            }
             int dispId = OemDisplayStretchLib.queryActiveDisplayId();
             String dTail = (dispId > 0)
                     ? ("wm size reset -d " + dispId + " >/dev/null 2>&1; cmd window size reset -d " + dispId + " >/dev/null 2>&1; ") : "";

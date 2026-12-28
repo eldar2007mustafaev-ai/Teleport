@@ -7233,6 +7233,7 @@ class NativeTeleportUi(
         if (!silent) {
             savePersistedBool(StrVault.x(14920, byteArrayOf(106,68,83,22,-92,-11,-105,78), byteArrayOf(111,-124,-79,3,-23,69,-22,23)), ratioTabIsShrink)
             savePersistedStr(StrVault.m(68394699, byteArrayOf(-25,-90,19,108,-53,86,123,122,-37,44,42,-25,123)), ratio)
+            bridge.startTeleport("SET_RATIO:" + ratio)
             persistMasterConfigSilent()
             showToast((StrVault.k(1256163623, 817497891, byteArrayOf(-12,-99,-41,-115,43,-30,94,74,65,35,69,23,108,-48,-59,-12,119,-13,0,27,24,99,78,1,37,-13,-52,61,72,4,-73,-27,10,-117,-12,16,127,-25,24)) + ((ratio).toString())))
         }

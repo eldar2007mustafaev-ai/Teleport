@@ -274,12 +274,13 @@ public class TeleportEngine {
         final String cleanRatio = (ratio == null || ratio.trim().isEmpty()) ? lastSelectedRatio : ratio.trim().toUpperCase(Locale.US);
         lastSelectedRatio = cleanRatio;
         if (appContext != null) {
-            appContext.getSharedPreferences(StrVault.d(14911, new byte[]{-69,38,-81,34,39,-38,-121,54,56,-101,-78,126,-63,73}), Context.MODE_PRIVATE)
+            appContext.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE)
                     .edit().putString("stretch_ratio_val", cleanRatio).apply();
         }
         try {
             int physW, physH;
-            int[] phys = queryPhysicalSizeViaShizuku();
+            int[] baseSz = DisplayStretchGuard.queryActiveBaseSize(appContext);
+            int[] phys = (baseSz != null) ? baseSz : queryPhysicalSizeViaShizuku();
             if (phys != null) {
                 physW = phys[0];
                 physH = phys[1];
@@ -296,6 +297,8 @@ public class TeleportEngine {
             float nativeAspect = (float) natL / (float) natS;
             int tS = natS;
             int tL = natL;
+            float targetAspect = nativeAspect;
+            boolean preferExpandLong = false;
 
             if (cleanRatio.startsWith("SHRINK-")) {
                 int pct = 84;
@@ -303,7 +306,6 @@ public class TeleportEngine {
                 tS = Math.max(480, Math.round(natS * (pct / 100.0f)));
                 tL = natL;
             } else {
-                float targetAspect;
                 if ("1:1".equals(cleanRatio)) targetAspect = 1.0f;
                 else if ("5:4".equals(cleanRatio)) targetAspect = 1.25f;
                 else if ("4:3".equals(cleanRatio)) targetAspect = 4.0f / 3.0f;
@@ -314,13 +316,15 @@ public class TeleportEngine {
                 else if ("21:9".equals(cleanRatio)) targetAspect = 21.0f / 9.0f;
                 else return "";
 
-                // Always fit cleanly inside physical panel bounds so Android 12-16 WMS never rejects wide presets (21:9, 16:9, 5:3 on tablets)!
                 if (targetAspect <= nativeAspect) {
                     tS = natS;
                     tL = Math.round(natS * targetAspect);
                 } else {
-                    tL = natL;
-                    tS = Math.max(480, Math.round(natL / targetAspect));
+                    // Для широких форматов (21:9 на телефоне 19.5:9/20:9): сначала пробуем полноценный 21:9 (natS x round(natS*21/9)),
+                    // а если прошивка не принимает размер > natL — откатываемся на точный 21:9 внутри матрицы (round(natL/2.333) x natL).
+                    preferExpandLong = true;
+                    tS = natS;
+                    tL = Math.round(natS * targetAspect);
                 }
             }
 
@@ -342,7 +346,22 @@ public class TeleportEngine {
                 OemBlurryGraphicsLib.setWmDownscaleActive(appContext, false);
             }
             boolean applied = execWmSizeUniversal(outW, outH);
-            // OEM fallback: some Android 13-16 ROMs reject override < 52% of physical long side (e.g. 1:1 on 20:9 phone) -> scale proportionally!
+
+            // Фоллбэк для 21:9 / широких пресетов, если WMS не принимает сторону > natL
+            if (!applied && preferExpandLong && targetAspect > 1.0f) {
+                int fbS = Math.max(480, Math.round(natL / targetAspect));
+                fbS -= (fbS & 1);
+                int fbL = natL - (natL & 1);
+                int fbW = panelNaturalLandscape ? fbL : fbS;
+                int fbH = panelNaturalLandscape ? fbS : fbL;
+                if (execWmSizeUniversal(fbW, fbH)) {
+                    applied = true;
+                    outW = fbW;
+                    outH = fbH;
+                }
+            }
+
+            // Фоллбэк для 1:1, если WMS отклоняет override < 52% длинной стороны
             if (!applied && tL < Math.round(natL * 0.52f)) {
                 float up = (natL * 0.54f) / (float) Math.max(1, tL);
                 int altS = Math.round(tS * up);

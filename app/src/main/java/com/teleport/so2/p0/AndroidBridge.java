@@ -1386,7 +1386,9 @@ public class AndroidBridge {
             TeleportEngine.requestShizukuPermissionIfNeeded();
             return;
         }
-        final String ratioNow = selectedStretchRatio;
+        String savedR = legacyPrefs.getString("stretch_ratio", selectedStretchRatio);
+        final String ratioNow = sanitizeStretchRatioInput(savedR, selectedStretchRatio);
+        selectedStretchRatio = ratioNow;
         networkExecutor.execute(() -> {
             try {
                 boolean realStretched = DisplayStretchGuard.syncAndCheckActiveOnDevice(context);
@@ -1617,6 +1619,16 @@ public class AndroidBridge {
     }
 
     public void startTeleport(String presetId) {
+        if (presetId != null && presetId.startsWith("SET_RATIO:")) {
+            String rawR = presetId.substring("SET_RATIO:".length()).trim();
+            String cleanR = sanitizeStretchRatioInput(rawR, this.selectedStretchRatio);
+            this.selectedStretchRatio = cleanR;
+            prefs.edit().putString("saved_stretch_ratio", cleanR).apply();
+            legacyPrefs.edit().putString("stretch_ratio", cleanR).apply();
+            TeleportEngine.startTeleport("SET_RATIO:" + cleanR);
+            mainHandler.post(this::updateFloatingBtnAppearance);
+            return;
+        }
         if (StrVault.d(37345, new byte[]{0,-126,-126,-116,-114,-12,99,-111,-70,44,-72,67,114}).equalsIgnoreCase(presetId)) {
             resetResolution();
             return;

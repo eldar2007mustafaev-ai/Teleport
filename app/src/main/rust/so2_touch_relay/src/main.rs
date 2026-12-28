@@ -503,7 +503,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         sl.last_pressure = init_pr;
     }
 
-    let mut cur_slot: usize = dev.init_slot.min(8);
+    let mut cur_slot: usize = dev.init_slot.min(14);
     let mut last_emitted_slot: i32 = -1;
     let mut active_finger_count: i32 = 0;
     let mut virt_touch_down: bool = false;
@@ -542,7 +542,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let mut gyro_acc_x: f32 = 0.0;
     let mut gyro_acc_y: f32 = 0.0;
     let mut last_gyro_rx_ms: i64 = 0;
-    const GYRO_SLOT: usize = 9;
+    const GYRO_SLOT: usize = 15;
 
     // Outer Suspend/Resume Auto-Reconnect Loop
     while !G_STOP.load(Ordering::Relaxed) {
@@ -997,13 +997,13 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     proto_a_slot = 0;
                     proto_a_seen = [false; 16];
                     primary_aim_slot = None;
-                    cur_slot = query_current_slot(src_fd, 0).min(8);
+                    cur_slot = query_current_slot(src_fd, 0).min(14);
                     G_FINGERS_DOWN.store(0, Ordering::Relaxed);
                     continue;
                 }
 
                 if dev.is_protocol_a && e.type_ == EV_SYN && e.code == SYN_MT_REPORT {
-                    let s = proto_a_slot.min(8);
+                    let s = proto_a_slot.min(14);
                     if slots[s].pending_pos {
                         proto_a_seen[s] = true;
                         if !slots[s].active {
@@ -1011,7 +1011,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             next_virt_tid = if next_virt_tid >= 64000 { 1000 } else { next_virt_tid + 1 };
                             slots[s].pending_down_id = next_virt_tid;
                         }
-                        proto_a_slot = (proto_a_slot + 1).min(8);
+                        proto_a_slot = (proto_a_slot + 1).min(14);
                         cur_slot = proto_a_slot;
                     }
                     continue;
@@ -1020,7 +1020,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 if e.type_ == EV_ABS {
                     match e.code {
                         ABS_MT_SLOT => {
-                            cur_slot = clamp_i(e.value, 0, 8) as usize;
+                            cur_slot = clamp_i(e.value, 0, 14) as usize;
                         }
                         ABS_MT_TRACKING_ID => {
                             let sl = &mut slots[cur_slot];
@@ -1440,8 +1440,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 let n_parts = dec.sub_chunks as i32;
                                 let start_x = sl.virt_x;
                                 let start_y = sl.virt_y;
-                                let target_x = clamp_i(start_x + dec.step_x, dev.min_x + 1, dev.max_x - 1);
-                                let target_y = clamp_i(start_y + dec.step_y, dev.min_y + 1, dev.max_y - 1);
+                                let target_x = start_x + dec.step_x;
+                                let target_y = start_y + dec.step_y;
                                 for part in 1..=n_parts {
                                     let px = clamp_i(
                                         if part == n_parts { target_x } else { start_x + (dec.step_x * part) / n_parts },
@@ -1468,7 +1468,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                                 virt_touch_down = true;
                                             }
                                             batch.flush(ufd, true);
-                                            unsafe { libc::usleep(1500); }
                                         }
                                     }
                                 }
@@ -1579,7 +1578,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 src_fd = direct_fd;
                 ev_uses_monotonic = direct_mono;
                 last_touch_mono_ms = 0;
-                cur_slot = query_current_slot(src_fd, dev.init_slot).min(8);
+                cur_slot = query_current_slot(src_fd, dev.init_slot).min(14);
                 virt_touch_down = false;
                 short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
                 razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
@@ -1596,7 +1595,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 src_fd = new_fd;
                 ev_uses_monotonic = new_mono;
                 last_touch_mono_ms = 0;
-                cur_slot = query_current_slot(src_fd, dev.init_slot).min(8);
+                cur_slot = query_current_slot(src_fd, dev.init_slot).min(14);
                 virt_touch_down = false;
                 short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
                 razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);

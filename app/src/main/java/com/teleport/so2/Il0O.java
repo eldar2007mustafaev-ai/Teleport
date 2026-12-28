@@ -654,7 +654,7 @@ public class Il0O extends Activity {
                         getStealthOverlayFlags(true),
                         PixelFormat.TRANSLUCENT
                 );
-                crosshairParams.gravity = Gravity.CENTER; crosshairParams.setTitle("");
+                crosshairParams.gravity = Gravity.CENTER;
                 try {
                     windowManager.addView(crosshairView, crosshairParams);
                 } catch (Exception ignored) {}
@@ -761,7 +761,7 @@ public class Il0O extends Activity {
                     PixelFormat.TRANSLUCENT
             );
             SharedPreferences fbPrefs = getSharedPreferences(StrVault.d(54582, new byte[]{-119,-51,76,-109,61,-49,-69,74,1,-92,100,-100,72,6,39,105,115,60}), Context.MODE_PRIVATE);
-            floatBtnParams.gravity = Gravity.TOP | Gravity.START; floatBtnParams.setTitle("");
+            floatBtnParams.gravity = Gravity.TOP | Gravity.START;
             floatBtnParams.x = fbPrefs.getInt(StrVault.d(58165, new byte[]{-27,125,-127,-17,-53,-99,32,-44,-32,-113,-105}), 40);
             floatBtnParams.y = fbPrefs.getInt(StrVault.d(3748, new byte[]{-34,3,-89,-116,9,-56,-62,64,-36,-122,-75}), 260);
 
