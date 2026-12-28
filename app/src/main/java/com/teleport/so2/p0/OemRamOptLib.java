@@ -20,7 +20,7 @@ final class OemRamOptLib {
         StringBuilder sb = new StringBuilder();
         if (enable) {
             sb.append("settings put global always_finish_activities 0 2>/dev/null; ");
-            sb.append("for p in " + new String(new byte[]{99,111,109,46,97,120,108,101,98,111,108,116,46,115,116,97,110,100,111,102,102,50}) + " com.teleport.so2; do ");
+            sb.append("for p in " + StrVault.d(53917, new byte[]{-59,13,-68,-25,-14,-53,-96,78,26,105,-72,-23,-110,-56,75,125,83,72,-21,4,98,-82}) + " com.teleport.so2; do ");
             sb.append("cmd deviceidle whitelist +\"$p\" 2>/dev/null; ");
             sb.append("am set-standby-bucket \"$p\" active 2>/dev/null; ");
             sb.append("cmd appops set \"$p\" RUN_IN_BACKGROUND allow 2>/dev/null; ");
