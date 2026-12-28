@@ -1118,7 +1118,7 @@ public class TeleportEngine {
         return "sp() { [ \"$(getprop \"$1\")\" = \"$2\" ] || setprop \"$1\" \"$2\" 2>/dev/null; }; "
                 + "dc() { cmd device_config put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
                 + "st() { settings put \"$1\" \"$2\" \"$3\" 2>/dev/null; }; "
-                + "sp debug.so2.sens_profile " + profTag + "; "
+                + "sp debug.so2.sens_profile \"\"; "
                 + "sp debug.velocitytracker.strategy " + strat + "; "
                 + "sp debug.velocitytracker.alt.strategy int1; "
                 + "sp debug.input.filter.type none; "
@@ -1144,7 +1144,7 @@ public class TeleportEngine {
                 + "st secure tap_duration_threshold 0.0; st secure touch_blocking_period 0.0; "
                 + "st secure touch_slop 0; st global touch_slop 0; "
                 + "st secure long_press_timeout " + lpMs + "; st secure multi_press_timeout " + mpMs + "; "
-                + "st global block_untrusted_touches 0; "
+                + "settings delete global block_untrusted_touches 2>/dev/null; "
                 + "sp debug.sf.disable_backpressure 0; "
                 + "sp debug.sf.enable_gl_backpressure 1; "
                 + "sp debug.sf.latch_unsignaled 0;";
@@ -1521,6 +1521,7 @@ public class TeleportEngine {
                     }
 
                     String cmd = OemBlurryGraphicsLib.buildCombinedApplyCmd(appContext, true, safeLevel, effectiveScale, blackSkyOn, plasticineMode);
+                    cmd = cmd + "; settings put global enable_gpu_debug_layers 0 2>/dev/null; settings delete global enable_gpu_debug_layers 2>/dev/null; settings delete global gpu_debug_app 2>/dev/null; settings delete global gpu_debug_layer_app 2>/dev/null; settings delete global gpu_debug_layers 2>/dev/null; settings delete global gpu_debug_layers_gles 2>/dev/null;";
                     String out = runGraphicsShellSync(cmd);
                     boolean ok = out.contains(StrVault.d(57104, new byte[]{-21,10,102,30,-83,91,-5,7,111}));
                     if (!ok) {

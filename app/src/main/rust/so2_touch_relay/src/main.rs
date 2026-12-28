@@ -1440,8 +1440,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 let n_parts = dec.sub_chunks as i32;
                                 let start_x = sl.virt_x;
                                 let start_y = sl.virt_y;
-                                let target_x = start_x + dec.step_x;
-                                let target_y = start_y + dec.step_y;
+                                let target_x = clamp_i(start_x + dec.step_x, dev.min_x + 1, dev.max_x - 1);
+                                let target_y = clamp_i(start_y + dec.step_y, dev.min_y + 1, dev.max_y - 1);
                                 for part in 1..=n_parts {
                                     let px = clamp_i(
                                         if part == n_parts { target_x } else { start_x + (dec.step_x * part) / n_parts },
