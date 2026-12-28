@@ -432,13 +432,13 @@ class NativeTeleportUi(
             "adaptive_auto",
             "Демон",
             "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН",
-            "Самая мощная наводка: мгновенные флики и стабильный контроль отдачи. Работает только через демон. В Standoff 2: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."
+            "Мощная наводка кусками: резкие флики через демон и стабильный контроль отдачи. Работает только через демон. В Standoff 2: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."
         ),
         AimProfile(
             "hyper_direct",
             "Резкий",
-            "БЕЗ ДЕМОНА · БЕЗ УСКОРЕНИЯ",
-            "Резкая сырая наводка без демона и ускорения: минимум задержки, нулевое сглаживание. В Standoff 2: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.00 · сглаживание 0.00."
+            "БЕЗ ДЕМОНА · БЕЗ КУСКОВ",
+            "Резкая сырая наводка без демона и кусков: минимум задержки, нулевое сглаживание. В Standoff 2: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл."
         ),
         AimProfile(
             "ios_smooth",
@@ -835,6 +835,7 @@ class NativeTeleportUi(
     private var profileCardsContainer: LinearLayout? = null
     private var profileSetupHintTv: TextView? = null
     private var demonPowerRowView: View? = null
+    private var fsChunkRowView: View? = null
     private var editorScopeNoteTv: TextView? = null
     private val profileCardViews = HashMap<String, View>()
     private var activeConfigEditorBadge: TextView? = null
@@ -1549,17 +1550,34 @@ class NativeTeleportUi(
             }
             val demonActiveNow = hasUserSelectedPreset && isDemonPresetId(currentPresetId)
             chunkDaemonEnabled = demonActiveNow && isMainTeleportOn
-            chunkPowerPct = 100
-            sliderValues["tp_chunk_power"] = 100
-            com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(100)
+            chunkPowerPct = 50
+            sliderValues["tp_chunk_power"] = 50
+            com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(50)
             prefs.edit()
                 .putBoolean("v367_profiles_demon_v2", true)
                 .putBoolean("prof_v303_sharp_v1", true)
                 .putBoolean("v352_chunk_def50", true)
-                .putInt("tp_chunk_power_pref", 100)
+                .putInt("tp_chunk_power_pref", 50)
                 .putInt("adaptive_sharpness_v198", 100)
                 .putBoolean("tp_chunk_daemon_pref", chunkDaemonEnabled)
                 .putBoolean("tp_chunk_daemon_ui", false)
+                .apply()
+        }
+        if (!prefs.getBoolean("v368_demon_chunks_video", false)) {
+            // Video-1 calibration ("сенса кусками"): default Demon power 50% gives
+            // ~11% screen-span teleport chunks (measured from the reference clip),
+            // and built-in profiles are reset to the refreshed raw shell defaults.
+            val customId = StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94))
+            for (pid in injectProfileIds) {
+                if (pid != customId) saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
+            }
+            chunkPowerPct = 50
+            sliderValues["tp_chunk_power"] = 50
+            com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(50)
+            prefs.edit()
+                .putBoolean("v368_demon_chunks_video", true)
+                .putBoolean("v352_chunk_def50", true)
+                .putInt("tp_chunk_power_pref", 50)
                 .apply()
         }
         syncEditorSlidersFromProfile(currentPresetId)
@@ -3770,9 +3788,9 @@ class NativeTeleportUi(
             ).apply { bottomMargin = dp(10) })
 
             if (!prefs.getBoolean("v352_chunk_def50", false)) {
-                chunkPowerPct = 100
-                prefs.edit().putBoolean("v352_chunk_def50", true).putInt("tp_chunk_power_pref", 100).apply()
-                com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(100)
+                chunkPowerPct = 50
+                prefs.edit().putBoolean("v352_chunk_def50", true).putInt("tp_chunk_power_pref", 50).apply()
+                com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(50)
             }
             sliderValues["tp_chunk_power"] = chunkPowerPct
             val demonPowerAllowed = { isDemonPresetId(currentPresetId) && hasUserSelectedPreset && isMainTeleportOn }
@@ -3780,7 +3798,7 @@ class NativeTeleportUi(
                 "tp_chunk_power",
                 "Сила демона",
                 10, 100, 5,
-                "10–40% мягче · 60–80% баланс · 100% максимум",
+                "10–40% мягче · 50% стандарт · 100% максимум",
                 { "$it%" }
             ) {
                 if (!demonPowerAllowed()) {
@@ -3821,7 +3839,7 @@ class NativeTeleportUi(
             prefKey = "accSensSliders",
             iconGlyph = "⚙",
             title = "Тонкая настройка «Демона»",
-            subtitle = "14 параметров: сила флика, точность и контроль отдачи",
+            subtitle = "Настройка фликов, точности и контроля отдачи",
             badgeText = shortProfileLabel(currentPresetId),
             defaultOpen = false,
             onBadgeCreated = { activeConfigEditorBadge = it },
@@ -3919,11 +3937,14 @@ class NativeTeleportUi(
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-            body.addView(createProSliderRow(
+            val fsChunkRow = createProSliderRow(
                 StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), "Сила демона (чанки)", 0, 60, 1,
                 "Работает в профиле «Демон» через демон: 0 — выкл, 4–12 — баланс",
                 fmtInt
-            ) { markConfigEditorDirty() },
+            ) { markConfigEditorDirty() }
+            fsChunkRow.visibility = if (isDemonPresetId(currentPresetId)) View.GONE else View.VISIBLE
+            fsChunkRowView = fsChunkRow
+            body.addView(fsChunkRow,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
@@ -4156,7 +4177,7 @@ class NativeTeleportUi(
             shelfCardViews.clear()
             val shelfItems = listOf(
                 Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Демон", "Через демон · максимум"),
-                Triple(StrVault.m(799362169, byteArrayOf(123,-120,36,-113,82,46,105,29,-100,-102,-53,82)), "Резкий", "Без демона · без ускорения"),
+                Triple(StrVault.m(799362169, byteArrayOf(123,-120,36,-113,82,46,105,29,-100,-102,-53,82)), "Резкий", "Без демона · без кусков"),
                 Triple(StrVault.m(108283031, byteArrayOf(-30,-93,-51,100,-112,19,100,115,23,-25)), "Плавный 1:1", "Ровное ведение"),
                 Triple(StrVault.m(1177433592, byteArrayOf(-100,-52,63,119,-13,110,-30,-122,-69)), "Мягкий", "Плавный контроль")
             )
@@ -6805,8 +6826,8 @@ class NativeTeleportUi(
             val byId = list.associateBy { it.id }
             val merged = ArrayList<AimProfile>()
             val cleanMeta = mapOf(
-                "adaptive_auto" to Triple("Демон", "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН", "Самая мощная наводка: мгновенные флики и стабильный контроль отдачи. Работает только через демон. В Standoff 2: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."),
-                "hyper_direct" to Triple("Резкий", "БЕЗ ДЕМОНА · БЕЗ УСКОРЕНИЯ", "Резкая сырая наводка без демона и ускорения: минимум задержки, нулевое сглаживание. В Standoff 2: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.00 · сглаживание 0.00."),
+                "adaptive_auto" to Triple("Демон", "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН", "Мощная наводка кусками: резкие флики через демон и стабильный контроль отдачи. Работает только через демон. В Standoff 2: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."),
+                "hyper_direct" to Triple("Резкий", "БЕЗ ДЕМОНА · БЕЗ КУСКОВ", "Резкая сырая наводка без демона и кусков: минимум задержки, нулевое сглаживание. В Standoff 2: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл."),
                 "ios_smooth" to Triple("Плавный 1:1", "ПЛАВНЫЙ · 1:1", "Плавное ведение прицела без рывков: мягкое сглаживание и ровная траектория. Работает без демона."),
                 "rog_phone" to Triple("Мягкий", "ПЛАВНЫЙ · КОНТРОЛЬ", "Мягкое ведение и анти-тремор для стабильной стрельбы очередями и на дальних дистанциях. Работает без демона."),
                 "custom_user" to Triple(getCustomProfileDisplayName().ifBlank { "Свой профиль" }, "РУЧНАЯ НАСТРОЙКА", "Личный профиль без демона: настрой чувствительность и поведение прицела под себя.")
@@ -6953,7 +6974,7 @@ class NativeTeleportUi(
     }
 
     private fun editorScopeNoteText(): String = when {
-        isDemonPresetId(currentPresetId) -> "Параметры применяются к профилю «Демон» через демон."
+        isDemonPresetId(currentPresetId) -> "Параметры применяются к профилю «Демон» через демон. Сила и размер кусков настраиваются ползунком «Сила демона» выше."
         currentPresetId == "custom_user" -> "Ползунки «Своего профиля» настраивают системный raw-режим без демона: трекер, фильтр и стабилизацию."
         currentPresetId.startsWith("imp_") -> "Импортированный профиль работает без демона на базе системного raw-режима."
         else -> "Текущий профиль работает на готовом системном режиме без демона. Ручные параметры применяются в профиле «Демон» или «Свой профиль»."
@@ -6962,6 +6983,7 @@ class NativeTeleportUi(
     private fun updateDemonControlsState() {
         val demonReady = isDemonPresetId(currentPresetId) && hasUserSelectedPreset && isMainTeleportOn
         demonPowerRowView?.alpha = if (demonReady) 1f else 0.50f
+        fsChunkRowView?.visibility = if (isDemonPresetId(currentPresetId)) View.GONE else View.VISIBLE
         editorScopeNoteTv?.text = editorScopeNoteText()
     }
 
@@ -6969,7 +6991,7 @@ class NativeTeleportUi(
         if (!hasUserSelectedPreset) return "Выберите профиль. «Демон» работает через демон, «Резкий» и плавные — без него."
         return when {
             currentPresetId == "adaptive_auto" -> "В Standoff 2 для «Демона»: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00. Демон включится автоматически."
-            currentPresetId == "hyper_direct" -> "В Standoff 2 для «Резкого»: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.00 · сглаживание 0.00. Работает без демона."
+            currentPresetId == "hyper_direct" -> "В Standoff 2 для «Резкого»: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл. Работает без демона и кусков."
             currentPresetId == "ios_smooth" -> "«Плавный 1:1» работает без демона. В игре: ускорение 0.00 · сглаживание 0.00."
             currentPresetId == "rog_phone" -> "«Мягкий» работает без демона. В игре: ускорение 0.00 · сглаживание 0.00."
             currentPresetId == "custom_user" -> "«Свой профиль» работает без демона. Настройте параметры в редакторе ниже."
@@ -7003,13 +7025,13 @@ class NativeTeleportUi(
         when {
             currentPresetId == "adaptive_auto" -> {
                 chipTxt = "Демон · 1.40"
-                subTxt = "Мощные флики через демон. В Standoff 2: 1.40 · 1.40 · 0.00 · 0.00."
+                subTxt = "Резкие флики кусками через демон. В Standoff 2: 1.40 · 1.40 · 0.00 · 0.00."
                 profTxt = "Демон · через демон"
             }
             currentPresetId == "hyper_direct" -> {
                 chipTxt = "Резкий · без демона"
-                subTxt = "Резкая сырая наводка без демона и ускорения. В Standoff 2: 0.26 · 0.26 · 0.00 · 0.00."
-                profTxt = "Резкий · без демона · без ускорения"
+                subTxt = "Резкая сырая наводка без демона и кусков. В Standoff 2: 0.26 · 0.26 · 0.06 · 0.00 · гироскоп выкл."
+                profTxt = "Резкий · без демона · без кусков"
             }
             currentPresetId == "ios_smooth" -> {
                 chipTxt = "Плавный 1:1"

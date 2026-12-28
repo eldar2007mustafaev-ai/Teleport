@@ -966,10 +966,10 @@ public class TeleportEngine {
         float quantPx = 0.0f; int crispChunkMode = 1, virtualIdleLiftMs = 0, aimZoneMode = 1;
 
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
-            // 5 · УЛЬТРА (видео-сенса 1.40/1.40/0/0: макс. куски 60 + флик-стоп + импульсный трекер)
+            // 5 · ДЕМОН (видео 1, сенса кусками: 1.40/1.40/0.00/0.00, ~11% span chunks at 50% power)
             presetIdNum = 5;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 60.0f; phaseGain = 4.00f; phaseLeadJerk = 1;
+            chunkPx = 33.0f; phaseGain = 2.25f; phaseLeadJerk = 1;
             predictFrames = 3.0f; predictGain = 0.66f; inertiaComp = 0.24f;
             settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
             snapDeg = 6.0f; straightenGain = 0.34f; axisLock = 0.26f;
@@ -1034,6 +1034,8 @@ public class TeleportEngine {
         // Relay chunk teleport is exclusive to DEMON (preset 5) and only while its daemon
         // is actually running. All other profiles are raw 1:1 (non-daemon) paths.
         if (presetIdNum == 5 && TouchRelayController.isUserRelayEnabled()) {
+            // Power slider (default 50%): 6..60 px -> 4%..18% of screen span per teleport chunk.
+            // 50% = 33 px (~11% span) matches the reference chunk size measured from video 1.
             float pwr = Math.max(10, Math.min(100, sChunkPowerPct)) / 100.0f;
             chunkPx = 6.0f + pwr * 54.0f;
             phaseGain = 0.50f + pwr * 3.50f;

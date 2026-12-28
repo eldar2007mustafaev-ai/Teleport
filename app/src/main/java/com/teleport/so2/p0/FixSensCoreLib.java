@@ -51,9 +51,11 @@ public final class FixSensCoreLib {
     public static int[] profileTuning(int presetNum) {
         switch (presetNum) {
             case P_ULTRA:
-                // DEMON (daemon-only): video sens 1.40 / 1.40 / 0.00 / 0.00.
-                // Max crisp chunks, flick-stop, zero smoothing, impulse tracker.
-                return new int[] {100, 100, 100, 60, 3, 24, 400, 20, 0, 0, 0, 0, 6, 34, 1, 1};
+                // DEMON (video 1, chunked flick aim): in-game 1.40 / 1.40 / 0.00 / 0.00.
+                // Default 50% power -> 33px chunk steps (~11% screen span, like the video).
+                // Relay DSP stays strictly raw 1:1 between teleport chunks: no prediction,
+                // no inertia, no smoothing, zero deadzone/noise zone.
+                return new int[] {100, 100, 100, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
             case P_IOS:
                 // SMOOTH 1:1: resampling + soft filtering, no chunks, no daemon.
                 return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 1};
@@ -258,47 +260,10 @@ public final class FixSensCoreLib {
         sp(sb, "debug.input.unbuffered_dispatch", "1");
 
         if (presetNum == P_ULTRA) {
-            // GODMODE Flick-Stop 120Hz + Instant-Flick (video sens 1.40/1.40/0/0):
-            // impulse velocity tracker + 1.5ms bounded prediction + jerk pruning.
-            sp(sb, "debug.input.resample", "1");
-            sp(sb, "debug.inputconsumer.resample", "1");
-            sp(sb, "debug.inputconsumer.resample", "true");
-            sp(sb, "debug.input.resampling.enabled", "1");
-            sp(sb, "debug.input.resampling.latency_ns", "1000000");
-            sp(sb, "debug.input.resample_latency_ns", "500000");
-            sp(sb, "debug.input.resampling.min_delay_ns", "0");
-            sp(sb, "debug.input.resampling.max_predict_ns", "1500000");
-            sp(sb, "debug.input.no_resampling", "0");
-            sp(sb, "debug.input.no_resampling_consumer", "0");
-            sp(sb, "debug.input.enable_motion_prediction", "1");
-            sp(sb, "debug.input.motion_predictor.enabled", "1");
-            sp(sb, "debug.input.motion_predictor.prediction_interval_ns", "0");
-            sp(sb, "debug.input.enable_stylus_prediction", "1");
-            sp(sb, "debug.velocitytracker.strategy", "impulse");
-            sp(sb, "debug.velocitytracker.alt.strategy", "impulse");
-            sp(sb, "debug.velocitytracker.impulse.initial_velocity", "1");
-            sp(sb, "debug.velocitytracker.enable_prediction", "1");
-            sp(sb, "debug.oplus.touch.prediction", "1");
-            sp(sb, "debug.touch.size.calibration", "geometric");
-            sp(sb, "debug.touch.pressure.calibration", "none");
-            sp(sb, "debug.touch.orientation.calibration", "none");
-            sp(sb, "debug.touch.distance.calibration", "none");
-            sp(sb, "debug.touch.amplitude", "100");
-            sp(sb, "debug.input.touch.amplitude", "100");
-            sp(sb, "debug.oplus.touch.amplitude", "100");
-            sp(sb, "debug.oplus.touch.density", "510");
-            sp(sb, "debug.touch.dynamic_scaling", "0");
-            dc(sb, "input_native_boot", "velocitytracker_strategy", "impulse");
-            dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "impulse");
-            dc(sb, "input_native_boot", "resample_touch", "true");
-            appendInputFlingerFlags(sb, true, true);
-            st(sb, "system", "touch_prediction_enabled", "1");
-            st(sb, "system", "game_speed_up_switch", "1");
-            return sb.toString();
-        }
-
-        if (presetNum == P_RAZOR) {
-            // Discrete crisp chunks: resampling/prediction OFF, integer velocity tracker.
+            // DEMON (video 1, "сенса кусками", in-game 1.40 / 1.40 / 0.00 / 0.00):
+            // uploaded discrete-chunks / chunks-max shell (int1/int1, full raw input).
+            // The system side must NOT resample, coalesce or predict, otherwise
+            // InputTransport smooths over the relay's teleport chunks.
             sp(sb, "debug.input.resample", "0");
             sp(sb, "debug.inputconsumer.resample", "0");
             sp(sb, "debug.inputconsumer.resample", "false");
@@ -313,8 +278,9 @@ public final class FixSensCoreLib {
             sp(sb, "debug.input.motion_predictor.enabled", "0");
             sp(sb, "debug.input.motion_predictor.prediction_interval_ns", "0");
             sp(sb, "debug.input.enable_stylus_prediction", "0");
-            sp(sb, "debug.velocitytracker.strategy", "int2");
+            sp(sb, "debug.velocitytracker.strategy", "int1");
             sp(sb, "debug.velocitytracker.alt.strategy", "int1");
+            sp(sb, "debug.velocitytracker.impulse.initial_velocity", "0");
             sp(sb, "debug.velocitytracker.enable_prediction", "0");
             sp(sb, "debug.oplus.touch.prediction", "0");
             sp(sb, "debug.input.slop", "0");
@@ -328,7 +294,52 @@ public final class FixSensCoreLib {
             sp(sb, "debug.input.touch.amplitude", "100");
             sp(sb, "debug.oplus.touch.amplitude", "100");
             sp(sb, "debug.touch.dynamic_scaling", "0");
-            dc(sb, "input_native_boot", "velocitytracker_strategy", "int2");
+            dc(sb, "input_native_boot", "velocitytracker_strategy", "int1");
+            dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "int1");
+            dc(sb, "input_native_boot", "resample_touch", "false");
+            appendInputFlingerFlags(sb, false, true);
+            st(sb, "system", "touch_prediction_enabled", "0");
+            st(sb, "system", "game_speed_up_switch", "0");
+            st(sb, "secure", "long_press_timeout", "160");
+            st(sb, "secure", "multi_press_timeout", "60");
+            return sb.toString();
+        }
+
+        if (presetNum == P_RAZOR) {
+            // SHARP NO-DAEMON (video 2, in-game 0.26 / 0.26 / 0.06 / 0.00, gyro off):
+            // uploaded "esports linear 1:1" shell — zero resampling/prediction,
+            // legacy/int1 tracker, raw contact calibration, no filters, no chunks.
+            sp(sb, "debug.input.resample", "0");
+            sp(sb, "debug.inputconsumer.resample", "0");
+            sp(sb, "debug.inputconsumer.resample", "false");
+            sp(sb, "debug.input.resampling.enabled", "0");
+            sp(sb, "debug.input.resampling.latency_ns", "0");
+            sp(sb, "debug.input.resample_latency_ns", "0");
+            sp(sb, "debug.input.resampling.min_delay_ns", "0");
+            sp(sb, "debug.input.resampling.max_predict_ns", "0");
+            sp(sb, "debug.input.no_resampling", "1");
+            sp(sb, "debug.input.no_resampling_consumer", "1");
+            sp(sb, "debug.input.enable_motion_prediction", "0");
+            sp(sb, "debug.input.motion_predictor.enabled", "0");
+            sp(sb, "debug.input.motion_predictor.prediction_interval_ns", "0");
+            sp(sb, "debug.input.enable_stylus_prediction", "0");
+            sp(sb, "debug.velocitytracker.strategy", "legacy");
+            sp(sb, "debug.velocitytracker.alt.strategy", "int1");
+            sp(sb, "debug.velocitytracker.impulse.initial_velocity", "0");
+            sp(sb, "debug.velocitytracker.enable_prediction", "0");
+            sp(sb, "debug.oplus.touch.prediction", "0");
+            sp(sb, "debug.input.slop", "0");
+            sp(sb, "debug.touch.slop", "0");
+            sp(sb, "debug.input.touch_slop", "0");
+            sp(sb, "debug.touch.size.calibration", "geometric");
+            sp(sb, "debug.touch.pressure.calibration", "none");
+            sp(sb, "debug.touch.orientation.calibration", "none");
+            sp(sb, "debug.touch.distance.calibration", "none");
+            sp(sb, "debug.touch.amplitude", "100");
+            sp(sb, "debug.input.touch.amplitude", "100");
+            sp(sb, "debug.oplus.touch.amplitude", "100");
+            sp(sb, "debug.touch.dynamic_scaling", "0");
+            dc(sb, "input_native_boot", "velocitytracker_strategy", "legacy");
             dc(sb, "input_native_boot", "velocitytracker_alt_strategy", "int1");
             dc(sb, "input_native_boot", "resample_touch", "false");
             appendInputFlingerFlags(sb, false, true);
