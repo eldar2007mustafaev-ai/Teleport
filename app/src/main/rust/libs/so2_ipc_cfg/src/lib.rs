@@ -431,7 +431,7 @@ fn open_nofollow_trunc(path: &str) -> libc::c_int {
         return -1;
     };
     let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC | libc::O_NOFOLLOW;
-    unsafe { libc::open(cpath.as_ptr(), flags, 0o600 as libc::mode_t) }
+    unsafe { libc::open(cpath.as_ptr(), flags, 0o600 as libc::c_uint) }
 }
 
 pub fn write_pid_file() {
