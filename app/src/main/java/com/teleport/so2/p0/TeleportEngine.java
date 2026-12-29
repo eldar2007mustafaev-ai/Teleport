@@ -118,6 +118,7 @@ public class TeleportEngine {
         if (!sInitialized.compareAndSet(false, true)) return;
         appContext = context.getApplicationContext();
         ShizukuManager.init(appContext);
+        DisplayStretchGuard.initScreenOffResetGuard(appContext);
         SecurityShield.startBackgroundGuard(appContext);
 
         SharedPreferences prefs = appContext.getSharedPreferences(StrVault.d(56821, new byte[]{117,-27,-37,116,9,102,-51,-90,-118,50,56,-30,50,-23}), Context.MODE_PRIVATE);
@@ -302,13 +303,12 @@ public class TeleportEngine {
 
             if (cleanRatio.startsWith("SHRINK-")) {
                 int pct = 84;
-                try { pct = Math.max(50, Math.min(96, Integer.parseInt(cleanRatio.substring(7)))); } catch (Throwable ignored) {}
-                tS = Math.max(480, Math.round(natS * (pct / 100.0f)));
+                try { pct = Math.max(70, Math.min(96, Integer.parseInt(cleanRatio.substring(7)))); } catch (Throwable ignored) {}
+                tS = Math.max(640, Math.round(natS * (pct / 100.0f)));
                 tL = natL;
             } else {
-                if ("1:1".equals(cleanRatio)) targetAspect = 1.0f;
-                else if ("5:4".equals(cleanRatio)) targetAspect = 1.25f;
-                else if ("4:3".equals(cleanRatio)) targetAspect = 4.0f / 3.0f;
+                // Safe floor: 1:1 & 5:4 are remapped to 4:3 so lockscreen PIN pad is never clipped off-screen
+                if ("1:1".equals(cleanRatio) || "5:4".equals(cleanRatio) || "4:3".equals(cleanRatio)) targetAspect = 4.0f / 3.0f;
                 else if ("3:2".equals(cleanRatio)) targetAspect = 1.5f;
                 else if ("16:10".equals(cleanRatio)) targetAspect = 1.6f;
                 else if ("5:3".equals(cleanRatio) || "PAD-WIDE".equals(cleanRatio)) targetAspect = 5.0f / 3.0f;
@@ -320,23 +320,16 @@ public class TeleportEngine {
                     tS = natS;
                     tL = Math.round(natS * targetAspect);
                 } else {
-                    // Для широких форматов (21:9 на телефоне 19.5:9/20:9): сначала пробуем полноценный 21:9 (natS x round(natS*21/9)),
-                    // а если прошивка не принимает размер > natL — откатываемся на точный 21:9 внутри матрицы (round(natL/2.333) x natL).
                     preferExpandLong = true;
                     tS = natS;
                     tL = Math.round(natS * targetAspect);
                 }
             }
 
-            if ("1:1".equals(cleanRatio)) {
-                int side = Math.max(480, Math.min(natS, Math.min(tS, tL)));
-                side -= (side & 1);
-                tS = side;
-                tL = side;
-            } else {
-                tS = Math.max(480, tS - (tS & 1));
-                tL = Math.max(480, tL - (tL & 1));
-            }
+            // Hard safety floor against lockscreen clipping
+            int minSafeL = Math.max(960, Math.round(natS * 1.33f));
+            tS = Math.max(640, tS - (tS & 1));
+            tL = Math.max(minSafeL, tL - (tL & 1));
 
             int outW = panelNaturalLandscape ? tL : tS;
             int outH = panelNaturalLandscape ? tS : tL;
@@ -347,9 +340,8 @@ public class TeleportEngine {
             }
             boolean applied = execWmSizeUniversal(outW, outH);
 
-            // Фоллбэк для 21:9 / широких пресетов, если WMS не принимает сторону > natL
             if (!applied && preferExpandLong && targetAspect > 1.0f) {
-                int fbS = Math.max(480, Math.round(natL / targetAspect));
+                int fbS = Math.max(640, Math.round(natL / targetAspect));
                 fbS -= (fbS & 1);
                 int fbL = natL - (natL & 1);
                 int fbW = panelNaturalLandscape ? fbL : fbS;
@@ -361,32 +353,9 @@ public class TeleportEngine {
                 }
             }
 
-            // Фоллбэк для 1:1, если WMS отклоняет override < 52% длинной стороны
-            if (!applied && tL < Math.round(natL * 0.52f)) {
-                float up = (natL * 0.54f) / (float) Math.max(1, tL);
-                int altS = Math.round(tS * up);
-                int altL = Math.round(tL * up);
-                altS -= (altS & 1);
-                altL -= (altL & 1);
-                int altW = panelNaturalLandscape ? altL : altS;
-                int altH = panelNaturalLandscape ? altS : altL;
-                if (execWmSizeUniversal(altW, altH)) {
-                    applied = true;
-                    outW = altW;
-                    outH = altH;
-                } else {
-                    int minSafeL = Math.round(natL * 0.54f);
-                    minSafeL -= (minSafeL & 1);
-                    int fW = panelNaturalLandscape ? minSafeL : natS;
-                    int fH = panelNaturalLandscape ? natS : minSafeL;
-                    if (execWmSizeUniversal(fW, fH)) {
-                        applied = true;
-                        outW = fW;
-                        outH = fH;
-                    }
-                }
-            }
+            DisplayStretchGuard.initScreenOffResetGuard(appContext);
             DisplayStretchGuard.markStretchActive(appContext, applied);
+            if (applied) DisplayStretchGuard.armLockscreenShellGuard();
             if (applied) OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
             if (applied && (sEngineEnabled.get() || TouchRelayController.isRelayDaemonAlive())) {
                 final String liveBody = buildLiveRelayConfigBody();

@@ -846,6 +846,177 @@ private class HardwareBackdropBlurNode(name: String, private val blurRadiusPx: F
 // - Android 8-11 (API 26-30): 1 shared 1/7-scale zero-GC 2-pass Gaussian box blur
 // - Pixel-perfect window alignment during ScrollView scroll, tab swipes & card drag!
 // =========================================================================
+
+// =========================================================================
+// KYANT LIQUID GLASS 2.0.2 OPTICS (Pure Android API 31/33+, Zero AndroidX)
+// Vibrancy (1.45x sat) -> Blur -> AGSL SDF RoundedRect Refraction + RGB Dispersion
+// =========================================================================
+@TargetApi(Build.VERSION_CODES.S)
+private object KyantVibrancyHelper {
+    val vibrancyMatrix: ColorMatrix by lazy {
+        val sat = 1.48f
+        val inv = 1f - sat
+        val r = 0.213f * inv
+        val g = 0.715f * inv
+        val b = 0.072f * inv
+        ColorMatrix(floatArrayOf(
+            r + sat, g, b, 0f, 4f,
+            r, g + sat, b, 0f, 4f,
+            r, g, b + sat, 0f, 4f,
+            0f, 0f, 0f, 1f, 0f
+        ))
+    }
+
+    fun blurWithVibrancy(radiusPx: Float): RenderEffect {
+        val vib = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(vibrancyMatrix))
+        return if (radiusPx > 0.5f) {
+            val blur = RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+            RenderEffect.createChainEffect(blur, vib)
+        } else {
+            vib
+        }
+    }
+}
+
+@TargetApi(Build.VERSION_CODES.TIRAMISU)
+private class KyantLensRenderNode(
+    name: String,
+    private val blurRadiusPx: Float,
+    private val refractionHeightPx: Float,
+    private val refractionAmountPx: Float,
+    private val depthEffect: Boolean,
+    private val chromaticAberration: Boolean,
+    private val applyBlurAndVibrancy: Boolean
+) {
+    private val node = RenderNode(name)
+    private var shader: RuntimeShader? = try { RuntimeShader(AGSL_LENS) } catch (_: Throwable) { null }
+    private var lastW = -1
+    private var lastH = -1
+    private var lastR = -1f
+    private var lastIntensity = -1f
+
+    fun recordAndDraw(
+        targetCanvas: Canvas,
+        w: Int,
+        h: Int,
+        cornerRadiusPx: Float,
+        intensity: Float,
+        bgColor: Int,
+        zoom: Float,
+        drawContent: (Canvas) -> Unit
+    ): Boolean {
+        if (w <= 0 || h <= 0 || !targetCanvas.isHardwareAccelerated) return false
+        val sh = shader ?: return false
+        val clampedIntensity = intensity.coerceIn(0.0f, 1.5f)
+        val effR = cornerRadiusPx.coerceIn(1f, min(w, h) * 0.5f)
+
+        if (w != lastW || h != lastH) {
+            lastW = w
+            lastH = h
+            node.setPosition(0, 0, w, h)
+        }
+        val needEffectUpdate = (effR != lastR || kotlin.math.abs(clampedIntensity - lastIntensity) > 0.015f || lastR < 0f)
+        if (needEffectUpdate) {
+            lastR = effR
+            lastIntensity = clampedIntensity
+            try {
+                sh.setFloatUniform("size", w.toFloat(), h.toFloat())
+                sh.setFloatUniform("radius", effR)
+                sh.setFloatUniform("refractionHeight", (refractionHeightPx * clampedIntensity).coerceAtLeast(1f))
+                sh.setFloatUniform("refractionAmount", (refractionAmountPx * clampedIntensity).coerceAtLeast(0.5f))
+                sh.setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
+                sh.setFloatUniform("chromaticAberration", if (chromaticAberration && clampedIntensity > 0.15f) 1f else 0f)
+                val lensFx = RenderEffect.createRuntimeShaderEffect(sh, "content")
+                val finalFx = if (applyBlurAndVibrancy) {
+                    val bRad = (blurRadiusPx * AutoGraphicsProfile.blurScale()).coerceAtLeast(0f)
+                    val baseFx = KyantVibrancyHelper.blurWithVibrancy(bRad)
+                    RenderEffect.createChainEffect(lensFx, baseFx)
+                } else {
+                    lensFx
+                }
+                node.setRenderEffect(finalFx)
+            } catch (_: Throwable) {
+                return false
+            }
+        }
+        val rc = node.beginRecording(w, h)
+        try {
+            if (bgColor != Color.TRANSPARENT) rc.drawColor(bgColor)
+            rc.save()
+            if (zoom > 1.001f) {
+                rc.scale(zoom, zoom, w * 0.5f, h * 0.5f)
+            }
+            drawContent(rc)
+            rc.restore()
+        } finally {
+            node.endRecording()
+        }
+        targetCanvas.drawRenderNode(node)
+        return true
+    }
+
+    fun discard() {
+        try { node.discardDisplayList() } catch (_: Throwable) {}
+    }
+
+    companion object {
+        private const val AGSL_LENS = """
+            uniform shader content;
+            uniform float2 size;
+            uniform float radius;
+            uniform float refractionHeight;
+            uniform float refractionAmount;
+            uniform float depthEffect;
+            uniform float chromaticAberration;
+
+            float sdRoundedBox(float2 p, float2 b, float r) {
+                float2 q = abs(p) - b + float2(r, r);
+                return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0, 0.0))) - r;
+            }
+
+            float2 gradRoundedBox(float2 p, float2 b, float r) {
+                float2 s = sign(p);
+                float2 q = abs(p) - b + float2(r, r);
+                if (q.x > 0.0 && q.y > 0.0) {
+                    return s * normalize(q + float2(0.0001, 0.0001));
+                }
+                return (q.x > q.y) ? float2(s.x, 0.0) : float2(0.0, s.y);
+            }
+
+            half4 main(float2 coord) {
+                float2 halfSize = max(size * 0.5, float2(1.0, 1.0));
+                float r = min(radius, min(halfSize.x, halfSize.y));
+                float2 p = coord - halfSize;
+                float d = sdRoundedBox(p, halfSize, r);
+                if (d > 0.5) {
+                    return half4(0.0, 0.0, 0.0, 0.0);
+                }
+                float distIn = max(-d, 0.0);
+                float h = max(refractionHeight, 1.0);
+                float t = clamp(1.0 - distIn / h, 0.0, 1.0);
+                float curve = 1.0 - sqrt(max(1.0 - t * t, 0.0));
+                float2 n = gradRoundedBox(p, halfSize, r);
+                float2 disp = -n * (curve * refractionAmount);
+                if (depthEffect > 0.5) {
+                    float2 cDir = p / max(length(halfSize), 1.0);
+                    disp += cDir * (curve * refractionAmount * 0.24);
+                }
+                float2 uvMin = float2(0.5, 0.5);
+                float2 uvMax = max(size - float2(0.5, 0.5), uvMin);
+                float2 uvBase = clamp(coord + disp, uvMin, uvMax);
+                if (chromaticAberration > 0.5) {
+                    float2 ca = -n * (curve * refractionAmount * 0.16);
+                    half4 cR = content.eval(clamp(uvBase + ca, uvMin, uvMax));
+                    half4 cG = content.eval(uvBase);
+                    half4 cB = content.eval(clamp(uvBase - ca, uvMin, uvMax));
+                    return half4(cR.r, cG.g, cB.b, cG.a);
+                }
+                return content.eval(uvBase);
+            }
+        """
+    }
+}
+
 object LiveCardBackdropBlurEngine {
     private var bgRef: WeakReference<View>? = null
     private var hdBgRef: WeakReference<View>? = null
@@ -909,7 +1080,15 @@ object LiveCardBackdropBlurEngine {
         }
     }
 
-    fun markBackdropDirty(forceImmediate: Boolean) { return }
+    fun markBackdropDirty(forceImmediate: Boolean) {
+        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return
+        backdropDirty = true
+        val now = android.os.SystemClock.uptimeMillis()
+        if (forceImmediate || now - lastBgTickInvalidateMs >= 48L) {
+            lastBgTickInvalidateMs = now
+            invalidateVisibleHosts()
+        }
+    }
 
     private var invalidateScheduled: Boolean = false
     private val frameInvalidateCallback = android.view.Choreographer.FrameCallback {
@@ -917,7 +1096,14 @@ object LiveCardBackdropBlurEngine {
         invalidateVisibleHostsNow()
     }
 
-    fun invalidateVisibleHosts() { return }
+    fun invalidateVisibleHosts() {
+        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return
+        if (!invalidateScheduled) {
+            invalidateScheduled = true
+            try { android.view.Choreographer.getInstance().postFrameCallback(frameInvalidateCallback) }
+            catch (_: Throwable) { invalidateScheduled = false }
+        }
+    }
 
     private fun invalidateVisibleHostsNow() {
         if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return
@@ -980,7 +1166,7 @@ object LiveCardBackdropBlurEngine {
         if (w <= 0 || h <= 0) return null
         val density = bgV.resources.displayMetrics.density.coerceAtLeast(1f)
         // v288: Crisp iOS frosted-glass blur radius (10..19px) so background grid/titanium lines stay visibly frosted instead of vanishing!
-        val desiredR = (6.5f * density * AutoGraphicsProfile.blurScale()).coerceIn(10f, 19f)
+        val desiredR = (10.5f * density * AutoGraphicsProfile.blurScale()).coerceIn(14f, 28f)
         var node = gpuNodeHolder as? RenderNode
         if (node == null) {
             node = RenderNode(StrVault.m(1363062667, byteArrayOf(-90,10,-61,109,93,-65,-31,124,121,33,35,104,13,101,17,-23)))
@@ -989,7 +1175,7 @@ object LiveCardBackdropBlurEngine {
         }
         if (gpuBlurRadius != desiredR) {
             gpuBlurRadius = desiredR
-            node.setRenderEffect(RenderEffect.createBlurEffect(desiredR, desiredR, Shader.TileMode.CLAMP))
+            node.setRenderEffect(KyantVibrancyHelper.blurWithVibrancy(desiredR))
             backdropDirty = true
         }
         val sizeChanged = (w != gpuW || h != gpuH)
@@ -1059,7 +1245,40 @@ object LiveCardBackdropBlurEngine {
         return swBmp?.takeIf { !it.isRecycled }
     }
 
-    fun drawAlignedBackdrop(canvas: Canvas, host: View): Boolean = false
+    @TargetApi(Build.VERSION_CODES.S)
+    fun obtainGpuBackdropForLens(host: View, outOffset: FloatArray): RenderNode? {
+        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS || isNavBarCapturing || isRecordingBg) return null
+        val bgV = bgRef?.get() ?: return null
+        if (!bgV.isAttachedToWindow || bgV.width <= 0 || bgV.height <= 0) return null
+        val node = ensureGpuBlurredNode(bgV) ?: return null
+        bgV.getLocationInWindow(bgWinLoc)
+        host.getLocationInWindow(hostWinLoc)
+        outOffset[0] = (bgWinLoc[0] - hostWinLoc[0]).toFloat()
+        outOffset[1] = (bgWinLoc[1] - hostWinLoc[1]).toFloat()
+        return node
+    }
+
+    fun drawAlignedBackdrop(canvas: Canvas, host: View): Boolean {
+        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS || isNavBarCapturing || isRecordingBg) return false
+        val bgV = bgRef?.get() ?: return false
+        if (!bgV.isAttachedToWindow || bgV.width <= 0 || bgV.height <= 0) return false
+        bgV.getLocationInWindow(bgWinLoc)
+        host.getLocationInWindow(hostWinLoc)
+        val dx = (bgWinLoc[0] - hostWinLoc[0]).toFloat()
+        val dy = (bgWinLoc[1] - hostWinLoc[1]).toFloat()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
+            val node = ensureGpuBlurredNode(bgV) ?: return false
+            canvas.save()
+            canvas.translate(dx, dy)
+            canvas.drawRenderNode(node)
+            canvas.restore()
+            return true
+        }
+        val bmp = ensureSoftwareBlurredBitmap(bgV) ?: return false
+        fullDstRect.set(dx, dy, dx + bgV.width.toFloat(), dy + bgV.height.toFloat())
+        canvas.drawBitmap(bmp, null, fullDstRect, swBlurPaint)
+        return true
+    }
 }
 
 
@@ -1077,6 +1296,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
     private var scrollSourceRef: WeakReference<ScrollView>? = null
 
     private var hwBlurHolder: Any? = null
+    private var kyantLensHolder: Any? = null
     private var blurBmp: Bitmap? = null
     private var blurCanvas: Canvas? = null
     private val blurPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -1109,8 +1329,18 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
                 }
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            hwBlurHolder = HardwareBackdropBlurNode(StrVault.x(48700, byteArrayOf(-92,13,-6,-2,36), byteArrayOf(-115,97,-87,65,-122,8)), (11.5f * density).coerceIn(14f, 32f))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            kyantLensHolder = KyantLensRenderNode(
+                name = "kyant_nav_lens",
+                blurRadiusPx = (8.5f * density).coerceIn(12f, 24f),
+                refractionHeightPx = (22f * density).coerceIn(28f, 64f),
+                refractionAmountPx = (22f * density).coerceIn(28f, 64f),
+                depthEffect = true,
+                chromaticAberration = false,
+                applyBlurAndVibrancy = true
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            hwBlurHolder = HardwareBackdropBlurNode(StrVault.x(48700, byteArrayOf(-92,13,-6,-2,36), byteArrayOf(-115,97,-87,65,-122,8)), (9.5f * density).coerceIn(12f, 26f))
         }
     }
 
@@ -1124,7 +1354,15 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
         invalidate()
     }
 
-    fun requestBlurRefresh() { /* zero-lag frosted glass */ }
+    fun requestBlurRefresh() {
+        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS || !isAttachedToWindow) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastCaptureMs >= 16L) {
+            dirtyBlur = true
+            lastCaptureMs = now
+            postInvalidateOnAnimation()
+        }
+    }
 
     /**
      * Draws the exact live backdrop (theme + chrome + falling snow/pretzels + SCROLLED content
@@ -1269,8 +1507,52 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
-        val r = if (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3) (20f * density).coerceAtMost(min(w, h) * 0.5f) else min(w, h) * 0.5f
-        canvas.drawRoundRect(boundsRect, r, r, frostTintPaint)
+        val isM3 = (LiquidGlassCatalog.uiStyleMode == UiStyleMode.MATERIAL3)
+        val r = if (isM3) (20f * density).coerceAtMost(min(w, h) * 0.5f) else min(w, h) * 0.5f
+        if (!isM3 && !isCapturing) {
+            isCapturing = true
+            LiveCardBackdropBlurEngine.isNavBarCapturing = true
+            try {
+                getLocationInWindow(navLoc)
+                val wx = navLoc[0].toFloat()
+                val wy = navLoc[1].toFloat()
+                canvas.save()
+                canvas.clipPath(clipPath)
+                var drewLive = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated) {
+                    val lensNode = kyantLensHolder as? KyantLensRenderNode
+                    if (lensNode != null) {
+                        drewLive = lensNode.recordAndDraw(canvas, w, h, r, 1f, theme.bgBase, 1f) { rc ->
+                            drawLiveBackdropAligned(rc, wx, wy, 1f, 1f, fastMode = true)
+                        }
+                    }
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
+                    val blurNode = hwBlurHolder as? HardwareBackdropBlurNode
+                    if (blurNode != null) {
+                        blurNode.recordAndDraw(canvas, w, h, theme.bgBase, 1f) { rc ->
+                            drawLiveBackdropAligned(rc, wx, wy, 1f, 1f, fastMode = true)
+                        }
+                        drewLive = true
+                    }
+                }
+                if (drewLive) {
+                    // Kyant LiquidBottomTabs translucent dark glass overlay (0xFF121212 @ 38%)
+                    blurPaint.shader = null
+                    blurPaint.color = Color.argb(96, 16, 18, 24)
+                    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), blurPaint)
+                } else {
+                    canvas.drawRoundRect(boundsRect, r, r, frostTintPaint)
+                }
+                canvas.restore()
+            } catch (_: Throwable) {
+                canvas.drawRoundRect(boundsRect, r, r, frostTintPaint)
+            } finally {
+                LiveCardBackdropBlurEngine.isNavBarCapturing = false
+                isCapturing = false
+            }
+        } else {
+            canvas.drawRoundRect(boundsRect, r, r, frostTintPaint)
+        }
         if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.MATERIAL3) {
             blurPaint.shader = LinearGradient(
                 0f, 0f, 0f, (h * 0.46f).coerceAtLeast(12f),
@@ -1306,6 +1588,9 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
     }
 
     override fun onDetachedFromWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (kyantLensHolder as? KyantLensRenderNode)?.discard()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (hwBlurHolder as? HardwareBackdropBlurNode)?.discard()
         }
@@ -1326,6 +1611,7 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
     private val density = context.resources.displayMetrics.density
     private var parentBarRef: WeakReference<FrostedNavBarLayout>? = null
     private var hwBlurHolder: Any? = null
+    private var kyantDropHolder: Any? = null
     private var blurBmp: Bitmap? = null
     private var blurCanvas: Canvas? = null
     private var lgLensW = -1f
@@ -1371,8 +1657,17 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
     init {
         isClickable = false
         isFocusable = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Noticeably lighter GPU blur radius than the nav bar -> crystal-clear droplet lens!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            kyantDropHolder = KyantLensRenderNode(
+                name = "kyant_drop_lens",
+                blurRadiusPx = 0f,
+                refractionHeightPx = (11f * density).coerceIn(14f, 34f),
+                refractionAmountPx = (15f * density).coerceIn(18f, 44f),
+                depthEffect = false,
+                chromaticAberration = true,
+                applyBlurAndVibrancy = true
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             hwBlurHolder = HardwareBackdropBlurNode(StrVault.m(1431864192, byteArrayOf(-57,-9,87,99,-59,44,-69,125,-103,-93,40,12,94,77,88)), (4.5f * density).coerceIn(6f, 14f))
         }
     }
@@ -1405,7 +1700,10 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
         if (isHeld) invalidate()
     }
 
-    fun requestLightBlurRefresh() { /* zero-lag droplet lens */ }
+    fun requestLightBlurRefresh() {
+        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS || !isAttachedToWindow) return
+        postInvalidateOnAnimation()
+    }
 
     private fun scheduleWobble() {
         if (!isHeld || wobbleScheduled || !isAttachedToWindow) return
@@ -1533,7 +1831,43 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
                 floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
             )
         }
-        canvas.drawRoundRect(boundsRect, r, r, glassTintPaint)
+        var drewChromaticLens = false
+        val bar = parentBarRef?.get()
+        if (bar != null && !isCapturing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated) {
+            val dropNode = kyantDropHolder as? KyantLensRenderNode
+            if (dropNode != null) {
+                isCapturing = true
+                LiveCardBackdropBlurEngine.isNavBarCapturing = true
+                try {
+                    bar.getLocationInWindow(barLoc)
+                    val winX = barLoc[0].toFloat() + left.toFloat() + translationX
+                    val winY = barLoc[1].toFloat() + top.toFloat() + translationY
+                    dropPath.reset()
+                    dropPath.addRoundRect(boundsRect, r, r, Path.Direction.CW)
+                    canvas.save()
+                    canvas.clipPath(dropPath)
+                    val intensity = if (isHeld) 1.15f else 0.55f
+                    val zoom = if (isHeld) 1.12f else 1.03f
+                    drewChromaticLens = dropNode.recordAndDraw(canvas, width, height, r, intensity, theme.bgBase, zoom) { rc ->
+                        bar.drawLiveBackdropAligned(rc, winX, winY, 1f, 1f, fastMode = true)
+                    }
+                    if (drewChromaticLens) {
+                        blurPaint.shader = null
+                        blurPaint.color = if (isHeld) Color.argb(26, 255, 255, 255) else Color.argb(44, 255, 255, 255)
+                        canvas.drawRect(boundsRect, blurPaint)
+                    }
+                    canvas.restore()
+                } catch (_: Throwable) {
+                    drewChromaticLens = false
+                } finally {
+                    LiveCardBackdropBlurEngine.isNavBarCapturing = false
+                    isCapturing = false
+                }
+            }
+        }
+        if (!drewChromaticLens) {
+            canvas.drawRoundRect(boundsRect, r, r, glassTintPaint)
+        }
         canvas.drawRoundRect(boundsRect, r, r, lgLensSpecPaint)
         val half = borderPaint.strokeWidth * 0.5f
         canvas.drawRoundRect(
@@ -1573,6 +1907,8 @@ class LiquidGlassDrawable(
 ) : Drawable() {
 
     private var hostViewRef: WeakReference<View>? = null
+    private var surfaceLensHolder: Any? = null
+    private val lensOffTmp = FloatArray(2)
     private val blurClipPath = Path()
     private val instanceSnowSeed: Int = nextSnowInstanceSeed()
     private val rect = RectF()
@@ -1624,9 +1960,19 @@ class LiquidGlassDrawable(
         return false
     }
 
-    private fun shouldDrawLiveBackdropBlur(host: View): Boolean = false
+    private fun shouldDrawLiveBackdropBlur(host: View): Boolean {
+        if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.IOS) return false
+        if (LiveCardBackdropBlurEngine.isNavBarCapturing || LiveCardBackdropBlurEngine.isRecordingBg) return false
+        if (kind != GlassKind.SURFACE) return false
+        return !hasGlassSurfaceAncestor(host)
+    }
 
-    fun attachHostView(v: View) { hostViewRef = WeakReference(v) }
+    fun attachHostView(v: View) {
+        hostViewRef = WeakReference(v)
+        if (kind == GlassKind.SURFACE && LiquidGlassCatalog.uiStyleMode == UiStyleMode.IOS) {
+            LiveCardBackdropBlurEngine.registerHost(v)
+        }
+    }
 
     override fun getOutline(outline: android.graphics.Outline) {
         val b = bounds
@@ -2446,14 +2792,44 @@ class LiquidGlassDrawable(
         val r = radiusPx.coerceAtMost(min(w, h) * 0.5f)
         rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
 
-        // 1. v286 REAL GPU/live blurred backdrop behind top-level iOS glass cards (0ms CPU on API 31+!)
+        // 1. Kyant Liquid Glass 2.0.2: Live GPU Vibrancy + Blur + AGSL SDF Edge Refraction!
         val host = hostViewRef?.get()
+        var drewLiveGlass = false
         if (host != null && shouldDrawLiveBackdropBlur(host)) {
             canvas.save()
             blurClipPath.reset()
             blurClipPath.addRoundRect(rect, r, r, Path.Direction.CW)
             canvas.clipPath(blurClipPath)
-            LiveCardBackdropBlurEngine.drawAlignedBackdrop(canvas, host)
+            val wi = b.width()
+            val hi = b.height()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated && wi in 40..2048 && hi in 40..2200) {
+                val bgNode = LiveCardBackdropBlurEngine.obtainGpuBackdropForLens(host, lensOffTmp)
+                if (bgNode != null) {
+                    val density = host.resources.displayMetrics.density.coerceAtLeast(1f)
+                    var lensNode = surfaceLensHolder as? KyantLensRenderNode
+                    if (lensNode == null) {
+                        lensNode = KyantLensRenderNode(
+                            name = "kyant_card_lens",
+                            blurRadiusPx = 0f,
+                            refractionHeightPx = (16f * density).coerceIn(22f, 48f),
+                            refractionAmountPx = (18f * density).coerceIn(24f, 52f),
+                            depthEffect = true,
+                            chromaticAberration = false,
+                            applyBlurAndVibrancy = false
+                        )
+                        surfaceLensHolder = lensNode
+                    }
+                    val dx = lensOffTmp[0]
+                    val dy = lensOffTmp[1]
+                    drewLiveGlass = lensNode.recordAndDraw(canvas, wi, hi, r, 1f, Color.TRANSPARENT, 1f) { rc ->
+                        rc.translate(dx, dy)
+                        rc.drawRenderNode(bgNode)
+                    }
+                }
+            }
+            if (!drewLiveGlass) {
+                drewLiveGlass = LiveCardBackdropBlurEngine.drawAlignedBackdrop(canvas, host)
+            }
             canvas.restore()
         }
 
@@ -2468,10 +2844,10 @@ class LiquidGlassDrawable(
 
                 basePaint.shader = when (kind) {
                     GlassKind.SURFACE -> LinearGradient(0f, 0f, w, h,
-                        intArrayOf(Color.argb(86, 255, 255, 255), Color.argb(132, 8, 16, 34), Color.argb(108, 6, 12, 28)),
+                        intArrayOf(Color.argb(56, 255, 255, 255), Color.argb(82, 14, 18, 28), Color.argb(68, 10, 14, 24)),
                         floatArrayOf(0f, 0.36f, 1f), Shader.TileMode.CLAMP)
                     GlassKind.CARD -> LinearGradient(0f, 0f, w, h,
-                        intArrayOf(Color.argb(68, 255, 255, 255), Color.argb(108, 10, 18, 38), Color.argb(88, 6, 12, 28)),
+                        intArrayOf(Color.argb(42, 255, 255, 255), Color.argb(66, 16, 20, 32), Color.argb(54, 12, 16, 26)),
                         floatArrayOf(0f, 0.38f, 1f), Shader.TileMode.CLAMP)
                     GlassKind.ACTIVE -> LinearGradient(0f, 0f, w, h,
                         intArrayOf(rgba(240, (ar * 3 + br) / 4, (ag * 3 + bg) / 4, (ab * 3 + bb) / 4), rgba(240, ar, ag, ab), rgba(236, sr, sg, sb)),
@@ -2691,6 +3067,7 @@ class AnimatedBgView(context: Context, private var theme: LiquidTheme) : View(co
                 lastBgFrameMs = now
                 driftPhase = (anim.animatedValue as? Float) ?: 0f
                 invalidate()
+                LiveCardBackdropBlurEngine.markBackdropDirty(forceImmediate = false)
             }
             start()
         }

@@ -390,8 +390,8 @@ android {
         applicationId "com.teleport.so2"
         minSdk 26
         targetSdk 35
-        versionCode 370
-        versionName "370.0-ALL-SHOOTERS-PRO"
+        versionCode 371
+        versionName "371.0-LIQUID-GLASS-SAFE-STRETCH"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'

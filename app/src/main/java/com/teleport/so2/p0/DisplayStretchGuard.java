@@ -1,7 +1,12 @@
 package com.teleport.so2.p0;
 
 import com.teleport.so2.p4.*;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -11,8 +16,81 @@ public final class DisplayStretchGuard {
     private static final String KEY_STRETCH_ON = StrVault.d(10462, new byte[]{-2,-30,-71,85,90,113,-30,87,-48,60,10,104,39,16});
     private static final Pattern PHYS_PAT = Pattern.compile("Physical\\s+size:\\s*(\\d+)x(\\d+)");
     private static final Pattern OVR_PAT  = Pattern.compile("Override\\s+size:\\s*(\\d+)x(\\d+)");
+    private static final AtomicBoolean SCREEN_GUARD_REG = new AtomicBoolean(false);
+    private static final String LOCK_GUARD_PID = "/data/local/tmp/.hw_disp_lkg.p";
+    private static final String LOCK_GUARD_SH  = "/data/local/tmp/.hw_disp_lkg.sh";
 
     private DisplayStretchGuard() {}
+
+    public static void initScreenOffResetGuard(Context ctx) {
+        if (ctx == null || !SCREEN_GUARD_REG.compareAndSet(false, true)) return;
+        final Context app = ctx.getApplicationContext();
+        try {
+            BroadcastReceiver rx = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context c, Intent intent) {
+                    if (intent == null) return;
+                    String act = intent.getAction();
+                    if (Intent.ACTION_SCREEN_OFF.equals(act) || Intent.ACTION_SHUTDOWN.equals(act)) {
+                        if (isStretchMarkedActive(app)) {
+                            new Thread(() -> {
+                                try { executeHardResetNow(app); } catch (Throwable ignored) {}
+                            }, "disp-lock-rst").start();
+                        }
+                    }
+                }
+            };
+            IntentFilter f = new IntentFilter();
+            f.addAction(Intent.ACTION_SCREEN_OFF);
+            f.addAction(Intent.ACTION_SHUTDOWN);
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                app.registerReceiver(rx, f);
+            }
+        } catch (Throwable ignored) {
+            SCREEN_GUARD_REG.set(false);
+        }
+    }
+
+    static void armLockscreenShellGuard() {
+        if (!ShizukuManager.isPermissionGranted()) return;
+        try {
+            String script =
+                "#!/system/bin/sh\n"
+                + "echo $$ > " + LOCK_GUARD_PID + "\n"
+                + "while true; do\n"
+                + "  sleep 1.5\n"
+                + "  W=$(wm size 2>/dev/null || cmd window size 2>/dev/null)\n"
+                + "  case \"$W\" in *Override\\ size:*) ;; *) break ;; esac\n"
+                + "  if dumpsys power 2>/dev/null | grep -qiE 'mWakefulness=(Asleep|Dozing)|Display Power: state=OFF' \\\n"
+                + "     || dumpsys window 2>/dev/null | grep -qiE 'mDreamingLockscreen=true|isStatusBarKeyguard=true|mShowingLockscreen=true|isKeyguardLocked=true'; then\n"
+                + "    settings delete global display_size_forced >/dev/null 2>&1\n"
+                + "    wm size reset >/dev/null 2>&1\n"
+                + "    cmd window size reset >/dev/null 2>&1\n"
+                + "    wm size reset -d 0 >/dev/null 2>&1\n"
+                + "    break\n"
+                + "  fi\n"
+                + "done\n"
+                + "rm -f " + LOCK_GUARD_PID + " " + LOCK_GUARD_SH + " 2>/dev/null\n";
+            String b64 = android.util.Base64.encodeToString(script.getBytes(java.nio.charset.StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+            String cmd = "umask 077; [ -f " + LOCK_GUARD_PID + " ] && kill $(cat " + LOCK_GUARD_PID + " 2>/dev/null) 2>/dev/null; "
+                    + "printf '%s' '" + b64 + "' | base64 -d > " + LOCK_GUARD_SH + " 2>/dev/null && "
+                    + "chmod 700 " + LOCK_GUARD_SH + " 2>/dev/null && "
+                    + "nohup sh " + LOCK_GUARD_SH + " >/dev/null 2>&1 &";
+            ShizukuManager.execCommand(cmd);
+        } catch (Throwable ignored) {}
+    }
+
+    static void disarmLockscreenShellGuard() {
+        if (!ShizukuManager.isPermissionGranted()) return;
+        try {
+            ShizukuManager.execCommand(
+                "[ -f " + LOCK_GUARD_PID + " ] && kill $(cat " + LOCK_GUARD_PID + " 2>/dev/null) 2>/dev/null; "
+                + "rm -f " + LOCK_GUARD_PID + " " + LOCK_GUARD_SH + " 2>/dev/null"
+            );
+        } catch (Throwable ignored) {}
+    }
 
     static void markStretchActive(Context ctx, boolean active) {
         if (ctx == null) return;
@@ -87,7 +165,6 @@ public final class DisplayStretchGuard {
             }
             float pRatio = (float) Math.max(pw, ph) / (float) Math.min(pw, ph);
             float oRatio = (float) ol / (float) os;
-            // Same aspect ratio as physical panel = OEM FHD+/QHD+ resolution scaling, NOT an active stretch
             return Math.abs(oRatio - pRatio) <= 0.025f;
         } catch (Throwable ignored) { return false; }
     }
@@ -159,6 +236,7 @@ public final class DisplayStretchGuard {
             try { ShizukuManager.tryRequestBinder(ctx); Thread.sleep(150L); } catch (Throwable ignored) {}
         }
         if (!ShizukuManager.isPermissionGranted()) return false;
+        disarmLockscreenShellGuard();
         try {
             int oemW = 0, oemH = 0;
             if (ctx != null) {

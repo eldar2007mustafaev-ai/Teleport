@@ -647,7 +647,7 @@ class NativeTeleportUi(
     private fun isDemonPresetId(id: String): Boolean = id == "adaptive_auto"
     private var userExplicitlyTurnedOff = false
     private var isPadModeEnabled: Boolean = false
-    private var currentStretchRatio: String = readPersistedStr(StrVault.x(28583, byteArrayOf(-34,5,25,-124,108,8), byteArrayOf(-72,-71,-22,44,-101,42,82)), StrVault.m(1426210145, byteArrayOf(78,-116,-73)))
+    private var currentStretchRatio: String = readPersistedStr(StrVault.x(28583, byteArrayOf(-34,5,25,-124,108,8), byteArrayOf(-72,-71,-22,44,-101,42,82)), StrVault.m(1426210145, byteArrayOf(78,-116,-73))).let { if (it == "1:1" || it == "5:4") "4:3" else it }
     private var ratioTabIsShrink: Boolean = readPersistedBool(StrVault.k(1815426637, 1062754597, byteArrayOf(50,17,82,-112,59,43,9,94,127,20,-116,61,107,-3,25,-122)), currentStretchRatio.startsWith(StrVault.x(53068, byteArrayOf(-17,21,123), byteArrayOf(-75,99,82,122))))
     private var blurryGfxEnabled: Boolean = readPersistedStr(StrVault.m(1404870457, byteArrayOf(76,-56,17,-28,125,19,-46,-26,-44,-112,30,-88,118,22,-37,-119,83,25)), "")
         .let { if (it == StrVault.k(1726562797, 1525729534, byteArrayOf(-118))) true else if (it == StrVault.m(1341877566, byteArrayOf(103))) false else try { bridge.isBlurryGraphicsEnabled() } catch (_: Throwable) { false } }
@@ -1268,7 +1268,16 @@ class NativeTeleportUi(
         }
     }
 
-    private fun requestNavBlurThrottled() { /* zero-lag scroll */ }
+    private fun requestNavBlurThrottled() {
+        if (uiStyleMode != UiStyleMode.IOS) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastEditBlurRefreshMs >= 16L) {
+            lastEditBlurRefreshMs = now
+            (bottomNavBar as? FrostedNavBarLayout)?.requestBlurRefresh()
+            (navLiquidLens as? LiquidDropletNavLensView)?.requestLightBlurRefresh()
+            LiveCardBackdropBlurEngine.invalidateVisibleHosts()
+        }
+    }
 
     private val uiEditWiggleCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -3220,18 +3229,21 @@ class NativeTeleportUi(
         heightDp: Int = 28
     ): Pair<FrameLayout, (Boolean, Boolean) -> Unit> {
         val track = FrameLayout(activity)
-        val thumbSize = dp(heightDp - 8)
+        val isIosCap = (uiStyleMode == UiStyleMode.IOS)
+        val thumbWDp = if (isIosCap) (widthDp * 0.56f).roundToInt().coerceAtLeast(heightDp - 6) else (heightDp - 8)
+        val thumbHDp = if (isIosCap) (heightDp - 6) else (heightDp - 8)
         val thumb = View(activity).apply {
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
+                shape = if (isIosCap) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                if (isIosCap) cornerRadius = dpf(999f)
                 setColor(Color.WHITE)
             }
         }
         track.addView(thumb, FrameLayout.LayoutParams(
-            thumbSize, thumbSize, Gravity.START or Gravity.CENTER_VERTICAL
+            dp(thumbWDp), dp(thumbHDp), Gravity.START or Gravity.CENTER_VERTICAL
         ).apply { marginStart = dp(3) })
 
-        val travelPx = dpf((widthDp - heightDp + 2).toFloat())
+        val travelPx = dpf((widthDp - thumbWDp - 6).coerceAtLeast(6).toFloat())
         val render: (Boolean, Boolean) -> Unit = { on, animate ->
             val isM3 = (uiStyleMode == UiStyleMode.MATERIAL3)
             val m3 = if (isM3) M3DesignSystem.schemeFor(theme()) else null
@@ -3250,13 +3262,14 @@ class NativeTeleportUi(
             } else {
                 track.background = GradientDrawable().apply {
                     cornerRadius = dpf(999f)
-                    // iOS system green switch with a subtle glossy edge.
-                    setColor(if (on) Color.parseColor("#34C759") else Color.argb(112, 120, 130, 150))
-                    setStroke(dp(1), if (on) Color.argb(120, 255, 255, 255) else Color.argb(44, 255, 255, 255))
+                    setColor(if (on) Color.parseColor("#30D158") else Color.argb(92, 120, 120, 128))
+                    setStroke(dp(1), if (on) Color.argb(148, 255, 255, 255) else Color.argb(54, 255, 255, 255))
                 }
                 thumb.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.WHITE)
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dpf(999f)
+                    setColor(Color.argb(242, 255, 255, 255))
+                    setStroke(dp(1), Color.argb(210, 255, 255, 255))
                 }
             }
             val tx = if (on) travelPx else 0f
@@ -3328,9 +3341,9 @@ class NativeTeleportUi(
         })
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        val (track, render) = createGlassSwitchPill(currentVal, 48, 28)
+        val (track, render) = createGlassSwitchPill(currentVal, 56, 28)
         syncedSwitchRenderers.getOrPut(prefKey) { ArrayList() }.add(render)
-        row.addView(track, LinearLayout.LayoutParams(dp(48), dp(28)).apply { marginStart = dp(12) })
+        row.addView(track, LinearLayout.LayoutParams(dp(56), dp(28)).apply { marginStart = dp(12) })
         attachSpringPress(row, 0.98f)
 
         row.setOnClickListener {
@@ -4543,7 +4556,7 @@ class NativeTeleportUi(
             prefKey = "accScreenStretch",
             iconGlyph = "◫",
             title = "Растяг экрана",
-            subtitle = "Форматы 4:3–21:9 и стягивание картинки",
+            subtitle = "Безопасные форматы 4:3–21:9 · автосброс при блокировке",
             badgeText = currentStretchRatio,
             defaultOpen = true,
             onBadgeCreated = { curRatioBadge = it }
