@@ -332,7 +332,7 @@ class NativeTeleportUi(
         customProfileName.trim().ifBlank { "Мой профиль" }.take(24)
 
     private fun shortProfileLabel(id: String): String = when (id) {
-        "adaptive_auto" -> "Турбо"
+        "adaptive_auto" -> "Демон"
         "hyper_direct" -> "Резкий"
         "ios_smooth" -> "Плавный 1:1"
         "rog_phone" -> "Мягкий"
@@ -428,11 +428,36 @@ class NativeTeleportUi(
     }
 
     private val defaultProfiles = listOf(
-        AimProfile("adaptive_auto", "Турбо", "МАКС. СТАБИЛЬНОСТЬ", "Максимальная отзывчивость системы и стабильный FPS для любых игр без демона и инъекций."),
-        AimProfile("hyper_direct", "Баланс", "ОПТИМАЛЬНЫЙ · 1:1", "Сбалансированный режим: снижение фоновой нагрузки без вмешательства в процесс игры."),
-        AimProfile("ios_smooth", "Плавный 1:1", "РОВНЫЙ ФРЕЙМТАЙМ", "Плавная работа системы и стабильные кадры без лишнего нагрева."),
-        AimProfile("rog_phone", "Холодный", "АНТИНАГРЕВ", "Снижение троттлинга и фоновой активности на длинных игровых сессиях."),
-        AimProfile("custom_user", "Свой профиль", "РУЧНАЯ НАСТРОЙКА", "Личный безопасный профиль бустера для любых игр.")
+        AimProfile(
+            "adaptive_auto",
+            "Демон · Телепорт",
+            "ДЕМОН + SH · ⚠ ВЫСОКИЙ РИСК БАНА",
+            "Мощная сухая наводка кусками через Rust-демон + SH (0 ускорения, 0 сглаживания). ⚠ В играх с Warden/жёстким АЧ высокий риск бана; лучше для приваток и тестов."
+        ),
+        AimProfile(
+            "hyper_direct",
+            "Резкий SH 1:1",
+            "БЕЗ ДЕМОНА · ⚠ СРЕДНИЙ РИСК",
+            "Сухой резкий SH-отклик 1:1 без демона, без ускорения и ресэмплинга (360 Гц, pointer_speed 0). В играх с проверкой getprop есть средний риск."
+        ),
+        AimProfile(
+            "ios_smooth",
+            "Плавный 1:1",
+            "БЕЗ ДЕМОНА · НИЗКИЙ РИСК",
+            "Чистый ровный 1:1 без демона и без записи debug-флагов. Минимальный риск бана."
+        ),
+        AimProfile(
+            "rog_phone",
+            "Мягкий контроль",
+            "БЕЗ ДЕМОНА · НИЗКИЙ РИСК",
+            "Сбалансированный чистый отклик без демона и без debug-свойств в системе. Минимальный риск бана."
+        ),
+        AimProfile(
+            "custom_user",
+            "Свой профиль",
+            "РУЧНАЯ · SH БЕЗ ДЕМОНА",
+            "Свой профиль без ускорения: настрой резкость и тайминги под любую игру."
+        )
     )
 
     private val prefs: SharedPreferences =
@@ -619,7 +644,7 @@ class NativeTeleportUi(
         }
     }
     private fun isIosPresetId(id: String): Boolean = (id == StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)))
-    private fun isDemonPresetId(id: String): Boolean = false
+    private fun isDemonPresetId(id: String): Boolean = id == "adaptive_auto"
     private var userExplicitlyTurnedOff = false
     private var isPadModeEnabled: Boolean = false
     private var currentStretchRatio: String = readPersistedStr(StrVault.x(28583, byteArrayOf(-34,5,25,-124,108,8), byteArrayOf(-72,-71,-22,44,-101,42,82)), StrVault.m(1426210145, byteArrayOf(78,-116,-73)))
@@ -3697,7 +3722,7 @@ class NativeTeleportUi(
 
             body.addView(createSyncedToggleRow(
                 "Демон",
-                "Мощные флики через демон · только для профиля «Демон»",
+                "Телепорт-флики через /dev/uinput · ⚠ Высокий риск бана в играх с жёстким АЧ",
                 "tp_chunk_daemon_ui",
                 hasUserSelectedPreset && isMainTeleportOn && isDemonPresetId(currentPresetId) && chunkDaemonEnabled,
                 beforeToggle = { next ->
@@ -3751,7 +3776,9 @@ class NativeTeleportUi(
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
             daemonGuide.addView(TextView(activity).apply {
-                text = "• Эксклюзивный режим профиля «Демон»: резкий перенос прицела чанком при быстром свайпе.\n• Работает только в игре и включается автоматически с профилем.\n• Сила демона: ниже — мягче, 100% — максимум. Остальные профили работают без демона."
+                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон + SH.
+• ⚠ Вероятность бана: ВЫСОКАЯ в играх с Warden/жёстким нативным АЧ (виден /dev/uinput и debug-флаги). Для приваток (StandRise и др.) риск заметно ниже, но не нулевой.
+• Сила демона: 10–40% мягче · 50% стандарт · 100% максимум."
                 setTextColor(Color.argb(200, 228, 238, 255))
                 textSize = 11.5f
                 setLineSpacing(dpf(2.5f), 1f)
