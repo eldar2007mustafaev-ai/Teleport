@@ -155,11 +155,11 @@ public class Il0O extends Activity {
         Thread bootThread = new Thread(() -> {
             try {
                 String guardReason = I0lO.getPrewarmGuardReason();
-                if (!StrVault.d(41983, new byte[]{-125,70}).equals(guardReason)) {
+                if (!StrVault.d(41983, new byte[]{-125,70}).equals(guardReason) || !O0Il.isLoaded() || ((O0Il.m23() & 0x177) != 0x177)) {
                     guardReason = NativeGuard.enforceOrGetReason(Il0O.this);
                 }
                 if (!StrVault.d(27262, new byte[]{-91,23}).equals(guardReason) || !O0Il.isLoaded() || ((O0Il.m23() & 0x177) != 0x177)) {
-                    final String finalReason = guardReason;
+                    final String finalReason = guardReason + ":0x" + Integer.toHexString(O0Il.isLoaded() ? O0Il.m23() : 0);
                     final String errMsg = StrVault.d(34428, new byte[]{-118,-87,9,-39,118,93,93,-13,26,94,-121,-82,-29,67,120,-21,-12}) + finalReason + StrVault.m(1436743239, new byte[]{-110});
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;

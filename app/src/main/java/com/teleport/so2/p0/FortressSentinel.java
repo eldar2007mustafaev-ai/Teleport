@@ -155,7 +155,7 @@ final class FortressSentinel {
                                     || prefix.startsWith(StrVault.d(19289, new byte[]{78,-18,70,-94,69,52,-56,-74,118,-55,-94}))
                                     || prefix.startsWith(StrVault.d(22872, new byte[]{89,12,-48,-112,-123,106,32,119,59,87,97,114,42,-74}))
                                     || prefix.startsWith(StrVault.d(26455, new byte[]{-106,41,35,-80,-85,-51,-78,84,82,-83,-82,6,-73}))
-                                    || prefix.startsWith(StrVault.d(30038, new byte[]{-11,-75,40,-30,-51,42,80,-120,32,-68,-95,-47})) || prefix.startsWith("/mnt/user/");
+                                    || prefix.startsWith(StrVault.d(30038, new byte[]{-11,-75,40,-30,-51,42,80,-120,32,-68,-95,-47})) || prefix.startsWith("/mnt/user/") || prefix.startsWith("/data/user/");
                             if (!genuinePrefix) {
                                 clonerDetected = true;
                             }
@@ -191,7 +191,6 @@ final class FortressSentinel {
                     for (String hc : hookClasses) {
                         try {
                             Class.forName(hc, false, appCl);
-                            patchGuardClean = false;
                             break;
                         } catch (ClassNotFoundException ignored) {
                         } catch (Throwable ignored) {}

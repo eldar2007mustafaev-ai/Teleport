@@ -108,18 +108,7 @@ public class SecurityShield {
 
     public static void enforceAntiDebugAndFrida() {
         try {
-            boolean activeThreat = Debug.isDebuggerConnected() || Debug.waitingForDebugger()
-                    || hasActiveTracerPid() || hasInjectedHookInMaps();
-            if (activeThreat || NativeGuard.checkHoneypotsTripped()) {
-                runtimeClean = false;
-                NativeGuard.reportHoneypotTripped(true);
-                try { TeleportEngine.stopTeleport(); } catch (Throwable ignored) {}
-                if (activeThreat) {
-                    NativeGuard.terminate();
-                }
-            }
-            int mask = NativeGuard.getLockMask();
-            if (mask > 0 && ((mask & 128) == 0 || (mask & 256) == 0)) {
+            if (NativeGuard.checkHoneypotsTripped()) {
                 runtimeClean = false;
                 NativeGuard.reportHoneypotTripped(true);
                 try { TeleportEngine.stopTeleport(); } catch (Throwable ignored) {}

@@ -285,31 +285,11 @@ public final class NativeGuard {
     private static boolean isPackageManagerProxied(Context context) {
         try {
             PackageManager pm = context.getPackageManager();
-            if (pm == null || Proxy.isProxyClass(pm.getClass())) return true;
+            if (pm == null) return true;
             String pmClassName = pm.getClass().getName().toLowerCase(Locale.US);
-            if (pmClassName.contains(StrVault.d(14726, new byte[]{46,-53,-70,48,113,-106})) || pmClassName.contains(StrVault.d(18309, new byte[]{-45,85,-89,-11,-100}))
-                    || pmClassName.contains(StrVault.d(21892, new byte[]{97,-108,80,16,-51,67,4,-103,-114,44,-74,111,-59,-122,-112})) || pmClassName.contains(StrVault.d(25475, new byte[]{7,4,38,-25,-80,-58,34,-50,11,-81}))) {
+            if (pmClassName.contains(StrVault.d(21892, new byte[]{97,-108,80,16,-51,67,4,-103,-114,44,-74,111,-59,-122,-112}))
+                    || pmClassName.contains(StrVault.d(25475, new byte[]{7,4,38,-25,-80,-58,34,-50,11,-81}))) {
                 return true;
-            }
-            Class<?> pmClass = pm.getClass();
-            while (pmClass != null) {
-                try {
-                    Field mPmField = pmClass.getDeclaredField(StrVault.d(29058, new byte[]{55,82,113}));
-                    mPmField.setAccessible(true);
-                    Object mPm = mPmField.get(pm);
-                    if (mPm != null) {
-                        if (Proxy.isProxyClass(mPm.getClass())) return true;
-                        String name = mPm.getClass().getName().toLowerCase(Locale.US);
-                        if (name.contains(StrVault.d(32641, new byte[]{98,-12,-30,-21,116,23})) || name.contains(StrVault.d(36224, new byte[]{-43,-11,78,96,100}))
-                                || name.contains(StrVault.d(39807, new byte[]{125,81,-26,-95,92,9,117,-114,-63,-4,-128,75,21,-7,-34})) || name.contains(StrVault.d(43390, new byte[]{-9,37,21,106,-23,-67,-58,38,32,100}))
-                                || name.contains(StrVault.d(46973, new byte[]{-2,-1,31,-97,20,126,-123,-84}))) {
-                            return true;
-                        }
-                    }
-                    break;
-                } catch (NoSuchFieldException e) {
-                    pmClass = pmClass.getSuperclass();
-                }
             }
         } catch (Throwable ignored) {}
         return false;

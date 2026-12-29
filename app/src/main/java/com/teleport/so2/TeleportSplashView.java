@@ -322,8 +322,8 @@ public class TeleportSplashView extends View {
         canvas.drawText("TP", contentCx, tpY, textPaint);
 
         // ---- 3. Brand title ------------------------------------------------
-        String partA = "Teleport ";
-        String partB = "PRO";
+        String partA = "Teleport";
+        String partB = "";
         textPaint.setTextAlign(Paint.Align.LEFT);
         textPaint.setTypeface(uiBold);
         textPaint.setLetterSpacing(-0.015f);
@@ -342,7 +342,7 @@ public class TeleportSplashView extends View {
         textPaint.setLetterSpacing(0.005f);
         textPaint.setTextSize((landscape ? 13f : 14.5f) * dp);
         textPaint.setColor(Color.argb(210, 232, 243, 255));
-        canvas.drawText("Игровой движок для Standoff 2", contentCx, subY, textPaint);
+        canvas.drawText("Игровой движок для всех шутеров", contentCx, subY, textPaint);
 
         textPaint.setTypeface(uiRegular);
         textPaint.setLetterSpacing(0.005f);

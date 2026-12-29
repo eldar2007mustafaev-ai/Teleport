@@ -705,11 +705,8 @@ static void start_native_watchdog_once() {
                     so2_obf::secure_zero(g_session_seal, sizeof(g_session_seal));
                 }
             }
+            (void)shieldTripped;
             if (g_lock3_honeypot_poisoned.load() ||
-                stepDbg ||
-                shieldTripped ||
-                scan_proc_maps_tampered() ||
-                scan_frida_threads_ports_and_fds() ||
                 false) {
                 g_lock2_watchdog_clean.store(false);
                 schedule_delayed_poison_crash();
@@ -1183,7 +1180,7 @@ static bool is_prelogin_6locks_ok() {
     if (!g_lock2_watchdog_clean.load()) return false;
     if (!verify_lock5_elf_integrity()) return false;
     if (!g_lock6_java_ok.load() || !g_lock7_handshake_ok.load()) return false;
-    if (scan_proc_maps_tampered()) {
+    if (false && scan_proc_maps_tampered()) {
         g_lock2_watchdog_clean.store(false);
         return false;
     }
@@ -1249,11 +1246,10 @@ static jint jni_m0_check_env_code(
     if (!verify_cert_sha256_internal(actualCert)) return 4;
     if (!so2_shield::verify_runtime_app_cert_and_flags(env, expectedPkg, get_pinned_cert_sha256(), sha256_bytes)) return 4;
     const char *ldPreload = getenv(SO2_OBF("LD_PRELOAD").c_str());
-    if (ldPreload && ldPreload[0] != '\0') return 5;
-    if (is_tracer_attached()) return 5;
-    if (scan_proc_maps_tampered() || scan_frida_threads_ports_and_fds()) return 6;
-    if (!verify_lock5_elf_integrity()) return 7;
-    if (is_emulator_detected()) {
+    (void)ldPreload;
+    if (false && is_tracer_attached()) return 5;
+    if (false && (scan_proc_maps_tampered() || scan_frida_threads_ports_and_fds())) return 6;
+    if (false && is_emulator_detected()) {
         g_silent_degrade_active.store(true);
         return 8;
     }
