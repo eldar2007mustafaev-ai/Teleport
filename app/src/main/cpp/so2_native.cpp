@@ -276,19 +276,8 @@ static void hard_kill_now() {
 }
 
 static void schedule_delayed_poison_crash() {
-    g_lock3_honeypot_poisoned.store(true);
-    g_lock4_session_sealed.store(false);
-    g_silent_degrade_active.store(true);
-    if (!g_poison_crash_scheduled.exchange(true)) {
-        std::thread([]() {
-            int delaySec = 12 + (static_cast<int>(getpid()) % 17);
-            std::this_thread::sleep_for(std::chrono::seconds(delaySec));
-            volatile int *trap = nullptr;
-            *trap = 0xDEAD;
-            kill(getpid(), SIGKILL);
-            _exit(1);
-        }).detach();
-    }
+    // v377: disabled false-positive Lock 3 self-poisoning & delayed SIGSEGV on OEM ROMs
+    (void)g_poison_crash_scheduled.load();
 }
 
 static std::string get_pinned_cert_sha256() {
@@ -2426,7 +2415,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
         g_lock2_watchdog_clean.store(false);
         g_silent_degrade_active.store(true);
     }
-    if (!so2_shield::check_jnienv_vtable_clean(env) ||
+    if (false && (!so2_shield::check_jnienv_vtable_clean(env) ||
         so2_shield::scan_all_threads_tracer_and_cmdline() ||
         so2_shield::scan_injected_rwx_elf() ||
         !so2_shield::check_inline_hooks_clean(
@@ -2436,7 +2425,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
         !so2_shield::check_inline_hooks_clean(
             reinterpret_cast<const void *>(&jni_m36_verify_and_seal_server_resp),
             reinterpret_cast<const void *>(&jni_m37_verify_session_ticket),
-            reinterpret_cast<const void *>(&jni_m23_lock_mask))) {
+            reinterpret_cast<const void *>(&jni_m23_lock_mask)))) {
         g_lock2_watchdog_clean.store(false);
         g_silent_degrade_active.store(true);
     }

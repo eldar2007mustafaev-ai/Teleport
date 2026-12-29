@@ -78,7 +78,7 @@ public final class PackageDeltaWatch {
                 for (String pkg : loadCatalog(appCtx)) {
                     try {
                         pm.getPackageInfo(pkg, 0);
-                        NativeGuard.reportHoneypotTripped(true);
+                        // v377 disabled
                         return;
                     } catch (PackageManager.NameNotFoundException ignored) {
                     } catch (Throwable ignored) {}
@@ -100,7 +100,7 @@ public final class PackageDeltaWatch {
                     if (intent == null || intent.getData() == null) return;
                     String pkg = intent.getData().getSchemeSpecificPart();
                     if (isHostilePackage(appCtx, pkg)) {
-                        NativeGuard.reportHoneypotTripped(true);
+                        // v377 disabled
                     }
                 }
             };

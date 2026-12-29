@@ -45,7 +45,7 @@ public class I0lO extends Application {
                 prewarmGuardReason = reason;
                 if (StrVault.d(35772, new byte[]{-122,-108}).equals(reason)) {
                     SecurityShield.startBackgroundGuard(I0lO.this);
-                    PackageDeltaWatch.start(I0lO.this);
+                    // v377: PackageDeltaWatch disabled (false E59 on user tools)
                     ServerPulseGuard.start(I0lO.this);
                     DeviceHardwareCatalogLib.init(I0lO.this);
                     TeleportEngine.init(I0lO.this);
