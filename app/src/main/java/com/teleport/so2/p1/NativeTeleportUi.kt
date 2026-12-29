@@ -332,7 +332,7 @@ class NativeTeleportUi(
         customProfileName.trim().ifBlank { "Мой профиль" }.take(24)
 
     private fun shortProfileLabel(id: String): String = when (id) {
-        "adaptive_auto" -> "Демон"
+        "adaptive_auto" -> "Турбо"
         "hyper_direct" -> "Резкий"
         "ios_smooth" -> "Плавный 1:1"
         "rog_phone" -> "Мягкий"
@@ -428,36 +428,11 @@ class NativeTeleportUi(
     }
 
     private val defaultProfiles = listOf(
-        AimProfile(
-            "adaptive_auto",
-            "Демон",
-            "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН",
-            "Мощная наводка кусками: резкие флики через демон и стабильный контроль отдачи. Работает только через демон. В Standoff 2: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."
-        ),
-        AimProfile(
-            "hyper_direct",
-            "Резкий",
-            "БЕЗ ДЕМОНА · БЕЗ КУСКОВ",
-            "Резкая сырая наводка без демона и кусков: минимум задержки, нулевое сглаживание. В Standoff 2: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл."
-        ),
-        AimProfile(
-            "ios_smooth",
-            "Плавный 1:1",
-            "ПЛАВНЫЙ · 1:1",
-            "Плавное ведение прицела без рывков: мягкое сглаживание и ровная траектория. Работает без демона."
-        ),
-        AimProfile(
-            "rog_phone",
-            "Мягкий",
-            "ПЛАВНЫЙ · КОНТРОЛЬ",
-            "Мягкое ведение и анти-тремор для стабильной стрельбы очередями и на дальних дистанциях. Работает без демона."
-        ),
-        AimProfile(
-            "custom_user",
-            "Свой профиль",
-            "РУЧНАЯ НАСТРОЙКА",
-            "Личный профиль без демона: настрой чувствительность и поведение прицела под себя."
-        )
+        AimProfile("adaptive_auto", "Турбо", "МАКС. СТАБИЛЬНОСТЬ", "Максимальная отзывчивость системы и стабильный FPS для любых игр без демона и инъекций."),
+        AimProfile("hyper_direct", "Баланс", "ОПТИМАЛЬНЫЙ · 1:1", "Сбалансированный режим: снижение фоновой нагрузки без вмешательства в процесс игры."),
+        AimProfile("ios_smooth", "Плавный 1:1", "РОВНЫЙ ФРЕЙМТАЙМ", "Плавная работа системы и стабильные кадры без лишнего нагрева."),
+        AimProfile("rog_phone", "Холодный", "АНТИНАГРЕВ", "Снижение троттлинга и фоновой активности на длинных игровых сессиях."),
+        AimProfile("custom_user", "Свой профиль", "РУЧНАЯ НАСТРОЙКА", "Личный безопасный профиль бустера для любых игр.")
     )
 
     private val prefs: SharedPreferences =
@@ -644,7 +619,7 @@ class NativeTeleportUi(
         }
     }
     private fun isIosPresetId(id: String): Boolean = (id == StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)))
-    private fun isDemonPresetId(id: String): Boolean = id == "adaptive_auto"
+    private fun isDemonPresetId(id: String): Boolean = false
     private var userExplicitlyTurnedOff = false
     private var isPadModeEnabled: Boolean = false
     private var currentStretchRatio: String = readPersistedStr(StrVault.x(28583, byteArrayOf(-34,5,25,-124,108,8), byteArrayOf(-72,-71,-22,44,-101,42,82)), StrVault.m(1426210145, byteArrayOf(78,-116,-73)))
@@ -663,9 +638,9 @@ class NativeTeleportUi(
     private var universalGfxDownscale: Boolean = readPersistedStr(StrVault.x(48677, byteArrayOf(122,77,-6,15,-18,80,-120,-4,-23,-124,83,5), byteArrayOf(-127,15,-73,-23,-126,38,68,-100,-113,-52,102,73)), "")
         .let { if (it == StrVault.m(1177620415, byteArrayOf(21))) true else if (it == StrVault.k(1279514584, 1194000603, byteArrayOf(-9))) false else try { bridge.isUniversalGfxDownscaleEnabled() } catch (_: Throwable) { false } }
     private var blurryTargetPkg: String = readPersistedStr(StrVault.x(46838, byteArrayOf(-93,21,110,89,-55,-27,-45,-123,76,118,106,20,-40), byteArrayOf(67,-62,11,124,-118,-45,-54,47,58,123,-14,-102,-68)), "")
-        .ifBlank { try { bridge.getBlurryTargetPackage() } catch (_: Throwable) { StrVault.k(1650521827, 1341664537, byteArrayOf(-30,16,-42,-17,0,84,-98,60,-96,-110,-125,5,65,-110,57,-114,-78,127,-60,-98,78,82)) } }
+        .ifBlank { try { bridge.getBlurryTargetPackage() } catch (_: Throwable) { "" } }
     private var blurryTargetLabel: String = readPersistedStr(StrVault.d(35182, byteArrayOf(104,-110,9,84,-50,69,10,44,90,-56,-70,68,-112,23,-69,7,-113,-6,59,-5,61,-88,-12,3,-33,19,33,-113)), "")
-        .ifBlank { try { bridge.getBlurryTargetLabel() } catch (_: Throwable) { StrVault.k(1252365397, 1254195720, byteArrayOf(50,97,62,47,20,4,57,124,-47,58)) } }
+        .ifBlank { try { bridge.getBlurryTargetLabel() } catch (_: Throwable) { "Выбрать игру" } }
     private var fpsLockEnabled: Boolean = readInitialFpsLockEnabled()
     private var fpsLockTarget: Int = readInitialFpsLockTarget()
     private var oneClickActive: Boolean = readPersistedStr(StrVault.x(13706, byteArrayOf(-3,-6,-95,-25,-48,62,100,-123), byteArrayOf(103,-94,-121,46,45,-48,28,8)), StrVault.m(35177654, byteArrayOf(-117))) == StrVault.k(1007307605, 53349860, byteArrayOf(-95))
@@ -2067,6 +2042,7 @@ class NativeTeleportUi(
             ))
         }
         applySavedUiLayoutToTabs()
+        movableCardWrappers["acc_crosshair"]?.visibility = View.GONE
 
         vp.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (v.width > 0 && v.width != viewportWidthPx) {
@@ -2287,8 +2263,8 @@ class NativeTeleportUi(
             clipChildren = false
             clipToPadding = false
         }
-        val titleSpan = SpannableString(StrVault.x(41326, byteArrayOf(98,-119,50,-58,49,68), byteArrayOf(-98,-64,-79,-115,-89,-63))).apply {
-            setSpan(ForegroundColorSpan(theme().accentBright), 9, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val titleSpan = SpannableString("GameBoost PRO").apply {
+            setSpan(ForegroundColorSpan(theme().accentBright), 10, 13, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         topRow.addView(TextView(activity).apply {
             text = titleSpan
@@ -3560,24 +3536,21 @@ class NativeTeleportUi(
     // TAB 0: #tabSens (ГЛАВНОЕ — ALL 5 ACCORDIONS 1:1 FROM index.html!)
     // =========================================================================
     private fun launchStandoff2Game() {
-        val pkg = StrVault.d(53917, byteArrayOf(-59,13,-68,-25,-14,-53,-96,78,26,105,-72,-23,-110,-56,75,125,83,72,-21,4,98,-82))
+        val pkg = blurryTargetPkg.trim()
+        if (pkg.isEmpty()) {
+            showToast("Сначала выберите игру в разделе «Экран»")
+            return
+        }
         try {
             val launchIntent = activity.packageManager.getLaunchIntentForPackage(pkg)
             if (launchIntent != null) {
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 activity.startActivity(launchIntent)
-                showToast("▶ Запуск Standoff 2...")
+                showToast("▶ Запуск: " + blurryTargetLabel)
                 return
             }
         } catch (_: Throwable) {}
-        if (com.teleport.so2.p0.TeleportEngine.isShizukuReady()) {
-            runBg {
-                com.teleport.so2.p0.TeleportEngine.execShizukuCommand(StrVault.d(57411, byteArrayOf(20,-23,100,58,120,-26,-87,-59,-1,56)) + pkg + StrVault.d(61103, byteArrayOf(-103,-44,-19,29,53,-117,4,-107,87,107,108,40,38,84,-94,4,-114,-44,-73,59,120,-77,70,107,12,77,-98,13,127,26,-120,42,-39,-12,125,72,5,2,58,11,-74,50,26,84,-76,-118,-60,22,-108,-71,94,-3,-73,-90)))
-            }
-            showToast("▶ Запуск Standoff 2 через Shizuku...")
-        } else {
-            showToast("Standoff 2 не найден на устройстве")
-        }
+        showToast("Выбранная игра не найдена на устройстве")
     }
 
     private fun buildSensTab(): LinearLayout {
@@ -3656,13 +3629,13 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
         ).apply { topMargin = dp(16) })
 
-        val launchGameBtn = createSecondaryButton("Запустить Standoff 2") { launchStandoff2Game() }
+        val launchGameBtn = createSecondaryButton("Запустить игру") { launchStandoff2Game() }
         hub.addView(launchGameBtn, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
         ).apply { topMargin = dp(10) })
 
         val helperTv = TextView(activity).apply {
-            text = "Движок работает только внутри Standoff 2"
+            text = "Универсальный безопасный бустер для всех игр"
             setTextColor(Color.argb(125, 235, 245, 255))
             textSize = 11f
             gravity = Gravity.CENTER
@@ -3683,7 +3656,7 @@ class NativeTeleportUi(
             prefKey = "accSensPresets",
             iconGlyph = "✦",
             title = "Профиль наводки",
-            subtitle = "Мощный «Демон», резкий без демона и плавные 1:1",
+            subtitle = "Безопасные системные профили для всех игр",
             badgeText = null,
             defaultOpen = true
         ) { body ->
@@ -3761,7 +3734,7 @@ class NativeTeleportUi(
                     com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwrNow)
                     com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(on && isDemonPresetId(currentPresetId))
                 }
-                showToast("Демон активен (работает только в Standoff 2)")
+                showToast("Демон активен (работает только в игре)")
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
@@ -3778,7 +3751,7 @@ class NativeTeleportUi(
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
             daemonGuide.addView(TextView(activity).apply {
-                text = "• Эксклюзивный режим профиля «Демон»: резкий перенос прицела чанком при быстром свайпе.\n• Работает только в Standoff 2 и включается автоматически с профилем.\n• Сила демона: ниже — мягче, 100% — максимум. Остальные профили работают без демона."
+                text = "• Эксклюзивный режим профиля «Демон»: резкий перенос прицела чанком при быстром свайпе.\n• Работает только в игре и включается автоматически с профилем.\n• Сила демона: ниже — мягче, 100% — максимум. Остальные профили работают без демона."
                 setTextColor(Color.argb(200, 228, 238, 255))
                 textSize = 11.5f
                 setLineSpacing(dpf(2.5f), 1f)
@@ -3838,7 +3811,7 @@ class NativeTeleportUi(
         col.addView(registerMovableCard("acc_sens_sliders", "Тонкая настройка", createSpringAccordion(
             prefKey = "accSensSliders",
             iconGlyph = "⚙",
-            title = "Тонкая настройка «Демона»",
+            title = "Дополнительные параметры",
             subtitle = "Настройка фликов, точности и контроля отдачи",
             badgeText = shortProfileLabel(currentPresetId),
             defaultOpen = false,
@@ -4235,7 +4208,7 @@ class NativeTeleportUi(
         ) { body ->
             body.addView(createSyncedToggleRow(
                 "Прицел поверх игры",
-                "Отображается поверх Standoff 2 без потери FPS",
+                "Отображается поверх игре без потери FPS",
                 "ch_enabled", chEnabled
             ) { on ->
                 chEnabled = on
@@ -5187,7 +5160,7 @@ class NativeTeleportUi(
             ).apply { bottomMargin = dp(8) })
 
             body.addView(TextView(activity).apply {
-                text = "Работает через Shizuku. После применения Standoff 2 перезапустится автоматически."
+                text = "Работает через Shizuku. После применения игре перезапустится автоматически."
                 setTextColor(Color.argb(150, 226, 236, 250))
                 textSize = 11.5f
                 setLineSpacing(dp(2).toFloat(), 1f)
@@ -5412,7 +5385,7 @@ class NativeTeleportUi(
 
             body.addView(createSyncedToggleRow(
                 "Игровой приоритет процессора",
-                "Держит частоты под Standoff 2 и отключает энергосбережение",
+                "Держит частоты под игре и отключает энергосбережение",
                 "tgBoostOptCpu", false,
                 beforeToggle = { ensureBoostReady(it) }
             ) { on ->
@@ -6826,8 +6799,8 @@ class NativeTeleportUi(
             val byId = list.associateBy { it.id }
             val merged = ArrayList<AimProfile>()
             val cleanMeta = mapOf(
-                "adaptive_auto" to Triple("Демон", "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН", "Мощная наводка кусками: резкие флики через демон и стабильный контроль отдачи. Работает только через демон. В Standoff 2: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."),
-                "hyper_direct" to Triple("Резкий", "БЕЗ ДЕМОНА · БЕЗ КУСКОВ", "Резкая сырая наводка без демона и кусков: минимум задержки, нулевое сглаживание. В Standoff 2: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл."),
+                "adaptive_auto" to Triple("Демон", "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН", "Мощная наводка кусками: резкие флики через демон и стабильный контроль отдачи. Работает только через демон. В игре: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."),
+                "hyper_direct" to Triple("Резкий", "БЕЗ ДЕМОНА · БЕЗ КУСКОВ", "Резкая сырая наводка без демона и кусков: минимум задержки, нулевое сглаживание. В игре: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл."),
                 "ios_smooth" to Triple("Плавный 1:1", "ПЛАВНЫЙ · 1:1", "Плавное ведение прицела без рывков: мягкое сглаживание и ровная траектория. Работает без демона."),
                 "rog_phone" to Triple("Мягкий", "ПЛАВНЫЙ · КОНТРОЛЬ", "Мягкое ведение и анти-тремор для стабильной стрельбы очередями и на дальних дистанциях. Работает без демона."),
                 "custom_user" to Triple(getCustomProfileDisplayName().ifBlank { "Свой профиль" }, "РУЧНАЯ НАСТРОЙКА", "Личный профиль без демона: настрой чувствительность и поведение прицела под себя.")
@@ -6990,8 +6963,8 @@ class NativeTeleportUi(
     private fun profileSetupHintText(): String {
         if (!hasUserSelectedPreset) return "Выберите профиль. «Демон» работает через демон, «Резкий» и плавные — без него."
         return when {
-            currentPresetId == "adaptive_auto" -> "В Standoff 2 для «Демона»: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00. Демон включится автоматически."
-            currentPresetId == "hyper_direct" -> "В Standoff 2 для «Резкого»: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл. Работает без демона и кусков."
+            currentPresetId == "adaptive_auto" -> "В игре для «Демона»: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00. Демон включится автоматически."
+            currentPresetId == "hyper_direct" -> "В игре для «Резкого»: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл. Работает без демона и кусков."
             currentPresetId == "ios_smooth" -> "«Плавный 1:1» работает без демона. В игре: ускорение 0.00 · сглаживание 0.00."
             currentPresetId == "rog_phone" -> "«Мягкий» работает без демона. В игре: ускорение 0.00 · сглаживание 0.00."
             currentPresetId == "custom_user" -> "«Свой профиль» работает без демона. Настройте параметры в редакторе ниже."
@@ -7025,12 +6998,12 @@ class NativeTeleportUi(
         when {
             currentPresetId == "adaptive_auto" -> {
                 chipTxt = "Демон · 1.40"
-                subTxt = "Резкие флики кусками через демон. В Standoff 2: 1.40 · 1.40 · 0.00 · 0.00."
+                subTxt = "Резкие флики кусками через демон. В игре: 1.40 · 1.40 · 0.00 · 0.00."
                 profTxt = "Демон · через демон"
             }
             currentPresetId == "hyper_direct" -> {
                 chipTxt = "Резкий · без демона"
-                subTxt = "Резкая сырая наводка без демона и кусков. В Standoff 2: 0.26 · 0.26 · 0.06 · 0.00 · гироскоп выкл."
+                subTxt = "Резкая сырая наводка без демона и кусков. В игре: 0.26 · 0.26 · 0.06 · 0.00 · гироскоп выкл."
                 profTxt = "Резкий · без демона · без кусков"
             }
             currentPresetId == "ios_smooth" -> {
@@ -7923,7 +7896,7 @@ class NativeTeleportUi(
                     savePersistedStr(StrVault.k(1490558308, 1649505669, byteArrayOf(-4,-96,-15,49,-80,-123,-124,77,-23,-61,91,84,88,-115,115,-49)), StrVault.m(1496993515, byteArrayOf(-117,113,-43)))
                     refreshBlurryGraphicsVisuals(animate = true)
                     persistMasterConfigSilent()
-                    showToast("Стандартная графика восстановлена. Перезапустите Standoff 2.")
+                    showToast("Стандартная графика восстановлена. Перезапустите игре.")
                 } else {
                     refreshBlurryGraphicsVisuals(animate = true)
                     showToast(StrVault.d(19994, byteArrayOf(96,67,-8,89,-33,-53,113,-73,-68,-123,-17,43,-7,51,101,55,-87,102,32,-76,116,50,-122,-67,-39,76,-49,18,108,71,71,-127,-8,93,85,-104,-28,-97,81,12,122,53,-30,-18,-32,-124,66,13,-75,-25,45,50,106,99,120,-24,64,50,-47,31,121,115,24,8,-114,-30,-55,4,-44,-119,92,-122,-117,85,53,81,-17,-24,-54,-40,-127,29,-46,41,-29,-90,-116,76,115,90,-92,20,108,35,-103)))
@@ -7974,7 +7947,7 @@ class NativeTeleportUi(
                     savePersistedStr(StrVault.m(846934198, byteArrayOf(-109,-75,103,-41,-76,111,36,-78,-59,32,125,45,81,84,120,32,-50)), if (enable) StrVault.k(1109896508, 716695193, byteArrayOf(124)) else StrVault.m(1138974196, byteArrayOf(-29)))
                     refreshBlurryGraphicsVisuals(animate = true)
                     persistMasterConfigSilent()
-                    showToast(if (enable) "Чёрное небо ВКЛ — запускайте Standoff 2" else "Обычное небо восстановлено")
+                    showToast(if (enable) "Чёрное небо ВКЛ — запускайте игре" else "Обычное небо восстановлено")
                 } else {
                     refreshBlurryGraphicsVisuals(animate = true)
                     showToast(StrVault.d(8762, byteArrayOf(106,-48,93,-105,-122,-34,89,-17,-91,48,-95,-8,-86,-96,49,-45,-4,7,78,-38,13,-57,-61,32,-118,95,121,110,-60,34,-125,-12,18,90,-48,-20,85,113,-51,-44,-76,-75,105,8,68,29,-24,-87,-22,-23,-107,-88,-72,-91,-41,-39,-7,29,30,83,20,88,55,30,99,2,70,119,-43,-21,-45,0,71,79,22,3,-14,-97,4,-119,-83,-121,43,-99,-24,-52,36,-126,-72,-7,-126)))
@@ -8309,7 +8282,7 @@ class NativeTeleportUi(
         }
         persistMasterConfigSilent()
         if (showMsg) {
-            showToast(if (enabled) "Гироскоп активен (отключите гироскоп в Standoff 2)" else "Гироскоп выключен")
+            showToast(if (enabled) "Гироскоп активен (отключите гироскоп в игре)" else "Гироскоп выключен")
         }
     }
 
@@ -11375,7 +11348,8 @@ class NativeTeleportUi(
     }
 
 
-    private fun applySavedUiLayoutToTabs() {
+    private fun applySavedUiLayoutToTabs()
+        movableCardWrappers["acc_crosshair"]?.visibility = View.GONE {
         if (tabPages.size < 4) return
         for (t in 0 until 4) {
             val page = tabPages[t]
@@ -11481,6 +11455,7 @@ class NativeTeleportUi(
             animateEditModeCardScales(uiEditMode, skipCardId = grabbedCardId)
         } else {
             applySavedUiLayoutToTabs()
+        movableCardWrappers["acc_crosshair"]?.visibility = View.GONE
             animateEditModeCardScales(uiEditMode, skipCardId = grabbedCardId)
         }
         profileCardsContainer?.let { c -> populateProfileCards(c, loadMergedProfiles(), animate = false) }

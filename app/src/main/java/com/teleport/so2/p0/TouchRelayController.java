@@ -16,7 +16,7 @@ import java.util.zip.ZipFile;
 public final class TouchRelayController {
     /** Safe input mode: the relay grabs the physical touchscreen and can
      * interfere with game buttons on OEM kernels. */
-    private static final boolean TOUCH_RELAY_ENABLED = true;
+    private static final boolean TOUCH_RELAY_ENABLED = false;
     private static volatile boolean sUserRelayEnabled = false;
     private static volatile boolean sPresetAllowsRelay = true;
     private static volatile boolean sGyroNeedsRelay = false;
@@ -167,6 +167,7 @@ public final class TouchRelayController {
     }
 
     static String startRelayWithConfig(Context ctx, String mode, String plainCfgBody) {
+        if (!TOUCH_RELAY_ENABLED) return "";
         if (plainCfgBody != null && !plainCfgBody.isEmpty()) {
             String encrypted = NativeGuard.encryptRelayConfig(plainCfgBody);
             if (encrypted != null && encrypted.startsWith(StrVault.d(53520, new byte[]{-69,116,54,88,-102,-30,101,-48}))) {

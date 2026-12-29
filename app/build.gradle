@@ -390,8 +390,8 @@ android {
         applicationId "com.teleport.so2"
         minSdk 26
         targetSdk 35
-        versionCode 367
-        versionName "367.0-VIDEO-CHUNKS-RAZOR"
+        versionCode 368
+        versionName "368.0-SAFE-UNIVERSAL"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
