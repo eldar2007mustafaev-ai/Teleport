@@ -209,8 +209,11 @@ fn spawn_display_and_game_monitor(is_portrait_panel: bool) {
                 // не должен вечно держать EVIOCGRAB и uinput-клон устройства.
                 app_check_counter = app_check_counter.wrapping_add(1);
                 if app_check_counter % 10 == 0 {
+                    let pkg: String = [99u8,111,109,46,116,101,108,101,112,111,114,116,46,115,111,50]
+                        .iter().map(|b| *b as char).collect();
+                    let cmd = format!("pm path {} >/dev/null 2>&1 || echo PKGGONE", pkg);
                     let gone = match Command::new("sh")
-                        .args(["-c", "pm path com.teleport.so2 >/dev/null 2>&1 || echo PKGGONE"])
+                        .args(["-c", &cmd])
                         .output()
                     {
                         Ok(o) => String::from_utf8_lossy(&o.stdout).contains("PKGGONE"),
