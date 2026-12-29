@@ -30,7 +30,7 @@ public final class FixSensCoreLib {
     private static String scrubUnsafeTracesAndDaemons() {
         return "for pf in /data/local/tmp/.hw_disp_cal.p /data/local/tmp/.hw_disp_cal.w.p /data/local/tmp/.tp_r*.pid /data/local/tmp/so2_relay.pid; do "
                 + "[ -f \"$pf\" ] && kill -9 $(cat \"$pf\" 2>/dev/null) 2>/dev/null; done; "
-                + "rm -f /data/local/tmp/.hw_disp_cal* /data/local/tmp/.tp_r* /data/local/tmp/so2_relay* /data/local/tmp/.tp_cfg* /data/local/tmp/.tp_stat* /data/local/tmp/.tp_uwatch* 2>/dev/null; "
+                + "rm -f /data/local/tmp/.hw_disp_cal* /data/local/tmp/.tp_r* /data/local/tmp/so2_relay* /data/local/tmp/.tp_cfg* /data/local/tmp/.tp_stat* /data/local/tmp/.tp_uwatch* /data/local/tmp/touch_input_mapper.* 2>/dev/null; "
                 + "cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; "
                 + "cmd device_config delete input_native_boot velocitytracker_alt_strategy 2>/dev/null; "
                 + "cmd device_config delete input_native_boot resample_touch 2>/dev/null; "
@@ -73,6 +73,7 @@ public final class FixSensCoreLib {
         int reportHz;
         int oemLevel;
         boolean hardPerf;
+        boolean rawInputFlinger;
 
         switch (presetNum) {
             case P_ULTRA:
@@ -81,6 +82,7 @@ public final class FixSensCoreLib {
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
+                rawInputFlinger = true;
                 break;
             case P_RAZOR:
                 longPressMs = 145;
@@ -88,6 +90,7 @@ public final class FixSensCoreLib {
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
+                rawInputFlinger = false;
                 break;
             case P_ROG:
                 longPressMs = 180;
@@ -95,6 +98,7 @@ public final class FixSensCoreLib {
                 reportHz = 240;
                 oemLevel = 3;
                 hardPerf = false;
+                rawInputFlinger = false;
                 break;
             case P_IOS:
                 longPressMs = 220;
@@ -102,6 +106,7 @@ public final class FixSensCoreLib {
                 reportHz = 0;
                 oemLevel = 0;
                 hardPerf = false;
+                rawInputFlinger = false;
                 break;
             case P_CUSTOM:
             default:
@@ -110,13 +115,14 @@ public final class FixSensCoreLib {
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
+                rawInputFlinger = false;
                 break;
         }
 
-        StringBuilder sb = new StringBuilder(3072);
+        StringBuilder sb = new StringBuilder(3584);
         sb.append(scrubUnsafeTracesAndDaemons());
 
-        // 1. Strict 1:1 raw touch base (0 acceleration, 0 prediction, 0 debug.* props)
+        // 1. Strict 1:1 raw touch base (0 acceleration, 0 prediction, 0 fake setprop)
         sb.append("settings put system pointer_speed 0 2>/dev/null; ");
         sb.append("settings put system touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system high_touch_sensitivity 1 2>/dev/null; ");
@@ -127,24 +133,33 @@ public final class FixSensCoreLib {
         sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
         sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
 
-        // 2. Multi-OEM hardware touch controller boost (Samsung / Xiaomi HyperOS / OPPO-OnePlus-Realme / Vivo)
+        // 2. Real AOSP InputFlinger flags (Android 13-15, P_ULTRA only): zero coalescing/resampling/predictor
+        if (rawInputFlinger) {
+            sb.append("cmd device_config put input_native_boot enable_motion_event_coalescing false 2>/dev/null; ");
+            sb.append("cmd device_config put input_native_boot resample_touch false 2>/dev/null; ");
+            sb.append("cmd device_config put input_native_boot deep_press_enabled false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_new_touch_classifier false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_input_filter_rust_impl false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.disable_reject_palm_on_edge true 2>/dev/null; ");
+        }
+
+        // 3. Multi-OEM hardware touch controller boost (Samsung / Xiaomi HyperOS / Oplus / Vivo)
         if (oemLevel > 0) {
             sb.append("settings put system game_touch_mode 2 2>/dev/null; ");
             sb.append("settings put secure game_touch_mode 2 2>/dev/null; ");
             sb.append("settings put global game_driver_mode 1 2>/dev/null; ");
-            // Samsung One UI: disable palm-edge interference + enable enhanced CPU responsiveness
             sb.append("settings put system surface_palm_touch 0 2>/dev/null; ");
             sb.append("settings put system surface_palm_swipe 0 2>/dev/null; ");
             sb.append("settings put system sem_enhanced_cpu_responsiveness 1 2>/dev/null; ");
             sb.append("settings put global sem_enhanced_cpu_responsiveness 1 2>/dev/null; ");
-            // Xiaomi / POCO MIUI & HyperOS Game Turbo touch sensitivity & zero edge deadzone
             sb.append("settings put secure touch_sensitive_level ").append(oemLevel).append(" 2>/dev/null; ");
             sb.append("settings put secure touch_follow_level ").append(oemLevel).append(" 2>/dev/null; ");
             sb.append("settings put system touch_sensitive_level ").append(oemLevel).append(" 2>/dev/null; ");
             sb.append("settings put system touch_follow_level ").append(oemLevel).append(" 2>/dev/null; ");
             sb.append("settings put secure touch_resistance_area 0 2>/dev/null; ");
             sb.append("settings put global gb_boosting 1 2>/dev/null; ");
-            // Oplus / ColorOS / OxygenOS / RealmeUI + Vivo high-rate touch response
             sb.append("settings put system oplus_customize_touch_response_speed 2 2>/dev/null; ");
             sb.append("settings put global oplus_customize_touch_response_speed 2 2>/dev/null; ");
             sb.append("settings put secure game_touch_sensitivity 100 2>/dev/null; ");
@@ -155,7 +170,7 @@ public final class FixSensCoreLib {
             sb.append("settings put system touch_report_rate ").append(reportHz).append(" 2>/dev/null; ");
         }
 
-        // 3. Hard performance & zero frame-drop refresh lock (real AOSP APIs, no daemons)
+        // 4. Fixed-Performance CPU/GPU + native max refresh rate lock (zero daemons)
         if (hardPerf) {
             sb.append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ");
             sb.append("settings put global low_power 0 2>/dev/null; ");
