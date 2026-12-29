@@ -3776,9 +3776,7 @@ class NativeTeleportUi(
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
             daemonGuide.addView(TextView(activity).apply {
-                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон + SH.
-• ⚠ Вероятность бана: ВЫСОКАЯ в играх с Warden/жёстким нативным АЧ (виден /dev/uinput и debug-флаги). Для приваток (StandRise и др.) риск заметно ниже, но не нулевой.
-• Сила демона: 10–40% мягче · 50% стандарт · 100% максимум."
+                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон + SH.\n• ⚠ Вероятность бана: ВЫСОКАЯ в играх с Warden/жёстким нативным АЧ (виден /dev/uinput и debug-флаги). Для приваток (StandRise и др.) риск заметно ниже, но не нулевой.\n• Сила демона: 10–40% мягче · 50% стандарт · 100% максимум."
                 setTextColor(Color.argb(200, 228, 238, 255))
                 textSize = 11.5f
                 setLineSpacing(dpf(2.5f), 1f)
