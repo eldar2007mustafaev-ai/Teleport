@@ -5,3 +5,8 @@ app/keystore.jks
 app/keystore.pass
 app/keystore.alias
 app/keystore.keypass
+
+# Rust / Python build artifacts
+app/src/main/rust/**/target/
+__pycache__/
+*.pyc

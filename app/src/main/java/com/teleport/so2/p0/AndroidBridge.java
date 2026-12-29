@@ -58,6 +58,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.crypto.Cipher;
@@ -91,7 +92,6 @@ public class AndroidBridge {
     private final SharedPreferences profilePrefs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService networkExecutor = Executors.newCachedThreadPool();
-    private final ExecutorService capsuleExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService memoryExecutor = Executors.newSingleThreadExecutor();
     private final ConfigManager configManager;
     private final ShizukuExecutor shizukuExecutor;
@@ -133,14 +133,10 @@ public class AndroidBridge {
             safeNativeSetSession(restoredKey, true);
             if (safeNativeIsSessionOk()) {
                 prefs.edit().putBoolean(PREF_FIRST_LOGIN_DONE, true).apply();
-                ApiManager.setSessionVerified(true);
                 SecurityShield.issueVerifiedSessionToken(context, restoredKey);
-            } else {
-                ApiManager.setSessionVerified(false);
             }
         } else {
             safeNativeSetSession("", false);
-            ApiManager.setSessionVerified(false);
         }
 
         this.configManager = new ConfigManager(context);
@@ -181,7 +177,6 @@ public class AndroidBridge {
                 } catch (Throwable ignored) {}
             });
         } catch (Throwable ignored) {}
-        try { context.stopService(new android.content.Intent(context, IlO0.class)); } catch (Throwable ignored) {}
     }
 
     public boolean tryRestoreNativeSessionAfterRecovery() {
@@ -227,111 +222,10 @@ public class AndroidBridge {
     }
 
 
-
-    public boolean applyConfig(String key, String value) {
-        if (!safeNativeIsSessionOk() || !NativeGuard.isIntegrityOk()) {
-            return false;
-        }
-        return configManager.applyConfig(key, value);
-    }
-
-
-
-
-    public String runCapsule(String id) {
-        JSONObject response = new JSONObject();
-        JSONArray resultsArray = new JSONArray();
-        try {
-            response.put(StrVault.d(7563, new byte[]{51,4}), id == null ? "" : id);
-            if (!NativeGuard.isIntegrityOk()) {
-                NativeGuard.terminate();
-                response.put(StrVault.d(11146, new byte[]{-70,-54}), false);
-                response.put(StrVault.d(14729, new byte[]{65,59,-23,70,-101}), StrVault.d(18312, new byte[]{-57,6,93,-117,100,112,-65,-96,-91,-77,-105,-43,72,-1,-16,-76,93,19,0,8,-5,5}));
-                response.put(StrVault.d(21895, new byte[]{-98,80,121,50,-30,-55,37}), resultsArray);
-                return response.toString();
-            }
-            if (!safeNativeIsSessionOk()) {
-                response.put(StrVault.d(25478, new byte[]{57,-61}), false);
-                response.put(StrVault.d(29061, new byte[]{-118,-124,89,9,-12}), StrVault.d(32644, new byte[]{80,106,82,37,-68,10,-86,45,-102,52,24,13,41,-96,41,54,-122,112,51,-107}));
-                response.put(StrVault.d(36227, new byte[]{-47,-117,25,-107,95,-94,-118}), resultsArray);
-                return response.toString();
-            }
-            ConfigManager.Capsule capsule = configManager.getCapsuleById(id);
-            if (capsule == null) {
-                response.put(StrVault.d(39810, new byte[]{-29,63}), false);
-                response.put(StrVault.d(43393, new byte[]{-125,-3,4,36,-63}), StrVault.d(46976, new byte[]{-106,-117,38,-56,39,-117,-31,51,76,-80,42,-2,-120,-7,-109,48,-61,-114,57,85,-82,-90,40,46,-120,-106,62,-75,-125,17,-116,125,109,99,-96,31}));
-                response.put(StrVault.d(50559, new byte[]{-2,67,108,-32,51,99,-67}), resultsArray);
-                return response.toString();
-            }
-            if (!capsule.enabled) {
-                response.put(StrVault.d(54142, new byte[]{20,-12}), false);
-                response.put(StrVault.d(57725, new byte[]{-118,-78,33,-102,-48}), StrVault.d(61308, new byte[]{-25,107,116,62,43,-102,-62,4,105,-2,-107,73,91,100,108,54,57,-66,-72}));
-                response.put(StrVault.d(6891, new byte[]{0,49,114,31,88,101,-44}), resultsArray);
-                return response.toString();
-            }
-            if (StrVault.d(10474, new byte[]{54,113,122,-90,16,-96,85}).equalsIgnoreCase(capsule.requires) && !shizukuExecutor.isAvailable()) {
-                shizukuExecutor.requestPermission();
-                response.put(StrVault.d(14057, new byte[]{34,-91}), false);
-                response.put(StrVault.d(17640, new byte[]{-117,82,76,46,95}), StrVault.d(21223, new byte[]{-106,73,60,101,-40,-60,-97,83,11,-102,-83,-120,-85,113,-53,77,-93,-9,96,9,-74,14,-85}));
-                response.put(StrVault.d(24806, new byte[]{-32,-87,44,10,-48,-54,-42}), resultsArray);
-                return response.toString();
-            }
-            if (!ConfigManager.validateCapsuleCommands(capsule.commands)) {
-                response.put(StrVault.d(28389, new byte[]{4,100}), false);
-                response.put(StrVault.d(31972, new byte[]{18,-79,-95,-21,114}), StrVault.d(35555, new byte[]{116,127,-103,42,-37,36,99,-70,-45,58,-93,72,-19,-107,103,-92,22,100,-79,78,109,-69,76,63,74,-72,117,-95,-70,78,-60,127,-105,-74,-76,13,104,56,-29,29}));
-                response.put(StrVault.d(39138, new byte[]{65,-34,116,-33,-25,-68,-110}), resultsArray);
-                return response.toString();
-            }
-            boolean allOk = true;
-            List<ShizukuExecutor.CommandResult> batchResults = shizukuExecutor.executeCommandsBatch(capsule.commands);
-            for (int i = 0; i < capsule.commands.size(); i++) {
-                String cmd = capsule.commands.get(i);
-                ShizukuExecutor.CommandResult res = i < batchResults.size()
-                        ? batchResults.get(i)
-                        : new ShizukuExecutor.CommandResult(false, -1, StrVault.d(42721, new byte[]{-24,28,-51,126,104,15,-19,17,35}));
-                JSONObject item = new JSONObject();
-                item.put(StrVault.d(46304, new byte[]{-74,97,6,-89,114,35,67}), cmd);
-                item.put(StrVault.d(49887, new byte[]{-23,64}), res.success);
-                item.put(StrVault.d(53470, new byte[]{-92,38,-102,-128,93,109,-26,81}), res.exitCode);
-                item.put(StrVault.d(57053, new byte[]{18,97,9,-59,103,45}), res.output);
-                resultsArray.put(item);
-                if (!res.success) {
-                    allOk = false;
-                }
-            }
-            response.put(StrVault.d(60636, new byte[]{-3,-46}), allOk);
-            response.put(StrVault.d(6219, new byte[]{13,31,24,-68,-102}), allOk ? "" : StrVault.d(9802, new byte[]{40,-25,104,-24,-58,51,-95,-56,-70,108,-18,60,117,-69,-39,119,-78,-97,22,48,-49,44,-4,51,33,105,-49}));
-            response.put(StrVault.d(13385, new byte[]{97,-21,-40,47,-29,107,-65}), resultsArray);
-        } catch (Throwable t) {
-            try {
-                response.put(StrVault.d(16968, new byte[]{-25,-68}), false);
-                response.put(StrVault.d(20551, new byte[]{90,36,-120,123,-121}), t.getMessage() == null ? StrVault.d(24134, new byte[]{-79,-20,43,80,-19,-29,-41,-36,3,99,53,90,-34,-26,-53}) : t.getMessage());
-                response.put(StrVault.d(27717, new byte[]{-37,98,69,-6,72,117,-21}), resultsArray);
-            } catch (Throwable ignored) {
-            }
-        }
-        return response.toString();
-    }
-
     private int dpToPx(int dp) {
         return Math.round(dp * context.getResources().getDisplayMetrics().density);
     }
 
-    private boolean isValidOfficialBotKeyFormat(String rawKey) {
-        String u = ApiManager.normalizeKeyInput(rawKey);
-        if (u.length() < 8 || u.length() > 42 || isBlacklistedArtifact(u)) return false;
-        String baseKey = u.split(StrVault.m(1663324843, new byte[]{-23}))[0];
-        String[] parts = baseKey.split(StrVault.m(1997873174, new byte[]{23}));
-        if (parts.length < 2 || parts.length > 3) return false;
-        String prefix = parts[0];
-        boolean validPrefix = prefix.startsWith(StrVault.d(31300, new byte[]{-51,-42})) || StrVault.d(34883, new byte[]{-39,-72,19,-84,-99}).equals(prefix) || StrVault.d(38466, new byte[]{24,9,-34,-20,-102}).equals(prefix) || "PROMO".equals(prefix);
-        if (!validPrefix) return false;
-        if (parts.length == 3) {
-            if (parts[1].length() < 2 || parts[1].length() > 10) return false;
-            if (parts[2].length() < 4) return false;
-        }
-        return true;
-    }
 
     private void migrateExistingKeysAcrossStores() {
         String currentVault = readEncryptedKeyFromVault();
@@ -1017,11 +911,6 @@ public class AndroidBridge {
         return computedDeadline;
     }
 
-    private boolean isKeyDeadlineExpired(String cleanKey) {
-        if (cleanKey == null || cleanKey.trim().isEmpty()) return true;
-        long deadline = getOrInitKeyDeadlineMs(cleanKey, null);
-        return deadline <= 0L || System.currentTimeMillis() >= deadline;
-    }
 
     private String buildLiveSubscriptionLabel(JSONObject serverRes, String cleanKey) {
         if (cleanKey == null || cleanKey.isEmpty() || isBlacklistedArtifact(cleanKey)) return StrVault.d(29284, new byte[]{-78,45,-21,76,-102,116,35});
@@ -1046,7 +935,6 @@ public class AndroidBridge {
         cleanedUp = true;
         try { mainHandler.removeCallbacksAndMessages(null); } catch (Throwable ignored) {}
         try { networkExecutor.shutdownNow(); } catch (Throwable ignored) {}
-        try { capsuleExecutor.shutdownNow(); } catch (Throwable ignored) {}
         try { memoryExecutor.shutdownNow(); } catch (Throwable ignored) {}
         try {
             detachTrashOverlaySafe();
@@ -1111,7 +999,6 @@ public class AndroidBridge {
                                     recordWorkingHwid(savedKey, res);
                                     getOrInitKeyDeadlineMs(savedKey, res);
                                     prefs.edit().putLong(StrVault.d(58385, new byte[]{-10,-73,75,4,-64,-102,-57,91,-100,-86,-121,16,-89,-107,-68,94,-25}), System.currentTimeMillis()).apply();
-                                    ApiManager.setSessionVerified(true);
                                 }
                             } // Ignore transient/non-authoritative server blips; only explicit isBlocked revokes key.
                         } catch (Exception ignored) {}
@@ -1154,9 +1041,7 @@ public class AndroidBridge {
         prefs.edit().remove(StrVault.d(43722, new byte[]{118,-3,105,-99,95,-121,-122,115,-8,116,-2,115,-127,51,77,70,-72})).putBoolean(PREF_FIRST_LOGIN_DONE, false).apply();
         legacyPrefs.edit().remove(StrVault.d(47295, new byte[]{88,98,21,-21,-56,114,1,4,61,-101,-49})).apply();
         profilePrefs.edit().remove(StrVault.d(50868, new byte[]{82,-24,23,59,-26,32,25,-17,102,48,39,88,54})).apply();
-        ApiManager.invalidateSession();
         TeleportEngine.stopTeleport();
-        try { context.stopService(new Intent(context, IlO0.class)); } catch (Throwable ignored) {}
 
         mainHandler.post(() -> {
             detachTrashOverlaySafe();
@@ -1169,10 +1054,6 @@ public class AndroidBridge {
                 removeOverlayViewSafe(crosshairView);
                 crosshairView = null;
                 isCrosshairShown = false;
-            }
-            if (activity instanceof Il0O) {
-                ((Il0O) activity).toggleFloatingButton(false);
-                ((Il0O) activity).updateCrosshair(StrVault.d(28612, new byte[]{-126,47,8}));
             }
             if (ServerPulseGuard.isAppInForeground()) {
                 if (reasonToast != null && !reasonToast.isEmpty()) Toast.makeText(context, reasonToast, Toast.LENGTH_LONG).show();
@@ -1225,7 +1106,6 @@ public class AndroidBridge {
         // Anti-Warden: keep untrusted touch guard stock
 mainHandler.post(() -> {
             try {
-                if (activity instanceof Il0O) ((Il0O) activity).toggleFloatingButton(false);
                 detachTrashOverlaySafe();
                 if (floatingStretchBtn != null) {
                     removeOverlayViewSafe(floatingStretchBtn);
@@ -1499,7 +1379,6 @@ mainHandler.post(() -> {
             mainHandler.post(() -> {
                 isBoxBarsActive = !resetOk;
                 if (removeFloatingBtn) {
-                    if (activity instanceof Il0O) ((Il0O) activity).toggleFloatingButton(false);
                     detachTrashOverlaySafe();
                     if (floatingStretchBtn != null) { removeOverlayViewSafe(floatingStretchBtn); floatingStretchBtn = null; }
                     trashContainer = null; trashPillView = null; isStretchOverlayShown = false;
@@ -1663,10 +1542,6 @@ mainHandler.post(() -> {
     }
 
 
-    public void updateParameters(double sharp, double sx, double sy, int chunks, int chunkFast, double straight, int stick, int grid, int pause, double accel) {
-        if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return;
-        TeleportEngine.updateParameters(sharp, sx, sy, chunks, chunkFast, straight, stick, grid, pause, accel);
-    }
 
     public void updateCustomInjectConfig(int jerkPct, int axisLockPct, int dzCentiPx, int chunkDiv, int reboundMs, int kalmanPct, int antiDriftPct, int tapLockMs, int maxHoldMs, boolean gameAware, boolean recoilGrip, boolean adaptiveDz, boolean medianFilter) {
         if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return;
@@ -1804,9 +1679,6 @@ mainHandler.post(() -> {
         return TeleportEngine.applyBlackSky(enable);
     }
 
-    public boolean isBlackSkyEnabled() {
-        return TeleportEngine.isBlackSkyActive();
-    }
 
     public String getBlurryTargetPackage() {
         return TeleportEngine.getBlurryTargetPackage();
@@ -1920,11 +1792,6 @@ mainHandler.post(() -> {
 
     public String runSmartDeviceScan() { return TeleportEngine.runSmartDeviceScan(context); }
 
-    public void applyUltraProTouchMatrix(int modeLevel) {
-        if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return;
-        ProfileManager.addTeleportCountToTotal(context, 1);
-        TeleportEngine.startTeleport(StrVault.d(58843, new byte[]{-1,119,-121,-58,125,-78,-111}));
-    }
 
     public String uploadCloudConfig(String title, String presetJson) {
         String key = getSavedKey();
@@ -1977,7 +1844,6 @@ mainHandler.post(() -> {
         if ((getSavedKey().isEmpty() || !NativeGuard.isSessionActive()) && !StrVault.d(39884, new byte[]{-47,-16,-20}).equalsIgnoreCase(cleanType)) return;
 
         mainHandler.post(() -> {
-            if (activity instanceof Il0O) ((Il0O) activity).updateCrosshair(StrVault.d(43473, new byte[]{-67,80,-71}));
             if (StrVault.d(47062, new byte[]{117,96,-73}).equalsIgnoreCase(cleanType) || StrVault.d(50651, new byte[]{-108,120,-103,25}).equalsIgnoreCase(cleanType) || cleanType.isEmpty()) {
                 if (crosshairView != null) { crosshairView.setCrosshairType(StrVault.d(54240, new byte[]{-89,29,-66})); removeOverlayViewSafe(crosshairView); }
                 crosshairView = null; isCrosshairShown = false;
@@ -2014,7 +1880,6 @@ mainHandler.post(() -> {
                 return;
             }
             if (!isCrosshairShown || crosshairView == null) {
-                if (activity instanceof Il0O) ((Il0O) activity).updateCrosshair(StrVault.d(7007, new byte[]{75,-27,-67}));
                 crosshairView = new CrosshairOverlayView(context);
                 crosshairParams = buildCrosshairWindowParams();
                 try {
@@ -2107,7 +1972,6 @@ mainHandler.post(() -> {
         if (serverRes != null) {
             saveNativeSessionTicket(serverRes.optString(StrVault.d(54065, new byte[]{-23,4,48,123,-95,-51,84,-15,49,-2,-91,-63,-17,-100}), ""));
         }
-        ApiManager.setSessionVerified(true);
         safeNativeSetSession(cleanKey, true);
         ServerPulseGuard.markReachableFromAuth();
         saveEncryptedKeyToVault(cleanKey);
@@ -2150,7 +2014,15 @@ mainHandler.post(() -> {
         try {
             Callable<String> task = () -> ApiManager.activateLicense(cleanKey, hwidCsv, nick);
             Future<String> future = networkExecutor.submit(task);
-            String raw = future.get(25000, TimeUnit.MILLISECONDS);
+            String raw;
+            try {
+                raw = future.get(25000, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException tex) {
+                // v373: UI уже сказал «нет связи», но брошенная задача продолжала
+                // работать и могла МОЛЧА активировать ключ/сессию позже
+                future.cancel(true);
+                throw tex;
+            }
             JSONObject res = new JSONObject(raw);
             String status = res.optString(StrVault.d(14503, new byte[]{-65,33,-63,62,-43,73}), "");
 

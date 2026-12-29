@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.content.ContentValues
-import java.util.concurrent.Executors
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -49,7 +48,6 @@ object SafeDiagLogger {
     private val crashLock = ReentrantLock()
     private val lock = ReentrantLock()
     private val buffer = ArrayDeque<String>(128)
-    private val ioExec = Executors.newSingleThreadExecutor()
 
     private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern(StrVault.d(5613, byteArrayOf(47,8,11,108,102,28,-26,121,61,89,26,0)), Locale.US)
     private val stampFmt: DateTimeFormatter = DateTimeFormatter.ofPattern(StrVault.d(18604, byteArrayOf(50,-98,-80,-113,-108,73,-35,-113,117,12,-16,53,43,-29,62)), Locale.US)
@@ -403,12 +401,6 @@ object SafeDiagLogger {
     }
 
     @JvmStatic
-    fun captureSafeRelaySnapshotAsync(onDone: (() -> Unit)? = null) {
-        ioExec.execute {
-            runCatching { captureSafeRelaySnapshot() }
-            runCatching { onDone?.invoke() }
-        }
-    }
 
     @JvmStatic
     fun captureSafeRelaySnapshot() {

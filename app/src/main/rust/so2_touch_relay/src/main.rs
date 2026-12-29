@@ -1,23 +1,21 @@
 #![allow(non_camel_case_types)]
 
 use so2_evdev::{
-    boost_realtime_priority, clamp_f, clamp_i, discover_touchscreen, drop_background_priority, is_point_in_aim_zone,
+    boost_realtime_priority, clamp_f, clamp_i, discover_touchscreen, drop_background_priority,
     last_errno, monotonic_ms, monotonic_us, query_current_slot, wait_until_fingers_released, InputEvent, PendingKey, PollFd,
     SlotState, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_PRESSURE, ABS_MT_SLOT,
-    ABS_MT_TOUCH_MAJOR, ABS_MT_TRACKING_ID, ABS_MT_WIDTH_MAJOR, CLOCK_MONOTONIC, EAGAIN, EINTR, EVIOCGRAB, EVIOCSCLOCKID, EV_ABS, EV_KEY, EV_SYN,
+    ABS_MT_TOUCH_MAJOR, ABS_MT_TRACKING_ID, CLOCK_MONOTONIC, EAGAIN, EINTR, EVIOCGRAB, EVIOCSCLOCKID, EV_ABS, EV_KEY, EV_SYN,
     O_NONBLOCK, O_RDONLY, O_RDWR, POLLERR, POLLHUP, POLLIN, POLLNVAL, SIGHUP, SIGINT, SIGPIPE,
     SIGTERM, SIGUSR1, SIG_IGN, BTN_TOOL_FINGER, BTN_TOUCH, SYN_DROPPED, SYN_MT_REPORT, SYN_REPORT,
 };
 use so2_ipc_cfg::{
-    build_stat_json, unlink_file, verify_host_libso2, verify_launch_token, write_pid_file, write_status_json,
+    build_stat_json, unlink_file, verify_launch_token, write_pid_file, write_status_json,
     LiveConfigWatcher, RelayTuningConfig, TelemetrySnapshot, CLONE_NAME, pid_path,
 };
-use so2_fortress_rt::{current_uid, decode_rt_str, harden_process_anti_dump, is_relay_being_traced, scrub_process_cmdline, set_worker_comm_name};
-use so2_pulse_guard::{apply_pulse_degrade, should_halt_on_pulse_loss};
-use so2_trap_matrix::evaluate_trap_matrix;
+use so2_fortress_rt::{current_uid, decode_rt_str, harden_process_anti_dump, scrub_process_cmdline, set_worker_comm_name};
 use so2_snap_dsp::{flush_end_of_flick, process_razor_delta, settle_exact_remainder};
 use so2_uinput::{
-    create_uinput_clone, destroy_uinput_clone, emit_cached_aux, emit_down_aux, ensure_slot, push_brake_anchor,
+    create_uinput_clone, destroy_uinput_clone, emit_cached_aux, emit_down_aux, ensure_slot,
     release_all_slots, FrameBatch,
 };
 use std::env;
@@ -150,8 +148,15 @@ fn spawn_display_and_game_monitor(is_portrait_panel: bool) {
             let mut first_run = true;
             let mut idle_streak: u8 = 0;
             let mut game_miss_streak: u8 = 0;
-            let shizuku_watch_armed = is_shizuku_server_alive();
+            // v373: раньше watch армировался ТОЛЬКО если Shizuku-сервер был жив на
+            // старте — в root-режиме демона не останавливал никто, и после
+            // uninstall приложения он вечно держал EVIOCGRAB. Теперь:
+            // (а) Shizuku-watch армируется, как только сервер замечен хоть раз;
+            // (б) добавлен app-liveness watchdog (pm path) для root/shell-режимов.
+            let mut shizuku_watch_armed = is_shizuku_server_alive();
             let mut shizuku_miss_streak: u8 = 0;
+            let mut app_gone_streak: u8 = 0;
+            let mut app_check_counter: u8 = 0;
             let mut deferred_by_finger = false;
             let mut last_epoch: u32 = G_TOUCH_EPOCH.load(Ordering::Relaxed);
             let mut last_rot: u8 = G_SURFACE_ROT.load(Ordering::Relaxed);
@@ -186,15 +191,40 @@ fn spawn_display_and_game_monitor(is_portrait_panel: bool) {
                 if G_STOP.load(Ordering::Relaxed) {
                     break;
                 }
-                if shizuku_watch_armed {
-                    if is_shizuku_server_alive() {
-                        shizuku_miss_streak = 0;
-                    } else {
-                        shizuku_miss_streak = shizuku_miss_streak.saturating_add(1);
-                        if shizuku_miss_streak >= 3 {
+                if is_shizuku_server_alive() {
+                    if !shizuku_watch_armed {
+                        // v373: сервер появился позже старта (перезагрузка, Shizuku
+                        // стартовал с задержкой) — начинаем за ним следить
+                        shizuku_watch_armed = true;
+                    }
+                    shizuku_miss_streak = 0;
+                } else if shizuku_watch_armed {
+                    shizuku_miss_streak = shizuku_miss_streak.saturating_add(1);
+                    if shizuku_miss_streak >= 3 {
+                        G_STOP.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                }
+                // v373: app-liveness watchdog — приложение удалено -> демон-сирота
+                // не должен вечно держать EVIOCGRAB и uinput-клон устройства.
+                app_check_counter = app_check_counter.wrapping_add(1);
+                if app_check_counter % 10 == 0 {
+                    let gone = match Command::new("sh")
+                        .args(["-c", "pm path com.teleport.so2 >/dev/null 2>&1 || echo PKGGONE"])
+                        .output()
+                    {
+                        Ok(o) => String::from_utf8_lossy(&o.stdout).contains("PKGGONE"),
+                        Err(_) => false, // inconclusive (SELinux/прошивка) — не стопим
+                    };
+                    if gone {
+                        app_gone_streak = app_gone_streak.saturating_add(1);
+                        if app_gone_streak >= 2 {
+                            // Приложение удалено: отпускаем тачскрин и выходим
                             G_STOP.store(true, Ordering::Relaxed);
                             break;
                         }
+                    } else {
+                        app_gone_streak = 0;
                     }
                 }
                 if !G_MONITOR_NEEDED.load(Ordering::Relaxed) {
@@ -294,11 +324,18 @@ fn open_and_grab_source(path: &str) -> (c_int, bool) {
     let Ok(cpath) = CString::new(path) else {
         return (-1, false);
     };
-    let fd = unsafe { libc::open(cpath.as_ptr(), O_RDONLY | O_NONBLOCK) };
+    // O_CLOEXEC: fd не должен переживать exec мониторных `sh -c` детей,
+    // иначе они держат EVIOCGRAB на мёртвом релее и тач умирает до их выхода.
+    let fd = unsafe { libc::open(cpath.as_ptr(), O_RDONLY | O_NONBLOCK | libc::O_CLOEXEC) };
     if fd < 0 {
         return (-1, false);
     }
-    wait_until_fingers_released(fd, 280);
+    // Ghost-finger защита: не берём EVIOCGRAB под зажатым пальцем — вернём ошибку,
+    // вызывающая сторона (reconnect-цикл) повторит попытку после отпускания.
+    if !wait_until_fingers_released(fd, 280) {
+        unsafe { libc::close(fd); }
+        return (-3, false);
+    }
     if unsafe { libc::ioctl(fd, (EVIOCGRAB) as _, 1 as c_int) } < 0 {
         unsafe { libc::close(fd); }
         return (-2, false);
@@ -309,17 +346,15 @@ fn open_and_grab_source(path: &str) -> (c_int, bool) {
     (fd, mono_ok)
 }
 
-fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib_path: &str) -> i32 {
+fn run_relay_loop(is_razor_mode: bool, notify_pipe_write_fd: c_int, host_lib_path: &str) -> i32 {
     unsafe {
-        libc::signal(SIGTERM, on_stop_signal as libc::sighandler_t);
-        libc::signal(SIGINT, on_stop_signal as libc::sighandler_t);
+        libc::signal(SIGTERM, on_stop_signal as extern "C" fn(c_int) as libc::sighandler_t);
+        libc::signal(SIGINT, on_stop_signal as extern "C" fn(c_int) as libc::sighandler_t);
         libc::signal(SIGHUP, SIG_IGN);
-        libc::signal(SIGUSR1, on_reload_signal as libc::sighandler_t);
+        libc::signal(SIGUSR1, on_reload_signal as extern "C" fn(c_int) as libc::sighandler_t);
         libc::signal(SIGPIPE, SIG_IGN);
     }
-    // v133 CRITICAL FIX: Verify own SO2L89 trailer & host libso2.so BEFORE PR_SET_DUMPABLE=0!
-    // Setting PR_SET_DUMPABLE=0 first turns /proc/self/exe root:root -> EACCES under Shizuku uid=2000!
-    let mut host_lib_tampered = !verify_host_libso2(host_lib_path);
+    // v373: verify_host_libso2 вызывался только для мёртвого trap-matrix флага.
     // Strict privilege gate: only execute under authorized Shizuku (2000) or root (0)
     let uid = current_uid();
     if uid != 0 && uid != 2000 {
@@ -356,9 +391,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             events: 0,
             chunks_sent: 0,
             jerks_fired: 0,
-            brakes_fired: 0,
             spikes_blocked: 0,
-            palms_blocked: 0,
             reconnects: 0,
             hw_hz: 0,
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
@@ -374,7 +407,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     }
 
     let src_cpath = CString::new(dev.path.as_str()).unwrap();
-    let mut src_fd = unsafe { libc::open(src_cpath.as_ptr(), O_RDONLY | O_NONBLOCK) };
+    // O_CLOEXEC см. open_and_grab_source
+    let mut src_fd = unsafe { libc::open(src_cpath.as_ptr(), O_RDONLY | O_NONBLOCK | libc::O_CLOEXEC) };
     if src_fd < 0 {
         let js = build_stat_json(&TelemetrySnapshot {
             ok: false,
@@ -385,9 +419,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             events: 0,
             chunks_sent: 0,
             jerks_fired: 0,
-            brakes_fired: 0,
             spikes_blocked: 0,
-            palms_blocked: 0,
             reconnects: 0,
             hw_hz: 0,
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
@@ -415,9 +447,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             events: 0,
             chunks_sent: 0,
             jerks_fired: 0,
-            brakes_fired: 0,
             spikes_blocked: 0,
-            palms_blocked: 0,
             reconnects: 0,
             hw_hz: 0,
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
@@ -433,7 +463,34 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     }
 
     unsafe { libc::usleep(45_000); }
-    wait_until_fingers_released(src_fd, 280);
+    // Ghost-finger защита при первичном старте: ждём до 3 с. Если палец так и не
+    // отпущен — честная ошибка вместо «залипшего» контакта физического устройства.
+    if !wait_until_fingers_released(src_fd, 3000) {
+        destroy_uinput_clone(ufd);
+        unsafe { libc::close(src_fd); }
+        let js = build_stat_json(&TelemetrySnapshot {
+            ok: false,
+            status: &so2_fortress_rt::decode_rt_str2(&[0xa8, 0x31, 0x2d, 0xbd, 0x05, 0x37], 0x9f, 0x16),
+            mode_name: &mode_name,
+            preset_id: 0,
+            node: &dev.path,
+            events: 0,
+            chunks_sent: 0,
+            jerks_fired: 0,
+            spikes_blocked: 0,
+            reconnects: 0,
+            hw_hz: 0,
+            surface_rot: 0,
+            game_active: false,
+            strict_1x: true,
+            degraded: false,
+            cfg_reloads: 0,
+            err_msg: "CAL_E5:fingers_held",
+        });
+        write_status_json(&js);
+        notify_parent(notify_pipe_write_fd, &js);
+        return 5;
+    }
 
     let init_clk_id: c_int = CLOCK_MONOTONIC as c_int;
     let mut ev_uses_monotonic: bool = unsafe { libc::ioctl(src_fd, (EVIOCSCLOCKID) as _, &init_clk_id) } == 0;
@@ -449,9 +506,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             events: 0,
             chunks_sent: 0,
             jerks_fired: 0,
-            brakes_fired: 0,
             spikes_blocked: 0,
-            palms_blocked: 0,
             reconnects: 0,
             hw_hz: 0,
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
@@ -472,9 +527,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let mut total_events: u64 = 0;
     let mut chunks_sent: u64 = 0;
     let mut jerks_fired: u64 = 0;
-    let mut brakes_fired: u64 = 0;
     let mut spikes_blocked: u64 = 0;
-    let mut palms_blocked: u64 = 0;
     let mut reconnects: u64 = 0;
     let mut primary_aim_slot: Option<usize> = None;
 
@@ -487,11 +540,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         events: 0,
         chunks_sent: 0,
         jerks_fired: 0,
-        brakes_fired: 0,
         spikes_blocked: 0,
-        palms_blocked: 0,
         reconnects: 0,
-        hw_hz: 120,
+        hw_hz: 0, // реальная частота замеряется по SYN-кадрам ниже; не врём 120 Гц до измерений
         surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
         game_active: true,
         strict_1x: cfg.strict_1x_distance,
@@ -502,8 +553,12 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     write_status_json(&live_js);
     if notify_pipe_write_fd >= 0 {
         notify_parent(notify_pipe_write_fd, &live_js);
-        notify_pipe_write_fd = -1;
     }
+
+    // iOS Raw Gyro 0ms loopback UDP receiver (reserved virtual slot 15).
+    // Слот 15 можно резервировать ТОЛЬКО если физическая панель им не пользуется:
+    // на 16-слотовых дигитайзерах гироскоп отключается, чтобы не склеить пальцы.
+    const GYRO_SLOT: usize = 15;
 
     let mut slots = [SlotState::default(); 16];
     let init_tm = clamp_i(5, dev.touch_major_min, dev.touch_major_max);
@@ -515,15 +570,19 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         sl.last_pressure = init_pr;
     }
 
-    let mut cur_slot: usize = dev.init_slot.min(14);
+    let mut gyro_slot_free: bool = dev.slot_max < GYRO_SLOT as i32;
+    let mut hw_slot_cap: i32 = if gyro_slot_free { 14 } else { 15 };
+    let mut cur_slot: usize = dev.init_slot.min(hw_slot_cap as usize);
     let mut last_emitted_slot: i32 = -1;
     let mut active_finger_count: i32 = 0;
     let mut virt_touch_down: bool = false;
     let mut next_virt_tid: i32 = 1;
     let mut proto_a_slot: usize = 0;
     let mut proto_a_seen = [false; 16];
+    let mut proto_a_touched = [false; 16];
     let mut last_stat_write_ms = monotonic_ms();
     let mut last_cfg_poll_ms = last_stat_write_ms;
+    let mut sig_reload_pending = false;
 
     let mut hw_interval_ms: f32 = 8.0;
     let mut last_hw_syn_us: i64 = 0;
@@ -554,7 +613,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     let mut gyro_acc_x: f32 = 0.0;
     let mut gyro_acc_y: f32 = 0.0;
     let mut last_gyro_rx_ms: i64 = 0;
-    const GYRO_SLOT: usize = 15;
 
     // Outer Suspend/Resume Auto-Reconnect Loop
     while !G_STOP.load(Ordering::Relaxed) {
@@ -571,12 +629,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             // Only use 14ms timeout when an aim-zone finger actively has pending brake/kinetic state.
             // Static movement joystick holds use 120ms, idle uses 350ms -> cuts CPU wakeups by 95%+!
             let need_fast_timer = is_razor_mode && active_finger_count > 0 && slots.iter().any(|st| {
-                st.active && st.is_aim_slot && !st.virtually_lifted && (
-                    st.pending_hard_brake
-                        || st.need_pause_brake
-                        || st.last_speed > 0.0
-                        || st.lead_debt_x.abs() > 0.03
-                        || st.lead_debt_y.abs() > 0.03
+                st.active && st.is_aim_slot && (
+                    st.last_speed > 0.0
                         || st.accum_x.abs() > 0.50
                         || st.accum_y.abs() > 0.50
                 )
@@ -598,11 +652,21 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             let now_ms = now_us / 1000;
 
             let sig_reload = G_RELOAD_CFG.swap(false, Ordering::Relaxed);
-            if sig_reload || (active_finger_count == 0 && (now_ms - last_cfg_poll_ms >= 2000)) {
+            if sig_reload {
+                sig_reload_pending = true;
+            }
+            // CRITICAL LONG-SWIPE FIX применяется и к сигнальному пути: SIGUSR1 больше
+            // не читает диск/HMAC посреди свайпа — перезагрузка ждёт отпускания пальцев
+            // (иначе evdev-переполнение -> SYN_DROPPED -> потерянный палец).
+            if active_finger_count == 0 && (sig_reload_pending || (now_ms - last_cfg_poll_ms >= 2000)) {
                 last_cfg_poll_ms = now_ms;
-                if cfg_watcher.poll_reload(sig_reload, &mut cfg) {
+                let force_now = sig_reload_pending;
+                sig_reload_pending = false;
+                if cfg_watcher.poll_reload(force_now, &mut cfg) {
+                    // v373: apply_pulse_degrade всегда обнулял degrade_trap — сохраняем
+                    // это поведение явно, чтобы dep-chain оставался единственным триггером.
+                    cfg.degrade_trap = false;
                     if !cfg.dep_chain_ok { cfg.degrade_trap = true; }
-                    let _ = apply_pulse_degrade(cfg.server_pulse_ok, host_lib_tampered, &mut cfg.degrade_trap);
                     razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
                     G_MONITOR_NEEDED.store(is_razor_mode, Ordering::Relaxed);
                     G_GAME_AWARE_ENABLED.store(cfg.game_aware, Ordering::Relaxed);
@@ -617,9 +681,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             // CRITICAL LONG-SWIPE FIX: Defer disk I/O & ELF integrity hashing until fingers are lifted!
             // Running 1MB disk reads + SHA-256 mid-swipe overflowed kernel evdev -> SYN_DROPPED -> dropped finger!
             if active_finger_count == 0 && (now_ms - last_stat_write_ms >= 20_000) && (last_touch_mono_ms <= 0 || (now_ms - last_touch_mono_ms) >= 1500) {
-                if is_relay_being_traced() { host_lib_tampered = true; }
-                let _ = should_halt_on_pulse_loss(cfg.server_pulse_ok);
-                if evaluate_trap_matrix(host_lib_tampered) { host_lib_tampered = true; cfg.degrade_trap = true; }
                 let est_hz = if hw_interval_ms > 0.5 {
                     (1000.0 / hw_interval_ms).round() as u32
                 } else {
@@ -634,9 +695,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     events: total_events,
                     chunks_sent,
                     jerks_fired,
-                    brakes_fired,
                     spikes_blocked,
-                    palms_blocked,
                     reconnects,
                     hw_hz: est_hz,
                     surface_rot: cur_rot,
@@ -664,23 +723,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 for s in 0..GYRO_SLOT {
                     let sl = &mut slots[s];
                     if !sl.active || !sl.is_aim_slot {
-                        continue;
-                    }
-
-                    if sl.pending_hard_brake && now_ms >= sl.hard_brake_due_ms {
-                        push_brake_anchor(&mut batch, ufd, &dev, sl, s as i32, &mut last_emitted_slot);
-                        sl.pending_hard_brake = false;
-                        sl.need_pause_brake = false;
-                        sl.last_speed = 0.0;
-                        sl.prev_speed = 0.0;
-                        sl.last_dx = 0.0;
-                        sl.last_dy = 0.0;
-                        brakes_fired += 1;
-                        did_timer_emit = true;
-                        continue;
-                    }
-
-                    if sl.virtually_lifted {
                         continue;
                     }
 
@@ -734,73 +776,26 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         }
                     }
 
-                    if pr == 0 && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {
-                        if sl.need_pause_brake || sl.last_speed > 0.0 || sl.inertia_vx != 0.0 || sl.inertia_vy != 0.0 || sl.boost_ema > 0.001 {
-                            // v297 Zero-Loss Pause Reset: Reset velocity, heading, boost & debt WITHOUT discarding
+                    // Убрано требование pr == 0 («вообще нет событий»): «болтливые» панели
+                    // шлют пустые SYN_REPORT (дрожание давления) и держали pr > 0 вечно —
+                    // скорость/boost_ema протухали, а need_fast_timer выжигал батарею
+                    // 500 пробуждениями/сек на всё время удержания. Сброс теперь по
+                    // времени с последнего РЕАЛЬНОГО движения пальца.
+                    if !sl.pending_pos && sl.last_hw_move_ms > 0 && (now_ms - sl.last_hw_move_ms) >= pause_threshold_ms {
+                        if sl.last_speed > 0.0 || sl.boost_ema > 0.001 {
+                            // v297 Zero-Loss Pause Reset: Reset velocity & boost WITHOUT discarding
                             // sub-pixel accum_x/y (fixes silent micro-aim pixel loss on slow tracking pauses!).
-                            sl.need_pause_brake = false;
                             sl.last_speed = 0.0;
-                            sl.prev_speed = 0.0;
-                            sl.last_dx = 0.0;
-                            sl.last_dy = 0.0;
-                            sl.ema_vx = 0.0;
-                            sl.ema_vy = 0.0;
-                            sl.inertia_vx = 0.0;
-                            sl.inertia_vy = 0.0;
-                            sl.lead_debt_x = 0.0;
-                            sl.lead_debt_y = 0.0;
-                            sl.kalman_res_x = 0.0;
-                            sl.kalman_res_y = 0.0;
                             sl.boost_ema = 0.0;
-                            sl.last_spd_s = 0.0;
-                            sl.total_travel_px = 0.0;
                             sl.last_hw_move_us = 0;
                             sl.v_intent_accum = 0.0;
-                            sl.smooth_dir_x = 0.0;
-                            sl.smooth_dir_y = 0.0;
-                            sl.tremor_flip_count = 0;
                         }
                     }
 
-                    // v81 Virtual Idle-Lift (ONLY on confirmed aim-swipe fingers that moved >= 10 logical px -> never breaks static buttons!)
-                    if false && pr == 0
-                        && cfg.virtual_idle_lift_ms > 0
-                        && !sl.pending_hard_brake
-                        && sl.moved_once
-                        && sl.last_hw_move_ms > 0
-                        && sl.total_travel_px >= (4.0 * dev.coord_scale)
-                        && (now_ms - sl.last_hw_move_ms) >= cfg.virtual_idle_lift_ms
-                    {
-                        sl.virtually_lifted = true;
-                        sl.moved_once = false;
-                        sl.need_pause_brake = false;
-                        sl.last_speed = 0.0;
-                        sl.prev_speed = 0.0;
-                        sl.last_dx = 0.0;
-                        sl.last_dy = 0.0;
-                        sl.accum_x = 0.0;
-                        sl.accum_y = 0.0;
-                        sl.lead_debt_x = 0.0;
-                        sl.lead_debt_y = 0.0;
-                        sl.ema_vx = 0.0;
-                        sl.ema_vy = 0.0;
-                        sl.inertia_vx = 0.0;
-                        sl.inertia_vy = 0.0;
-                        sl.kalman_vx = 0.0;
-                        sl.kalman_vy = 0.0;
-                        sl.kalman_res_x = 0.0;
-                        sl.kalman_res_y = 0.0;
-                        sl.v_intent_accum = 0.0;
-                        sl.boost_ema = 0.0;
-                        sl.last_hw_move_us = 0;
-                        sl.brake_until_ms = 0; // Zero clamp so next 0.11px move re-flicks instantly!
-                        ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                        batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
-                        did_timer_emit = true;
-                    }
+                    // v373: удалён мёртвый блок Virtual Idle-Lift (`if false && pr == 0`).
                 }
                 if did_timer_emit {
-                    let any_virt = slots.iter().any(|st| st.active && !st.virtually_lifted);
+                    let any_virt = slots.iter().any(|st| st.active);
                     if virt_touch_down && !any_virt {
                         batch.push(ufd, EV_KEY, BTN_TOUCH, 0);
                         if dev.has_btn_tool_finger {
@@ -823,6 +818,26 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         if gn >= 16 {
                             let magic = u32::from_le_bytes([gbuf[0], gbuf[1], gbuf[2], gbuf[3]]);
                             if magic == 0x4759_524F {
+                                // v373 Gyro UDP auth: loopback доступен любой локальной апке,
+                                // поэтому при сконфигурированном gyro_key принимаем только
+                                // 24-байтовые пакеты (16 байт payload + 8 байт ключа) с совпадающим
+                                // ключом. 0 в конфиге = legacy-режим (старые сборки APK).
+                                let pkt_key: Option<u64> = if gn >= 24 {
+                                    Some(u64::from_le_bytes([
+                                        gbuf[16], gbuf[17], gbuf[18], gbuf[19],
+                                        gbuf[20], gbuf[21], gbuf[22], gbuf[23],
+                                    ]))
+                                } else {
+                                    None
+                                };
+                                let auth_ok = if cfg.gyro_key != 0 {
+                                    pkt_key == Some(cfg.gyro_key)
+                                } else {
+                                    gn >= 16
+                                };
+                                if !auth_ok {
+                                    continue;
+                                }
                                 let gdx = f32::from_le_bytes([gbuf[4], gbuf[5], gbuf[6], gbuf[7]]);
                                 let gdy = f32::from_le_bytes([gbuf[8], gbuf[9], gbuf[10], gbuf[11]]);
                                 let gfl = u32::from_le_bytes([gbuf[12], gbuf[13], gbuf[14], gbuf[15]]);
@@ -843,7 +858,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             let sp_y_g = (dev.max_y - dev.min_y).max(200);
             let is_portrait_panel = sp_y_g >= sp_x_g;
             let is_landscape_now = if is_portrait_panel { (cur_rot & 1) == 1 } else { (cur_rot & 1) == 0 };
-            let gyro_allowed = is_landscape_now && game_active && !gyro_explicit_stop;
+            let gyro_allowed = gyro_slot_free && is_landscape_now && game_active && !gyro_explicit_stop;
 
             if gyro_allowed && (gyro_dx_sum.abs() > 1e-6 || gyro_dy_sum.abs() > 1e-6) {
                 let g_span = short_span as f32;
@@ -873,21 +888,19 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                          dev.min_y + (sp_y_g * 12) / 100, dev.max_y - (sp_y_g * 12) / 100)
                     };
 
-                    let other_g_active = slots.iter().enumerate().any(|(j, st)| j != GYRO_SLOT && st.active && !st.virtually_lifted);
+                    let other_g_active = slots.iter().enumerate().any(|(j, st)| j != GYRO_SLOT && st.active);
                     let gsl = &mut slots[GYRO_SLOT];
                     gsl.is_aim_slot = false;
 
                     if !gsl.active {
                         next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
                         gsl.active = true;
-                        gsl.virtually_lifted = false;
                         gsl.has_down = true;
                         gsl.virt_tid = next_virt_tid;
                         gsl.virt_x = ax;
                         gsl.virt_y = ay;
                         gsl.down_x = ax;
                         gsl.down_y = ay;
-                        gsl.down_ms = now_ms;
                         ensure_slot(&mut batch, ufd, GYRO_SLOT as i32, &mut last_emitted_slot);
                         batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, gsl.virt_tid);
                         emit_down_aux(&mut batch, ufd, &dev, gsl);
@@ -944,7 +957,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
                 }
             } else if slots[GYRO_SLOT].active && (!gyro_allowed || (now_ms - last_gyro_rx_ms) >= 180) {
-                let other_g_active = slots.iter().enumerate().any(|(j, st)| j != GYRO_SLOT && st.active && !st.virtually_lifted);
+                let other_g_active = slots.iter().enumerate().any(|(j, st)| j != GYRO_SLOT && st.active);
                 slots[GYRO_SLOT].reset_keep_kernel_cache();
                 slots[GYRO_SLOT].is_aim_slot = false;
                 gyro_acc_x = 0.0;
@@ -1000,7 +1013,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 if e.type_ == EV_SYN && e.code == SYN_DROPPED {
                     batch.count = 0;
                     pending_key_count = 0;
-                    release_all_slots(ufd, &mut slots, &mut last_emitted_slot);
+                    release_all_slots(ufd, &mut slots, &mut last_emitted_slot, dev.has_btn_tool_finger);
                     last_emitted_slot = -1;
                     last_hw_syn_us = 0;
                     last_touch_mono_ms = now_ms;
@@ -1008,31 +1021,38 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     virt_touch_down = false;
                     proto_a_slot = 0;
                     proto_a_seen = [false; 16];
+                    proto_a_touched = [false; 16];
                     primary_aim_slot = None;
-                    cur_slot = query_current_slot(src_fd, 0).min(14);
+                    cur_slot = query_current_slot(src_fd, 0).min(hw_slot_cap as usize);
                     G_FINGERS_DOWN.store(0, Ordering::Relaxed);
                     continue;
                 }
 
                 if dev.is_protocol_a && e.type_ == EV_SYN && e.code == SYN_MT_REPORT {
-                    let s = proto_a_slot.min(14);
-                    if slots[s].pending_pos {
+                    let s = proto_a_slot.min(hw_slot_cap as usize);
+                    // Protocol A допускает кадры только с изменившимися осями
+                    // (например, дрожание TOUCH_MAJOR/PRESSURE при неподвижном пальце):
+                    // контакт валиден при ЛЮБОМ событии слота, не только position,
+                    // иначе палец «отпускался» и тут же «касался» заново (мерцание мультитача).
+                    if slots[s].pending_pos || proto_a_touched[s] {
                         proto_a_seen[s] = true;
                         if !slots[s].active {
                             slots[s].pending_down = true;
                             next_virt_tid = if next_virt_tid >= 64000 { 1000 } else { next_virt_tid + 1 };
-                            slots[s].pending_down_id = next_virt_tid;
                         }
-                        proto_a_slot = (proto_a_slot + 1).min(14);
+                        proto_a_slot = (proto_a_slot + 1).min(hw_slot_cap as usize);
                         cur_slot = proto_a_slot;
                     }
                     continue;
                 }
 
                 if e.type_ == EV_ABS {
+                    if dev.is_protocol_a && e.code != ABS_MT_SLOT {
+                        proto_a_touched[cur_slot] = true;
+                    }
                     match e.code {
                         ABS_MT_SLOT => {
-                            cur_slot = clamp_i(e.value, 0, 14) as usize;
+                            cur_slot = clamp_i(e.value, 0, hw_slot_cap) as usize;
                         }
                         ABS_MT_TRACKING_ID => {
                             let sl = &mut slots[cur_slot];
@@ -1040,7 +1060,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 sl.pending_lift = true;
                             } else {
                                 sl.pending_down = true;
-                                sl.pending_down_id = e.value;
                                 sl.pending_lift = false;
                                 sl.pending_pos = true;
                             }
@@ -1056,9 +1075,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         ABS_MT_TOUCH_MAJOR => {
                             slots[cur_slot].last_touch_major = e.value;
                             slots[cur_slot].has_dirty_touch_major = true;
-                        }
-                        ABS_MT_WIDTH_MAJOR => {
-                            slots[cur_slot].last_width_major = e.value;
                         }
                         ABS_MT_PRESSURE => {
                             slots[cur_slot].last_pressure = e.value;
@@ -1098,6 +1114,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         proto_a_slot = 0;
                         cur_slot = 0;
                         proto_a_seen = [false; 16];
+                        proto_a_touched = [false; 16];
                     }
 
                     // STEP 1: Pre-lift exact remainder settlement for aim-zone fingers
@@ -1105,7 +1122,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         let mut pre_lift_flushed = false;
                         for s in 0..GYRO_SLOT {
                             let sl = &mut slots[s];
-                            if sl.pending_lift && sl.active && sl.is_aim_slot && sl.moved_once && !sl.virtually_lifted {
+                            if sl.pending_lift && sl.active && sl.is_aim_slot && sl.moved_once {
                                 if let Some((nx, ny)) = settle_exact_remainder(sl, &dev, cfg.strict_1x_distance, now_ms) {
                                     sl.virt_x = nx;
                                     sl.virt_y = ny;
@@ -1122,51 +1139,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             batch.flush(ufd, true);
                         }
 
-                        // STEP 1B (v82 Bugfix #1): Atomic Virtual Re-Touch pre-pass BEFORE Step 2!
-                        // Emits clean down-anchor frame with synced BTN_TOUCH without corrupting other slots' frames.
-                        let mut pre_wake_flushed = false;
-                        for s in 0..GYRO_SLOT {
-                            let sl = &mut slots[s];
-                            if sl.active && sl.pending_pos && !sl.pending_lift && !sl.pending_down && sl.virtually_lifted {
-                                let rdx = sl.real_x - sl.prev_real_x;
-                                let rdy = sl.real_y - sl.prev_real_y;
-                                let rmag = ((rdx * rdx + rdy * rdy) as f32).sqrt();
-                                let wake_dz = (cfg.deadzone_px * dev.coord_scale).max(0.08 * dev.coord_scale);
-                                if rmag >= wake_dz {
-                                    sl.virtually_lifted = false;
-                                    sl.moved_once = false;
-                                    sl.virt_x = sl.prev_real_x;
-                                    sl.virt_y = sl.prev_real_y;
-                                    sl.down_x = sl.prev_real_x;
-                                    sl.down_y = sl.prev_real_y;
-                                    sl.down_ms = now_ms;
-                                    sl.has_down = true;
-                                    sl.tap_lock_broken = true;
-                                    sl.anchor_broken = true;
-                                    sl.last_hw_move_ms = now_ms;
-                                    sl.last_hw_move_us = sample_us;
-                                    sl.brake_until_ms = 0;
-                                    next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
-                                    sl.virt_tid = next_virt_tid;
-                                    ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                                    batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, sl.virt_tid);
-                                    emit_down_aux(&mut batch, ufd, &dev, sl);
-                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-                                    pre_wake_flushed = true;
-                                }
-                            }
-                        }
-                        if pre_wake_flushed {
-                            if !virt_touch_down {
-                                batch.push(ufd, EV_KEY, BTN_TOUCH, 1);
-                                if dev.has_btn_tool_finger {
-                                    batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 1);
-                                }
-                                virt_touch_down = true;
-                            }
-                            batch.flush(ufd, true);
-                        }
+                        // v373: удалён мёртвый STEP 1B (virtual re-touch — virtually_lifted всегда false).
                     }
 
                     // STEP 1C (v118 Multi-Touch Button Reliability Pre-Pass):
@@ -1176,7 +1149,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         let mut pre_reopen_flushed = false;
                         for s in 0..GYRO_SLOT {
                             let sl = &mut slots[s];
-                            if sl.pending_down && sl.active && !sl.virtually_lifted {
+                            if sl.pending_down && sl.active {
                                 ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
                                 batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
                                 sl.active = false;
@@ -1192,7 +1165,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             }
                         }
                         if pre_reopen_flushed {
-                            let any_virt = slots.iter().any(|st| st.active && !st.virtually_lifted);
+                            let any_virt = slots.iter().any(|st| st.active);
                             if !any_virt && virt_touch_down {
                                 batch.push(ufd, EV_KEY, BTN_TOUCH, 0);
                                 if dev.has_btn_tool_finger {
@@ -1211,7 +1184,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
                                 sl.virt_tid = next_virt_tid;
                                 sl.active = true;
-                                sl.virtually_lifted = false;
                                 sl.virt_x = sl.real_x;
                                 sl.virt_y = sl.real_y;
                                 active_finger_count += 1;
@@ -1239,7 +1211,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                     // STEP 2: Atomic MT Protocol B frame assembly
                     for s in 0..GYRO_SLOT {
-                        let _other_virt_active = slots.iter().enumerate().any(|(j, st)| j != s && st.active && !st.virtually_lifted);
                         let sl = &mut slots[s];
 
                         if sl.pending_lift {
@@ -1253,9 +1224,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 G_FINGERS_DOWN.store(active_finger_count, Ordering::Relaxed);
                                 G_TOUCH_EPOCH.fetch_add(1, Ordering::Relaxed);
                             }
-                            let was_vlifted = sl.virtually_lifted;
                             sl.reset_keep_kernel_cache();
-                            if was_active && !was_vlifted {
+                            if was_active {
                                 ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
                                 batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
                             }
@@ -1281,11 +1251,8 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.virt_y = sl.real_y;
                             sl.down_x = sl.real_x;
                             sl.down_y = sl.real_y;
-                            sl.down_ms = now_ms;
-                            sl.tap_lock_broken = cfg.tap_lock_ms <= 0;
                             // v122 Zero-Lockout Touch Guarantee: NEVER swallow finger movement via palm cache!
-                            sl.is_palm = false;
-                            let in_aim = !sl.is_palm && {
+                            let in_aim = {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
                                 is_land && u >= 0.50
                             };
@@ -1298,9 +1265,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                                 }
                             } else {
                                 sl.is_aim_slot = false;
-                            }
-                            if sl.is_palm {
-                                palms_blocked += 1;
                             }
                             sl.last_emit_ms = now_ms;
 
@@ -1329,10 +1293,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.virt_y = sl.real_y;
                             sl.down_x = sl.real_x;
                             sl.down_y = sl.real_y;
-                            sl.down_ms = now_ms;
-                            sl.tap_lock_broken = true;
                             sl.anchor_broken = true;
-                            sl.is_palm = false;
                             sl.is_aim_slot = {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
                                 is_land && u >= 0.50
@@ -1357,7 +1318,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             sl.virt_y = sl.real_y;
                             sl.down_x = sl.real_x;
                             sl.down_y = sl.real_y;
-                            sl.down_ms = now_ms;
                             sl.is_aim_slot = {
                                 let (u, _v, is_land) = so2_evdev::map_screen_uv(sl.real_x, sl.real_y, &dev, cur_rot);
                                 is_land && u >= 0.50
@@ -1375,21 +1335,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
 
                         // === RAW 1:1 PATH (Mode 2 OR outside right-1/3 aim zone OR secondary claw finger OR portrait/non-game) ===
                         if !effective_razor || !sl.is_aim_slot {
-                            if sl.virtually_lifted {
-                                sl.virtually_lifted = false;
-                                next_virt_tid = if next_virt_tid >= 64000 { 1 } else { next_virt_tid + 1 };
-                                sl.virt_tid = next_virt_tid;
-                                sl.prev_real_x = sl.real_x;
-                                sl.prev_real_y = sl.real_y;
-                                sl.virt_x = sl.real_x;
-                                sl.virt_y = sl.real_y;
-                                ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                                batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, sl.virt_tid);
-                                emit_down_aux(&mut batch, ufd, &dev, sl);
-                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-                                continue;
-                            }
                             // v289: If effective_razor toggled off mid-aim, step smoothly by relative delta instead of teleporting!
                             let raw_dx = sl.real_x - sl.prev_real_x;
                             let raw_dy = sl.real_y - sl.prev_real_y;
@@ -1419,14 +1364,6 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                         // === RAZOR SHARP-JERK PATH (Aim Zone) ===
                         let raw_dx = sl.real_x - sl.prev_real_x;
                         let raw_dy = sl.real_y - sl.prev_real_y;
-                        let raw_step_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
-
-                        // Still virtually lifted (micro-tremor below 0.11px wake threshold -> stay cleanly lifted!)
-                        if sl.virtually_lifted {
-                            let _ = raw_step_mag;
-                            continue;
-                        }
-
                         sl.prev_real_x = sl.real_x;
                         sl.prev_real_y = sl.real_y;
 
@@ -1447,68 +1384,19 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                             spikes_blocked += 1;
                         }
                         if dec.should_emit {
-                            if dec.sub_chunks > 1 {
-                                // Exact integer sub-packet split for high-speed flicks (0px loss, 100% 1:1!)
-                                let n_parts = dec.sub_chunks as i32;
-                                let start_x = sl.virt_x;
-                                let start_y = sl.virt_y;
-                                let target_x = start_x + dec.step_x;
-                                let target_y = start_y + dec.step_y;
-                                for part in 1..=n_parts {
-                                    let px = clamp_i(
-                                        if part == n_parts { target_x } else { start_x + (dec.step_x * part) / n_parts },
-                                        dev.min_x + 1, dev.max_x - 1,
-                                    );
-                                    let py = clamp_i(
-                                        if part == n_parts { target_y } else { start_y + (dec.step_y * part) / n_parts },
-                                        dev.min_y + 1, dev.max_y - 1,
-                                    );
-                                    if px != sl.virt_x || py != sl.virt_y {
-                                        sl.virt_x = px;
-                                        sl.virt_y = py;
-                                        ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                                        emit_cached_aux(&mut batch, ufd, sl);
-                                        batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-                                        batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-                                        chunks_sent += 1;
-                                        if part < n_parts {
-                                            if !virt_touch_down {
-                                                batch.push(ufd, EV_KEY, BTN_TOUCH, 1);
-                                                if dev.has_btn_tool_finger {
-                                                    batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 1);
-                                                }
-                                                virt_touch_down = true;
-                                            }
-                                            batch.flush(ufd, true);
-                                        }
-                                    }
-                                }
-                            } else {
-                                let nx = clamp_i(sl.virt_x + dec.step_x, dev.min_x + 1, dev.max_x - 1);
-                                let ny = clamp_i(sl.virt_y + dec.step_y, dev.min_y + 1, dev.max_y - 1);
-                                if nx != sl.virt_x || ny != sl.virt_y {
-                                    sl.virt_x = nx;
-                                    sl.virt_y = ny;
-                                    ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
-                                    emit_cached_aux(&mut batch, ufd, sl);
-                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-                                    batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-                                    chunks_sent += 1;
-                                }
+                            let nx = clamp_i(sl.virt_x + dec.step_x, dev.min_x + 1, dev.max_x - 1);
+                            let ny = clamp_i(sl.virt_y + dec.step_y, dev.min_y + 1, dev.max_y - 1);
+                            if nx != sl.virt_x || ny != sl.virt_y {
+                                sl.virt_x = nx;
+                                sl.virt_y = ny;
+                                ensure_slot(&mut batch, ufd, s as i32, &mut last_emitted_slot);
+                                emit_cached_aux(&mut batch, ufd, sl);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
+                                batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
+                                chunks_sent += 1;
                             }
                             if dec.fired_jerk {
                                 jerks_fired += 1;
-                            }
-                            if dec.arm_hard_brake {
-                                sl.pending_hard_brake = true;
-                                sl.hard_brake_due_ms = now_ms + 1;
-                                if dec.arm_rebound_clamp {
-                                    sl.brake_until_ms = now_ms + cfg.rebound_clamp_ms;
-                                    if cfg.settle_ms > 0 {
-                                        sl.settle_start_ms = now_ms;
-                                        sl.settle_until_ms = now_ms + cfg.settle_ms;
-                                    }
-                                }
                             }
                         }
                     }
@@ -1521,7 +1409,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                     }
                     pending_key_count = 0;
 
-                    let any_virt = slots.iter().any(|st| st.active && !st.virtually_lifted);
+                    let any_virt = slots.iter().any(|st| st.active);
                     if any_virt && !virt_touch_down {
                         batch.push(ufd, EV_KEY, BTN_TOUCH, 1);
                         if dev.has_btn_tool_finger {
@@ -1548,11 +1436,16 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         // Suspend / Resume Auto-Reconnect Guard: survive screen lock & digitizer suspend!
         batch.count = 0;
         pending_key_count = 0;
-        release_all_slots(ufd, &mut slots, &mut last_emitted_slot);
+        release_all_slots(ufd, &mut slots, &mut last_emitted_slot, dev.has_btn_tool_finger);
         last_emitted_slot = -1;
         last_hw_syn_us = 0;
         active_finger_count = 0;
         primary_aim_slot = None;
+        // Protocol A: первый контакт после реконнекта не должен попасть
+        // в протухший индекс proto_a_slot (как это делается при SYN_DROPPED)
+        proto_a_slot = 0;
+        proto_a_seen = [false; 16];
+        proto_a_touched = [false; 16];
         G_FINGERS_DOWN.store(0, Ordering::Relaxed);
         unsafe {
             libc::ioctl(src_fd, (EVIOCGRAB) as _, 0 as c_int);
@@ -1569,9 +1462,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
             events: total_events,
             chunks_sent,
             jerks_fired,
-            brakes_fired,
             spikes_blocked,
-            palms_blocked,
             reconnects,
             hw_hz: 0,
             surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
@@ -1590,7 +1481,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 src_fd = direct_fd;
                 ev_uses_monotonic = direct_mono;
                 last_touch_mono_ms = 0;
-                cur_slot = query_current_slot(src_fd, dev.init_slot).min(14);
+                gyro_slot_free = dev.slot_max < GYRO_SLOT as i32;
+                hw_slot_cap = if gyro_slot_free { 14 } else { 15 };
+                cur_slot = query_current_slot(src_fd, dev.init_slot).min(hw_slot_cap as usize);
                 virt_touch_down = false;
                 short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
                 razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
@@ -1607,7 +1500,9 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
                 src_fd = new_fd;
                 ev_uses_monotonic = new_mono;
                 last_touch_mono_ms = 0;
-                cur_slot = query_current_slot(src_fd, dev.init_slot).min(14);
+                gyro_slot_free = dev.slot_max < GYRO_SLOT as i32;
+                hw_slot_cap = if gyro_slot_free { 14 } else { 15 };
+                cur_slot = query_current_slot(src_fd, dev.init_slot).min(hw_slot_cap as usize);
                 virt_touch_down = false;
                 short_span = (dev.max_x - dev.min_x).min(dev.max_y - dev.min_y).max(200);
                 razor_chunk_px = calc_chunk(short_span, &cfg, dev.coord_scale);
@@ -1620,7 +1515,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         }
     }
 
-    release_all_slots(ufd, &mut slots, &mut last_emitted_slot);
+    release_all_slots(ufd, &mut slots, &mut last_emitted_slot, dev.has_btn_tool_finger);
     if src_fd >= 0 {
         unsafe {
             libc::ioctl(src_fd, (EVIOCGRAB) as _, 0 as c_int);
@@ -1639,9 +1534,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
         events: total_events,
         chunks_sent,
         jerks_fired,
-        brakes_fired,
         spikes_blocked,
-        palms_blocked,
         reconnects,
         hw_hz: 0,
         surface_rot: G_SURFACE_ROT.load(Ordering::Relaxed),
@@ -1698,9 +1591,7 @@ fn main() {
             events: 0,
             chunks_sent: 0,
             jerks_fired: 0,
-            brakes_fired: 0,
             spikes_blocked: 0,
-            palms_blocked: 0,
             reconnects: 0,
             hw_hz: 0,
             surface_rot: 0,
@@ -1717,7 +1608,8 @@ fn main() {
 
     if daemonize {
         let mut pipefd = [0 as c_int; 2];
-        if unsafe { libc::pipe(pipefd.as_mut_ptr()) } != 0 {
+        // O_CLOEXEC: pipe не должен утекать в exec-детей (мониторные sh -c)
+        if unsafe { libc::pipe2(pipefd.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
             std::process::exit(run_relay_loop(is_razor_mode, -1, &host_lib_path));
         }
         let pid = unsafe { libc::fork() };
@@ -1735,13 +1627,32 @@ fn main() {
                 events: POLLIN,
                 revents: 0,
             };
-            let mut out = [0u8; 512];
-            if unsafe { libc::poll(&mut pp, 1 as _, 2000) } > 0 {
-                let r = unsafe { libc::read(pipefd[0], out.as_mut_ptr().cast(), out.len() - 1) };
-                if r > 0 {
-                    let s = String::from_utf8_lossy(&out[..r as usize]);
-                    println!("{}", s);
+            // Статус-JSON может быть длиннее 512 байт (телеметрия): читаем циклом
+            // до конца записи (pipe закрытия демона или 2 с ожидания первой порции).
+            let mut out = Vec::with_capacity(4096);
+            let mut got_any = false;
+            loop {
+                let pr = unsafe { libc::poll(&mut pp, 1 as _, if got_any { 120 } else { 2000 }) };
+                if pr <= 0 {
+                    break;
                 }
+                if (pp.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 && (pp.revents & POLLIN) == 0 {
+                    break;
+                }
+                let mut chunk = [0u8; 512];
+                let r = unsafe { libc::read(pipefd[0], chunk.as_mut_ptr().cast(), chunk.len()) };
+                if r <= 0 {
+                    break;
+                }
+                got_any = true;
+                out.extend_from_slice(&chunk[..r as usize]);
+                if out.len() > 64 * 1024 {
+                    break;
+                }
+            }
+            if !out.is_empty() {
+                let s = String::from_utf8_lossy(&out);
+                println!("{}", s);
             }
             unsafe { libc::close(pipefd[0]); }
             std::process::exit(0);

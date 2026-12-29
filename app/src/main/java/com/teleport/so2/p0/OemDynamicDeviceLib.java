@@ -19,38 +19,8 @@ import java.util.Locale;
  */
 final class OemDynamicDeviceLib {
 
-    enum DeviceProfile {
-        XIAOMI_HIGH_HZ_MIUI,
-        MIUI_14_GENERIC,
-        REALME_NOTE_50_UNISOC,
-        INFINIX_EDGE_XOS,
-        HYPEROS_XIAOMI,
-        SAMSUNG_ONEUI,
-        OPLUS_REALME_OPPO,
-        VIVO_IQOO,
-        HONOR_HUAWEI,
-        GENERIC_ANDROID
-    }
 
-    static final class DynamicDspHints {
-        final float deadzoneScale;
-        final float phaseGainBoost;
-        final float predictScale;
-        final int maxHoldMs;
-        final int chunkDivBoost;
-        final boolean disableMonSpam;
 
-        DynamicDspHints(float dzScale, float gainBoost, float predScale, int holdMs, int chunkBoost, boolean noMonSpam) {
-            this.deadzoneScale = dzScale;
-            this.phaseGainBoost = gainBoost;
-            this.predictScale = predScale;
-            this.maxHoldMs = holdMs;
-            this.chunkDivBoost = chunkBoost;
-            this.disableMonSpam = noMonSpam;
-        }
-    }
-
-    private static volatile DeviceProfile cachedProfile;
 
     private OemDynamicDeviceLib() {}
 
@@ -69,20 +39,7 @@ final class OemDynamicDeviceLib {
         return s == null ? "" : s.toLowerCase(Locale.US);
     }
 
-    static boolean isMiui14() {
-        String ver = low(getSysProp(StrVault.d(23968, new byte[]{62,0,-25,-106,-2,-17,-128,67,104,-123,51,79,-102,-97,48,1,-96,-75,89,-63,62,114,-58})));
-        String code = getSysProp(StrVault.d(27565, new byte[]{-88,92,50,-123,-6,-60,-14,-106,-25,67,-58,47,-80,33,-97,89,58,59,-24,127,-48,106,87}));
-        String hyper = getSysProp(StrVault.d(31162, new byte[]{33,49,-42,59,41,-127,107,-27,57,-33,-90,-38,124,-115,-102,3,121,-19,45,-40,-17}));
-        if (!hyper.isEmpty()) return false;
-        return ver.startsWith(StrVault.d(34759, new byte[]{91,112,-72})) || ver.contains(StrVault.d(38356, new byte[]{-105,42})) || StrVault.d(41953, new byte[]{84,108}).equals(code);
-    }
 
-    static boolean isXiaomiHighHzSoc() {
-        if (!OemRefreshUnlockLib.isXiaomiFamily()) return false;
-        String plat = low(getSysProp(StrVault.d(4759, new byte[]{83,5,111,55,-47,110,83,-10,89,32,60,-88,51,7,55,1,79})));
-        String soc = low(getSysProp(StrVault.d(8376, new byte[]{49,34,-81,-106,24,10,-35,90,48,95,27,-57})));
-        return plat.contains(StrVault.d(11993, new byte[]{32,94,114,127})) || soc.contains(StrVault.d(15610, new byte[]{-80,-24,-115,-69,-115,-94})) || isMiui14();
-    }
 
     static boolean isRealmeNote50OrUnisoc() {
         String _m = OemRefreshUnlockLib.getManufacturerLower();
@@ -107,48 +64,8 @@ final class OemDynamicDeviceLib {
                 || (m.contains(StrVault.d(5087, new byte[]{-119,-42,-32,11,62,112,-9,88,-111})) && (model.contains(StrVault.d(8684, new byte[]{-89,112,74,-118})) || model.startsWith(StrVault.d(12281, new byte[]{-75,-123,24})) || model.startsWith(StrVault.d(15878, new byte[]{-9,-8,-54}))));
     }
 
-    static DeviceProfile detectProfile() {
-        DeviceProfile cur = cachedProfile;
-        if (cur != null) return cur;
 
-        DeviceProfile detected;
-        if (isXiaomiHighHzSoc()) {
-            detected = DeviceProfile.XIAOMI_HIGH_HZ_MIUI;
-        } else if (isRealmeNote50OrUnisoc()) {
-            detected = DeviceProfile.REALME_NOTE_50_UNISOC;
-        } else if (isInfinixEdgeOrXos()) {
-            detected = DeviceProfile.INFINIX_EDGE_XOS;
-        } else if (isMiui14()) {
-            detected = DeviceProfile.MIUI_14_GENERIC;
-        } else if (OemRefreshUnlockLib.isXiaomiFamily()) {
-            detected = DeviceProfile.HYPEROS_XIAOMI;
-        } else if (OemRefreshUnlockLib.isSamsungFamily()) {
-            detected = DeviceProfile.SAMSUNG_ONEUI;
-        } else if (OemRefreshUnlockLib.isOplusFamily()) {
-            detected = DeviceProfile.OPLUS_REALME_OPPO;
-        } else if (OemRefreshUnlockLib.isVivoFamily()) {
-            detected = DeviceProfile.VIVO_IQOO;
-        } else if (OemRefreshUnlockLib.isHonorHuaweiFamily()) {
-            detected = DeviceProfile.HONOR_HUAWEI;
-        } else {
-            detected = DeviceProfile.GENERIC_ANDROID;
-        }
-        cachedProfile = detected;
-        return detected;
-    }
 
-    static DynamicDspHints getDynamicDspHints() {
-        return getDynamicDspHints(120);
-    }
-
-    static DynamicDspHints getDynamicDspHints(int detectedDisplayHz) {
-        HzAdaptiveRouter.HzSpec hz = HzAdaptiveRouter.resolve(detectedDisplayHz);
-        RomAdaptiveRouter.RomSpec rom = RomAdaptiveRouter.detect();
-        DeviceHardwareCatalogLib.PhoneSpec phone = DeviceHardwareCatalogLib.detect(detectedDisplayHz);
-
-        int chunkBoost = Math.max(2, Math.min(10, hz.chunkDivBoost + phone.chunkBias));
-        return new DynamicDspHints(1.00f, 1.00f, 0.00f, 1, chunkBoost, true);
-    }
 
     static String buildDynamicDeviceFixShellCmd() {
         return buildDynamicDeviceFixShellCmd(120);

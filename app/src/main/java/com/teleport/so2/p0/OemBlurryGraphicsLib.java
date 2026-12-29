@@ -267,9 +267,6 @@ public final class OemBlurryGraphicsLib {
         return buildCombinedApplyCmd(ctx, blurryOn, lodLevel, renderScalePct, blackSkyOn, isPlasticineMode(ctx));
     }
 
-    static String buildApplyCmd(Context ctx, int lodLevel, int renderScalePct) {
-        return buildCombinedApplyCmd(ctx, true, lodLevel, renderScalePct, OemBlackSkyLib.isBlackSkyActive(ctx), isPlasticineMode(ctx));
-    }
 
     static String buildDisableCmd(Context ctx) {
         return buildDisableCmd(ctx, getSavedTargetPackage(ctx));

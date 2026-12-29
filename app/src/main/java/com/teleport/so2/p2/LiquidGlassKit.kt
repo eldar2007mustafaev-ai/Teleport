@@ -126,13 +126,19 @@ object M3DesignSystem {
         }
     }
 
+    // v373: кэш схемы по значению темы — schemeFor дёргается из onDraw каждого
+    // кадра (nav bar / droplet lens), а каждый раз пересчитывала ~15 blendRgb
+    private var schemeCacheKey: LiquidTheme? = null
+    private var schemeCacheVal: M3ColorScheme? = null
+
     fun schemeFor(theme: LiquidTheme): M3ColorScheme {
+        schemeCacheVal?.let { if (schemeCacheKey == theme) return it }
         val acc = theme.accent
         val bright = theme.accentBright
         val darkInk = if (relativeLuma(acc) >= 0.52f) Color.rgb(18, 17, 22) else Color.WHITE
         // v285: 100% OPAQUE (alpha=255) Material 3 tonal surfaces with a clean mini-tint of the chosen color,
         // and ultra-subtle neutral hairline borders (NOT bright accent-colored outlines!).
-        return M3ColorScheme(
+        val s = M3ColorScheme(
             primary = acc,
             onPrimary = darkInk,
             primaryContainer = blendRgb(Color.rgb(24, 24, 29), acc, 0.28f, 255),
@@ -153,6 +159,9 @@ object M3DesignSystem {
             errorContainer = Color.rgb(112, 24, 22),
             onErrorContainer = Color.rgb(249, 222, 220)
         )
+        schemeCacheKey = theme
+        schemeCacheVal = s
+        return s
     }
 }
 
@@ -226,7 +235,6 @@ object LiquidGlassCatalog {
         HdBgOption(StrVault.m(358435300, byteArrayOf(35,-11,-37,65,24,-64)), StrVault.d(3770, byteArrayOf(32,-121,-97,127,112,-98,-5,-26,-92,-22,62,80)), StrVault.d(41215, byteArrayOf(-13,-26,-30,16,22,-8,126,-55,-33,-93,124,119,-52,-98,-2,41,-126,-125,-20)))
     )
 
-    fun activeBgOptions(winterOn: Boolean): List<HdBgOption> = if (winterOn) HD_BGS else DEFAULT_BGS
 
     val SHADERS = listOf(
         ShaderOption(StrVault.k(29627135, 2130462994, byteArrayOf(65,50,60,-38,34,14,51,49,102,102,-41,51,-109)), StrVault.x(42135, byteArrayOf(20,42,-99,-4), byteArrayOf(-21,102,-64,102))),
@@ -655,80 +663,14 @@ object NewYearSpriteAtlas {
 // FAST SHARED FROSTED BLUR ENGINE (Blurs All Translucent Glass With Zero Lag!)
 // =========================================================================
 object FrostedGlassBlurEngine {
-    @Volatile private var blurredBg: Bitmap? = null
-    @Volatile private var screenW: Int = 0
-    @Volatile private var screenH: Int = 0
-    @Volatile private var cacheKey: String = ""
     @Volatile var isFastCapturePass: Boolean = false
 
     // Reusable zero-GC scratch arrays for one-time & API 26-30 software blur
     private var pixScratch = IntArray(0)
     private var tmpScratch = IntArray(0)
 
-    fun getBitmap(): Bitmap? {
-        val b = blurredBg
-        return if (b != null && !b.isRecycled) b else null
-    }
 
-    fun getScale(): Float {
-        val b = blurredBg ?: return 0.10f
-        if (screenW <= 0) return 0.10f
-        return b.width.toFloat() / screenW.toFloat()
-    }
 
-    /**
-     * Builds the softly blurred theme backdrop ONCE per theme/orientation change (<0.5ms).
-     * Never runs per-frame CPU blur during scrolling or snowfall -> keeps UI at silky 60-120 FPS!
-     */
-    fun ensureThemeBackdrop(theme: LiquidTheme, fullW: Int, fullH: Int, chromeOn: Boolean) {
-        if (fullW <= 0 || fullH <= 0) return
-        val key = (((theme.bgBase).toString()) + "_" + ((theme.accent).toString()) + "_" + ((theme.sec).toString()) + "_" + ((fullW).toString()) + "x" + ((fullH).toString()) + "_" + ((chromeOn).toString()))
-        if (key == cacheKey && blurredBg != null && !blurredBg!!.isRecycled) return
-        cacheKey = key
-        screenW = fullW
-        screenH = fullH
-
-        val bw = (fullW / 12).coerceIn(64, 112)
-        val bh = (fullH / 12).coerceIn(120, 224)
-        try {
-            val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-            val c = Canvas(bmp)
-            val base = Paint(Paint.ANTI_ALIAS_FLAG)
-            base.shader = LinearGradient(
-                0f, 0f, bw.toFloat(), bh.toFloat(),
-                intArrayOf(theme.bgBase, theme.bgDeep1, theme.bgDeep2),
-                floatArrayOf(0f, 0.5f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), base)
-
-            val orb = Paint(Paint.ANTI_ALIAS_FLAG)
-            val dim = maxOf(bw, bh).toFloat()
-            fun spot(cx: Float, cy: Float, r: Float, col: Int, a: Float) {
-                orb.shader = RadialGradient(
-                    cx, cy, r.coerceAtLeast(1f),
-                    intArrayOf(LiquidGlassCatalog.withAlpha(col, a), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.72f),
-                    Shader.TileMode.CLAMP
-                )
-                c.drawCircle(cx, cy, r, orb)
-            }
-            spot(bw * 0.22f, bh * 0.14f, dim * 0.58f, theme.accent, 0.50f)
-            spot(bw * 0.82f, bh * 0.52f, dim * 0.52f, theme.sec, 0.42f)
-            spot(bw * 0.35f, bh * 0.86f, dim * 0.50f, theme.accentBright, 0.30f)
-            if (chromeOn) {
-                spot(bw * 0.65f, bh * 0.26f, dim * 0.44f, 0xFFE2E8F0.toInt(), 0.28f)
-            }
-            fastBoxBlur(bmp, 3)
-            fastBoxBlur(bmp, 2)
-
-            val old = blurredBg
-            blurredBg = bmp
-            if (old != null && old !== bmp && !old.isRecycled) {
-                try { old.recycle() } catch (_: Throwable) {}
-            }
-        } catch (_: Throwable) {}
-    }
 
     /** Zero-allocation box blur reusing scratch IntArrays (safe on UI thread for tiny bitmaps). */
     fun fastBoxBlur(bmp: Bitmap, radius: Int) {
@@ -1141,12 +1083,6 @@ object LiveCardBackdropBlurEngine {
         swCanvas = null
     }
 
-    fun getBackgroundWindowLocation(outLoc: IntArray): Boolean {
-        val bgV = bgRef?.get() ?: return false
-        if (!bgV.isAttachedToWindow || bgV.width <= 0 || bgV.height <= 0) return false
-        bgV.getLocationInWindow(outLoc)
-        return true
-    }
 
     private fun drawRawBackgroundLayers(rc: Canvas) {
         val bgV = bgRef?.get() ?: return
@@ -1308,6 +1244,10 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
     private val clipPath = Path()
     private val boundsRect = RectF()
     private val dstRect = RectF()
+    // v373: кэш onDraw-шейдеров — раньше 2 LinearGradient создавались на КАЖДОМ
+    // кадре перерисовки nav bar (скролл/тик) — GC-churn на ECO-устройствах
+    private var topFadeShader: LinearGradient? = null
+    private var diagStreakShader: LinearGradient? = null
     private val navLoc = IntArray(2)
     private val srcLoc = IntArray(2)
     private var isCapturing = false
@@ -1439,6 +1379,17 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
             val ar = Color.red(theme.accent); val ag = Color.green(theme.accent); val ab = Color.blue(theme.accent)
             borderPaint.strokeWidth = (1.1f * density).coerceAtLeast(1.05f)
             frostTintPaint.color = Color.WHITE
+            // v373: строим onDraw-шейдеры один раз на размер, не на каждый кадр
+            topFadeShader = LinearGradient(
+                0f, 0f, 0f, (h * 0.46f).coerceAtLeast(12f),
+                intArrayOf(Color.argb(62, 255, 255, 255), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
+            )
+            diagStreakShader = LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(Color.TRANSPARENT, Color.argb(54, 255, 255, 255), Color.argb(16, 255, 255, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.32f, 0.50f, 1f), Shader.TileMode.CLAMP
+            )
             // iOS 26 floating glass capsule: smoke material with bright top refraction, never a dark slab.
             frostTintPaint.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
@@ -1462,45 +1413,6 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
             )
         }
         dirtyBlur = false
-    }
-
-    private fun refreshSoftwareBlurFallback(w: Int, h: Int) {
-        return
-        if (isCapturing || w <= 0 || h <= 0) return
-        val now = android.os.SystemClock.uptimeMillis()
-        if (!dirtyBlur && (now - lastCaptureMs) < 90L) return
-        dirtyBlur = false
-        lastCaptureMs = now
-
-        val scale = 10
-        val bw = (w / scale).coerceIn(28, 76)
-        val bh = (h / scale).coerceIn(6, 20)
-        var bmp = blurBmp
-        if (bmp == null || bmp.isRecycled || bmp.width != bw || bmp.height != bh) {
-            bmp?.let { if (!it.isRecycled) try { it.recycle() } catch (_: Throwable) {} }
-            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-            blurBmp = bmp
-            blurCanvas = Canvas(bmp)
-        }
-        val bc = blurCanvas ?: return
-
-        isCapturing = true
-        try {
-            getLocationInWindow(navLoc)
-            bc.save()
-            bc.drawColor(theme.bgDeep1)
-            drawLiveBackdropAligned(
-                bc,
-                navLoc[0].toFloat(), navLoc[1].toFloat(),
-                bw.toFloat() / w.toFloat(), bh.toFloat() / h.toFloat(),
-                fastMode = true
-            )
-            bc.restore()
-            FrostedGlassBlurEngine.fastBoxBlur(bmp, 2)
-        } catch (_: Throwable) {
-        } finally {
-            isCapturing = false
-        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -1554,20 +1466,12 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
             canvas.drawRoundRect(boundsRect, r, r, frostTintPaint)
         }
         if (LiquidGlassCatalog.uiStyleMode != UiStyleMode.MATERIAL3) {
-            blurPaint.shader = LinearGradient(
-                0f, 0f, 0f, (h * 0.46f).coerceAtLeast(12f),
-                intArrayOf(Color.argb(62, 255, 255, 255), Color.TRANSPARENT),
-                null, Shader.TileMode.CLAMP
-            )
+            blurPaint.shader = topFadeShader
             canvas.save()
             canvas.clipPath(clipPath)
             canvas.drawRect(0f, 0f, w.toFloat(), h * 0.46f, blurPaint)
             // Diagonal liquid-glass reflection streak.
-            blurPaint.shader = LinearGradient(
-                0f, 0f, w.toFloat(), h.toFloat(),
-                intArrayOf(Color.TRANSPARENT, Color.argb(54, 255, 255, 255), Color.argb(16, 255, 255, 255), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.32f, 0.50f, 1f), Shader.TileMode.CLAMP
-            )
+            blurPaint.shader = diagStreakShader
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), blurPaint)
             canvas.restore()
             blurPaint.shader = null
@@ -1625,7 +1529,6 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
     }
     private val dropPath = Path()
     private val boundsRect = RectF()
-    private val magSrcRect = Rect()
     private val dstRect = RectF()
     private val barLoc = IntArray(2)
 
@@ -1721,47 +1624,6 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
         blurBmp = null
         blurCanvas = null
         super.onDetachedFromWindow()
-    }
-
-    private fun refreshLightSoftwareFallback(w: Int, h: Int) {
-        return
-        if (isCapturing || w <= 0 || h <= 0) return
-        val now = android.os.SystemClock.uptimeMillis()
-        val throttle = if (isHeld) 33L else 100L
-        if (blurBmp != null && (now - lastCaptureMs) < throttle) return
-        val bar = parentBarRef?.get() ?: return
-        lastCaptureMs = now
-
-        val scale = 8
-        val bw = (w / scale).coerceIn(14, 38)
-        val bh = (h / scale).coerceIn(10, 26)
-        var bmp = blurBmp
-        if (bmp == null || bmp.isRecycled || bmp.width != bw || bmp.height != bh) {
-            bmp?.let { if (!it.isRecycled) try { it.recycle() } catch (_: Throwable) {} }
-            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-            blurBmp = bmp
-            blurCanvas = Canvas(bmp)
-        }
-        val bc = blurCanvas ?: return
-
-        isCapturing = true
-        try {
-            bar?.getLocationInWindow(barLoc)
-            val winX = barLoc[0].toFloat() + left.toFloat() + translationX
-            val winY = barLoc[1].toFloat() + top.toFloat() + translationY
-            bc.save()
-            bc.drawColor(theme.bgDeep1)
-            bar?.drawLiveBackdropAligned(
-                bc, winX, winY,
-                bw.toFloat() / w.toFloat(), bh.toFloat() / h.toFloat(),
-                fastMode = true
-            )
-            bc.restore()
-            FrostedGlassBlurEngine.fastBoxBlur(bmp, 1)
-        } catch (_: Throwable) {
-        } finally {
-            isCapturing = false
-        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -3424,19 +3286,6 @@ class HdBgView(context: Context, private var theme: LiquidTheme) : View(context)
  * Exact #shaderFxLayer GPU Shaders: aurora (18s conic spin), scanline (4dp lines), prism (8s drift)
  */
 @TargetApi(Build.VERSION_CODES.TIRAMISU)
-private object AgslShaderBridge {
-    fun create(src: String): Shader? = try { RuntimeShader(src) } catch (_: Throwable) { null }
-
-    fun updateUniforms(shader: Shader, w: Float, h: Float, phase: Float, accent: Int, sec: Int) {
-        val rs = shader as? RuntimeShader ?: return
-        try {
-        rs.setFloatUniform(StrVault.k(877074876, 1366272347, byteArrayOf(85,17,7,-100)), w, h)
-        rs.setFloatUniform(StrVault.x(24827, byteArrayOf(-71,-119), byteArrayOf(116,81,-80)), phase)
-        rs.setFloatUniform(StrVault.m(1508713264, byteArrayOf(72,-31,-62,72,31)), Color.red(accent) / 255f, Color.green(accent) / 255f, Color.blue(accent) / 255f)
-        rs.setFloatUniform(StrVault.k(1485493925, 1688932277, byteArrayOf(10,68,-20,19,93)), Color.red(sec) / 255f, Color.green(sec) / 255f, Color.blue(sec) / 255f)
-        } catch (_: Throwable) {}
-    }
-}
 
 /**
  * Synchronized Global Light-Gleam & Background Animation Clock (v132):
@@ -3444,52 +3293,15 @@ private object AgslShaderBridge {
  * gliding simultaneously across all config cards at native 60/90/120/144Hz!
  */
 object GleamSyncEngine {
-    @Volatile var shaderId: String = StrVault.x(51407, byteArrayOf(-70,77,-57,12,-71,-95), byteArrayOf(-104,44,-111,-93,12,118,-52))
-    @Volatile var bgPhase: Float = 0f
-    @Volatile var gleamPhase: Float = 0f
-    @Volatile var accentColor: Int = Color.parseColor(StrVault.m(1314311899, byteArrayOf(102,90,88,16,-48,-61,122)))
-    @Volatile var secColor: Int = Color.parseColor(StrVault.k(1913601973, 1499131095, byteArrayOf(117,-88,-96,-78,-18,-103,-43)))
     @Volatile var brightColor: Int = Color.parseColor(StrVault.x(48181, byteArrayOf(-50,-122,-127), byteArrayOf(-54,-49,61,-83)))
 
-    private val listeners = java.util.concurrent.CopyOnWriteArrayList<View>()
-
-    fun registerCard(v: View) {
-        if (!listeners.contains(v)) listeners.add(v)
-    }
-
-    fun unregisterCard(v: View) {
-        listeners.remove(v)
-    }
-
-    fun clearCards() {
-        listeners.clear()
-    }
-
-    private var lastNotifyNs: Long = 0L
     @Volatile private var scrollHoldUntilNs: Long = 0L
-    private val locTmp = IntArray(2)
 
     fun notifyUserScrolling() {
         scrollHoldUntilNs = System.nanoTime() + 220_000_000L
     }
 
     fun isScrollingNow(): Boolean = System.nanoTime() < scrollHoldUntilNs
-
-    fun notifyFrame() {
-        if (shaderId == StrVault.m(979229380, byteArrayOf(75,-74,-28)) || gleamPhase > 0.78f || isScrollingNow()) return
-        val nowNs = System.nanoTime()
-        if (nowNs - lastNotifyNs < 50_000_000L) return
-        lastNotifyNs = nowNs
-        val screenH = listeners.firstOrNull()?.resources?.displayMetrics?.heightPixels ?: 2400
-        for (v in listeners) {
-            if (v.isAttachedToWindow && v.visibility == View.VISIBLE && v.width > 0 && v.height > 0) {
-                v.getLocationInWindow(locTmp)
-                if (locTmp[1] + v.height >= -120 && locTmp[1] <= screenH + 120) {
-                    v.postInvalidateOnAnimation()
-                }
-            }
-        }
-    }
 }
 
 /**
@@ -3569,36 +3381,14 @@ class GleamConfigCardLayout(context: Context) : android.widget.LinearLayout(cont
  */
 class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(context) {
     private var shaderId: String = StrVault.k(458410206, 1175821701, byteArrayOf(-17,-112,-110,-33,107,-43,70,-60,90,43,-84,14,-61))
+    // v373: удалена вся мёртвая анимационная подсистема chrome-tick —
+    // scheduleChromeTick() был пустым (loop никогда не стартовал), а
+    // bgAnimator/gleamAnimator никогда не создавались (всегда null).
+    // Фон ShaderFxView статичен (bgPhase=0) — сознательное решение v372
+    // (zero-GC + батарея). GleamSyncEngine (живой) не тронут.
     private var bgPhase: Float = 0f
-    private var gleamPhase: Float = 0f
-    private var bgAnimator: ValueAnimator? = null
-    private var gleamAnimator: ValueAnimator? = null
-    private var chromeLoopScheduled = false
     private var chromePaused = false
     private var chromeReleased = false
-    private var chromeLastNs = 0L
-
-    private val chromeTickRunnable = object : Runnable {
-        override fun run() {
-            chromeLoopScheduled = false
-            if (chromeReleased || chromePaused || shaderId != StrVault.x(45478, byteArrayOf(-122,91,-60,89,0,89), byteArrayOf(96,72,-77,-112,-124,-78,-62)) || !isAttachedToWindow) return
-            val now = System.nanoTime()
-            if (chromeLastNs == 0L) chromeLastNs = now
-            val dt = ((now - chromeLastNs) / 1_000_000_000f).coerceIn(0.01f, 0.08f)
-            chromeLastNs = now
-            bgPhase = (bgPhase + dt * 0.055f) % 1f
-            invalidate()
-            LiveCardBackdropBlurEngine.markBackdropDirty(forceImmediate = false)
-            scheduleChromeTick()
-        }
-    }
-
-    private fun scheduleChromeTick() { chromeLoopScheduled = false }
-
-    private fun stopChromeTick() {
-        removeCallbacks(chromeTickRunnable)
-        chromeLoopScheduled = false
-    }
 
     private val orbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -3626,8 +3416,6 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
     }
 
     private fun syncThemeToGleam() {
-        GleamSyncEngine.accentColor = theme.accent
-        GleamSyncEngine.secColor = theme.sec
         GleamSyncEngine.brightColor = theme.accentBright
     }
 
@@ -3635,66 +3423,39 @@ class ShaderFxView(context: Context, private var theme: LiquidTheme) : View(cont
         theme = newTheme
         syncThemeToGleam()
         invalidate()
-        GleamSyncEngine.notifyFrame()
     }
 
     fun setShaderMode(id: String) {
         shaderId = if (id == StrVault.k(284377427, 1114446329, byteArrayOf(27,-127,-82))) StrVault.m(1514285941, byteArrayOf(-62,102,114)) else StrVault.m(2144823640, byteArrayOf(38,107,-23,-2,39,-57,-52,34,-11,-106,51,77,99))
-        GleamSyncEngine.shaderId = shaderId
-        stopChromeTick()
-        bgAnimator?.cancel()
-        gleamAnimator?.cancel()
-        bgAnimator = null
-        gleamAnimator = null
 
         if (shaderId == StrVault.k(1908073706, 989802814, byteArrayOf(127,-10,89))) {
             visibility = GONE
-            GleamSyncEngine.notifyFrame()
             return
         }
         visibility = VISIBLE
         syncThemeToGleam()
-        chromeLastNs = System.nanoTime()
         invalidate()
-        scheduleChromeTick()
     }
 
     fun pause() {
         chromePaused = true
-        stopChromeTick()
-        bgAnimator?.pause()
-        gleamAnimator?.pause()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!chromePaused && !chromeReleased && shaderId == StrVault.x(1125, byteArrayOf(-119,-90,-115,-3,110,0), byteArrayOf(-55,-24,-9,-78,-23,20,17))) {
-            chromeLastNs = System.nanoTime()
-            scheduleChromeTick()
-        }
     }
 
     override fun onDetachedFromWindow() {
-        stopChromeTick()
         super.onDetachedFromWindow()
     }
 
     fun resume() {
         if (chromeReleased) return
         chromePaused = false
-        if (shaderId == StrVault.m(1969144375, byteArrayOf(16,22,-7,-39,109,-7,6,60,67,-79,29,-12,-127))) {
-            chromeLastNs = System.nanoTime()
-            scheduleChromeTick()
-        }
     }
 
     fun release() {
         chromeReleased = true
-        stopChromeTick()
-        bgAnimator?.cancel()
-        gleamAnimator?.cancel()
-        bgAnimator = null
-        gleamAnimator = null
     }
 
     private fun drawGlowingOrb(canvas: Canvas, cx: Float, cy: Float, radius: Float, color: Int, alpha: Float) {

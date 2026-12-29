@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """
 SO2Teleport Chat Server Module (Python 3 + aiohttp + sqlite3)
-- Drop-in module for existing bot.py on port 9999 (VPS 45.10.165.75)
-- Shares /root/so2_teleport.db (keys, users, player_profiles, friendships)
+- Drop-in module for existing bot.py on port 9999 (VPS address is configured via env)
+- Shares the bot keys DB (keys, users, player_profiles, friendships) via SO2_DB_PATH
 - WebSocket:  GET /ws/chat
 - Avatars:    POST /chat/avatar   &   GET /avatars/{filename}
 - Rooms API:  GET /chat/rooms
-- Auth:       Active key + HWID verified via /api/verify + keys table
-- Admin:      HWID matched against keys where activated_by_tg = 5139758935
-- Anti-spam:  1 msg / 3s, max 500 chars, HWID ban, 500 msg room cap, 7-day auto-cleanup
+- Auth:       Active key + HWID verified via /api/verify + keys table.
+              Fallback SQLite check requires status=active AND a non-empty
+              HWID binding that matches the presented device.
+- Admin:      Admin is the presenter of a key that is itself bound to the
+              presented HWID and was activated by the admin Telegram account.
+- Anti-spam:  1 msg / 3s, max 500 chars, HWID ban, 500 msg room cap, 7-day auto-cleanup,
+              per-IP connection/auth/avatar limits, auth deadline on WS
 
 Integration in bot.py (2 lines):
     from chat_server import register_chat_routes
@@ -40,6 +44,10 @@ logger = logging.getLogger("so2_chat")
 DB_PATH = os.environ.get("SO2_DB_PATH", "/root/so2_teleport.db")
 _KEY_TRANSLIT = str.maketrans("АВЕЁІЇКМНОРСТУХ", "ABEEIIKMHOPCTYX")
 
+# Секрет внутреннего API (bot.py). Если задан, self-call к /api/verify уходит с заголовком
+# X-API-Secret, чтобы внутренний endpoint не отвечал 403 и чат не падал в ослабленный fallback.
+API_SECRET = os.environ.get("SO2_API_SECRET", os.environ.get("API_SECRET", ""))
+
 
 def _canon_key_full(k: str) -> str:
     """Canonical key form: Cyrillic homoglyphs, 0/O, 1/I/L and all separators removed."""
@@ -57,6 +65,15 @@ RETENTION_DAYS = 7
 MAX_AVATAR_BYTES = 2 * 1024 * 1024  # 2 MB
 SAFE_AVATAR_RE = re.compile(r"^[a-zA-Z0-9_.-]{4,80}$")
 
+# --- Anti-abuse limits ---
+AUTH_DEADLINE_SEC = 15.0          # WS закрывается, если auth не пришёл за это время
+MAX_WS_PER_IP = 5                 # параллельных WS-соединений с одного IP
+AUTH_FAIL_LIMIT = 10              # неудачных попыток auth ...
+AUTH_FAIL_WINDOW = 60.0           # ... за окно секунд (на IP)
+AVATAR_RATE_LIMIT = 10            # загрузок аватара ...
+AVATAR_RATE_WINDOW = 300.0        # ... за окно секунд (на IP)
+MAX_FUZZY_SCAN_ROWS = 50000       # защита от распухшего full-scan при fuzzy-поиске ключа
+
 DEFAULT_ROOMS = (
     ("global", "Общий чат"),
     ("team", "Поиск тимы"),
@@ -69,6 +86,51 @@ def _db_connect() -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA busy_timeout=10000;")
     return conn
+
+
+# --- Простые in-memory rate limiter'ы (per-IP) ---
+_AUTH_FAILS: Dict[str, List[float]] = {}
+_AVATAR_ATTEMPTS: Dict[str, List[float]] = {}
+
+
+def _rate_exceeded(store: Dict[str, List[float]], ident: str, limit: int, window: float) -> bool:
+    """Только проверка (без записи): True, если лимит уже исчерпан."""
+    now = time.monotonic()
+    tries = [t for t in store.get(ident, []) if now - t < window]
+    store[ident] = tries
+    return len(tries) >= limit
+
+
+def _record_fail(store: Dict[str, List[float]], ident: str, window: float) -> None:
+    """Записать неудачную попытку в окно."""
+    now = time.monotonic()
+    tries = [t for t in store.get(ident, []) if now - t < window]
+    tries.append(now)
+    store[ident] = tries
+
+
+def _rate_hit(store: Dict[str, List[float]], ident: str, limit: int, window: float) -> bool:
+    """Счётчик потребления (для загрузок): True, если обращение разрешено."""
+    now = time.monotonic()
+    tries = [t for t in store.get(ident, []) if now - t < window]
+    if len(tries) >= limit:
+        store[ident] = tries
+        return False
+    tries.append(now)
+    store[ident] = tries
+    return True
+
+
+def _prune_rate_stores() -> None:
+    """Периодическая чистка мёртвых окон, чтобы словари не росли вечно."""
+    for store, window in ((_AUTH_FAILS, AUTH_FAIL_WINDOW), (_AVATAR_ATTEMPTS, AVATAR_RATE_WINDOW)):
+        now = time.monotonic()
+        for ident in list(store.keys()):
+            fresh = [t for t in store[ident] if now - t < window]
+            if not fresh:
+                del store[ident]
+            else:
+                store[ident] = fresh
 
 
 def init_chat_db() -> None:
@@ -163,23 +225,59 @@ def _is_hwid_banned_in_db(hwid: str) -> Tuple[bool, str]:
     return False, ""
 
 
-def _is_admin_hwid(hwid: str) -> bool:
-    clean = hwid.strip().lower()
-    if not clean:
+def _is_admin_session(key: str, hwid: str) -> bool:
+    """Админ = предъявитель ключа, который сам привязан к этому HWID
+    и был активирован админским Telegram-аккаунтом.
+
+    Раньше проверялся только HWID: с любым НЕиспользованным ключом можно было
+    представиться HWID'ом админа и получить админ-права (HWID админа виден
+    в broadcast всем участникам). Теперь ключ обязан быть админским.
+    """
+    clean_key = (key or "").strip()
+    clean_hwid = (hwid or "").strip().lower()
+    if not clean_key or not clean_hwid:
         return False
     with _db_connect() as conn:
         cols = _get_table_columns(conn, "keys")
         if not cols:
             return False
+        key_col = _pick_col(cols, ("key", "license_key", "key_value", "code"))
         hwid_col = _pick_col(cols, ("hwid", "device_id", "android_id"))
         tg_col = _pick_col(cols, ("activated_by_tg", "tg_id", "telegram_id", "user_tg_id", "owner_tg"))
-        if not hwid_col or not tg_col:
+        status_col = _pick_col(cols, ("status", "state"))
+        banned_col = _pick_col(cols, ("banned", "is_banned", "blocked", "is_blocked"))
+        if not key_col or not hwid_col or not tg_col:
             return False
+        sel = [key_col, hwid_col, tg_col]
+        if status_col:
+            sel.append(status_col)
+        if banned_col:
+            sel.append(banned_col)
+        sel_sql = ", ".join(sel)
         row = conn.execute(
-            f"SELECT 1 FROM keys WHERE lower({hwid_col}) = ? AND CAST({tg_col} AS INTEGER) = ? LIMIT 1",
-            (clean, ADMIN_TG_ID),
+            f"SELECT {sel_sql} FROM keys WHERE upper({key_col}) = upper(?) "
+            f"AND lower({hwid_col}) = ? AND CAST({tg_col} AS INTEGER) = ? LIMIT 1",
+            (clean_key, clean_hwid, ADMIN_TG_ID),
         ).fetchone()
-        return row is not None
+        if row is None and "_" not in clean_key:
+            # legacy-форма <key>_<hwid8>: точного совпадения может не быть
+            row = conn.execute(
+                f"SELECT {sel_sql} FROM keys "
+                f"WHERE upper({key_col}) LIKE ? ESCAPE '\\' AND lower({hwid_col}) = ? "
+                f"AND CAST({tg_col} AS INTEGER) = ? LIMIT 1",
+                (
+                    clean_key.upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "\\_%",
+                    clean_hwid,
+                    ADMIN_TG_ID,
+                ),
+            ).fetchone()
+        if row is None:
+            return False
+        if banned_col and row[banned_col]:
+            return False
+        if status_col and str(row[status_col] or "").strip().lower() != "active":
+            return False
+        return True
 
 
 def _verify_key_in_sqlite(key: str, hwid: str) -> Tuple[bool, str, str]:
@@ -212,14 +310,21 @@ def _verify_key_in_sqlite(key: str, hwid: str) -> Tuple[bool, str, str]:
         ).fetchone()
         if not row and "_" not in clean_key:
             # legacy code duplicated keys as <key>_<hwid8>
+            order_sql = (
+                f"ORDER BY COALESCE({exp_col}, 0) DESC" if exp_col else "ORDER BY rowid DESC"
+            )
             row = conn.execute(
                 f"SELECT * FROM keys WHERE upper({key_col}) LIKE ? ESCAPE '\\' "
-                f"ORDER BY rowid DESC LIMIT 1",
+                f"{order_sql} LIMIT 1",
                 (clean_key.upper().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "\\_%",),
             ).fetchone()
         if not row:
             target = _canon_key_full(clean_key)
-            for cand in conn.execute(f"SELECT * FROM keys WHERE {key_col} IS NOT NULL"):
+            # Full-scan с жёстким лимитом строк: защита от распухших таблиц/DoS
+            for cand in conn.execute(
+                f"SELECT * FROM keys WHERE {key_col} IS NOT NULL LIMIT ?",
+                (MAX_FUZZY_SCAN_ROWS,),
+            ):
                 if _canon_key_full(cand[key_col]) == target:
                     row = cand
                     break
@@ -229,16 +334,25 @@ def _verify_key_in_sqlite(key: str, hwid: str) -> Tuple[bool, str, str]:
         if banned_col and row[banned_col]:
             return False, "banned", "Ключ заблокирован"
         if status_col:
-            st = str(row[status_col] or "").lower()
+            st = str(row[status_col] or "").strip().lower()
             if st in ("banned", "blocked", "revoked"):
                 return False, "banned", "Ключ заблокирован"
             if st in ("expired",):
                 return False, "expired", "Срок действия ключа истёк"
+            if st not in ("active",):
+                # unused / inactive / not_activated / пустой статус — доступ не даём:
+                # неактивированный ключ не должен открывать чат (см. AUDIT_REPORT п.3)
+                return False, "auth_failed", "Ключ не активирован"
 
-        if hwid_col:
-            bound = str(row[hwid_col] or "").strip().lower()
-            if bound and bound != clean_hwid:
-                return False, "auth_failed", "Ключ привязан к другому устройству"
+        # Привязка устройства обязательна: без активации ключ бесполезен,
+        # а пустая привязка означала бы "любой HWID подходит" — это дыра.
+        if not hwid_col:
+            return False, "auth_failed", "Схема keys без привязки HWID не поддерживается"
+        bound = str(row[hwid_col] or "").strip().lower()
+        if not bound:
+            return False, "auth_failed", "Ключ не активирован (нет привязки устройства)"
+        if bound != clean_hwid:
+            return False, "auth_failed", "Ключ привязан к другому устройству"
 
         if exp_col and row[exp_col] is not None:
             raw_exp = row[exp_col]
@@ -262,7 +376,7 @@ async def verify_key_and_hwid(key: str, hwid: str) -> Tuple[bool, str, str]:
     if not clean_key or not clean_hwid:
         return False, "auth_failed", "Отсутствует ключ или HWID"
 
-    banned, ban_reason = _is_hwid_banned_in_db(clean_hwid)
+    banned, ban_reason = await asyncio.to_thread(_is_hwid_banned_in_db, clean_hwid)
     if banned:
         return False, "banned", ban_reason
 
@@ -277,8 +391,11 @@ async def verify_key_and_hwid(key: str, hwid: str) -> Tuple[bool, str, str]:
             "android_id": clean_hwid,
             "device_id": clean_hwid,
         }
+        headers = {}
+        if API_SECRET:
+            headers["X-API-Secret"] = API_SECRET
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(VERIFY_LOCAL_URL, json=payload) as resp:
+            async with session.post(VERIFY_LOCAL_URL, json=payload, headers=headers) as resp:
                 if resp.status == 200:
                     data = await resp.json(content_type=None)
                     st = str(data.get("status", "")).lower()
@@ -294,15 +411,21 @@ async def verify_key_and_hwid(key: str, hwid: str) -> Tuple[bool, str, str]:
     except Exception as exc:
         logger.debug("Local /api/verify fallback to SQLite: %s", exc)
 
-    # 2. Fallback / direct SQLite verification against /root/so2_teleport.db
-    return _verify_key_in_sqlite(clean_key, clean_hwid)
+    # 2. Fallback / direct SQLite verification against the bot DB.
+    #    Строгая проверка: статус active + непустая привязка HWID (см. _verify_key_in_sqlite).
+    return await asyncio.to_thread(_verify_key_in_sqlite, clean_key, clean_hwid)
 
 
 def _extract_client_ip(request: web.Request) -> str:
     if os.environ.get("TRUST_PROXY", "0").strip().lower() in ("1", "true", "yes", "on"):
-        xff = request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For")
+        # Важно: элемент XFF, добавленный нашим прокси, стоит ПОСЛЕДНИМ.
+        # Первый элемент контролирует клиент и не может служить идентификатором.
+        cf = request.headers.get("CF-Connecting-IP")
+        if cf:
+            return cf.strip()[:64]
+        xff = request.headers.get("X-Forwarded-For")
         if xff:
-            return xff.split(",")[0].strip()[:64]
+            return xff.split(",")[-1].strip()[:64]
     return (request.remote or "0.0.0.0")[:64]
 
 
@@ -461,6 +584,7 @@ class ChatHub:
     def __init__(self) -> None:
         self.clients: Set[ChatClientSession] = set()
         self.last_msg_ts: Dict[str, float] = {}
+        self.key_sessions: Dict[str, ChatClientSession] = {}  # один живой WS на ключ
 
     def online_count(self) -> int:
         hwids = {c.hwid for c in self.clients if c.authenticated and c.hwid}
@@ -519,7 +643,21 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
     await ws.prepare(request)
 
     session = ChatClientSession(ws, _extract_client_ip(request))
+
+    # Лимит параллельных WS-соединений с одного IP
+    same_ip = sum(1 for c in HUB.clients if c.ip == session.ip)
+    if same_ip >= MAX_WS_PER_IP:
+        await ws.close(code=4006, message=b"too_many_connections")
+        return ws
+
     HUB.clients.add(session)
+
+    # Deadline на pre-auth: неаутентифицированные соединения не должны висеть вечно
+    def _enforce_auth_deadline() -> None:
+        if not session.authenticated and not ws.closed:
+            asyncio.ensure_future(ws.close(code=4004, message=b"auth_timeout"))
+
+    deadline_handle = asyncio.get_event_loop().call_later(AUTH_DEADLINE_SEC, _enforce_auth_deadline)
 
     try:
         async for msg in ws:
@@ -540,19 +678,45 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
                 if room not in ("global", "team"):
                     room = "global"
 
+                if not session.authenticated and _rate_exceeded(_AUTH_FAILS, session.ip, AUTH_FAIL_LIMIT, AUTH_FAIL_WINDOW):
+                    await ws.send_str(json.dumps(
+                        {"type": "error", "code": "too_many_attempts",
+                         "message": "Слишком много попыток входа. Подождите минуту."},
+                        ensure_ascii=False))
+                    await ws.close(code=4007, message=b"too_many_attempts")
+                    break
+
                 ok, code, err_msg = await verify_key_and_hwid(key, hwid)
                 if not ok:
+                    _record_fail(_AUTH_FAILS, session.ip, AUTH_FAIL_WINDOW)
                     await ws.send_str(json.dumps({"type": "error", "code": code, "message": err_msg}, ensure_ascii=False))
                     await ws.close(code=4001, message=code.encode("utf-8"))
                     break
+
+                # Одна активная WS-сессия на ключ: старую вытесняем
+                prev = HUB.key_sessions.get(key)
+                if prev is not None and prev is not session and not prev.ws.closed:
+                    try:
+                        await prev.ws.send_str(json.dumps(
+                            {"type": "notice",
+                             "message": "Сессия открыта на другом устройстве с этим ключом"},
+                            ensure_ascii=False))
+                    except Exception:
+                        pass
+                    try:
+                        await prev.ws.close(code=4005, message=b"session_replaced")
+                    except Exception:
+                        pass
+                    HUB.clients.discard(prev)
+                HUB.key_sessions[key] = session
 
                 session.authenticated = True
                 session.key = key
                 session.hwid = hwid
                 session.nickname = nick
                 session.room = room
-                session.is_admin = _is_admin_hwid(hwid)
-                av_path = _upsert_profile(hwid, nick)
+                session.is_admin = await asyncio.to_thread(_is_admin_session, key, hwid)
+                av_path = await asyncio.to_thread(_upsert_profile, hwid, nick)
 
                 await ws.send_str(
                     json.dumps(
@@ -566,7 +730,7 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
                         ensure_ascii=False,
                     )
                 )
-                history = _get_room_history(room, include_ip=session.is_admin)
+                history = await asyncio.to_thread(_get_room_history, room, session.is_admin)
                 await ws.send_str(
                     json.dumps({"type": "history", "room": room, "messages": history}, ensure_ascii=False)
                 )
@@ -582,7 +746,7 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
                 if new_room not in ("global", "team"):
                     new_room = "global"
                 session.room = new_room
-                history = _get_room_history(new_room, include_ip=session.is_admin)
+                history = await asyncio.to_thread(_get_room_history, new_room, session.is_admin)
                 await ws.send_str(
                     json.dumps({"type": "history", "room": new_room, "messages": history}, ensure_ascii=False)
                 )
@@ -613,7 +777,7 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
                     )
 
             elif action == "send":
-                banned, ban_reason = _is_hwid_banned_in_db(session.hwid)
+                banned, ban_reason = await asyncio.to_thread(_is_hwid_banned_in_db, session.hwid)
                 if banned:
                     await ws.send_str(json.dumps({"type": "error", "code": "banned", "message": ban_reason}, ensure_ascii=False))
                     await ws.close(code=4003, message=b"banned")
@@ -653,7 +817,9 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
                 if room_id not in ("global", "team"):
                     room_id = session.room
 
-                saved = _insert_message(room_id, session.hwid, session.nickname, text, session.ip, session.is_admin)
+                saved = await asyncio.to_thread(
+                    _insert_message, room_id, session.hwid, session.nickname, text, session.ip, session.is_admin
+                )
                 await HUB.broadcast_message(room_id, saved)
 
             elif action == "delete_msg":
@@ -665,7 +831,7 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
                 except (TypeError, ValueError):
                     msg_id = 0
                 if msg_id > 0:
-                    room_id = _delete_message_db(msg_id)
+                    room_id = await asyncio.to_thread(_delete_message_db, msg_id)
                     if room_id:
                         await HUB.broadcast_all({"type": "msg_deleted", "id": msg_id}, room_only=room_id)
                         await ws.send_str(json.dumps({"type": "admin_ok", "message": "Сообщение удалено"}, ensure_ascii=False))
@@ -677,7 +843,7 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
                 target = str(data.get("target_hwid", "")).strip().lower()
                 reason = str(data.get("reason", "Бан администратором")).strip()[:120]
                 if target and target != session.hwid:
-                    _ban_hwid_db(target, reason, session.hwid)
+                    await asyncio.to_thread(_ban_hwid_db, target, reason, session.hwid)
                     await HUB.broadcast_all({"type": "user_banned", "hwid": target, "reason": reason})
                     await HUB.kick_hwid(target, reason)
                     await ws.send_str(json.dumps({"type": "admin_ok", "message": f"HWID {target} забанен"}, ensure_ascii=False))
@@ -685,9 +851,17 @@ async def ws_chat_handler(request: web.Request) -> web.WebSocketResponse:
             elif action == "ping":
                 await ws.send_str(json.dumps({"type": "pong", "ts": int(time.time())}))
     finally:
+        deadline_handle.cancel()
         HUB.clients.discard(session)
+        if session.key and HUB.key_sessions.get(session.key) is session:
+            del HUB.key_sessions[session.key]
         if session.authenticated:
             await HUB.broadcast_online()
+            # Чистим антиспам-таймстампы для ушедших HWID, чтобы словарь не рос
+            live_hwids = {c.hwid for c in HUB.clients if c.authenticated}
+            for h in list(HUB.last_msg_ts.keys()):
+                if h not in live_hwids:
+                    HUB.last_msg_ts.pop(h, None)
 
     return ws
 
@@ -706,6 +880,10 @@ def _is_valid_image_bytes(raw: bytes) -> bool:
 
 
 async def upload_avatar_handler(request: web.Request) -> web.Response:
+    ip = _extract_client_ip(request)
+    if not _rate_hit(_AVATAR_ATTEMPTS, ip, AVATAR_RATE_LIMIT, AVATAR_RATE_WINDOW):
+        return web.json_response({"ok": False, "message": "Слишком часто. Подождите немного."}, status=429)
+
     key = request.headers.get("X-Key", "").strip()
     hwid = request.headers.get("X-Hwid", "").strip().lower()
     nick = request.headers.get("X-Nickname", "Player").strip()[:24] or "Player"
@@ -761,7 +939,7 @@ async def upload_avatar_handler(request: web.Request) -> web.Response:
             f.write(raw)
 
     avatar_url = f"/avatars/{filename}"
-    _upsert_profile(hwid, nick, avatar_path=avatar_url)
+    await asyncio.to_thread(_upsert_profile, hwid, nick, avatar_path=avatar_url)
     await HUB.broadcast_all(
         {"type": "profile_updated", "hwid": hwid, "nickname": nick, "avatar_url": avatar_url}
     )
@@ -780,8 +958,11 @@ async def get_avatar_handler(request: web.Request) -> web.StreamResponse:
 
 
 async def get_rooms_handler(request: web.Request) -> web.Response:
-    with _db_connect() as conn:
-        rows = conn.execute("SELECT room_id, title FROM chat_rooms ORDER BY created_at ASC").fetchall()
+    def _q() -> List[sqlite3.Row]:
+        with _db_connect() as conn:
+            return conn.execute("SELECT room_id, title FROM chat_rooms ORDER BY created_at ASC").fetchall()
+
+    rows = await asyncio.to_thread(_q)
     return web.json_response(
         {"ok": True, "online": HUB.online_count(), "rooms": [{"id": r["room_id"], "title": r["title"]} for r in rows]}
     )
@@ -790,11 +971,15 @@ async def get_rooms_handler(request: web.Request) -> web.Response:
 async def _daily_cleanup_loop() -> None:
     while True:
         try:
-            removed = _cleanup_old_messages()
+            removed = await asyncio.to_thread(_cleanup_old_messages)
             if removed:
                 logger.info("Chat cleanup removed %d messages older than %d days", removed, RETENTION_DAYS)
         except Exception as exc:
             logger.warning("Chat cleanup error: %s", exc)
+        try:
+            await asyncio.to_thread(_prune_rate_stores)
+        except Exception:
+            pass
         await asyncio.sleep(86400)
 
 

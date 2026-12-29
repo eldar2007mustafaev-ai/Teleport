@@ -44,9 +44,6 @@ public final class TouchRelayController {
 
     private TouchRelayController() {}
 
-    static boolean isRelayEnabled() {
-        return TOUCH_RELAY_ENABLED;
-    }
 
     private static String shQuote(String s) {
         if (s == null) return StrVault.d(55706, new byte[]{-95,-76});

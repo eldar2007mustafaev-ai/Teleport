@@ -2,23 +2,14 @@
 use so2_evdev::{clamp_f, clamp_i, SlotState, TouchDevice};
 use so2_ipc_cfg::RelayTuningConfig;
 use so2_input_envelope::breathe_contact_aux;
-use so2_kalman_stab::drain_kalman_residual;
 
 #[derive(Copy, Clone, Default)]
 pub struct SnapDecision {
     pub should_emit: bool, pub step_x: i32, pub step_y: i32,
     pub fired_jerk: bool, pub blocked_spike: bool,
-    pub arm_hard_brake: bool, pub arm_rebound_clamp: bool, pub sub_chunks: u8,
 }
-
-#[inline]
-pub fn shape_axis_and_deadzone(
-    raw_dx: f32, raw_dy: f32, effective_dz: f32,
-    _cfg: &RelayTuningConfig, _cs: f32, _swapped: bool, _v_scale: f32,
-) -> (f32, f32) {
-    if effective_dz > 0.001 && raw_dx.hypot(raw_dy) < effective_dz { return (0.0, 0.0); }
-    (raw_dx, raw_dy)
-}
+// v373: удалены мёртвые поля hard-brake/sub_chunks (всегда false/1)
+// и невызываемая shape_axis_and_deadzone.
 
 #[inline]
 pub fn process_razor_delta(
@@ -39,11 +30,14 @@ pub fn process_razor_delta(
     if !sl.moved_once && from_d < (short_span * 0.005) {
         sl.last_hw_move_ms = now_ms;
         sl.last_hw_move_us = sample_us;
-        dec.should_emit = true; dec.step_x = raw_dx; dec.step_y = raw_dy; dec.sub_chunks = 1;
+        dec.should_emit = true;
+        dec.step_x = raw_dx;
+        dec.step_y = raw_dy;
         return dec;
     }
 
-    let raw_mag = ((raw_dx * raw_dx + raw_dy * raw_dy) as f32).sqrt();
+    // i64: защита от i32-переполнения на широкодиапазонных панелях (span > 46341)
+    let raw_mag = ((raw_dx as i64 * raw_dx as i64 + raw_dy as i64 * raw_dy as i64) as f32).sqrt();
     let default_dt = clamp_f(hw_interval_ms * 1e-3_f32, 0.002, 0.017);
     let dt_sec = if sl.last_hw_move_us > 0 && sample_us > sl.last_hw_move_us {
         let dus = sample_us - sl.last_hw_move_us;
@@ -102,12 +96,7 @@ pub fn process_razor_delta(
     let smooth_spd = sl.kalman_vx.hypot(sl.kalman_vy);
 
     sl.last_hw_move_ms = now_ms; sl.last_hw_move_us = sample_us;
-    sl.prev_speed = sl.last_speed; sl.last_speed = raw_mag; sl.last_spd_s = smooth_spd;
-    sl.last_dx = raw_dx as f32; sl.last_dy = raw_dy as f32;
-    sl.total_travel_px = (sl.total_travel_px + raw_mag).min(100_000.0);
-    // Zero synthetic lead, zero debt drag, zero Kalman drag -> exact 1:1 stock sens
-    sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0; sl.settle_until_ms = 0;
-    sl.ema_vx = 0.0; sl.ema_vy = 0.0; sl.kalman_res_x = 0.0; sl.kalman_res_y = 0.0;
+    sl.last_speed = raw_mag;
     breathe_contact_aux(sl, dev, now_ms);
 
     // 2. Strictly linear 1:1 base sensitivity
@@ -162,7 +151,6 @@ pub fn process_razor_delta(
             dec.should_emit = true;
             dec.step_x = sx;
             dec.step_y = sy;
-            dec.sub_chunks = 1;
         }
         return dec;
     }
@@ -195,7 +183,9 @@ pub fn process_razor_delta(
     if !pure_vert && !braking && batch_mag < target_chunk_px && sl.v_intent_accum < max_hold_ms {
         if rev_flush_x != 0 || rev_flush_y != 0 {
             sl.moved_once = true; sl.last_emit_ms = now_ms;
-            dec.should_emit = true; dec.step_x = rev_flush_x; dec.step_y = rev_flush_y; dec.sub_chunks = 1;
+            dec.should_emit = true;
+            dec.step_x = rev_flush_x;
+            dec.step_y = rev_flush_y;
         }
         return dec;
     }
@@ -221,9 +211,6 @@ pub fn process_razor_delta(
         dec.step_x = sx;
         dec.step_y = sy;
         dec.fired_jerk = true;
-        dec.arm_hard_brake = false;
-        dec.arm_rebound_clamp = false;
-        dec.sub_chunks = 1;
     }
     dec
 }
@@ -248,15 +235,12 @@ pub fn flush_end_of_flick(
 /// Flushes 100% exact remaining pixels on finger lift (zero loss, zero overshoot).
 #[inline]
 pub fn settle_exact_remainder(sl: &mut SlotState, dev: &TouchDevice, _strict_1x: bool, _now_ms: i64) -> Option<(i32, i32)> {
-    let _ = drain_kalman_residual(sl);
     let rx = sl.accum_x.round() as i32;
     let ry = sl.accum_y.round() as i32;
     sl.accum_x = 0.0; sl.accum_y = 0.0;
-    sl.lead_debt_x = 0.0; sl.lead_debt_y = 0.0;
-    sl.settle_until_ms = 0; sl.brake_until_ms = 0;
+    sl.brake_until_ms = 0;
     sl.med_x1 = 0.0; sl.anti_rail_streak = 0;
     sl.boost_ema = 0.0; sl.v_intent_accum = 0.0;
-    sl.ema_vx = 0.0; sl.ema_vy = 0.0;
     sl.kalman_vx = 0.0; sl.kalman_vy = 0.0;
     if rx == 0 && ry == 0 { return None; }
     let nx = clamp_i(sl.virt_x + rx, dev.min_x + 1, dev.max_x - 1);

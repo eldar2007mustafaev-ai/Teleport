@@ -38,55 +38,26 @@ def resolvedStorePass = { -> readKsMeta("keystore.pass", System.getenv("KEYSTORE
 def resolvedKeyAlias  = { -> readKsMeta("keystore.alias", System.getenv("KEY_ALIAS") ?: "androiddebugkey") }
 def resolvedKeyPass   = { -> readKsMeta("keystore.keypass", System.getenv("KEY_PASSWORD") ?: resolvedStorePass()) }
 
-def computeRawKeystoreFileSha256 = { File ksFile ->
-    if (ksFile == null || !ksFile.exists() || ksFile.length() <= 0) return ""
-    try {
-        MessageDigest md = MessageDigest.getInstance("SHA-256")
-        byte[] digest = md.digest(ksFile.bytes)
-        return digest.collect { String.format("%02x", it) }.join("")
-    } catch (Exception ignored) {
-        return ""
-    }
-}
-
 def resolveExpectedCertSha256 = {
     def releaseKsFile = file("keystore.jks")
     if (releaseKsFile.exists()) {
         String h = computeKeystoreCertSha256(releaseKsFile, resolvedStorePass(), resolvedKeyAlias())
         if (h) return h
         throw new GradleException("ShieldSeal: keystore.jks exists but cert SHA-256 could not be read! Check KEYSTORE_PASSWORD / KEY_ALIAS.")
-        // unreachable fallback removed
-        String rawH = computeRawKeystoreFileSha256(releaseKsFile)
-        if (rawH) {
-            try {
-                File fbKs = new File(temporaryDir, "shield_fallback.jks")
-                fbKs.parentFile.mkdirs()
-                java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("RSA")
-                kpg.initialize(2048)
-                def kp = kpg.generateKeyPair()
-                KeyStore ks = KeyStore.getInstance("PKCS12")
-                ks.load(null, null)
-                MessageDigest md = MessageDigest.getInstance("SHA-256")
-                byte[] d = md.digest(releaseKsFile.bytes)
-                return d.collect { String.format("%02x", it) }.join("")
-            } catch (Exception ignored) {
-                return rawH
-            }
-        }
     }
     if (resolvedDebugKeystore.exists()) {
+        // v373: пиннируем ТОЛЬКО хэш сертификата. Хэш файла keystore и хэш
+        // литеральной строки никогда не совпадут с сертификатом подписи APK —
+        // такая сборка «успешно» собиралась, но на устройстве NativeGuard
+        // видел cert mismatch (m0=4) и блокировал приложение.
         String h = computeKeystoreCertSha256(resolvedDebugKeystore, "android", "androiddebugkey")
         if (h) return h
-        String rawDbg = computeRawKeystoreFileSha256(resolvedDebugKeystore)
-        if (rawDbg) return rawDbg
+        throw new GradleException("ShieldSeal: debug keystore exists but is unreadable. Delete ~/.android/debug.keystore or fix its password.")
     }
-    try {
-        MessageDigest md = MessageDigest.getInstance("SHA-256")
-        byte[] d = md.digest("TeleportPRO-Fallback-ShieldSeal-v194".getBytes("UTF-8"))
-        return d.collect { String.format("%02x", it) }.join("")
-    } catch (Exception ignored) {
-        return "0" * 64
-    }
+    // Fail-fast вместо фейкового пина: на чистой машине AGP сгенерирует НОВЫЙ
+    // debug-keystore ПОСЛЕ preBuild, и APK, запинненный под фейковый хэш,
+    // блокировал бы сам себя на устройстве.
+    throw new GradleException("ShieldSeal: no usable signing keystore found! Put keystore.jks into app/ (with keystore.pass / keystore.alias / keystore.keypass files or KEYSTORE_PASSWORD/KEY_ALIAS env) or create ~/.android/debug.keystore first (e.g. run any debug build once, or: keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname 'CN=Android Debug,O=Android,C=US').")
 }
 
 tasks.register("generateShieldSealHeader") {
@@ -362,6 +333,38 @@ ${body}
     }
 }
 
+// v373: локальная сборка без cargo-собранных libso2_relay.so ранее тихо
+// выпускала APK без relay-демона (бустер просто не работал). Теперь сборка
+// падает с понятным объяснением. Обход для UI-only разработки: SO2_ALLOW_MISSING_RELAY=1
+tasks.register("verifyRelayBinaries") {
+    doLast {
+        if (System.getenv("SO2_ALLOW_MISSING_RELAY") == "1") {
+            println("RelaySeal: SO2_ALLOW_MISSING_RELAY=1 -> skipping relay .so validation")
+            return
+        }
+        def abis = ["arm64-v8a", "armeabi-v7a", "x86_64", "x86"]
+        def missing = []
+        abis.each { abi ->
+            File elf = file("src/main/jniLibs/${abi}/libso2_relay.so")
+            if (!elf.exists() || elf.length() <= 16384) {
+                missing << abi
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new GradleException(
+                "ShieldSeal: libso2_relay.so missing/incomplete for ABIs: ${missing.join(', ')}. " +
+                "Build it first (CI does this via cargo, see .github/workflows/build.yml): " +
+                "cd app/src/main/rust/so2_touch_relay && " +
+                "for TARGET in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android; do " +
+                "cargo build --release --target \$TARGET; done, " +
+                "then copy target/<t>/release/so2_touch_relay.so to app/src/main/jniLibs/<abi>/libso2_relay.so. " +
+                "For UI-only development set SO2_ALLOW_MISSING_RELAY=1."
+            )
+        }
+        println("RelaySeal: relay binaries present for all ${abis.size()} ABIs")
+    }
+}
+
 android {
     namespace 'com.teleport.so2'
     compileSdk 35
@@ -470,6 +473,7 @@ tasks.configureEach { task ->
     if (task.name.startsWith("configureCMake") || task.name.startsWith("buildCMake") || task.name == "preBuild") {
         task.dependsOn(tasks.named("generateShieldSealHeader"))
         task.dependsOn(tasks.named("generateRelaySealHeader"))
+        task.dependsOn(tasks.named("verifyRelayBinaries"))
     }
     if (task.name == "preBuild" || task.name.contains("Assets") || task.name.contains("Resources") || task.name.contains("Compile")) {
         task.dependsOn(tasks.named("generateDecoyArmor"))

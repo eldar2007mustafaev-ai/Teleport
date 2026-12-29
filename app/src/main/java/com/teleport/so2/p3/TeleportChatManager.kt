@@ -70,6 +70,13 @@ class TeleportChatManager(private val context: Context) {
     @Volatile private var closed = false
     @Volatile private var authRejected = false
     @Volatile private var reconnectAttempts = 0
+    // v373: бюджет реконнектов — раньше клиент постыл connect вечно (батарея,
+    // трафик, лог-шум) при лежащем сервере. 15 попыток -> пауза до 10 минут.
+    @Volatile private var reconnectFailStreak = 0
+    @Volatile private var reconnectGiveUpUntilMs: Long = 0L
+    // v373: сигнатура последнего загруженного аватара — раньше многомегабайтный
+    // POST повторялся на КАЖДОМ auth_ok (каждом реконнекте)
+    @Volatile private var lastUploadedAvatarSig: String = ""
     private var reconnectRunnable: Runnable? = null
 
     @Volatile var currentRoom: String = StrVault.d(55556, byteArrayOf(-64,21,-39,88,-33,11))
@@ -151,6 +158,8 @@ class TeleportChatManager(private val context: Context) {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connecting.set(false)
                 reconnectAttempts = 0
+                reconnectFailStreak = 0
+                reconnectGiveUpUntilMs = 0L
                 val authObj = JSONObject()
                     .put(StrVault.d(50701, byteArrayOf(127,-40,66,-82)), StrVault.d(54244, byteArrayOf(-125,117,80,-113)))
                     .put(StrVault.d(57787, byteArrayOf(81,60,15)), activeKey)
@@ -188,6 +197,15 @@ class TeleportChatManager(private val context: Context) {
 
     private fun scheduleReconnect() {
         if (closed || authRejected || !NativeGuard.isSessionActive()) return
+        // v373: бюджет попыток — сервер лежит -> перестаём долбить через ~15 попыток
+        if (reconnectFailStreak >= 15) {
+            if (System.currentTimeMillis() < reconnectGiveUpUntilMs) return
+            reconnectFailStreak = 0 // окно 10 минут истекло — пробуем снова
+        }
+        if (reconnectFailStreak == 14) {
+            reconnectGiveUpUntilMs = System.currentTimeMillis() + 10 * 60_000L
+        }
+        reconnectFailStreak++
         reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(5)
         val delayMs = (2000L * reconnectAttempts).coerceAtMost(12000L)
         reconnectRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -209,15 +227,6 @@ class TeleportChatManager(private val context: Context) {
         ws = null
     }
 
-    fun getDmPeerList(): List<Pair<String, String>> {
-        val out = ArrayList<Pair<String, String>>()
-        for ((h, n) in dmPeerNicks) {
-            if (h.isNotEmpty() && h != myHwid) {
-                out.add(h to (profiles[h]?.nickname ?: n.ifEmpty { StrVault.d(50578, byteArrayOf(4,53,-85,1,66,95,94,56,-81,-105)) }))
-            }
-        }
-        return out
-    }
 
     fun getDmConversations(): List<DmDialogSummary> {
         val list = ArrayList<DmDialogSummary>()
@@ -483,7 +492,15 @@ class TeleportChatManager(private val context: Context) {
                     val stText = (if (isAdmin) StrVault.d(24195, byteArrayOf(-118,-68,-102,-118,-18,-9,-110,-30,-45,40,-16,83,86,112,-34,100,-126,107,12,81)) else "") + roomLabel + StrVault.d(27738, byteArrayOf(-93,-60,126,109,38,25,111,-51,-102,-83,21,-31,13,-121,55,16,78))
                     notifyStatus(stText, true)
                     mainHandler.post { onAdminStateChanged?.invoke(isAdmin, onlineCount) }
-                    pendingAvatarFile?.takeIf { it.exists() && it.length() > 64 }?.let { uploadAvatarAsync(it) }
+                    pendingAvatarFile?.takeIf { it.exists() && it.length() > 64 }?.let { f ->
+                        // v373: дедупликация — один и тот же файл заливается один раз,
+                        // а не на каждом auth_ok/реконнекте
+                        val sig = f.length().toString() + ":" + f.lastModified()
+                        if (sig != lastUploadedAvatarSig) {
+                            lastUploadedAvatarSig = sig
+                            uploadAvatarAsync(f)
+                        }
+                    }
                 }
                 StrVault.d(31281, byteArrayOf(-25,-48,71,-128,50,-52,-63)) -> {
                     val arr = obj.optJSONArray(StrVault.d(34824, byteArrayOf(8,-14,92,-11,83,89,69,-101))) ?: obj.optJSONArray(StrVault.d(38367, byteArrayOf(39,-109,-32,-69,-116,19,-63))) ?: return
@@ -593,8 +610,14 @@ class TeleportChatManager(private val context: Context) {
     }
 
     private fun applyHistoryArray(arr: JSONArray, roomName: String) {
-        val fresh = ArrayList<ChatMsg>(arr.length())
-        for (i in 0 until arr.length()) {
+        // v373: сервер (или скомпрометированный endpoint) мог прислать массив в
+        // сотни тысяч записей -> OOM на слабых устройствах. Живые сообщения
+        // уже ограничены 500 — применяем тот же cap к истории.
+        val srcLen = arr.length()
+        val capped = srcLen > 500
+        val fresh = ArrayList<ChatMsg>(if (capped) 500 else srcLen)
+        val startIdx = if (capped) srcLen - 500 else 0
+        for (i in startIdx until srcLen) {
             val mObj = arr.optJSONObject(i) ?: continue
             fresh.add(parseChatMsg(mObj, roomName))
         }
@@ -682,9 +705,21 @@ class TeleportChatManager(private val context: Context) {
                 inflightAvatars.remove(reqKey)
                 response.use { r ->
                     if (!r.isSuccessful) return
-                    val bytes = r.body?.bytes() ?: return
-                    val bmp = decodeScaledBytes(bytes, 128) ?: return
-                    avatarCache.put(avatarPath, bmp)
+                    // v373: читаем тело с лимитом 1 МБ и проверкой content-type.
+                    // Раньше `r.body?.bytes()` грузило ЦЕЛИКОСТЬ ответа любого размера —
+                    // битый/злой сервер мог уронить клиент OOM «аватаркой» на 500 МБ.
+                    try {
+                        val ct = r.header("Content-Type") ?: ""
+                        if (!ct.startsWith("image/", ignoreCase = true)) return
+                        val declaredLen = r.header("Content-Length")?.toLongOrNull() ?: -1L
+                        if (declaredLen > 1_048_576L) return
+                        val body = r.body ?: return
+                        val src = body.source()
+                        src.request(1_048_577L)
+                        if (src.buffer.size > 1_048_576L) return
+                        val bytes = src.buffer.readByteArray()
+                        val bmp = decodeScaledBytes(bytes, 128) ?: return
+                        avatarCache.put(avatarPath, bmp)
                     val cur = profiles[hwid]
                     if (cur != null) {
                         profiles[hwid] = cur.copy(avatarUrl = avatarPath, avatarBitmap = bmp)
@@ -692,6 +727,8 @@ class TeleportChatManager(private val context: Context) {
                         profiles[hwid] = ChatUserProfile(hwid, StrVault.d(41517, byteArrayOf(86,-126,-28,-110,-33,-124,-104,16,29,-62)), avatarPath, bmp)
                     }
                     mainHandler.post { onMessagesUpdated?.invoke() }
+                    } catch (_: Throwable) {
+                    }
                 }
             }
         })

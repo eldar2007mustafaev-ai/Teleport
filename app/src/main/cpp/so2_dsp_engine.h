@@ -15,19 +15,7 @@ struct OneEuroState {
     bool initialized = false;
 };
 
-static inline float alpha_from_cutoff(float cutoffHz, float dtSec) {
-    constexpr float kTwoPi = 6.28318530718f;
-    float tau = 1.0f / (kTwoPi * (cutoffHz > 0.01f ? cutoffHz : 0.01f));
-    return 1.0f / (1.0f + tau / (dtSec > 0.0005f ? dtSec : 0.0005f));
-}
-
-static inline float filter_one_euro(OneEuroState &st, float x, float /*dtSec*/, float /*minCutoff*/, float /*beta*/) {
-    // Zero-lag passthrough: no smoothing float
-    st.prevVal = x;
-    st.prevDeriv = 0.0f;
-    st.initialized = true;
-    return x;
-}
+// v373: alpha_from_cutoff удалена — не вызывалась никем
 
 class InputDspEngine {
 public:
@@ -49,10 +37,6 @@ public:
         instantSnap_.store(instantSnap);
     }
 
-    int curve_mode() const { return curveMode_.load(); }
-    float impulse_scale() const { return impulseScale_.load(); }
-    int teleport_chunks() const { return teleportChunks_.load(); }
-    bool instant_snap() const { return instantSnap_.load(); }
 
     static const char *mode_name(int m) {
         switch (m) {
@@ -79,8 +63,9 @@ public:
         float jx = map_delta(rawDx, stX, dtSec);
         float jy = map_delta(rawDy, stY, dtSec);
 
-        float limX = static_cast<float>(maxSpanX > 200 ? (maxSpanX * 45) / 100 : 480);
-        float limY = static_cast<float>(maxSpanY > 200 ? (maxSpanY * 45) / 100 : 480);
+        // v373: int64-математика (maxSpanX*45 переполняло int при экстремальном span)
+        float limX = static_cast<float>(maxSpanX > 200 ? (static_cast<int64_t>(maxSpanX) * 45) / 100 : 480);
+        float limY = static_cast<float>(maxSpanY > 200 ? (static_cast<int64_t>(maxSpanY) * 45) / 100 : 480);
         if (jx > limX) jx = limX;
         if (jx < -limX) jx = -limX;
         if (jy > limY) jy = limY;

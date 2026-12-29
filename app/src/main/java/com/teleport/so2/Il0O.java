@@ -50,99 +50,10 @@ public class Il0O extends Activity {
     private volatile boolean replayReqInFlight = false;
     private WindowManager windowManager;
 
-    private View crosshairView;
-    private WindowManager.LayoutParams crosshairParams;
-    private String currentCrosshairType = StrVault.d(24351, new byte[]{14,31,-50});
-    private int crosshairScale = 50;
-    private int crosshairOpacity = 100;
-
-    private View floatingBtnView;
-    private TextView floatingTxtView;
-    private View trashDropView;
-    private CyberTrashView cyberTrashIconView;
-    private WindowManager.LayoutParams floatBtnParams;
-    private WindowManager.LayoutParams trashParams;
-
-    private boolean isStretchedActive = false;
-    private boolean displayChangePending = false;
-    private volatile int displayChangeGeneration = 0;
-    private boolean stealthModeEnabled = false;
-    private int cachedScreenHeight = 2400;
-    private boolean screenMetricsValid = false;
-    private final int[] cachedTrashLoc = new int[2];
-    private final int[] cachedTrashSize = new int[2];
-    private boolean cachedTrashValid = false;
-
-    private static final int OVERLAY_TYPE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            : WindowManager.LayoutParams.TYPE_PHONE;
-
-    private static final int COLOR_CROSSHAIR_DEFAULT = Color.parseColor(StrVault.d(27934, new byte[]{17,24,117,-107,-35,81,28}));
-    private static final int COLOR_CROSSHAIR_FALLBACK = Color.parseColor(StrVault.d(31517, new byte[]{-20,3,-32,76,52,37,-43}));
-
-    private int crosshairColor = COLOR_CROSSHAIR_DEFAULT;
-
-    private static class CyberTrashView extends View {
-        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF pillRect = new RectF();
-        private final RectF binBody = new RectF();
-        private boolean hovered = false;
-
-        public CyberTrashView(Context context) {
-            super(context);
-            setLayerType(View.LAYER_TYPE_HARDWARE, null);
-            borderPaint.setStyle(Paint.Style.STROKE);
-            borderPaint.setStrokeWidth(4.5f);
-
-            iconPaint.setStyle(Paint.Style.STROKE);
-            iconPaint.setStrokeWidth(4.2f);
-            iconPaint.setStrokeCap(Paint.Cap.ROUND);
-
-            textPaint.setColor(Color.WHITE);
-            textPaint.setTextSize(30f);
-            textPaint.setFakeBoldText(true);
-            textPaint.setTextAlign(Paint.Align.LEFT);
-        }
-
-        public void setHovered(boolean isHover) {
-            if (this.hovered != isHover) {
-                this.hovered = isHover;
-                invalidate();
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float w = getWidth();
-            float h = getHeight();
-            float r = h / 2f;
-            pillRect.set(4f, 4f, w - 4f, h - 4f);
-
-            bgPaint.setColor(hovered ? Color.parseColor(StrVault.d(35100, new byte[]{100,-25,31,-5,-111,-25,-22})) : Color.parseColor(StrVault.d(38683, new byte[]{-24,-43,-60,-14,66,-37,-76,106,12})));
-            borderPaint.setColor(hovered ? Color.parseColor(StrVault.d(42266, new byte[]{-72,-47,-10,82,-29,50,-114})) : Color.parseColor(StrVault.d(45849, new byte[]{-35,118,-54,-66,-18,117,66})));
-            iconPaint.setColor(Color.WHITE);
-
-            canvas.drawRoundRect(pillRect, r, r, bgPaint);
-            canvas.drawRoundRect(pillRect, r, r, borderPaint);
-
-            float cx = 56f;
-            float cy = h / 2f;
-            canvas.drawLine(cx - 18f, cy - 12f, cx + 18f, cy - 12f, iconPaint);
-            canvas.drawLine(cx - 7f, cy - 18f, cx + 7f, cy - 18f, iconPaint);
-            binBody.set(cx - 13f, cy - 10f, cx + 13f, cy + 16f);
-            canvas.drawRoundRect(binBody, 4f, 4f, iconPaint);
-            canvas.drawLine(cx - 5f, cy - 3f, cx - 5f, cy + 10f, iconPaint);
-            canvas.drawLine(cx + 5f, cy - 3f, cx + 5f, cy + 10f, iconPaint);
-
-            Paint.FontMetrics fm = textPaint.getFontMetrics();
-            float ty = cy - (fm.ascent + fm.descent) / 2f;
-            canvas.drawText(hovered ? StrVault.d(28928, new byte[]{-103,50,54,-85,-43,18,72,-25,50,-36,-66,-47,105,25,122,101,75,-52}) : StrVault.d(28969, new byte[]{1,105,-93,114,124,-75,-102,9,-70,32,-122,-92}), cx + 32f, ty, textPaint);
-        }
-    }
+    // v373: удалён весь мёртвый легаси-кластер оверлея (crosshairView, floatingBtnView,
+    // trashDropView, CyberTrashView, displayChange*, applyResolutionRatio и т.д.) —
+    // эти view НИКОГДА не создавались в этом классе, все методы работали с null.
+    // Живой оверлей (crosshair, float-кнопка, stretch) целиком находится в AndroidBridge.
 
     private boolean isTabletDevice() {
         return DeviceFormFactor.isTablet(this);
@@ -181,8 +92,6 @@ public class Il0O extends Activity {
         } catch (Throwable t) {
             dm = getResources().getDisplayMetrics();
         }
-        cachedScreenHeight = Math.max(dm.widthPixels, dm.heightPixels);
-        screenMetricsValid = true;
 
         final SharedPreferences prefs = getSharedPreferences(StrVault.d(53015, new byte[]{-31,0,-47,47,87,-27,-9,64,77,-102,116,72,18,-115,88,79,66,-33}), Context.MODE_PRIVATE);
         int nativeShort = Math.min(dm.widthPixels, dm.heightPixels);
@@ -194,7 +103,6 @@ public class Il0O extends Activity {
                     .apply();
         }
 
-        stealthModeEnabled = false;
         prefs.edit().putBoolean(StrVault.d(9347, new byte[]{-53,81,-40,-124,84,-79,88,-1,42,0,103,123,44,-13,-80,41}), false).apply();
 
         final FrameLayout rootContainer = new FrameLayout(this);
@@ -276,7 +184,7 @@ public class Il0O extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     if (splashView != null) splashView.setStage(2, null);
                 });
-                try { Thread.sleep(150L); } catch (InterruptedException ignored) {}
+                try { Thread.sleep(150L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
 
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
@@ -369,13 +277,6 @@ public class Il0O extends Activity {
         });
     }
 
-    public void onNativeCapsuleResult(final String resultJson) {
-        runOnUiThread(() -> {
-            if (nativeUi != null) {
-                nativeUi.onCapsuleResult(resultJson);
-            }
-        });
-    }
 
     public void onNativeForceKick(final String reason) {
         runOnUiThread(() -> {
@@ -385,14 +286,9 @@ public class Il0O extends Activity {
         });
     }
 
-    public void evalJsFromNotification(final String jsCode) {
-        if (jsCode == null) return;
-        if (jsCode.contains(StrVault.d(12258, new byte[]{-56,39,118,-34,-1,18,-114,109,40,-103,98,31,101,118,77,-16,57,62,-39}))) {
-            onNativeForceKick(StrVault.d(29051, new byte[]{11,57,70,-77,60,8,125,-27,-64,0,-114,-67,44,-61,96,-82,98,-70,-116,-77,-7,-78,-119,51,-33,53,38,2,-20,-116,71,-45,66,20,114,68,-88,9,1,-123,56,-41,106,16,-65,114,10,-63,93,-28,23,-127,59,-40,-112,78,90,24,21,-19,-80,6,-120,-56,-99,-51,90}));
-        } else if (jsCode.contains(StrVault.d(15841, new byte[]{80,56,-98,-8,71,-52,3,-117,-77,-82,77,100,-73,-70,-81,96,121,-72,-64,-107,110}))) {
-            onNativeRemoteConfigUpdated();
-        }
-    }
+    // v373: удалён evalJsFromNotification — публичное API, интерпретирующее
+    // JS-подобные команды «из уведомления», не вызывалось ниоткуда (grep по
+    // всему дереву). Атака-поверхность без пользы.
 
     public void requestInstantReplayCapture() {
         if (replayReqInFlight) return;
@@ -540,242 +436,4 @@ public class Il0O extends Activity {
         );
     }
 
-    public boolean checkAndRequestOverlayPermission() { return false; }
-
-    private int getStealthOverlayFlags(boolean nonTouchable) {
-        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
-        if (nonTouchable) {
-            flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        }
-        // v267: Never set FLAG_SECURE on overlays (prevents black square crosshair on recordings & system screenshot block!)
-        flags &= ~WindowManager.LayoutParams.FLAG_SECURE;
-        return flags;
-    }
-
-    public void updateOverlayStealthFlag(boolean enabled) {
-        this.stealthModeEnabled = false;
-        runOnUiThread(() -> {
-            try { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE); } catch (Throwable ignored) {}
-            try {
-                if (crosshairView != null && crosshairParams != null) {
-                    crosshairParams.flags = getStealthOverlayFlags(true);
-                    windowManager.updateViewLayout(crosshairView, crosshairParams);
-                }
-                if (floatingBtnView != null && floatBtnParams != null) {
-                    floatBtnParams.flags = getStealthOverlayFlags(false);
-                    windowManager.updateViewLayout(floatingBtnView, floatBtnParams);
-                }
-            } catch (Exception ignored) {}
-        });
-    }
-
-    public void updateCrosshairStyle(int scale, int opacity, String colorHex) {
-        this.crosshairScale = Math.max(10, Math.min(100, scale));
-        this.crosshairOpacity = Math.max(15, Math.min(100, opacity));
-        try {
-            this.crosshairColor = Color.parseColor(colorHex);
-        } catch (Exception e) {
-            this.crosshairColor = COLOR_CROSSHAIR_FALLBACK;
-        }
-        runOnUiThread(() -> {
-            if (crosshairView != null) crosshairView.invalidate();
-        });
-    }
-
-    public void updateCrosshair(String type) { runOnUiThread(this::removeCrosshairOverlay); }
-
-    private void removeCrosshairOverlay() {
-        if (crosshairView != null) {
-            try { windowManager.removeView(crosshairView); } catch (Exception ignored) {}
-            crosshairView = null;
-        }
-    }
-
-    private boolean isOverTrashBox(float rawTouchX, float rawTouchY) {
-        if (!screenMetricsValid) {
-            DisplayMetrics m = new DisplayMetrics();
-            windowManager.getDefaultDisplay().getRealMetrics(m);
-            cachedScreenHeight = m.heightPixels;
-            screenMetricsValid = true;
-        }
-
-        if (cyberTrashIconView != null && trashDropView != null && trashDropView.getVisibility() == View.VISIBLE) {
-            if (!cachedTrashValid) {
-                cyberTrashIconView.getLocationOnScreen(cachedTrashLoc);
-                cachedTrashSize[0] = cyberTrashIconView.getWidth();
-                cachedTrashSize[1] = cyberTrashIconView.getHeight();
-                cachedTrashValid = true;
-            }
-            int boxLeft = cachedTrashLoc[0] - 80;
-            int boxTop = cachedTrashLoc[1] - 90;
-            int boxRight = cachedTrashLoc[0] + cachedTrashSize[0] + 80;
-            int boxBottom = cachedTrashLoc[1] + cachedTrashSize[1] + 120;
-
-            if (rawTouchX >= boxLeft && rawTouchX <= boxRight && rawTouchY >= boxTop && rawTouchY <= boxBottom) {
-                return true;
-            }
-        }
-        return rawTouchY >= (cachedScreenHeight - 220);
-    }
-
-    public void toggleFloatingButton(boolean enable) { runOnUiThread(this::removeFloatingButton); }
-
-    public void updateFloatingBubbleAppearance() {
-        if (floatingTxtView == null) return;
-        SharedPreferences prefs = getSharedPreferences(StrVault.d(35995, new byte[]{-61,72,21,-26,-41,54,-25,-20,-18,-45,12,103,-9,23,89,29,54,-90}), Context.MODE_PRIVATE);
-        String ratio = prefs.getString(StrVault.d(39578, new byte[]{-24,-74,-105,-112,22,-10,120,91,-35,88,-112,50,-42}), StrVault.d(43161, new byte[]{-9,-9,-88}));
-
-        floatingTxtView.setTextColor(Color.WHITE);
-        floatingTxtView.setTextSize(13f);
-        floatingTxtView.setGravity(Gravity.CENTER);
-        floatingTxtView.setIncludeFontPadding(false);
-
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.RECTANGLE);
-        circle.setCornerRadius(38f);
-        if (isStretchedActive) {
-            floatingTxtView.setText(StrVault.d(46744, new byte[]{-101,-86,-37}) + ratio);
-            circle.setColor(Color.parseColor(StrVault.d(50327, new byte[]{-100,65,-39,-22,4,-109,82,108,32})));
-            circle.setStroke(4, Color.parseColor(StrVault.d(53910, new byte[]{103,-85,123,86,83,-19,-2})));
-        } else {
-            floatingTxtView.setText(StrVault.d(57493, new byte[]{-35,-18,93}) + ratio);
-            circle.setColor(Color.parseColor(StrVault.d(61076, new byte[]{54,103,120,-88,87,116,-3,7,84})));
-            circle.setStroke(3, Color.parseColor(StrVault.d(6659, new byte[]{27,86,-115,34,20,-43,-66})));
-        }
-        floatingTxtView.setBackground(circle);
-    }
-
-    private void removeFloatingButton() {
-        if (isStretchedActive || displayChangePending) {
-            isStretchedActive = false;
-            TeleportEngine.resetResolutionToNative();
-        }
-        if (floatingBtnView != null) {
-            try { windowManager.removeView(floatingBtnView); } catch (Exception ignored) {}
-            floatingBtnView = null;
-        }
-        if (trashDropView != null) {
-            try { windowManager.removeView(trashDropView); } catch (Exception ignored) {}
-            trashDropView = null;
-        }
-    }
-
-    public void applyResolutionRatio(String ratio) {
-        if (!TeleportEngine.isShizukuReady() && !ShizukuManager.isPermissionGranted()) {
-            TeleportEngine.requestShizukuPermissionIfNeeded();
-            runOnUiThread(() ->
-                    Toast.makeText(Il0O.this, StrVault.d(29174, new byte[]{-128,-63,53,38,-36,-112,-83,104,-51,96,101,-24,-88,-78,15,-116,68,-92,-86,-113,-11,91,-107,92,-11,-24,-26,-35,-36,45,89,-54,121,-93,38,40,39,-64,47,-31,-5,90,110,-108,-98,78,-92,-62,-75,-18,-46,-71,-1,-86,14,-89,30,-62,-115,46,30,-80,87,61,27,57,67,45,84,-62,-19,73,-64,83,52,-33,-60,-107,13,-61,-34,61,126,70,64,-60,63,-73,-7,17,124,-102,113,9,33,80,-77,23,-35,59,-63,-125,-103,-123,44,48}), Toast.LENGTH_LONG).show()
-            );
-            return;
-        }
-
-        SharedPreferences prefs = getSharedPreferences(StrVault.d(10242, new byte[]{21,-92,93,4,124,-121,71,-61,-105,-66,124,122,-28,14,-30,-85,-42,73}), Context.MODE_PRIVATE);
-        String cleanRatio = (ratio == null || ratio.trim().isEmpty()) ? StrVault.d(13825, new byte[]{-65,-2,-118}) : ratio.trim();
-        prefs.edit().putString(StrVault.d(17408, new byte[]{-41,85,-123,85,-92,-19,69,-76,71,83,-49,83,3}), cleanRatio).apply();
-
-        DisplayMetrics dm = new DisplayMetrics();
-        windowManager.getDefaultDisplay().getRealMetrics(dm);
-
-        int savedBaseShort = prefs.getInt(StrVault.d(20991, new byte[]{-120,26,42,8,66,-87,-2,58,15,106,12,-88,74,-126,-75}), 0);
-        int savedBaseLong = prefs.getInt(StrVault.d(24574, new byte[]{-13,-62,14,32,-46,-12,25,19,50,61,-18,-11,-60,-45}), 0);
-
-        if (savedBaseShort <= 0 || savedBaseLong <= 0) {
-            savedBaseShort = Math.min(dm.widthPixels, dm.heightPixels);
-            savedBaseLong = Math.max(dm.widthPixels, dm.heightPixels);
-            prefs.edit()
-                    .putInt(StrVault.d(28157, new byte[]{22,105,82,89,-126,-26,-128,23,22,-109,-10,116,-89,59,49}), savedBaseShort)
-                    .putInt(StrVault.d(31740, new byte[]{-116,56,-66,-81,63,40,-121,-28,60,-14,-84,101,68,127}), savedBaseLong)
-                    .apply();
-        }
-
-        final int baseShort = savedBaseShort;
-        int targetLong;
-        if (StrVault.d(35323, new byte[]{109,-27,18}).equals(cleanRatio)) {
-            targetLong = Math.round(baseShort * 5f / 4f);
-        } else if (StrVault.d(38906, new byte[]{-74,32,97}).equals(cleanRatio)) {
-            targetLong = Math.round(baseShort * 4f / 3f);
-        } else if (StrVault.d(42489, new byte[]{-76,-77,-16}).equals(cleanRatio)) {
-            targetLong = Math.round(baseShort * 3f / 2f);
-        } else if (StrVault.d(46072, new byte[]{61,46,-60,-84,64}).equals(cleanRatio)) {
-            targetLong = Math.round(baseShort * 16f / 10f);
-        } else {
-            targetLong = Math.round(baseShort * 16f / 9f);
-        }
-
-        if ((targetLong & 1) == 1) targetLong++;
-        final int finalLong = targetLong;
-
-        int currentRot = windowManager.getDefaultDisplay().getRotation();
-        final int lockUserRot = (currentRot == Surface.ROTATION_270) ? 3 : 1;
-
-        if (displayChangePending) return;
-        displayChangePending = true;
-        final int generation = ++displayChangeGeneration;
-        runOnUiThread(() -> {
-            updateFloatingBubbleAppearance();
-            Toast.makeText(Il0O.this, StrVault.d(29215, new byte[]{110,-93,-5,-38,-90,-29,123,-127,-76,110,-118,75,-47,127,108,45,46,3}) + cleanRatio + StrVault.d(29256, new byte[]{-64,-113,-77,-108,127,-26,44,-117,76,63,-33,64,-69,-52,-107,94}), Toast.LENGTH_SHORT).show();
-        });
-
-        TeleportEngine.changeDisplayAsync(cleanRatio, success -> {
-            if (generation != displayChangeGeneration) return;
-            displayChangePending = false;
-            isStretchedActive = DisplayStretchGuard.isStretchMarkedActive(Il0O.this);
-            updateFloatingBubbleAppearance();
-            if (!success && !isFinishing() && !isDestroyed()) {
-                Toast.makeText(Il0O.this, TeleportEngine.getLastStretchErrorReason(), Toast.LENGTH_LONG).show();
-            }
-        });
-        screenMetricsValid = false;
-        cachedTrashValid = false;
-    }
-
-    public void resetResolution() {
-        displayChangePending = true;
-        final int generation = ++displayChangeGeneration;
-        runOnUiThread(() -> {
-            updateFloatingBubbleAppearance();
-            Toast.makeText(Il0O.this, StrVault.d(29297, new byte[]{46,-14,117,-74,-8,-20,60,90,85,-68,-96,115,39,-67,80,-46,-16,51,-78,84,16,123,120,-92,-13,125,79,25,-3,-95,85,31,56,69,88,-45,-26,-61,-116,-21,46,-78,11,-86,-21,54,122,59,-27,108,126,1,12,-2,23,31,-110,23}), Toast.LENGTH_SHORT).show();
-        });
-
-        TeleportEngine.changeDisplayAsync(null, success -> {
-            if (generation != displayChangeGeneration) return;
-            displayChangePending = false;
-            isStretchedActive = DisplayStretchGuard.isStretchMarkedActive(Il0O.this);
-            updateFloatingBubbleAppearance();
-            if (!success && !isFinishing() && !isDestroyed()) {
-                Toast.makeText(Il0O.this, "Не удалось восстановить разрешение. Проверьте доступ Shizuku и повторите сброс.", Toast.LENGTH_LONG).show();
-            }
-        });
-        screenMetricsValid = false;
-        cachedTrashValid = false;
-    }
-
-    @Override
-    protected void onDestroy() {
-        ++displayChangeGeneration;
-        displayChangePending = false;
-        splashView = null;
-        if (isStretchedActive || DisplayStretchGuard.isStretchMarkedActive(this)) {
-            isStretchedActive = false;
-            TeleportEngine.resetResolutionToNative();
-        }
-        notifSyncListener = null;
-        try { TeleportNotifControl.attachUiListener(null); } catch (Throwable ignored) {}
-        try { ServerPulseGuard.attachListener(null); } catch (Throwable ignored) {}
-        FramePacerMonitor.detach();
-        if (nativeUi != null) {
-            try { nativeUi.onDestroy(); } catch (Throwable ignored) {}
-            nativeUi = null;
-        }
-        if (activeBridge != null) {
-            try { activeBridge.cleanup(); } catch (Throwable ignored) {}
-            activeBridge = null;
-        }
-        removeCrosshairOverlay();
-        removeFloatingButton();
-        super.onDestroy();
-    }
 }

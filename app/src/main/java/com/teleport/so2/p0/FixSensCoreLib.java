@@ -7,17 +7,9 @@ public final class FixSensCoreLib {
     public static final int P_ULTRA = 5;
     public static final int P_CUSTOM = 6;
 
-    private static volatile int customSettleMs = 0;
-    private static volatile int customFilterPct = 0;
 
     private FixSensCoreLib() {}
 
-    public static void setCustomShellTuning(int predictDeci, int inertiaPct, int phaseLeadPct,
-                                            int microBoostPct, int settleMs, int filterPct,
-                                            int snapDeciDeg, int straightenPct) {
-        customSettleMs = Math.max(0, Math.min(35, settleMs));
-        customFilterPct = Math.max(0, Math.min(90, filterPct));
-    }
 
     public static int[] profileTuning(int presetNum) {
         switch (presetNum) {
@@ -37,16 +29,6 @@ public final class FixSensCoreLib {
         }
     }
 
-    public static float antiRecoilFactor(int presetNum) {
-        switch (presetNum) {
-            case P_ULTRA: return 1.00f;
-            case P_ROG: return 0.92f;
-            case P_RAZOR: return 0.65f;
-            case P_CUSTOM: return 0.75f;
-            case P_IOS: return 0.35f;
-            default: return 0.70f;
-        }
-    }
 
     private static String scrubBanTriggers() {
         return "cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; "
@@ -78,33 +60,6 @@ public final class FixSensCoreLib {
                 + "settings delete global input_dispatch_timeout 2>/dev/null; ";
     }
 
-    public static String buildInputShellCmd(int presetNum, int devHz) {
-        int longPressMs = (presetNum == P_IOS) ? 230 : (presetNum == P_ROG ? 190 : 150);
-        int multiPressMs = (presetNum == P_IOS) ? 100 : (presetNum == P_ROG ? 80 : 60);
-        if (presetNum == P_CUSTOM) {
-            longPressMs = Math.max(150, Math.min(240, 155 + customSettleMs * 2));
-            multiPressMs = Math.max(60, Math.min(115, 65 + customFilterPct / 2));
-        }
-        boolean maxPoll = (presetNum != P_IOS);
-        StringBuilder sb = new StringBuilder(1536);
-        // Zero setprop debug.* & zero device_config put -> clean getprop + real OEM touch response
-        sb.append(scrubBanTriggers());
-        sb.append("settings put system pointer_speed 0 2>/dev/null; ");
-        sb.append("settings put system touch_sensitivity 1 2>/dev/null; ");
-        sb.append("settings put system touch_prediction_enabled 0 2>/dev/null; ");
-        sb.append("settings put system touch_response_delay 0 2>/dev/null; ");
-        sb.append("settings put system touch_minor_interval 1 2>/dev/null; ");
-        sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
-        sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
-        if (maxPoll) {
-            sb.append("settings put system game_touch_mode 2 2>/dev/null; ");
-            sb.append("settings put secure game_touch_mode 2 2>/dev/null; ");
-            sb.append("settings put system touch_panel_report_rate 360 2>/dev/null; ");
-            sb.append("settings put global oplus_customize_touch_report_rate 360 2>/dev/null; ");
-            sb.append("settings put global game_driver_mode 1 2>/dev/null; ");
-        }
-        return sb.toString();
-    }
 
     public static String buildInputResetShellCmd() {
         return scrubBanTriggers()

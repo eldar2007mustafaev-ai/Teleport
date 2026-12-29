@@ -21,7 +21,6 @@ import rikka.shizuku.Shizuku;
 
 public class ShizukuExecutor {
 
-    private static final int SHIZUKU_REQUEST_CODE = 1001;
     private static final long BIND_TIMEOUT_MS = 2500L;
 
     public static class CommandResult {
@@ -330,16 +329,4 @@ public class ShizukuExecutor {
         isBound = false;
     }
 
-    public void unbind() {
-        synchronized (bindLock) {
-            if (isBound) {
-                try {
-                    Shizuku.unbindUserService(buildServiceArgs(), serviceConnection, true);
-                } catch (Throwable ignored) {
-                }
-                shellService = null;
-                isBound = false;
-            }
-        }
-    }
 }

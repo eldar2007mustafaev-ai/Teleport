@@ -109,7 +109,9 @@ public final class PackageDeltaWatch {
             filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
             filter.addDataScheme(StrVault.d(32189, new byte[]{6,23,12,86,48,-62,-75}));
             if (Build.VERSION.SDK_INT >= 33) {
-                appCtx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+                // v373: protected-broadcast от системы — спуфинг и так невозможен,
+                // RECEIVER_NOT_EXPORTED строгче и снимает вопросы Play-ревью
+                appCtx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
             } else {
                 appCtx.registerReceiver(receiver, filter);
             }

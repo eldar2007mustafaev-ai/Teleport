@@ -217,6 +217,9 @@ pub struct TouchDevice {
     pub init_x: i32,
     pub init_y: i32,
     pub init_slot: usize,
+    /// Реальный максимум ABS_MT_SLOT физической панели (обычно 5–10).
+    /// Нужен, чтобы зарезервированный гирослот 15 не конфликтовал с hw-слотом.
+    pub slot_max: i32,
     pub has_touch_major: bool,
     pub touch_major_min: i32,
     pub touch_major_max: i32,
@@ -250,6 +253,7 @@ impl Default for TouchDevice {
             init_x: 540,
             init_y: 1200,
             init_slot: 0,
+            slot_max: 9,
             has_touch_major: false,
             touch_major_min: 0,
             touch_major_max: 255,
@@ -285,16 +289,11 @@ pub struct SlotState {
     pub moved_once: bool,
     pub pending_pos: bool,
     pub pending_down: bool,
-    pub pending_down_id: i32,
     pub pending_lift: bool,
-    pub need_pause_brake: bool,
-    pub pending_hard_brake: bool,
-    pub hard_brake_due_ms: i64,
     // Persistent kernel evdev axis cache (never cleared on lift!)
     pub real_x: i32,
     pub real_y: i32,
     pub last_touch_major: i32,
-    pub last_width_major: i32,
     pub last_pressure: i32,
     pub has_dirty_touch_major: bool,
     pub has_dirty_pressure: bool,
@@ -306,67 +305,29 @@ pub struct SlotState {
     pub accum_x: f32,
     pub accum_y: f32,
     // Phase-lead jerk debt (ensures 1.00x exact total turn distance with explosive leading-edge snap!)
-    pub lead_debt_x: f32,
-    pub lead_debt_y: f32,
-    pub last_dx: f32,
-    pub last_dy: f32,
     pub last_speed: f32,
-    pub prev_speed: f32,
     pub last_hw_move_ms: i64,
     pub last_emit_ms: i64,
     pub brake_until_ms: i64,
     // v75 Aim-Zone Split & Tap-Lock Shoot Stabilizer state
     pub down_x: i32,
     pub down_y: i32,
-    pub down_ms: i64,
-    pub tap_lock_broken: bool,
     pub is_aim_slot: bool,
     // v76 Palm Rejection, Multi-Finger Aim Lock & Velocity-Adaptive DZ
-    pub is_palm: bool,
-    pub slow_track_streak: u8,
     // v78 Kalman + Median3 + Anti-Drift exact-1.00x stability state
     pub kalman_vx: f32,
     pub kalman_vy: f32,
-    pub kalman_p: f32,
-    pub kalman_res_x: f32,
-    pub kalman_res_y: f32,
-    pub med_x0: f32,
     pub med_x1: f32,
-    pub med_y0: f32,
-    pub med_y1: f32,
-    pub drift_accum_x: f32,
-    pub drift_accum_y: f32,
     // v81 Virtual Idle-Lift (continuous touch -> instant virtual lift on pause -> explosive re-flick!)
-    pub virtually_lifted: bool,
-    pub total_travel_px: f32,
     pub virt_tid: i32,
     // v115 Pro DSP state: 2nd noise cutoff accumulator, 1-frame prediction debt, smooth settle & heading
-    pub noise_acc_x: f32,
-    pub noise_acc_y: f32,
-    pub pred_debt_x: f32,
-    pub pred_debt_y: f32,
-    pub settle_start_ms: i64,
-    pub settle_until_ms: i64,
-    pub smooth_dir_x: f32,
-    pub smooth_dir_y: f32,
     // v116 Anti-Tremor & strict-1.00x MicroBoost state
-    pub tremor_flip_count: u8,
-    pub tremor_last_ms: i64,
-    pub tremor_last_dx: f32,
-    pub tremor_last_dy: f32,
-    pub micro_debt_x: f32,
-    pub micro_debt_y: f32,
     pub anchor_broken: bool,
-    pub ema_vx: f32,
-    pub ema_vy: f32,
-    pub inertia_vx: f32,
-    pub inertia_vy: f32,
     pub entropy_seed: u64,
     pub anti_rail_streak: u8,
     pub last_aux_breathe_ms: i64,
     pub v_intent_accum: f32,
     pub last_hw_move_us: i64,
-    pub last_spd_s: f32,
     pub boost_ema: f32,
 }
 
@@ -378,71 +339,29 @@ impl SlotState {
         self.moved_once = false;
         self.pending_pos = false;
         self.pending_down = false;
-        self.pending_down_id = -1;
         self.pending_lift = false;
-        self.need_pause_brake = false;
-        self.pending_hard_brake = false;
-        self.hard_brake_due_ms = 0;
-        // v273 Bugfix: keep real kernel last_touch_major/last_width_major cache across pending_down
+        // v273: keep real kernel last_touch_major cache across pending_down
         // so emit_down_aux sends authentic hardware contact size instead of falling back to 0!
         self.has_dirty_touch_major = false;
         self.has_dirty_pressure = false;
         self.accum_x = 0.0;
         self.accum_y = 0.0;
-        self.lead_debt_x = 0.0;
-        self.lead_debt_y = 0.0;
-        self.last_dx = 0.0;
-        self.last_dy = 0.0;
         self.last_speed = 0.0;
-        self.prev_speed = 0.0;
         self.last_hw_move_ms = 0;
         self.last_emit_ms = 0;
         self.brake_until_ms = 0;
         self.down_x = 0;
         self.down_y = 0;
-        self.down_ms = 0;
-        self.tap_lock_broken = false;
         self.is_aim_slot = true;
-        self.is_palm = false;
-        self.slow_track_streak = 0;
         self.kalman_vx = 0.0;
         self.kalman_vy = 0.0;
-        self.kalman_p = 1.0;
-        self.kalman_res_x = 0.0;
-        self.kalman_res_y = 0.0;
-        self.med_x0 = 0.0;
         self.med_x1 = 0.0;
-        self.med_y0 = 0.0;
-        self.med_y1 = 0.0;
-        self.drift_accum_x = 0.0;
-        self.drift_accum_y = 0.0;
-        self.virtually_lifted = false;
-        self.total_travel_px = 0.0;
         self.virt_tid = -1;
-        self.noise_acc_x = 0.0;
-        self.noise_acc_y = 0.0;
-        self.pred_debt_x = 0.0;
-        self.pred_debt_y = 0.0;
-        self.settle_start_ms = 0;
-        self.settle_until_ms = 0;
-        self.smooth_dir_x = 0.0;
-        self.smooth_dir_y = 0.0;
-        self.tremor_flip_count = 0;
-        self.tremor_last_ms = 0;
-        self.tremor_last_dx = 0.0;
-        self.tremor_last_dy = 0.0;
-        self.micro_debt_x = 0.0;
-        self.micro_debt_y = 0.0;
         self.anchor_broken = false;
-        self.ema_vx = 0.0;
-        self.ema_vy = 0.0;
-        self.inertia_vx = 0.0;
-        self.inertia_vy = 0.0;
         self.anti_rail_streak = 0;
         self.last_aux_breathe_ms = 0;
         self.v_intent_accum = 0.0;
         self.last_hw_move_us = 0;
-        self.last_spd_s = 0.0;
         self.boost_ema = 0.0;
     }
 }
@@ -611,6 +530,7 @@ fn discover_touchscreen_pass(allow_virtual_sysfs: bool) -> TouchDevice {
                     let mut slot_info = InputAbsInfo::default();
                     if unsafe { libc::ioctl(fd, (eviocgabs(ABS_MT_SLOT as u8)) as _, &mut slot_info) } >= 0 {
                         best.init_slot = clamp_i(slot_info.value, 0, 15) as usize;
+                        best.slot_max = clamp_i(slot_info.maximum, 1, 15);
                     } else {
                         best.init_slot = 0;
                     }
@@ -698,19 +618,25 @@ pub fn discover_touchscreen() -> TouchDevice {
 
 /// Waits briefly until no finger is touching the screen before EVIOCGRAB.
 /// Prevents Android InputReader from getting a permanently stuck ghost finger!
-pub fn wait_until_fingers_released(src_fd: c_int, max_wait_ms: i64) {
+/// Ждёт отпускания пальцев перед EVIOCGRAB. Возвращает false, если BTN_TOUCH
+/// всё ещё зажат к концу таймаута. Захват под зажатым пальцем оставляет в
+/// Android «залипший» контакт физического устройства (ghost finger), который
+/// никогда не получит UP, — поэтому вызывающая сторона обязана НЕ grab'ать.
+pub fn wait_until_fingers_released(src_fd: c_int, max_wait_ms: i64) -> bool {
     let deadline = monotonic_ms() + max_wait_ms;
     let mut key_state = [0u8; 96];
     while monotonic_ms() < deadline {
         key_state.fill(0);
         if unsafe { libc::ioctl(src_fd, (eviocgkey(key_state.len() as u32)) as _, key_state.as_mut_ptr()) } < 0 {
-            break;
+            // Состояние кнопок недоступно (экзотический драйвер) — не блокируем старт
+            return true;
         }
         if !test_bit(&key_state, BTN_TOUCH as usize) {
-            break;
+            return true;
         }
         unsafe { libc::usleep(10_000); }
     }
+    false
 }
 
 
@@ -749,64 +675,6 @@ pub fn map_screen_uv(x: i32, y: i32, dev: &TouchDevice, surface_rot: u8) -> (f32
     }
 }
 
-/// Evaluates whether a touch-down lies inside the active Aim Zone:
-///   aim_zone_mode == 0: Full screen
-///   aim_zone_mode == 1: Right half of screen (u >= 0.50)
-///   aim_zone_mode == 2 (БРИТВА PRO v82):
-///       Strictly HORIZONTAL (landscape) orientation ONLY,
-///       ALWAYS right half (u >= 0.50),
-///       and strictly 1/3 of full screen height (v in [0.400, 0.7333] -> exact 33.33% thumb-aim band!).
-#[inline]
-pub fn is_point_in_aim_zone(
-    x: i32,
-    y: i32,
-    dev: &TouchDevice,
-    surface_rot: u8,
-    aim_zone_split: bool,
-    aim_zone_mode: u8,
-) -> bool {
-    let _ = (aim_zone_split, aim_zone_mode);
-    let (u, _v, is_landscape) = map_screen_uv(x, y, dev, surface_rot);
-    // User standard: full right side of screen in horizontal mode (u >= 0.50), full screen in vertical mode.
-    if !is_landscape {
-        return true;
-    }
-    u >= 0.50
-}
+// v373: удалена невызываемая is_point_in_aim_zone (main считает aim-зону инлайн).
 
 
-/// Detects accidental palm / thenar / wet-edge contact via ABS_MT_TOUCH_MAJOR & ABS_MT_WIDTH_MAJOR.
-/// Uses edge-aware thresholds (45% near outer 12% bezel, 68% anywhere on panel) so normal thumbs never trigger.
-#[inline]
-pub fn is_palm_contact(sl: &SlotState, dev: &TouchDevice) -> bool {
-    let span_x = (dev.max_x - dev.min_x).max(1);
-    let span_y = (dev.max_y - dev.min_y).max(1);
-    let edge_x = (span_x * 12) / 100;
-    let edge_y = (span_y * 12) / 100;
-    let near_bezel = sl.real_x <= (dev.min_x + edge_x)
-        || sl.real_x >= (dev.max_x - edge_x)
-        || sl.real_y <= (dev.min_y + edge_y)
-        || sl.real_y >= (dev.max_y - edge_y);
-
-    let pct_limit: i32 = if near_bezel { dev.palm_bezel_pct } else { dev.palm_center_pct };
-
-    if dev.has_touch_major {
-        let tm_span = dev.touch_major_max - dev.touch_major_min;
-        if tm_span >= 40 {
-            let rel = sl.last_touch_major - dev.touch_major_min;
-            if rel > 0 && (rel * 100) / tm_span >= pct_limit {
-                return true;
-            }
-        }
-    }
-    if dev.has_width_major {
-        let wm_span = dev.width_major_max - dev.width_major_min;
-        if wm_span >= 40 {
-            let rel = sl.last_width_major - dev.width_major_min;
-            if rel > 0 && (rel * 100) / wm_span >= pct_limit {
-                return true;
-            }
-        }
-    }
-    false
-}

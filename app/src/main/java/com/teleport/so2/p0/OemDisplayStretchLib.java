@@ -19,7 +19,6 @@ final class OemDisplayStretchLib {
     private static final Pattern PHYS_WM_PAT = Pattern.compile(StrVault.d(41028, new byte[]{39,-88,5,34,27,-31,-24,-6,117,-51,-118,-56,-74,-68,-9,123,25,-93,13,14,123,59,-126,-124,33,-1,-49,80}));
     private static final Pattern OVERRIDE_WM_PAT = Pattern.compile("(?i)Override\\s+size:\\s*(\\d+)x(\\d+)");
     private static final Pattern DUMPSYS_INIT_PAT = Pattern.compile(StrVault.d(48242, new byte[]{30,89,8,-118,41,-49,-3,52,89,-2,-103,-33,-110,81,-113,-41}));
-    private static final Pattern DISPLAY_ID_PAT = Pattern.compile(StrVault.d(51849, new byte[]{27,103,59,-128,-20,14,-28,40,56,-71,-97,-121,19,70,37,90,-46}));
 
     private static final Pattern PHYS_DENSITY_PAT = Pattern.compile(StrVault.d(47488, new byte[]{-57,-12,85,-18,-95,114,-101,-91,-96,-15,81,-62,-61,-11,36,53,15,56,117,-33,-76,2,-125,101,58}));
     private static final Pattern OVERRIDE_DENSITY_PAT = Pattern.compile(StrVault.d(51159, new byte[]{-27,28,104,-3,-111,-69,-55,61,109,27,21,53,82,-75,20,35,-10,-1,70,-98,-62,-13,-118,51,-77}));

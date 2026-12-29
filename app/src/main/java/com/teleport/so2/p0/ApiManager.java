@@ -320,7 +320,6 @@ public class ApiManager {
         return ok;
     }
 
-    private static volatile boolean sessionVerified = false;
     private static volatile String lastWorkingBase = null;
     private static volatile String lastNetErrorCode = StrVault.d(60862, new byte[]{-50,-58,-106,18,-78,-52,-48});
     private static volatile String lastIssuedNativeTicket = "";
@@ -363,17 +362,6 @@ public class ApiManager {
         return NativeGuard.getClientSalt();
     }
 
-    public static boolean isSessionVerified() {
-        return sessionVerified;
-    }
-
-    public static void setSessionVerified(boolean verified) {
-        sessionVerified = verified;
-    }
-
-    public static void invalidateSession() {
-        sessionVerified = false;
-    }
 
     public static String buildOfflineDiagnosticMessage() {
         String code = lastNetErrorCode == null ? StrVault.d(6445, new byte[]{119,0,66,11,32,34,-41}) : lastNetErrorCode;
@@ -745,7 +733,6 @@ public class ApiManager {
             if (signedClaims != null
                     && O0Il.m16()
                     && ((O0Il.m23() & 0x1FF) == 0x1FF)) {
-                sessionVerified = true;
                 applySignedClaimsToResponse(vRes, signedClaims, candidateHwid);
                 vRes.put(StrVault.d(50864, new byte[]{27,-56,126,-55,-55,50,83,-13,-17,121,46,-94,-17,61}), lastIssuedNativeTicket);
                 return vRes.toString();
@@ -825,7 +812,6 @@ public class ApiManager {
                     if (signedClaims != null
                             && O0Il.m16()
                             && ((O0Il.m23() & 0x1FF) == 0x1FF)) {
-                        sessionVerified = true;
                         applySignedClaimsToResponse(firstRes, signedClaims, firstHwid);
                         firstRes.put(StrVault.d(28921, new byte[]{-1,-2,-48,-29,23,-70,80,51,6,-29,-27,10,-114,113}), lastIssuedNativeTicket);
                         SafeDiagLogger.logAction(StrVault.d(17701, new byte[]{105,-34,-10,101}), StrVault.m(510992291, new byte[]{-75,54,-26,35,-46,57,-93,51,110,94,106,78,5,7,118,-40,-51,54,96,-4,98,10,76,-111,-25,39,8,80,-61,67,-9,69,-21,126,62,13,-93,-74,100,112,0,4,-124,-128,124,18,-59,38}));
@@ -851,7 +837,6 @@ public class ApiManager {
         try {
             String cleanKey = normalizeKeyInput(key);
             if (cleanKey.length() < 4) {
-                sessionVerified = false;
                 return StrVault.d(30215, new byte[]{113,-121,-110,-74,113,25,45,43,-103,-53,-84,22,122,-64,-127,-8,-86,19,-99,-33,-119,-111,-61,-9,-33,59,13,56,-25,27,53,69,-8,-38,-48,-1,58,116,73,-21,-5,71,106,102,-115,123,-17,-116,-45,65,-60,-89,69,-26,60,23,-21,-35,-23,-118,-96,-86,42,8,77,82,28,-50,107,35,-12,33,-123,-65,-102,74,61,37,-13,18,-99,72,11,-75,52,-108,-117,100,-47,-7,-65,88,-78,28,-43,-59,-6,-40,-111,31,-16,-38,124,-18});
             }
 
@@ -871,7 +856,6 @@ public class ApiManager {
             JSONObject lastRes = new JSONObject(firstRaw);
             JSONObject firstSigned = isResponseSuccess(lastRes) ? verifyAndSealInNative(cleanKey, firstHwid, firstPayload, firstHttp) : null;
             if (firstSigned != null && O0Il.m16() && ((O0Il.m23() & 0x1FF) == 0x1FF)) {
-                sessionVerified = true;
                 applySignedClaimsToResponse(lastRes, firstSigned, firstHwid);
                 lastRes.put(StrVault.d(53777, new byte[]{115,74,27,106,-72,-127,81,-40,-116,-12,-116,94,-33,-84}), lastIssuedNativeTicket);
                 return lastRes.toString();
@@ -891,7 +875,6 @@ public class ApiManager {
                             JSONObject res = new JSONObject(raw);
                             JSONObject candSigned = isResponseSuccess(res) ? verifyAndSealInNative(cleanKey, candidateHwid, payload, http) : null;
                             if (candSigned != null && O0Il.m16() && ((O0Il.m23() & 0x1FF) == 0x1FF)) {
-                                sessionVerified = true;
                                 applySignedClaimsToResponse(res, candSigned, candidateHwid);
                                 res.put(StrVault.d(53777, new byte[]{115,74,27,106,-72,-127,81,-40,-116,-12,-116,94,-33,-84}), lastIssuedNativeTicket);
                                 return res.toString();
@@ -908,7 +891,6 @@ public class ApiManager {
 
             String status = lastRes.optString(StrVault.d(54591, new byte[]{106,64,-123,106,17,50}), "");
             if (StrVault.d(58174, new byte[]{52,21,-68,16,-98,10,-36}).equalsIgnoreCase(status) || StrVault.d(3757, new byte[]{-3,47,-91,-105,61,72}).equalsIgnoreCase(status) || StrVault.d(7340, new byte[]{77,-101,-18,69,-54,-83,65}).equalsIgnoreCase(status)) {
-                sessionVerified = false;
                 TeleportEngine.stopTeleport();
                 String msg = lastRes.optString(StrVault.d(10923, new byte[]{46,91,-15,81,-108,124,-103}), StrVault.d(30297, new byte[]{-110,64,-85,-1,77,120,52,12,80,-122,108,101,-65,-40,-69,63,123,-40,125,92,-19,102,-46,-25,-76,57,10,34,-12,-19,-120,37,-36,-32,-30,101,-28,-93,-123,40,79,60,95,15,-59,13,-110,-52,-57,37,-2,-29,115,-127,29,127,37,-90,88,-121,-65,-110,-3,3,55,-112,-41,65,10,1,74,70,24,84,-73,-69,49,-87,-18,-116,103,97,28,-103,78}));
                 return StrVault.d(14506, new byte[]{92,57,53,-104,-10,-10,-10,-21,-49,6,-7,-38,-8,110,-4,-93,-90,32,-96,-77,127,-96,7,-30,-32,-119,54,62,-20,109,42,13,-54,116,25,-93,-117,-107,-21,108,29,-92,36,112,127,-26,-117,77,23,-104,19,-120,-66,-86,123,-25,59}) + msg.replace(StrVault.m(1390642115, new byte[]{74}), StrVault.m(63708401, new byte[]{-31})) + StrVault.d(18089, new byte[]{-60,-118});
@@ -927,8 +909,15 @@ public class ApiManager {
         try {
             List<String> candidates = parseCandidates(androidId);
             String primaryHwid = candidates.get(0);
-            String hashPart = sha256(primaryHwid + System.currentTimeMillis()).toUpperCase(Locale.US);
-            String shareCode = StrVault.d(25255, new byte[]{69,-12,-4,-39}) + hashPart.substring(0, 4);
+            // v373: раньше вход хеша был предсказуем (hwid + грубое время), а 4 hex-
+            // символа давали всего 65536 вариантов — чужие коды перебирались на лету.
+            // Теперь 10 hex-символов с CSPRNG-солью (40 бит) — перебор снаружи нереален.
+            byte[] salt = new byte[8];
+            SECURE_RNG.nextBytes(salt);
+            StringBuilder saltHex = new StringBuilder(16);
+            for (byte x : salt) saltHex.append(String.format(Locale.US, "%02x", x));
+            String hashPart = sha256(primaryHwid + System.currentTimeMillis() + saltHex).toUpperCase(Locale.US);
+            String shareCode = StrVault.d(25255, new byte[]{69,-12,-4,-39}) + hashPart.substring(0, 10);
 
             JSONObject payload = new JSONObject();
             payload.put(StrVault.d(28838, new byte[]{120,-8,98,50,-23,30}), StrVault.d(32421, new byte[]{-92,72,22,88,-4,36,-38,113,41,-110,-116,90,66,-1,114,68,52,-43,52}));
@@ -1032,28 +1021,7 @@ public class ApiManager {
                 .build();
     }
 
-    public static String callFriendsApi(String jsonPayload) {
-        try {
-            HttpJsonResult r = postSafeNetworkDiscovery(NativeGuard.getSecretSlot(13), jsonPayload);
-            return (r != null && !r.body.isEmpty()) ? r.body : StrVault.k(1985051796, 1024941117, new byte[]{-57,-71,-37,37,51,105,118,-15,12,-104,9,-97,-57,-112,-87,97,-116,-45,-32,61,11,3,27,102,104,13,-76,-23,69,3,-14});
-        } catch (Exception e) {
-            return StrVault.d(30625, new byte[]{-39,-4,-40,67,-48,102,59,-109,25,-65,27,16,-89,55,6,-72,-34,97,4,-48,34,-98,-36,-48,-112,82,77,-88,-116,-121,44,-33,126,115,-114,30,121,57,65,121,-35,-3,-93,-44,18,92,115,-108,64,-23,115,-97,2,-113,70,-45,45,-21,36,101,68,121,28,-42,33,-65,-105,47,-36,27,-119,91,-17,87,114,122,8,84,-12,-105,31,-79,-126,-91,-110,-46,44,77,92,-75,50,10});
-        }
-    }
 
-    private static HttpJsonResult postFastOnKnownBase(String path, String jsonBody) {
-        String cached = lastWorkingBase;
-        if (cached != null) {
-            try {
-                HttpJsonResult res = postJsonOkHttp(PRIMARY_CLIENT, cached + path, jsonBody);
-                if (res != null && isValidJsonObject(res.body)) {
-                    return new HttpJsonResult(res.body.trim(), res.serverSigHeader);
-                }
-            } catch (Exception ignored) {}
-            lastWorkingBase = null;
-        }
-        return postSafeNetworkDiscovery(path, jsonBody);
-    }
 
     private static boolean isValidJsonObject(String s) {
         if (s == null) return false;

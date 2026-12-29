@@ -54,11 +54,47 @@ object ReplayBufferEngine {
 
     private const val WINDOW_US: Long = 60_000_000L
     private const val RING_KEEP_US: Long = 62_500_000L
-    private const val MAX_RING_BYTES: Long = 115L * 1024L * 1024L
+    // v373: было жёстко 115 МБ — на 2–3 ГБ low-RAM устройствах это прямой путь
+    // к OOM в разгар игры (кольцо живёт в куче процесса поверх самой игры).
+    // Теперь кольцо масштабируется по totalMem (≤10% RAM, 40–115 МБ).
+    private const val MAX_RING_BYTES_CAP: Long = 115L * 1024L * 1024L
+    private const val MAX_RING_BYTES_FLOOR: Long = 40L * 1024L * 1024L
     private const val TARGET_BITRATE: Int = 12_000_000
+    private const val TARGET_BITRATE_LOW_RAM: Int = 8_000_000
     private const val FALLBACK_BITRATE: Int = 8_000_000
     private const val AUDIO_SAMPLE_RATE: Int = 48_000
     private const val AUDIO_BITRATE: Int = 128_000
+
+    @Volatile private var cachedMaxRingBytes: Long = 0L
+    @Volatile private var cachedLowRam: Boolean = false
+
+    /** RAM-адаптивный лимит кольца; кэшируется, вызывается из горячего пути. */
+    private fun maxRingBytes(ctx: android.content.Context?): Long {
+        val cached = cachedMaxRingBytes
+        if (cached > 0L) return cached
+        val limit = try {
+            val am = ctx?.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            var totalMb = 0L
+            var lowRam = false
+            if (am != null) {
+                am.getMemoryInfo(mi)
+                totalMb = mi.totalMem / (1024L * 1024L)
+                lowRam = am.isLowRamDevice
+            }
+            cachedLowRam = lowRam
+            // ~10% RAM, но в коридоре 40..115 МБ (на low-RAM — меньше)
+            val pctLimit = if (lowRam) totalMb / 20L else totalMb / 10L
+            (pctLimit * 1024L * 1024L).coerceIn(MAX_RING_BYTES_FLOOR, MAX_RING_BYTES_CAP)
+        } catch (_: Throwable) {
+            MAX_RING_BYTES_FLOOR
+        }
+        cachedMaxRingBytes = limit
+        return limit
+    }
+
+    /** Битрейт энкодера для слабых устройств (меньше кольцо = меньше битрейт). */
+    private fun targetBitrate(): Int = if (cachedLowRam) TARGET_BITRATE_LOW_RAM else TARGET_BITRATE
 
     interface UiListener {
         fun onReplayStateChanged(
@@ -147,9 +183,6 @@ object ReplayBufferEngine {
     fun isRunning(): Boolean = running
 
     @JvmStatic
-    fun isSaving(): Boolean = saving.get()
-
-    @JvmStatic
     fun hasInternalAudio(): Boolean = internalAudioActive
 
     @JvmStatic
@@ -187,6 +220,7 @@ object ReplayBufferEngine {
     fun start(ctx: Context, resultCode: Int, resultData: Intent): Boolean {
         val app = ctx.applicationContext
         appCtxRef = app
+        maxRingBytes(app) // v373: прогрев RAM-адаптивного лимита до первого пакета
         synchronized(lifecycleLock) {
             if (running) {
                 // Cleanly stop any prior session before attaching a fresh MediaProjection token
@@ -370,7 +404,7 @@ object ReplayBufferEngine {
             val w = alignUp(if (isLand) l else s, alignW)
             val h = alignUp(if (isLand) s else l, alignH)
             if (isAvcSupported(w, h, 60.0)) {
-                list.add(VideoCand(w, h, 60, TARGET_BITRATE))
+                list.add(VideoCand(w, h, 60, targetBitrate()))
             }
         }
 
@@ -379,7 +413,7 @@ object ReplayBufferEngine {
             val w = alignUp((screenW * scale).roundToInt(), alignW)
             val h = alignUp((screenH * scale).roundToInt(), alignH)
             if (list.none { it.w == w && it.h == h && it.fps == 60 }) {
-                list.add(VideoCand(w, h, 60, TARGET_BITRATE))
+                list.add(VideoCand(w, h, 60, targetBitrate()))
             }
             list.add(VideoCand(w, h, 30, FALLBACK_BITRATE))
         }
@@ -422,10 +456,14 @@ object ReplayBufferEngine {
     private fun drainVideoLoop(codec: MediaCodec) {
         runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
         val info = MediaCodec.BufferInfo()
+        // v373: тихая смерть drain-цикла — если OEM-кодек кинул исключение,
+        // пользователь раньше узнавал об этом только по «нет данных» при сохранении
+        var diedByException = false
         while (videoLoopActive) {
             val outIdx = try {
                 codec.dequeueOutputBuffer(info, 25_000L)
             } catch (_: Throwable) {
+                diedByException = true
                 break
             }
             if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
@@ -453,6 +491,12 @@ object ReplayBufferEngine {
                 }
                 if (isEos) break
             }
+        }
+        if (diedByException) {
+            // v373: тихая смерть drain-цикла — раньше пользователь узнавал о ней
+            // только по «нет данных» при сохранении реплея
+            videoLoopActive = false
+            runCatching { emitState() }
         }
     }
 
@@ -606,7 +650,7 @@ object ReplayBufferEngine {
             while (videoRing.size > 2) {
                 val head = videoRing.first
                 val tooOld = (newestMono - head.monoUs) > RING_KEEP_US
-                val tooBig = videoRingBytes > MAX_RING_BYTES
+                val tooBig = videoRingBytes > maxRingBytes(appCtxRef)
                 if (!tooOld && !tooBig) break
                 val removed = videoRing.removeFirst()
                 videoRingBytes -= removed.data.size.toLong()

@@ -6,9 +6,6 @@ import com.teleport.so2.p4.*;
 
 import android.content.Context;
 import android.os.Build;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.util.Locale;
 
 /**
@@ -133,14 +130,6 @@ public final class OemGraphicsDriverLib {
     static void appendForceStopGames(StringBuilder sb) {
         sb.append(StrVault.d(1038, new byte[]{-65,88,-127,-38,13,95,121,-27,88,-126,100,-109,36,123,12,-100,101,-103,-58,-65,14,40,-62,-80,-70,-15,93,-84,-102,-112,35,-85,62,50,63,0,59,36,-29,-103,100,-26,-106,-56,-20,64,-3,52,15,-54,7,29,92,-105,-60,-18,4,-15,43,47,100,59,-103,124,-80,0,-51,-65,-26,-46,-16,32,-113,-102,-47,63,-75,-77,-111,32,80}));
     }
-
-    private static volatile boolean sAngleInstallAttempted = false;
-
-    /**
-     * Automatically ensures ANGLE graphics driver is available on the phone (v261):
-     * Uses system ANGLE if present; otherwise silently extracts & installs bundled org.chromium.angle.apk via Shizuku.
-     */
-    static boolean ensureAngleDriverReady(Context ctx) { return false; }
 
     private static String extractTag(String line, String key) {
         int idx = line.indexOf("|" + key + "=");

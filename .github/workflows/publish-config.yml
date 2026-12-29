@@ -41,8 +41,8 @@ jobs:
 
           validate(instance=cfg, schema=schema)
 
-          allowed_prefixes = ("settings put ", "cmd ", "am ", "setprop ", "device_config ")
-          forbidden_substrings = (";", "&&", "||", "|", "`", "$(", "pm uninstall")
+          allowed_prefixes = ("settings put ", "settings delete ", "cmd ", "am ", "setprop ", "device_config ")
+          forbidden_substrings = (";", "&&", "||", "|", "`", "$(", "\n", "\r", ">", "<", "pm uninstall")
           forbidden_words = re.compile(r"\b(rm|reboot|dd|su)\b", re.IGNORECASE)
 
           seen_ids = set()

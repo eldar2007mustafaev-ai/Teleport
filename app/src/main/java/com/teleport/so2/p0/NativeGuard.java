@@ -136,11 +136,6 @@ public final class NativeGuard {
         return StrVault.d(51228, new byte[]{-63,79});
     }
 
-    public static synchronized void enforceOrTerminate(Context context) {
-        if (!StrVault.d(54811, new byte[]{-101,-54}).equals(enforceOrGetReason(context))) {
-            terminate();
-        }
-    }
 
 
     public static boolean isIntegrityOk() {
@@ -189,16 +184,6 @@ public final class NativeGuard {
         }
     }
 
-    public static int getActiveLockCount() {
-        if (!O0Il.isLoaded()) return 0;
-        return Integer.bitCount(O0Il.m23() & FULL_7LOCK_MASK);
-    }
-
-    public static String getJsBridgeName() {
-        if (!isIntegrityOk()) return StrVault.d(58394, new byte[]{-107,104,90});
-        String n = O0Il.m19(0);
-        return (n == null || n.isEmpty()) ? StrVault.d(3977, new byte[]{-51,-93,-43}) : n;
-    }
 
     public static String getApiHost() {
         if (!O0Il.isLoaded()) return "";

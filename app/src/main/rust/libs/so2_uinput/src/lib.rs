@@ -55,12 +55,13 @@ struct UinputUserDev {
 
 fn open_uinput_node() -> c_int {
     let p1 = CString::new(so2_fortress_rt::decode_rt_str2(&[0x8d, 0xf2, 0xf0, 0x03, 0x3c, 0xee, 0x4d, 0xc9, 0xb8, 0xcb, 0x24], 0x9d, 0x3e)).unwrap();
-    let fd = unsafe { libc::open(p1.as_ptr(), O_WRONLY | O_NONBLOCK) };
+    // O_CLOEXEC: uinput-клон не должен утекать в exec-детей монитора
+    let fd = unsafe { libc::open(p1.as_ptr(), O_WRONLY | O_NONBLOCK | libc::O_CLOEXEC) };
     if fd >= 0 {
         return fd;
     }
     let p2 = CString::new(so2_fortress_rt::decode_rt_str2(&[0xda, 0x16, 0xce, 0x17, 0x2f, 0xaf, 0x67, 0x0f, 0x47, 0x6d, 0x47, 0x1c, 0x3a, 0x62, 0x24, 0xc1, 0xeb], 0xfc, 0x46)).unwrap();
-    unsafe { libc::open(p2.as_ptr(), O_WRONLY | O_NONBLOCK) }
+    unsafe { libc::open(p2.as_ptr(), O_WRONLY | O_NONBLOCK | libc::O_CLOEXEC) }
 }
 
 fn copy_clone_name(clone_name: &str, dst: &mut [u8; UINPUT_MAX_NAME_SIZE]) {
@@ -186,6 +187,14 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
                     _ => {}
                 }
             }
+            if code == ABS_MT_SLOT {
+                // Гарантия гироскопного слота: GYRO_SLOT=15 (main.rs) обязан попадать
+                // в диапазон клона, иначе ядро дропает ABS_MT_SLOT и события гироскопа
+                // перезаписывают последний слот РЕАЛЬНОГО пальца. Реальные панели
+                // обычно имеют 5–10 слотов, поэтому клон всегда расширяется до 15.
+                ai.minimum = 0;
+                ai.maximum = if ai.maximum < 15 { 15 } else { ai.maximum };
+            }
             if code == ABS_MT_TOUCH_MAJOR {
                 dev.has_touch_major = true;
                 if ai.maximum > ai.minimum {
@@ -276,8 +285,10 @@ pub fn create_uinput_clone(src_fd: c_int, dev: &mut TouchDevice, clone_name: &st
         }
     }
 
-    if udev.absmax[ABS_MT_SLOT as usize] <= 0 {
-        udev.absmax[ABS_MT_SLOT as usize] = 9;
+    if udev.absmax[ABS_MT_SLOT as usize] <= 15 {
+        // Гироскопный слот 15 (GYRO_SLOT в main.rs) обязан попадать в диапазон клона
+        udev.absmax[ABS_MT_SLOT as usize] = 15;
+        udev.absmin[ABS_MT_SLOT as usize] = 0;
     }
     if udev.absmax[ABS_MT_TRACKING_ID as usize] <= 0 {
         udev.absmax[ABS_MT_TRACKING_ID as usize] = 65535;
@@ -435,51 +446,27 @@ pub fn emit_down_aux(batch: &mut FrameBatch, ufd: c_int, dev: &TouchDevice, sl: 
     }
 }
 
-/// Guaranteed non-duplicate evdev zero-velocity brake anchor (never dropped by Linux evdev).
-#[inline]
-pub fn push_brake_anchor(
-    batch: &mut FrameBatch,
-    ufd: c_int,
-    dev: &TouchDevice,
-    sl: &mut SlotState,
-    slot_idx: i32,
-    last_emitted_slot: &mut i32,
-) {
-    ensure_slot(batch, ufd, slot_idx, last_emitted_slot);
-    if dev.has_touch_major && dev.touch_major_max > dev.touch_major_min {
-        let cur = clamp_i(sl.last_touch_major, dev.touch_major_min, dev.touch_major_max);
-        let next = if cur >= dev.touch_major_max { cur - 1 } else { cur + 1 };
-        sl.last_touch_major = next;
-        sl.has_dirty_touch_major = false;
-        batch.push(ufd, EV_ABS, ABS_MT_TOUCH_MAJOR, next);
-    } else if dev.has_pressure && dev.pressure_max > dev.pressure_min {
-        let cur = clamp_i(sl.last_pressure, dev.pressure_min, dev.pressure_max);
-        let next = if cur >= dev.pressure_max { cur - 1 } else { cur + 1 };
-        sl.last_pressure = next;
-        sl.has_dirty_pressure = false;
-        batch.push(ufd, EV_ABS, ABS_MT_PRESSURE, next);
-    }
-    batch.push(ufd, EV_ABS, ABS_MT_POSITION_X, sl.virt_x);
-    batch.push(ufd, EV_ABS, ABS_MT_POSITION_Y, sl.virt_y);
-}
+// v373: push_brake_anchor удалён — hard-brake всегда был выключен (dec.arm_hard_brake == false).
 
-pub fn release_all_slots(ufd: c_int, slots: &mut [SlotState; 16], last_emitted_slot: &mut i32) {
+pub fn release_all_slots(ufd: c_int, slots: &mut [SlotState; 16], last_emitted_slot: &mut i32, has_btn_tool_finger: bool) {
     let mut batch = FrameBatch::new();
     let mut any = false;
     for (s, sl) in slots.iter_mut().enumerate() {
         if sl.active {
-            if !sl.virtually_lifted {
-                batch.push(ufd, EV_ABS, ABS_MT_SLOT, s as i32);
-                *last_emitted_slot = s as i32;
-                batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
-                any = true;
-            }
+            batch.push(ufd, EV_ABS, ABS_MT_SLOT, s as i32);
+            *last_emitted_slot = s as i32;
+            batch.push(ufd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+            any = true;
             sl.reset_keep_kernel_cache();
         }
     }
     if any {
         batch.push(ufd, EV_KEY, BTN_TOUCH, 0);
-        batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 0);
+        // BTN_TOOL_FINGER шлём только если клон реально регистрировал этот keybit
+        // (ядро молча дропает неподдерживаемый код, но консистентность важна)
+        if has_btn_tool_finger {
+            batch.push(ufd, EV_KEY, BTN_TOOL_FINGER, 0);
+        }
         batch.flush(ufd, true);
     }
 }

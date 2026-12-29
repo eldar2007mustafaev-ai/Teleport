@@ -29,7 +29,6 @@ public class TeleportSplashView extends View {
     private static final float[] STAGE_TARGETS = new float[]{10f, 36f, 66f, 90f, 100f};
     private static final int ACCENT = Color.parseColor("#0A84FF");
     private static final int ACCENT_BRIGHT = Color.parseColor("#64D2FF");
-    private static final int ACCENT_VIOLET = Color.parseColor("#5E5CE6");
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);

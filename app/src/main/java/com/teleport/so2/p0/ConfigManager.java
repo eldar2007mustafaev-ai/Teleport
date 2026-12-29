@@ -67,48 +67,11 @@ public class ConfigManager {
             Pattern.CASE_INSENSITIVE
     );
 
-    public static class Capsule {
-        public final String id;
-        public final String label;
-        public final String badge;
-        public final String description;
-        public final boolean enabled;
-        public final boolean confirm;
-        public final String requires;
-        public final int order;
-        public final String section;
-        public final List<String> commands;
-
-        public Capsule(
-                String id,
-                String label,
-                String badge,
-                String description,
-                boolean enabled,
-                boolean confirm,
-                String requires,
-                int order,
-                String section,
-                List<String> commands
-        ) {
-            this.id = id;
-            this.label = label;
-            this.badge = badge;
-            this.description = description;
-            this.enabled = enabled;
-            this.confirm = confirm;
-            this.requires = requires;
-            this.order = order;
-            this.section = section;
-            this.commands = commands;
-        }
-    }
 
     private final SharedPreferences prefs;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Object lock = new Object();
     private volatile String activeConfigJson = null;
-    private volatile boolean updateRequired = false;
 
     public ConfigManager(Context context) {
         this.prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -132,9 +95,6 @@ public class ConfigManager {
         }
     }
 
-    public boolean isUpdateRequired() {
-        return updateRequired;
-    }
 
     private static JSONArray buildLowLatencyInjectCommands() {
         JSONArray cmds = new JSONArray();
@@ -264,7 +224,6 @@ public class ConfigManager {
             String jsonText = new String(configBytes, StandardCharsets.UTF_8);
             int validationCode = validateConfigJson(jsonText);
             if (validationCode == 1) {
-                updateRequired = true;
                 rollbackToLastValid();
                 return false;
             }
@@ -273,7 +232,6 @@ public class ConfigManager {
                 return false;
             }
 
-            updateRequired = false;
             synchronized (lock) {
                 String previous = activeConfigJson;
                 SharedPreferences.Editor ed = prefs.edit();
@@ -345,83 +303,7 @@ public class ConfigManager {
         return false;
     }
 
-    public Capsule getCapsuleById(String id) {
-        if (id == null || id.trim().isEmpty()) {
-            return null;
-        }
-        String jsonText = getVerifiedConfigJson();
-        if (jsonText == null || jsonText.isEmpty()) {
-            return null;
-        }
-        List<Capsule> list = parseCapsules(jsonText);
-        for (Capsule c : list) {
-            if (id.equals(c.id)) {
-                return c;
-            }
-        }
-        return null;
-    }
 
-    public List<Capsule> parseCapsules(String jsonText) {
-        List<Capsule> result = new ArrayList<>();
-        if (jsonText == null || jsonText.isEmpty()) {
-            return result;
-        }
-        try {
-            JSONObject root = new JSONObject(jsonText);
-            JSONObject payload = root.optJSONObject(StrVault.d(46075, new byte[]{118,108,-55,64,28,-91,-106}));
-            if (payload == null) {
-                return result;
-            }
-            JSONArray arr = payload.optJSONArray(StrVault.d(49658, new byte[]{-53,37,-56,37,-96,-47,-80,120}));
-            if (arr == null) {
-                return result;
-            }
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.optJSONObject(i);
-                if (obj == null) {
-                    continue;
-                }
-                String id = obj.optString(StrVault.d(53241, new byte[]{24,27}), "").trim();
-                String label = obj.optString(StrVault.d(56824, new byte[]{30,-73,18,-126,2}), "").trim();
-                if (id.isEmpty() || label.isEmpty()) {
-                    continue;
-                }
-                String badge = obj.optString(StrVault.d(60407, new byte[]{-117,55,3,62,69}), "").trim();
-                String description = obj.optString(StrVault.d(5990, new byte[]{-10,67,-63,-26,78,-58,64,-28,1,-70,98}), "").trim();
-                boolean enabled = obj.optBoolean(StrVault.d(9573, new byte[]{-98,67,11,-62,-124,-47,97}), true);
-                boolean confirm = obj.optBoolean(StrVault.d(13156, new byte[]{-101,-41,64,0,24,6,103}), false);
-                String requires = obj.optString(StrVault.d(16739, new byte[]{61,33,68,-1,-56,-7,-45,64}), StrVault.d(20322, new byte[]{-13,73,-86,126,126,-67,8})).trim();
-                int order = obj.optInt(StrVault.d(23905, new byte[]{-71,56,9,-97,35}), i + 1);
-                String section = obj.optString(StrVault.d(27488, new byte[]{114,10,12,-115,-43,-87,-120}), StrVault.d(31071, new byte[]{87,92,120,-76,94,83,-7,56,-26,-100,-8,77})).trim();
-                if (section.isEmpty()) {
-                    section = StrVault.d(34654, new byte[]{-84,61,102,100,-126,-34,106,17,60,16,-49,7});
-                }
-                JSONArray cmdArr = obj.optJSONArray(StrVault.d(38237, new byte[]{63,16,124,82,-49,126,20,-50}));
-                List<String> cmds = new ArrayList<>();
-                if (cmdArr != null) {
-                    for (int j = 0; j < cmdArr.length(); j++) {
-                        String c = cmdArr.optString(j, "").trim();
-                        if (!c.isEmpty()) {
-                            cmds.add(c);
-                        }
-                    }
-                }
-                if (!validateCapsuleCommands(cmds)) {
-                    continue;
-                }
-                result.add(new Capsule(id, label, badge, description, enabled, confirm, requires, order, section, cmds));
-            }
-            Collections.sort(result, new Comparator<Capsule>() {
-                @Override
-                public int compare(Capsule a, Capsule b) {
-                    return Integer.compare(a.order, b.order);
-                }
-            });
-        } catch (Throwable ignored) {
-        }
-        return result;
-    }
 
     public int validateConfigJson(String jsonText) {
         if (jsonText == null || jsonText.trim().isEmpty()) {

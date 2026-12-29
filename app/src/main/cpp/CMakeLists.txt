@@ -4,12 +4,9 @@ project("so2")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Static Library 1: Native touch-DSP math library
-add_library(
-        so2_touch_dsp
-        STATIC
-        so2_touch_dsp.cpp
-)
+# v373: статик-библиотека so2_touch_dsp удалена — единственная функция
+# compute_phase_lead_snap не вызывалась никем (живой DSP живёт в so2_dsp_engine.h,
+# инстанцируется прямо в so2_native.cpp через InputDspEngine).
 
 # Static Library 2: Native Fortress Omega anti-hook / anti-dump / ELF integrity core
 add_library(
@@ -32,13 +29,6 @@ add_library(
         so2_honeypot_trap.cpp
 )
 
-# Static Library 5: Native OEM Firmware Compatibility Core (MIUI 12.5-HyperOS 4, XOS, HiOS, RealmeUI, OneUI, OriginOS, Android 10-16 & Tablets)
-add_library(
-        so2_oem_firmware
-        STATIC
-        so2_oem_firmware.cpp
-)
-
 set(SO2_HARDENED_FLAGS
         -O3
         -fno-math-errno
@@ -51,11 +41,9 @@ set(SO2_HARDENED_FLAGS
         -fno-asynchronous-unwind-tables
 )
 
-target_compile_options(so2_touch_dsp PRIVATE ${SO2_HARDENED_FLAGS})
 target_compile_options(so2_shield_core PRIVATE ${SO2_HARDENED_FLAGS})
 target_compile_options(so2_pulse_core PRIVATE ${SO2_HARDENED_FLAGS})
 target_compile_options(so2_honeypot_trap PRIVATE ${SO2_HARDENED_FLAGS})
-target_compile_options(so2_oem_firmware PRIVATE ${SO2_HARDENED_FLAGS})
 
 add_library(
         so2
@@ -71,6 +59,10 @@ target_link_options(
         -Wl,--gc-sections
         -Wl,--strip-all
         -Wl,--build-id=none
+        # v373: 16KB-страничные ядра (Android 15+). NDK r25 не выставляет
+        # выравнивание сам — без этого флага ELF имеет p_align=4096 и не
+        # загружается на 16KB-устройствах (бустер молча мёртв).
+        -Wl,-z,max-page-size=16384
 )
 
 find_library(log-lib log)
@@ -79,11 +71,9 @@ find_library(android-lib android)
 
 target_link_libraries(
         so2
-        so2_touch_dsp
         so2_shield_core
         so2_pulse_core
         so2_honeypot_trap
-        so2_oem_firmware
         ${log-lib}
         ${z-lib}
         ${android-lib}
@@ -91,11 +81,8 @@ target_link_libraries(
         m
 )
 
-# Native Vulkan Frame/LOD Layer (hardened symbol visibility & strip-all)
-add_library(
-        VkLayer_tp_lod
-        SHARED
-        vk_layer_tp_lod.cpp
-)
-target_compile_options(VkLayer_tp_lod PRIVATE ${SO2_HARDENED_FLAGS})
-target_link_options(VkLayer_tp_lod PRIVATE -Wl,--gc-sections -Wl,--strip-all -Wl,--build-id=none)
+# v373: цель VkLayer_tp_lod УДАЛЕНА — слой был неактивируем в принципе:
+# отсутствовал обязательный VkLayer_tp_lod.json manifest (лоадер Vulkan его
+# не видел), ни одна строка Kotlin не выставляла gpu_debug_* настройки, а
+# CI не генерировал ни того, ни другого. ~700 КБ мёртвого .so в каждом APK.
+# Источник сохранён в git-истории (git log -- vk_layer_tp_lod.cpp).

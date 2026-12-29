@@ -142,23 +142,4 @@ pub fn ct_eq_bytes(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-/// Scans /proc/self/status for non-zero TracerPid (anti-gdb/frida-attach on the relay daemon).
-pub fn is_relay_being_traced() -> bool {
-    // "/proc/self/status" XOR-encoded with key 0xA3
-    const STATUS_ENC: [u8; 17] = [
-        0xd7, 0x53, 0x74, 0x06, 0x2f, 0x98, 0xe9, 0x98, 0x4c, 0x6d, 0x41, 0x22, 0xc0, 0xfe, 0xb6, 0x50, 0x7b,
-    ];
-    let path = decode_rt_str(&STATUS_ENC, 0xA3);
-    if let Ok(content) = fs::read_to_string(&path) {
-        for line in content.lines() {
-            if let Some(rest) = line.strip_prefix("TracerPid:") {
-                if let Ok(pid) = rest.trim().parse::<i32>() {
-                    if pid > 0 {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    false
-}
+

@@ -78,10 +78,6 @@ public final class ServerPulseGuard {
         }
     }
 
-    static void triggerImmediateCheck() {
-        if (appCtx == null) return;
-        scheduler.execute(ServerPulseGuard::runPulseCheck);
-    }
 
     static void markReachableFromAuth() {
         consecutiveFailures.set(0);
@@ -93,16 +89,8 @@ public final class ServerPulseGuard {
         return serverReachable.get() && NativeGuard.isServerPulseAlive();
     }
 
-    private static void killAllFunctionsHard(Context ctx) {
-        try { TeleportEngine.stopTeleport(); } catch (Throwable ignored) {}
-        try { O0lI.requestStop(ctx); } catch (Throwable ignored) {}
-        try { TeleportNotifControl.dismissAll(ctx); } catch (Throwable ignored) {}
-        try {
-            if (ctx != null) {
-                ctx.stopService(new Intent(ctx, IlO0.class));
-            }
-        } catch (Throwable ignored) {}
-    }
+    // v373: killAllFunctionsHard удалён — единственный вызов был в мёртвой ветке
+    // `if (!nativeOk)` при хардкоде nativeOk=true.
 
     private static void runPulseCheck() {
         if (!checkInFlight.compareAndSet(false, true)) return;
@@ -138,18 +126,13 @@ public final class ServerPulseGuard {
                 }
                 NativeGuard.reportServerPulse(true, fg);
             }
-            boolean nativeOk = true;
+            boolean nativeOk = true; // v265/v373: серверный килл-свитч сознательно выключен —
+            // жёсткое убийство движка по сетевым блёаутам убивало легитимные сессии
+            // в играх (Game Mode глушит фоновые сокеты). Отзыв лицензии работает
+            // через явный blocked-статус в verifyLicense-watchdog.
             boolean prev = serverReachable.getAndSet(nativeOk);
 
-            if (!nativeOk) {
-                killAllFunctionsHard(ctx);
-                final PulseListener l = listenerRef.get();
-                if (l != null) {
-                    mainHandler.post(() -> {
-                        try { l.onServerPulseStateChanged(false, MSG_SERVER_DOWN); } catch (Throwable ignored) {}
-                    });
-                }
-            } else if (!prev) {
+            if (!prev) {
                 final PulseListener l = listenerRef.get();
                 if (l != null) {
                     mainHandler.post(() -> {

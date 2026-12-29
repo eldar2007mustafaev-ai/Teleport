@@ -14,6 +14,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Locale;
 
 public final class IosGyroEngine {
     private static final int PORT = 41927;
@@ -35,7 +36,7 @@ public final class IosGyroEngine {
     private static long sLastNs = 0L;
     private static float sBiasX = 0f, sBiasY = 0f;
     private static float sFiltX = 0f, sFiltY = 0f;
-    private static final byte[] sBuf = new byte[16];
+    private static final byte[] sBuf = new byte[32];
     private static final ByteBuffer sBb = ByteBuffer.wrap(sBuf).order(ByteOrder.LITTLE_ENDIAN);
 
     private static final SensorEventListener LISTENER = new SensorEventListener() {
@@ -122,8 +123,47 @@ public final class IosGyroEngine {
             sBb.putFloat(dx);
             sBb.putFloat(dy);
             sBb.putInt(flags);
-            sSock.send(new DatagramPacket(sBuf, 16, sLoopback, PORT));
+            int len = 16;
+            long authKey = getAuthKey();
+            if (authKey != 0L) {
+                // v373: демоны принимает только пакеты с per-launch ключом;
+                // иначе любая локальная апка могла инжектить синтетические тачи
+                sBb.putLong(authKey);
+                len = 24;
+            }
+            sSock.send(new DatagramPacket(sBuf, len, sLoopback, PORT));
         } catch (Throwable ignored) {}
+    }
+
+    // === v373 Gyro UDP auth ===
+    private static final java.security.SecureRandom AUTH_RNG = new java.security.SecureRandom();
+    private static volatile long sAuthKey = 0L;
+    private static volatile String sAuthKeyHex = null;
+
+    /** Per-launch 64-bit ключ; генерируется лениво и живёт до перезапуска процесса. */
+    public static long getAuthKey() {
+        long k = sAuthKey;
+        if (k == 0L) {
+            synchronized (AUTH_RNG) {
+                k = sAuthKey;
+                if (k == 0L) {
+                    byte[] b = new byte[8];
+                    AUTH_RNG.nextBytes(b);
+                    StringBuilder sb = new StringBuilder(16);
+                    for (byte x : b) sb.append(String.format(Locale.US, "%02x", x));
+                    sAuthKeyHex = sb.toString();
+                    k = Long.parseUnsignedLong(sb.toString(), 16);
+                    sAuthKey = k;
+                }
+            }
+        }
+        return k;
+    }
+
+    /** Строка kv для relay-конфига: '\ngyro_key=<hex>'. Демон требует ключ в каждом пакете. */
+    public static String getAuthKeyConfigLine() {
+        getAuthKey(); // убедиться, что ключ сгенерирован и hex закэширован
+        return "\ngyro_key=" + sAuthKeyHex + "\n";
     }
 
     public static void resetBias() {

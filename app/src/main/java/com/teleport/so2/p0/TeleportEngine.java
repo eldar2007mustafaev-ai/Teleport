@@ -30,7 +30,6 @@ import rikka.shizuku.Shizuku;
 public class TeleportEngine {
 
     private static Context appContext;
-    private static volatile String verifiedSessionKey = "";
 
     private static int nativeShortSide = 1080;
     private static int nativeLongSide = 2400;
@@ -51,16 +50,6 @@ public class TeleportEngine {
 
     private static volatile String currentActivePreset = StrVault.d(53238, new byte[]{104,16,119,-118,36,6,-9,-77,-39,-105,-52,-90});
 
-    private static double currentSharp = 5000.0;
-    private static double currentSx = 5000.0;
-    private static double currentSy = 5000.0;
-    private static int currentChunks = 1000;
-    private static int currentChunkFast = 1000;
-    private static double currentStraight = 0.0;
-    private static int currentStick = 0;
-    private static int currentGrid = 1;
-    private static int currentPause = 0;
-    private static double currentAccel = 5000.0;
 
     // Dedicated Custom User Config parameters (strictly 1.00x; core safety systems always ON)
     private static volatile boolean hasLiveProfileTuning = false;
@@ -108,10 +97,6 @@ public class TeleportEngine {
     private static final ScheduledExecutorService debounceScheduler = Executors.newSingleThreadScheduledExecutor();
     private static volatile ScheduledFuture<?> pendingCommitTask = null;
 
-    public static String detectRawTouchDevice() {
-        if (!NativeGuard.isSessionActive()) return "";
-        try { return O0Il.m21(); } catch (Throwable t) { return ""; }
-    }
 
     public static void init(Context context) {
         if (context == null) return;
@@ -408,30 +393,6 @@ public class TeleportEngine {
         stretchExecutor.execute(TeleportEngine::resetResolutionToNativeSync);
     }
 
-    /** Keep overlay operations in the same order as all other display changes. */
-    public static void executeDisplayOperation(Runnable operation) {
-        stretchExecutor.execute(operation);
-    }
-
-    public interface DisplayOperationCallback {
-        void onComplete(boolean success);
-    }
-
-    /** Deliver completion only after WindowManager has been checked, on the UI thread. */
-    public static void changeDisplayAsync(String ratio, DisplayOperationCallback callback) {
-        stretchExecutor.execute(() -> {
-            boolean success = false;
-            try {
-                success = ratio == null ? resetResolutionToNativeSync()
-                        : !applyAspectRatioStretchSync(ratio).isEmpty();
-            } catch (Throwable ignored) {
-                success = false;
-            } finally {
-                final boolean result = success;
-                if (callback != null) mainHandler.post(() -> callback.onComplete(result));
-            }
-        });
-    }
 
     public static void resetResolutionToNative() {
         stretchExecutor.execute(TeleportEngine::resetResolutionToNativeSync);
@@ -460,20 +421,6 @@ public class TeleportEngine {
         return OemRefreshUnlockLib.getDetectedOemStrategyLabel(snapFpsToSystemTier(targetHz));
     }
 
-    private static String buildUniversalRefreshLockCmd(int hz) {
-        return "";
-    }
-
-    public static void applyDetectedRefreshRate(boolean lockMax) {
-        if (lockMax && !NetGate.requireOnline(appContext)) return;
-        int hz = getMaxSupportedFpsTier();
-        SafeDiagLogger.logAction(StrVault.m(1281384075, new byte[]{37,50,100,68,-36}), StrVault.k(1528408507, 1679806040, new byte[]{8,-49,86,-63,16,-37,-69,-22,1,81,28,-12}) + lockMax + StrVault.k(1082632976, 2022370183, new byte[]{33,85,78,-111,107,83,-118,5,35,4}) + hz);
-        if (lockMax) {
-            execShizukuCommand(OemRefreshUnlockLib.buildRefreshResetShellCmd());
-        } else {
-            execShizukuCommand(OemRefreshUnlockLib.buildRefreshResetShellCmd());
-        }
-    }
 
     public static void applyUltimateSystemTweaks() {
         if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return;
@@ -536,9 +483,6 @@ public class TeleportEngine {
 
     private static volatile int sChunkPowerPct = 50;
 
-    public static int getChunkPowerPct() {
-        return sChunkPowerPct;
-    }
 
     public static void setChunkPowerPct(int pct) {
         sChunkPowerPct = Math.max(10, Math.min(100, pct));
@@ -905,90 +849,41 @@ public class TeleportEngine {
         // profile changes so settings from a previous profile cannot leak across.
         hydrateSavedUiProfileTuningIfNeeded(p);
 
-        // 1 · РЕЗКАЯ (0% плавности, чёткие куски 38, рельса в голову, стоп на тапах)
-        final int devHz = getMaxSupportedFpsTier();
         int presetIdNum = 1;
         float gain = 1.00f, gainX = 1.00f, gainY = 1.00f;
-        float predictFrames = 2.0f, chunkPx = 40.0f, inertiaComp = 0.16f;
-        int linearMode = 1, anchorLock = 1;
-        float dz = 0.00f, noiseZonePx = 0.00f, predictGain = 0.44f;
-        int settleMs = 0; float settleDamp = 0.00f;
-        float snapDeg = 8.0f, snapRPx = 1.35f, snapCapPx = 3.20f;
-        float chunkSpdPxS = (devHz >= 140) ? 1450.0f : ((devHz >= 115) ? 1550.0f : 1680.0f);
-        float straightenGain = 0.42f, kdecGain = 0.00f;
-        float tremorThPx = 0.00f; int tremorHoldMs = 0; float tremorDamp = 0.00f, microBoostGain = 0.16f;
-        float axisLock = 0.34f, axisCone = 0.28f;
-        int phaseLeadJerk = 1; float phaseGain = 3.00f;
-        int reboundMs = 0; float reboundPx = 2.0f; int recoilGripFlag = 1;
-        int chunkDiv = 68, maxHoldMs = 1, tapLockMs = 0; float tapLockPx = 0.0f;
-        int gameAwareFlag = 1, adaptiveDzFlag = 0, axisRampFlag = 1;
-        float kalmanStrength = 0.00f, antiDriftPx = 0.0f; int medianFilterFlag = 0;
-        float quantPx = 0.0f; int crispChunkMode = 1, virtualIdleLiftMs = 0, aimZoneMode = 1;
+        float chunkPx = 40.0f;
+        float dz = 0.00f, noiseZonePx = 0.00f;
+        int recoilGripFlag = 1;
+        int chunkDiv = 68;
+        int gameAwareFlag = 1;
+        int crispChunkMode = 1;
 
         if (StrVault.d(42712, new byte[]{72,66,43,-78,-9,-47,28,80,-106,-59,70,-105,-39}).equals(p)) {
-            // 5 · ДЕМОН (видео 1, сенса кусками: 1.40/1.40/0.00/0.00, ~11% span chunks at 50% power)
             presetIdNum = 5;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 33.0f; phaseGain = 2.25f; phaseLeadJerk = 1;
-            predictFrames = 3.0f; predictGain = 0.66f; inertiaComp = 0.24f;
-            settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
-            snapDeg = 6.0f; straightenGain = 0.34f; axisLock = 0.26f;
-            microBoostGain = 0.20f; anchorLock = 1; recoilGripFlag = 1;
+            chunkPx = 33.0f; recoilGripFlag = 1;
         } else if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) {
-            // 6 · СВОЙ (чистая база под ручные ползунки, 0% плавности)
             presetIdNum = 6;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 30.0f; phaseGain = 2.00f; phaseLeadJerk = 1;
-            predictFrames = 2.0f; predictGain = 0.44f; inertiaComp = 0.10f;
-            settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
-            snapDeg = 4.0f; straightenGain = 0.20f; axisLock = 0.18f;
-            microBoostGain = 0.10f; anchorLock = 0; recoilGripFlag = 1;
+            chunkPx = 30.0f; recoilGripFlag = 1;
         } else if (StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(p)) {
-            // 3 · iOS (единственный плавный 1:1 конфиг, чанки = 0)
             presetIdNum = 3;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 0.0f; phaseGain = 0.00f; phaseLeadJerk = 0;
-            predictFrames = 0.0f; predictGain = 0.00f; inertiaComp = 0.00f;
-            settleMs = 0; settleDamp = 0.40f; kalmanStrength = 0.36f; tremorDamp = 0.42f;
-            snapDeg = 0.0f; straightenGain = 0.00f; axisLock = 0.00f;
-            microBoostGain = 0.00f; anchorLock = 0; recoilGripFlag = 1; crispChunkMode = 0;
+            chunkPx = 0.0f; recoilGripFlag = 1; crispChunkMode = 0;
         } else if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) {
-            // 4 · ROG PHONE (0% плавности, короткие быстрые куски 20 + микро-аим)
             presetIdNum = 4;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
-            chunkPx = 20.0f; phaseGain = 2.20f; phaseLeadJerk = 1;
-            predictFrames = 2.0f; predictGain = 0.44f; inertiaComp = 0.18f;
-            settleMs = 0; settleDamp = 0.00f; kalmanStrength = 0.00f; tremorDamp = 0.00f;
-            snapDeg = 4.0f; straightenGain = 0.24f; axisLock = 0.18f;
-            microBoostGain = 0.28f; anchorLock = 0; recoilGripFlag = 1;
+            chunkPx = 20.0f; recoilGripFlag = 1;
         }
 
         if (hasFixsensLiveTuning) {
             gain = fsGainPct / 100.0f;
             gainX = fsGainXPct / 100.0f;
             gainY = fsGainYPct / 100.0f;
-            predictFrames = fsPredictDeci / 10.0f;
-            predictGain = Math.min(0.95f, predictFrames * 0.20f);
-            inertiaComp = Math.min(0.60f, fsInertiaPct / 100.0f);
-            if (fsPhaseLeadPct >= 0) { phaseGain = fsPhaseLeadPct / 100.0f; phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0; }
-            if (fsMicroBoostPct >= 0) microBoostGain = Math.min(0.60f, fsMicroBoostPct / 100.0f);
             chunkPx = (float) fsChunkPx;
             dz = fsDzCenti / 100.0f;
             noiseZonePx = fsNzCenti / 100.0f;
-            snapDeg = fsSnapDeciDeg / 10.0f;
-            straightenGain = fsStraightenPct / 100.0f;
-            if (fsSettleMs >= 0) { settleMs = fsSettleMs; reboundMs = fsSettleMs; }
-            if (fsSettleDampPct >= 0) {
-                float tf = fsSettleDampPct / 100.0f;
-                settleDamp = (settleMs > 0) ? tf : 0.0f;
-                tremorDamp = (tf > 0.01f) ? Math.min(0.85f, tf * 0.90f) : 0.0f;
-                kalmanStrength = (tf > 0.01f) ? Math.min(0.75f, tf * 0.78f) : 0.0f;
-            }
-            anchorLock = fsAnchorLock ? 1 : 0;
-            linearMode = fsLinearMode ? 1 : 0;
             recoilGripFlag = fsRecoilGrip ? 1 : 0;
-            axisLock = (snapDeg <= 0.1f) ? 0.0f : Math.min(0.45f, (snapDeg / 15.0f) * 0.45f);
-            axisRampFlag = (snapDeg <= 0.1f) ? 0 : 1;
         }
 
         // Relay chunk teleport is exclusive to DEMON (preset 5) and only while its daemon
@@ -998,113 +893,46 @@ public class TeleportEngine {
             // 50% = 33 px (~11% span) matches the reference chunk size measured from video 1.
             float pwr = Math.max(10, Math.min(100, sChunkPowerPct)) / 100.0f;
             chunkPx = 6.0f + pwr * 54.0f;
-            phaseGain = 0.50f + pwr * 3.50f;
         } else {
             chunkPx = 0.0f;
-            phaseGain = 0.0f;
         }
-
-        // Java-side FixSens anti-recoil grip (uploaded fixsens profile concept):
-        // strengthens micro-control on power profiles without touching 1:1 sens.
-        if (presetIdNum != 3 && recoilGripFlag != 0) {
-            float grip = FixSensCoreLib.antiRecoilFactor(presetIdNum);
-            microBoostGain = microBoostGain * (0.88f + 0.12f * grip);
-        }
-        microBoostGain = Math.max(0.0f, Math.min(0.60f, microBoostGain));
 
         gain = Math.max(0.50f, Math.min(2.50f, gain));
         gainX = Math.max(0.70f, Math.min(1.50f, gainX));
         gainY = Math.max(0.70f, Math.min(1.50f, gainY));
         chunkPx = Math.max(0.0f, Math.min(60.0f, chunkPx));
-        phaseGain = Math.max(0.0f, Math.min(4.00f, phaseGain));
-        phaseLeadJerk = (phaseGain > 0.01f) ? 1 : 0;
-        virtualIdleLiftMs = 0;
 
-        return String.format(Locale.US,
+        // v373: тело конфига содержит только ключи, реально читаемые so2_ipc_cfg::parse_kv.
+        String bodyOut = String.format(Locale.US,
                 StrVault.d(57044, new byte[]{-17,31,7,90,-9,22,-104,82,50,-80,105,63,-97}) +
                 StrVault.d(60627, new byte[]{-1,-46,-41,30,58,0,7,-32,-55,-3}) +
                 StrVault.d(6210, new byte[]{120,-16,-51,-99,-6,-81,-39,123,50,-123,76,12}) +
                 StrVault.d(9793, new byte[]{109,39,13,112,-124,73,-108,-48,-127,-45,9,-10}) +
-                StrVault.d(13376, new byte[]{-47,-30,-2,-95,88,26,-15,-87,-103,24,-27,51,48,111,62}) +
-                StrVault.d(16959, new byte[]{125,-117,-62,-107,-84,52,79,-71,-19,-113,30,13,53,-51,122}) +
                 StrVault.d(20542, new byte[]{5,-56,94,16,-46,-71,7,3,-10,-20,96,-97,15,111}) +
-                StrVault.d(24125, new byte[]{67,-76,-20,48,71,38,2,-89,-41,-87,50,1,126,-62,65,-80,88,-119,22,-18}) +
-                StrVault.d(27708, new byte[]{41,45,-18,-100,-94,-98,116,102,-73,77,122,-70,-77,32,29,19,103,98}) +
                 StrVault.d(31291, new byte[]{-5,-101,28,-46,-94,-57,1,13,-66,110,-92,37,72,78,-43,109,-3}) +
                 StrVault.d(34874, new byte[]{102,-56,42,-45,-107,18,-66,-46,-103,71,4,-46,-25,-117,72,-18,-107,-46,-46}) +
-                StrVault.d(38457, new byte[]{-110,61,-84,5,-118,-124,1,-39,123,-48,-50,58,93,53,81,92,76,-22}) +
-                StrVault.d(42040, new byte[]{22,-25,51,-43,-123,64,-6,-5,-2,-75,85,78,-18}) +
-                StrVault.d(45623, new byte[]{21,-14,120,-41,-83,-76,96,-94,-64,-92,11,-70,43,9,40,86,-47}) +
-                StrVault.d(49206, new byte[]{6,-63,50,-69,-69,59,37,-67,21,37,-59,-118,40,73}) +
-                StrVault.d(52789, new byte[]{-101,124,-29,-2,65,30,25,101,14,9,-51,84,-93,42,100,30,-56,14,-5,43,121}) +
-                StrVault.d(56372, new byte[]{-111,-51,-18,-89,83,43,55,-27,24,12,-84,77,21,60,43}) +
-                StrVault.d(59955, new byte[]{52,-22,109,-51,-115,-123,-119,41,-36,-128,119,-101,-47,15,-25,31,-87,-18}) +
-                StrVault.d(5538, new byte[]{87,-97,-12,-41,33,103,-88,-96,-65,63,-52,-51,95,-19,-43,66,69,21}) +
-                StrVault.d(9121, new byte[]{-46,-56,-90,-30,14,64,-55,-24,-82,-4,-111,76,124,-89,-53,-48,2}) +
-                StrVault.d(12704, new byte[]{13,-74,-118,-115,-72,45,39,90,-14,-33,17,94,72,16,74,122,-62,-30,125,33,117,9}) +
-                StrVault.d(16287, new byte[]{23,9,47,18,0,125,-12,115,-77,73,123,6,-83,29,-51}) +
-                StrVault.d(19870, new byte[]{-71,96,99,-46,105,63,-89,59,104,29,-64,112,67,1,79}) +
                 StrVault.d(23453, new byte[]{-70,67,-52,61,-43,108,-70,119,-49,58,-88,-90}) +
-                StrVault.d(27036, new byte[]{-122,-22,115,109,91,63,-94,-41,-41,-103,41,-20,-93,-116,11,-126,-122,63,7}) +
-                StrVault.d(30619, new byte[]{-127,-46,-113,-87,97,-19,-10,67,114,-5,-2,107,68,47,44,-96,-100,42,-51,112,-108}) +
-                StrVault.d(34202, new byte[]{62,-118,-17,38,102,54,-26,-67,52,75,-80,105,-11,-76,11,80,111,77,-71}) +
-                StrVault.d(37785, new byte[]{64,41,-28,38,-4,124,-121,64,61,19,77,-47,-112,45}) +
-                StrVault.d(41368, new byte[]{113,36,0,-22,-116,81,126,115,-118,124,-34,27,-4,-111}) +
-                StrVault.d(44951, new byte[]{-58,74,4,-105,-100,-110,-70,-82,110,-63,116,77,64,7,119,-40}) +
-                StrVault.d(48534, new byte[]{-110,-5,69,89,39,-49,-58,26,43,-117,11,-121,108}) +
                 StrVault.d(52117, new byte[]{-40,-108,-7,-80,-35,99,-41,92,111,-19,-105,105,-121,-102,-65}) +
-                StrVault.d(55700, new byte[]{125,88,-7,-106,-25,-1,-30,112,-101,9,-111,-1,117}) +
                 StrVault.d(59283, new byte[]{-119,12,108,-1,-106,57,-123,-122,-56,-127,-123,-49,-122}) +
-                StrVault.d(4866, new byte[]{-20,61,0,49,11,84,120,61,-95,-113,48,48,-53,127,-125}) +
-                StrVault.d(8449, new byte[]{122,-29,69,99,-38,-94,-26,88,0,83,-70,23,4,-119,-107,32,46,-73,67,-29,3}) +
-                StrVault.d(12032, new byte[]{-22,-89,-11,-28,-87,108,32,23,-89,-104,-52,57,46,-61,-99,-40,-49}) +
-                StrVault.d(15615, new byte[]{-69,-109,-31,109,1,116,127,113,123,61,54,52,-65,-87,-58}) +
-                StrVault.d(19198, new byte[]{112,37,55,75,123,-27,112,109,-9,-24,-22,-8,-46,-110,45,-119,99}) +
                 StrVault.d(22781, new byte[]{-26,106,76,-52,34,-85,125,120,101,86,-74,112,-71,-4}) +
                 StrVault.d(26364, new byte[]{-104,-110,-94,-50,-33,65,-122,26,-30,-104,-105,-19,-2,-123,-42,-56,95,85}) +
                 StrVault.d(29947, new byte[]{-36,66,-4,-60,-7,-14,-84,-20,-52,26,-53,72,90,56,-19,12,10,-5}) +
-                StrVault.d(33530, new byte[]{69,-78,-61,-122,-35,34,5,-82,-120,-107,-33,8,21,107}) +
-                StrVault.d(37113, new byte[]{-91,96,-80,-17,46,-51,-109,53,109,-14,-32,56,46,33,-103}) +
                 StrVault.d(40696, new byte[]{-52,29,-30,-125,-38,-22,-64,-40,-37,111,77,11,-13,-8,-9}) +
-                StrVault.d(44279, new byte[]{17,122,-56,124,62,-27,108,-42,5,74,-6,22,62,124,37,98,98,-103,109,-105}) +
-                StrVault.d(47862, new byte[]{-106,-82,-3,121,14,-40,-71,-59,-37,98,99,-48,47,-32,-113,-92,-46,97,-24,-76,-96}) +
-                StrVault.d(51445, new byte[]{48,-64,28,-43,23,-17,-70,-111,-63,-78,-85,107,83,68,-22,-103,-15,-122,3,8,-37}) +
-                StrVault.d(55028, new byte[]{-55,-74,-56,-57,33,-9,104,-29,102,-63,-86,-11,24,-109,75,124,97,102,-49}) +
-                StrVault.d(58611, new byte[]{126,61,120,67,97,82,37,-104,43,32,-106,41,44,-34,101,-6,-101}) +
-                StrVault.d(4194, new byte[]{104,57,-33,91,76,30,100,46,67,115,-90,-42,26,-29}) +
-                StrVault.d(7777, new byte[]{-98,1,-85,78,96,-84,90,-123,-113,88,-18,53,-75,50,100,-43,-73,36,-122,78}) +
-                StrVault.d(11360, new byte[]{-104,71,92,18,-76,-32,85,-21,-74,75,122,125,-62,-60,122,13,-128,56,-47,33,-76,-5,39,-57}) +
-                StrVault.d(14943, new byte[]{-72,-105,79,53,67,21,-47,88,-87,40,-103,-59,19,97,-38,-63,-78}) +
-                StrVault.d(57732, new byte[]{-35,-81,-18,46,51,-27,-66,67,-117,-86,70,-67,51,-7,100}) +
-                StrVault.d(61553, new byte[]{3,7,-29,70,89,-59,-77,125,-40,-10,-2,96,73,109,-31,-20,68}) +
-                StrVault.d(65374, new byte[]{-94,-96,-42,73,49,95,-34,-37,125,75,22,-76,-67,-84,-33,-103,-88,109,-79,5}),
-                presetIdNum, gain, gainX, gainY, linearMode, anchorLock, chunkPx, predictFrames, inertiaComp,
-                dz, noiseZonePx, predictGain, settleMs, settleDamp,
-                snapDeg, straightenGain, kdecGain, tremorThPx, tremorHoldMs, tremorDamp, microBoostGain,
-                axisLock, axisCone, phaseLeadJerk, phaseGain,
-                reboundMs > 0 ? 1 : 0, reboundMs, reboundPx, recoilGripFlag,
-                chunkDiv, maxHoldMs, tapLockMs, tapLockPx, gameAwareFlag,
-                adaptiveDzFlag, axisRampFlag, kalmanStrength, antiDriftPx, medianFilterFlag,
-                quantPx, crispChunkMode, virtualIdleLiftMs, aimZoneMode,
-                snapRPx, snapCapPx, chunkSpdPxS);
+                StrVault.d(7777, new byte[]{-98,1,-85,78,96,-84,90,-123,-113,88,-18,53,-75,50,100,-43,-73,36,-122,78}),
+                presetIdNum, gain, gainX, gainY, chunkPx, dz, noiseZonePx, recoilGripFlag,
+                chunkDiv, gameAwareFlag, crispChunkMode);
+
+        // v373 Gyro UDP auth: per-launch ключ уезжает в зашифрованный конфиг,
+        // демон принимает только подписанные ключом UDP-пакеты гироскопа
+        try {
+            String gyroAuthLine = IosGyroEngine.getAuthKeyConfigLine();
+            if (gyroAuthLine != null && !gyroAuthLine.isEmpty()) {
+                bodyOut = bodyOut + gyroAuthLine;
+            }
+        } catch (Throwable ignored) {}
+        return bodyOut;
     }
 
-    public static void updateParameters(double sharp, double sx, double sy, int chunks, int chunkFast, double straight, int stick, int grid, int pause, double accel) {
-        currentSharp = sharp; currentSx = sx; currentSy = sy;
-        currentChunks = chunks; currentChunkFast = chunkFast;
-        currentStraight = straight; currentStick = stick; currentGrid = grid;
-        currentPause = pause; currentAccel = accel;
-        if (!sEngineEnabled.get() || !NativeGuard.isSessionActive()) return;
-        ScheduledFuture<?> prev = pendingCommitTask;
-        if (prev != null) prev.cancel(false);
-        pendingCommitTask = debounceScheduler.schedule(() -> {
-            try {
-                if (!sEngineEnabled.get() || !NativeGuard.isSessionActive()) return;
-                final String liveBody = buildLiveRelayConfigBody();
-                relayExecutor.execute(() -> TouchRelayController.pushLiveConfig(liveBody));
-            } catch (Throwable ignored) {}
-        }, 35, TimeUnit.MILLISECONDS);
-    }
 
     private static int resolveActivePresetNum() {
         final String p = (currentActivePreset == null) ? "" : currentActivePreset;
@@ -1165,9 +993,6 @@ public class TeleportEngine {
         cmd.append(SessionEndurance120Lib.buildSustained120MinCmd(hz)).append(StrVault.m(2029879950, new byte[]{-118}));
         cmd.append(InjectProtectionLib.buildHygieneScrubCmd()).append(StrVault.k(686310522, 292086922, new byte[]{-15}));
 
-        cmd.append("");
-        cmd.append("");
-        cmd.append("");
         cmd.append(StrVault.d(43607, new byte[]{-35,101,29,-39,70,23,113,-39,41,18,-11,-107,101,-35,-15,-48,9,28,-122,42,99,-83,-31,-4,-17,10,30,-7,114,59,-1,3,32,-24,38,-31,-108,7,89,-23,-118,-21,10,26,97,117,-25,0}));
 
 
@@ -1194,9 +1019,6 @@ public class TeleportEngine {
             execShizukuCommand(
                     StrVault.d(47190, new byte[]{30,-92,-109,-71,100,122,42,-40,-80,23,71,-71,4,72,-78,112,-51,-39,-59,-96,47,-71,-6,-124,-105,45,-22,-30,74,104,115,-68,-127,-121,66,-105,100,110,74,64,-12,76,-116,2,-80,17,-72}) +
                     StrVault.d(50773, new byte[]{-2,83,57,8,103,-90,-105,6,-21,97,-78,-71,-72,-40,76,-12,-83,124,63,23,100,32,69,-121,-9,-127,-121,4,-100,-41,126,-61,-92,-55,-59,6,-74,101,43,35,23,-30,18,-41,-121}) +
-                    "" +
-                    "" +
-                    "" +
                     StrVault.d(7105, new byte[]{5,81,27,-55,121,17,61,23,3,-113,64,91,-56,-34,72,-32,-50,90,6,-121,22,65,105,107,-94,97,115,-92,-120,-68,90,-85,-126,-123,81,77,-109,118,-6,103,27,-105,-93,-49,108,96,106,-102,40,-50,22,23,95}) +
                     StrVault.d(10688, new byte[]{-49,83,32,97,-97,72,-122,-127,109,-25,15,117,66,-60,-37,-94,17,-18,55,81,-78,-20,-105,71,-26,-109,75,-83,-48,-119,-62,113,-86,-83,115,126,117,-22,-26,85,-3,-113,-28,-40,101,34,-86,127,-10}) +
                     StrVault.d(14271, new byte[]{-54,-1,85,-77,-103,-105,-65,76,-73,56,-53,-93,119,-64,88,110,-30,84,-35,-89,-57,46,47,-114,-123,19,0,37,-124,-20,-75,75,41,-108,-119,79,4,91,-112,-118,-15,-103,69,-100,103,37,95,11,-61,4,-53,-11,-120,-122})
@@ -1437,13 +1259,6 @@ public class TeleportEngine {
                     lastBlurryApplyError = "";
                     lastBlurryApplyMethod = "";
                     DeviceCapabilityProbeLib.Capabilities caps = DeviceCapabilityProbeLib.probe(appContext, false);
-                    boolean angleEnsured = caps.angleAvailable;
-                    if (!angleEnsured && caps.globalSettingsWrite) {
-                        if (OemGraphicsDriverLib.ensureAngleDriverReady(appContext)) {
-                            angleEnsured = true;
-                            caps = DeviceCapabilityProbeLib.probe(appContext, true);
-                        }
-                    }
                     boolean univOn = OemBlurryGraphicsLib.isUniversalDownscaleFallbackEnabled(appContext);
                     if (!caps.canApplyBlurry(safeScale, univOn)) {
                         lastBlurryApplyError = caps.blurryUnavailableReason(safeScale, univOn);
@@ -1578,11 +1393,6 @@ public class TeleportEngine {
                 boolean plast = OemBlurryGraphicsLib.isPlasticineMode(appContext);
                 if (enable) {
                     DeviceCapabilityProbeLib.Capabilities caps = DeviceCapabilityProbeLib.probe(appContext, false);
-                    if (!caps.angleAvailable && caps.globalSettingsWrite) {
-                        if (OemGraphicsDriverLib.ensureAngleDriverReady(appContext)) {
-                            caps = DeviceCapabilityProbeLib.probe(appContext, true);
-                        }
-                    }
                     if (!caps.blackSkyAvailable) {
                         SafeDiagLogger.logAction(StrVault.d(50423, new byte[]{-2,87,-119,-101,120,57,125,-34}), StrVault.d(16575, new byte[]{42,59,49,33,81,104,-60,13,86}) + caps.blackSkyReason);
                         OemGraphicsDriverLib.diagnosePotatoStatus(appContext, StrVault.k(1248750468, 977945963, new byte[]{37,105,56,31,118,-69,114,-76,-123,70,41,-87,32,-69,-88,-77}));
@@ -1762,14 +1572,6 @@ public class TeleportEngine {
         return true;
     }
 
-    private static String buildUnifiedGameOverlayValue(boolean fpsLockOn, int fpsLockVal, int maxTierHz) {
-        String factorStr = StrVault.d(9344, new byte[]{62,96,102,-95,-79,110,-126});
-        int effectiveFps = fpsLockOn ? snapFpsToSystemTier(fpsLockVal) : maxTierHz;
-        String loadingBoostPart = fpsLockOn
-                ? StrVault.d(16510, new byte[]{80,94,51,-85,-45,-67,-42,3,-18,112,-20,-27,-30,-70,92,4,77,119,-102,19,103,-51,70}) : "";
-        return StrVault.d(20093, new byte[]{35,6,104,-63,36,-46,-19,108,-28,-18,-15,39,-7,110,20,112,-65,27,-12,64,-55,-38,-3}) + factorStr + StrVault.d(23676, new byte[]{17,7,99,-83,10}) + effectiveFps + loadingBoostPart
-                + StrVault.d(27259, new byte[]{88,-87,71,38,-6,79,-51,11,116,-61,76,-67,-33,41,-5,62,-45,36,-20,9,-103,84,-6,27}) + factorStr + StrVault.d(30842, new byte[]{113,-61,-36,58,67}) + effectiveFps;
-    }
 
     private static void dispatchUnifiedGameInterventionLocked(final boolean fpsLockOn, final int fpsLockVal) {
         stretchExecutor.execute(() -> {
@@ -1858,6 +1660,9 @@ public class TeleportEngine {
 
     public static String performRamBoost(Context ctx) {
         ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+        // v373: getSystemService может вернуть null на экзотических ROM —
+        // раньше это был гарантированный NPE в ioExecutor
+        if (am == null) return StrVault.d(38231, new byte[]{28,-83,8,50}) + 0 + StrVault.m(1567057811, new byte[]{91}) + 0;
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(mi);
         long availAfterMb = mi.availMem / (1024 * 1024);

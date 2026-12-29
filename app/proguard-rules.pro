@@ -118,9 +118,15 @@
 # Minimal Shizuku IPC contract (ShizukuProvider for Manifest + moe.shizuku AIDL; rest of rikka.shizuku obfuscated!)
 -keep class rikka.shizuku.ShizukuProvider { *; }
 -keep class moe.shizuku.** { *; }
+# v373: ShizukuManager ищет rikka.shizuku.Shizuku.newProcess рефлексией по
+# рантайм-декодированному имени — без keep R8 fullMode может вырезать/переименовать
+# метод, и прямой exec-fallback тихо ломается
+-keep class rikka.shizuku.Shizuku { *; }
+# l0OI генерится из l0OI.aidl (binder-интерфейс UserService), l0IO — его имплементация
 -keep class com.teleport.so2.l0OI { *; }
 -keep class com.teleport.so2.l0OI$** { *; }
 -keep class com.teleport.so2.l0IO { *; }
+-keep class com.teleport.so2.l0IO$** { *; }
 
 # JSON
 -keep class org.json.** { *; }

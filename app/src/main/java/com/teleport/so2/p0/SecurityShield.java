@@ -179,11 +179,6 @@ public class SecurityShield {
         return cachedHwid;
     }
 
-    public static String getApkSignatureHash(Context ctx) {
-        if (!cachedCertHash.isEmpty()) return cachedCertHash;
-        cachedCertHash = computeApkCertSha256(ctx);
-        return cachedCertHash;
-    }
 
     @SuppressWarnings("deprecation")
     private static String computeApkCertSha256(Context ctx) {
@@ -299,9 +294,6 @@ public class SecurityShield {
         });
     }
 
-    public static boolean isSessionCryptographicallyValid(Context ctx) {
-        return NativeGuard.isIntegrityOk() && NativeGuard.isSessionActive() && getVerifiedKey(ctx).length() >= 5 && runtimeClean;
-    }
 
     public static String getVerifiedKey(Context ctx) {
         if (cachedVerifiedKey != null && cachedVerifiedKey.length() >= 5) return cachedVerifiedKey;

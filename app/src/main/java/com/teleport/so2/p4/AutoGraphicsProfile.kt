@@ -76,7 +76,9 @@ object AutoGraphicsProfile {
         val app = ctx.applicationContext
         val cores = Runtime.getRuntime().availableProcessors()
         val sdk = Build.VERSION.SDK_INT
-        var totalRamMb = 4096L
+        // v373: дефолт при сбое ActivityManager — 2048 (ECO), а не 4096:
+        // устройство с 2 ГБ при сбое детекта попадало в BALANCED
+        var totalRamMb = 2048L
         var isLowRam = false
         runCatching {
             val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager

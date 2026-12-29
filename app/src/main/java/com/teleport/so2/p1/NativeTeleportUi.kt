@@ -473,19 +473,6 @@ class NativeTeleportUi(
 
     private val avatarFile: File = File(activity.filesDir, StrVault.m(243963561, byteArrayOf(-13,-5,10,-91,-54,-109,-54,-89,-93,29,-29,-88,103,59,47,12,50,-30,4)))
 
-
-    private val CYBER_THEME = LiquidTheme(
-        name = "Cyber PRO",
-        bgBase = Color.parseColor("#030711"),
-        bgDeep1 = Color.parseColor("#061326"),
-        bgDeep2 = Color.parseColor("#071B33"),
-        accent = Color.parseColor("#22D3EE"),
-        accentBright = Color.parseColor("#67E8F9"),
-        sec = Color.parseColor("#3B82F6"),
-        dotStart = Color.parseColor("#22D3EE"),
-        dotEnd = Color.parseColor("#3B82F6")
-    )
-
     // Exact persisted visual & engine states matching index.html
     private var themeIndex: Int = readInitialThemeIdx()
     private var iosWallpaperIdx: Int = readPersistedInt("ios_wallpaper_v1", 0).coerceIn(0, LiquidGlassCatalog.IOS_WALLPAPERS.lastIndex)
@@ -643,7 +630,6 @@ class NativeTeleportUi(
             com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwr)
         }
     }
-    private fun isIosPresetId(id: String): Boolean = (id == StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)))
     private fun isDemonPresetId(id: String): Boolean = id == "adaptive_auto"
     private var userExplicitlyTurnedOff = false
     private var isPadModeEnabled: Boolean = false
@@ -699,6 +685,10 @@ class NativeTeleportUi(
     private var hasPhysicalGyroscope = false
     private var lastGyroEventNs = 0L
     private val gyroListener = object : SensorEventListener {
+        // v373: scratch-массивы переиспользуются (до 200 событий/с),
+        // раньше 2 аллокации на каждое событие -> GC-churn
+        private val rotMatrixScratch = FloatArray(9)
+        private val orientationScratch = FloatArray(3)
         private fun publishOrientation() {
             if (currentTab == 3 && gyroEnabled) {
                 val sensitivity = ((sliderValues[StrVault.m(899824489, byteArrayOf(-79,100,-77,-15,-15,-105,54,46,-87,-30,-5,-77))] ?: 100).coerceIn(50, 400) / 100f)
@@ -721,12 +711,10 @@ class NativeTeleportUi(
             when (event.sensor.type) {
                 Sensor.TYPE_ROTATION_VECTOR -> {
                     if (event.values.size >= 3) {
-                        val rotationMatrix = FloatArray(9)
-                        val orientation = FloatArray(3)
-                        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                        SensorManager.getOrientation(rotationMatrix, orientation)
-                        rawPitchDeg = Math.toDegrees(orientation[1].toDouble()).toFloat()
-                        rawRollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat()
+                        SensorManager.getRotationMatrixFromVector(rotMatrixScratch, event.values)
+                        SensorManager.getOrientation(rotMatrixScratch, orientationScratch)
+                        rawPitchDeg = Math.toDegrees(orientationScratch[1].toDouble()).toFloat()
+                        rawRollDeg = Math.toDegrees(orientationScratch[2].toDouble()).toFloat()
                         publishOrientation()
                     }
                 }
@@ -842,12 +830,6 @@ class NativeTeleportUi(
     private var activeConfigEditorHeader: TextView? = null
     private var openCustomAccordionAction: (() -> Unit)? = null
 
-    private fun getCustomConfigName(): String =
-        prefs.getString(StrVault.x(4608, byteArrayOf(-9,56,60,-67,-99,-125,-18), byteArrayOf(-77,-113,-18,-50,-64,-51,-14,-85)), "")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Мой профиль"
-
-    private fun getCustomConfigDesc(): String =
-        prefs.getString(StrVault.m(1867246321, byteArrayOf(49,58,26,-16,-120,-28,-123,-5,-55,0,-74,-7,96,-50,18)), "")?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: StrVault.d(25903, byteArrayOf(104,117,-77,-55,-84,-82,117,-55,-76,-12,6,-124,-62,-3,36,67,-14,115,78,-78,-108,74,90,40,-65,78,-80,44,41,-16,89,10,127,-86,-76,31,-112,-63,-27,74,44,-116,-75,-78,-39,1,46,80,-16,-108,29,-108,72,86,-41,-2,35,-112,-16,-86,-39,38,74,-98,116,18,-18,78,126,4,32,4,79,-99,-86,111,-69,20,121,57,39,-104,108,15,-25,-35,-109,-87,92,102,97,-69,32,110,116,92,78,40,2,39,102,-92,-9,12,46,88,-87,-61,91,32,105,86,98,56))
     private val shelfCardViews = HashMap<String, View>()
     private var cloudCodeInput: EditText? = null
 
@@ -977,7 +959,6 @@ class NativeTeleportUi(
     private val fpsLockPillSubTexts = HashMap<Int, TextView>()
 
     // Boost tab views
-    private var oneClickTweakStatusBadge: TextView? = null
     private var scanTierBadgeBtn: TextView? = null
     private var lastScanTier: String = StrVault.k(1170200751, 578410965, byteArrayOf(97,68,120,-69,-90))
 
@@ -1392,10 +1373,6 @@ class NativeTeleportUi(
             runBg { try { bridge.saveFullConfigJson(js) } catch (_: Throwable) {} }
         } catch (_: Throwable) {}
     }
-    private val sliderPushRunnable = Runnable {
-        persistMasterConfigSilent()
-        pushCurrentSlidersToBridge()
-    }
     private val crosshairIpcRunnable = Runnable {
         pushCrosshairIpcNow()
     }
@@ -1773,11 +1750,6 @@ class NativeTeleportUi(
         return false
     }
 
-    private fun isXiaomiPocoDevice(): Boolean {
-        val maker = (android.os.Build.MANUFACTURER ?: "").lowercase(java.util.Locale.US)
-        val brand = (android.os.Build.BRAND ?: "").lowercase(java.util.Locale.US)
-        return maker.contains(StrVault.k(634673654, 868601013, byteArrayOf(-84,-70,105,-80,-11,2))) || maker.contains(StrVault.x(5039, byteArrayOf(57,71), byteArrayOf(-115,105,28))) || brand.contains(StrVault.m(245422898, byteArrayOf(-69,-82,-31,67))) || brand.contains(StrVault.k(292173375, 375321350, byteArrayOf(-12,-104,-79,19,-49,-79))) || brand.contains(StrVault.x(19757, byteArrayOf(87,74), byteArrayOf(12,-87,124)))
-    }
 
     private fun getDeviceFpsTiers(): List<Int> {
         val csv = try { bridge.getAvailableFpsTiersCsv() } catch (_: Throwable) { "" }
@@ -1807,18 +1779,6 @@ class NativeTeleportUi(
         return snapToDeviceFpsTier(if (engVal >= 60) engVal else tiers.last())
     }
 
-    private fun readAngleBoolPref(prefKey: String, vaultKey: String, defaultVal: Boolean): Boolean {
-        val v = readPersistedStr(vaultKey, "")
-        if (v == StrVault.k(1938434, 1138394139, byteArrayOf(-85))) {
-            if (!prefs.contains(prefKey)) prefs.edit().putBoolean(prefKey, true).apply()
-            return true
-        }
-        if (v == StrVault.m(2126539035, byteArrayOf(116))) {
-            if (!prefs.contains(prefKey)) prefs.edit().putBoolean(prefKey, false).apply()
-            return false
-        }
-        return prefs.getBoolean(prefKey, defaultVal)
-    }
 
     private fun readInitialOptionIdx(key: String, ids: List<String>): Int {
         val raw = readPersistedStr(key, ids.first())
@@ -1966,7 +1926,6 @@ class NativeTeleportUi(
         hdBgView?.release()
         shaderFxView?.release()
         snowBgView?.release()
-        GleamSyncEngine.clearCards()
         LiveCardBackdropBlurEngine.clearHosts()
         gyroRadarView?.release()
         viewportWidthPx = 0
@@ -2468,27 +2427,6 @@ class NativeTeleportUi(
         }
     }
 
-    private fun resetHdBackground() {
-        if (!winterThemeEnabled && uiStyleMode == UiStyleMode.IOS) {
-            iosWallpaperIdx = 0
-            savePersistedInt("ios_wallpaper_v1", 0)
-            animatedBgView?.setWallpaperIndex(0)
-            m3BgLabel?.text = activeBgLabel()
-            persistMasterConfigSilent()
-            showToast("Фон сброшен: " + activeBgLabel())
-            return
-        }
-        if (winterThemeEnabled) {
-            hdBgIndex = 0
-            savePersistedStr(StrVault.m(120535686, byteArrayOf(-8,66,-116,84,-49)), LiquidGlassCatalog.HD_BGS[0].id)
-        } else {
-            defaultBgIndex = 0
-            savePersistedStr(StrVault.k(84624587, 1282204561, byteArrayOf(-8,-106,-46,-37,-46,-76,-7,-7,-48,48,68,73,80,33,121)), LiquidGlassCatalog.DEFAULT_BGS[0].id)
-        }
-        applyActiveBackgroundViews()
-        persistMasterConfigSilent()
-        showToast("Фон сброшен: " + activeBgOption().label)
-    }
 
     private fun cycleUiStyleMode() {
         uiStyleMode = if (uiStyleMode == UiStyleMode.IOS) UiStyleMode.MATERIAL3 else UiStyleMode.IOS
@@ -3212,27 +3150,6 @@ class NativeTeleportUi(
         }
     }
 
-    private fun createGlassEditText(hintTxt: String): EditText {
-        return EditText(activity).apply {
-            hint = hintTxt
-            setHintTextColor(Color.argb(135, 205, 222, 250))
-            setTextColor(Color.WHITE)
-            textSize = 13.5f
-            typeface = Typeface.create(activeFont(), Typeface.NORMAL)
-            isSingleLine = true
-            isCursorVisible = true
-            val acc = theme().accentBright
-            highlightColor = Color.argb(95, Color.red(acc), Color.green(acc), Color.blue(acc))
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                textCursorDrawable = GradientDrawable().apply { setColor(acc); setSize(dp(2), dp(18)) }
-            }
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            val fieldBg = UiverseInsetFieldDrawable(dpf(1f), acc)
-            background = fieldBg
-            setOnFocusChangeListener { _, hasFocus -> fieldBg.setFocusedState(hasFocus) }
-        }
-    }
 
     private fun createGlassSwitchPill(
         initialState: Boolean,
@@ -3532,54 +3449,6 @@ class NativeTeleportUi(
         b.pill.text = b.formatter(clamped)
     }
 
-    private fun addShizukuModulesBody(body: LinearLayout) {
-        body.addView(createSyncedToggleRow(
-            StrVault.d(26236, byteArrayOf(-89,-4,-16,-16,68,-108,16,43,127,84,-122,69,-3,4,-76,94,66,-112,123,-33,74,-127,-70,27,39,113,-67,95,-11,65,-36,77,-109,37,-66,115,114,-66,-89,32,-12,-50,8,-104,42,-26,108,42,30,35,69,124,-13,55,2,22,-36,45,38,-95,51,17,-97,-44,59,36,101,2,48,-14,-93,103)),
-            StrVault.d(26273, byteArrayOf(27,77,98,-33,-74,28,-95,95,-100,-30,-68,-121,2,-51,64,-14,-68,75,-115,113,-46,-61,-26,-33,-37,-128,57,38,24,124,109,43,-96,-14,103,-2,49,-99,27,-56,-78,59,-65,88,-40,-84,-14,121,74,-20,-84,63,-87,58,-104,-20,63,-58,112,67,-67,31,-32,87,-116,33)),
-            StrVault.x(30449, byteArrayOf(18,23,-14,-75,94), byteArrayOf(-20,19,28,-36,91)), true
-        ) {
-            bridge.setRawInputNoSmoothing(it)
-            persistMasterConfigSilent()
-            showToast(if (it) StrVault.d(26310, byteArrayOf(-25,-25,-97,81,-22,-25,18,-24,48,-116,-36,-83,75,-112,73,-122,43,81,-98,40,69,112,75,38,102,86,7)) else StrVault.d(26347, byteArrayOf(-126,40,29,48,56,105,-106,118,70,-107,62,-78,11,27,-70,87,4,14,-15,118,-59,-41,-14,-22,81,66,100,47,-48)))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-        body.addView(createSyncedToggleRow(
-            StrVault.d(26384, byteArrayOf(69,53,-54,37,-5,-64,100,-62,-7,-95,-11,24,4,-11,120,-88,116,81,-116,60,7,-102,66,-82,-26,-70,90,-14,-26,106,-64,-80,47,57,70,-100,-59,-68,65,-123,-18,44,-45,94,-69,91,-18,66,94,-108,119,-20,107,-83,-105,-88,-120,106,-82)),
-            StrVault.d(26421, byteArrayOf(27,-10,63,99,-101,-104,82,-74,27,92,-98,-7,21,-19,-30,-100,-16,73,64,57,-96,-127,-29,-59,-62,115,-51,-106,1,54,-41,41,-70,-20,-13,17,-84,22,-7,-75,102,13,-25,-59,60,-10,115,124,-33,-13,83,-86,-59,24,-44,37,-92,-95,1,49,-80,-77,-121,18,-48,-105,-22,5,61,-117,-116,126,-15,-5,-70,37,52,-53,44,-66,-112,-116,-48,-121,-13,75,-95,-29,-30,27,31,-67)),
-            StrVault.m(331058180, byteArrayOf(59,56,28,-7,94,-100,-32,43)), true
-        ) {
-            bridge.setVulkanGpuTurbo(it)
-            persistMasterConfigSilent()
-            showToast(if (it) StrVault.d(26458, byteArrayOf(-46,-109,-73,-60,89,118,-77,-109,122,-7,-94,-56,60,-104,-75,-33,16,-112,-17,-8,17,89,-3,96,-2,-44,-10)) else StrVault.d(26495, byteArrayOf(50,-28,101,93,-91,5,-27,-121,84,-40,12,31,-11,-116,-74,81,-96,71,102,-2,-47,-47,36,115,-60,28,37,127,59)))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-        body.addView(createSyncedToggleRow(
-            StrVault.d(26532, byteArrayOf(-3,-65,10,-12,70,2,95,36,111,-60,71,-124,30,-90,-52,64,-48,53,-99,93,-13,14,-98,-128,10,12,-38,71,52,77,-102,51,-43,-81,-20,-59,-95,41,127,44,-118,63,-93,60,-101,44,-50,-91,22,-26,-29,28,108,-120,46,-3,66,-32,78,-128,101)),
-            StrVault.d(26569, byteArrayOf(-59,67,68,63,54,102,30,-40,81,21,104,-30,100,-76,-90,13,-48,-94,-16,-36,-85,-29,47,-77,-65,-80,102,78,6,51,44,114,72,41,-35,-89,-120,-105,79,-18,-37,-28,-52,95,-26,109,-33,35,-46,-40,-64,-91,-51,-14,35,25,-88,17,122,52,3,-56,12,-77,-50,-50,-45,-2,73,17,-11,79,28)),
-            StrVault.k(459981264, 291684143, byteArrayOf(41,82,-12,71,19,9,47,83,35)), true
-        ) {
-            bridge.setNetPingStabilizer(it)
-            persistMasterConfigSilent()
-            showToast(if (it) StrVault.d(26606, byteArrayOf(-126,-1,-97,-106,76,-78,8,74,57,-103,21,-37,122,-105,97,12,57,-41,108,56,18,7,111,-126,-45,-9,-30)) else StrVault.d(26643, byteArrayOf(-60,101,116,-106,-85,-86,-123,17,103,-37,27,-45,-123,-31,-100,-105,-84,-115,13,34,-128,112,69,-6,42,30,11,-2,60)))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-        body.addView(createSyncedToggleRow(
-            "Антинагрев PRO",
-            "Охлаждает процессор, замораживает фон и убирает троттлинг — прицел и FPS стабильнее в игре",
-            StrVault.k(457914999, 51013125, byteArrayOf(-48,-41,47,28,13,-53,49,100,-53)), true
-        ) {
-            bridge.setHzThermalGuard(it)
-            persistMasterConfigSilent()
-            val tempC = try { bridge.getBatteryTempCelsius() } catch (_: Throwable) { 0f }
-            val tempTag = if (tempC > 5f) String.format(Locale.US, StrVault.x(8530, byteArrayOf(-80,-51,104,42,-46), byteArrayOf(-72,-7,-49,-100,-105)), tempC) else ""
-            showToast(if (it) ("Антинагрев PRO ВКЛ" + ((tempTag).toString()) + StrVault.k(163336774, 723661457, byteArrayOf(30,5,88,92,74,69,-77,117,-48,-91,-99,-49,68,40,-70,122,-83,-37,65,-116,-42,-19,-14,-42,-76,-8,94,-16,-27,-64,60,99,-77,95,-16,-12,-38,47,-120,-118,-35,-39,-78,117,119,-9,97,-19,-22,-75,-102,-40,-18,63,-82,-55,52,84,-46))) else StrVault.m(1602740666, byteArrayOf(96,-26,89,-105,-100,-105,16,-123,-40,-43,29,-78,101,44,-60,-79,-122,92,-114,106,26,36,-29,35,-27,-103,109,127,-97,22,54,-111,-69,118,25,83,26,0,-1,32,-59,113,-90,-66,48,-101,-9,102,44,-48,-124,21,-89,58,14,105,115,-15,17,-32,71,15,53,-17,111,26,100,-43,-60,121,61,-27,32,-58,108,34,5,-57,39)))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-        body.addView(createStatusInfoRow(
-            "Скрытная защита PRO",
-            buildProtectionSummary()
-        ), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-    }
 
     // =========================================================================
     // TAB 0: #tabSens (ГЛАВНОЕ — ALL 5 ACCORDIONS 1:1 FROM index.html!)
@@ -6829,9 +6698,6 @@ class NativeTeleportUi(
         }
     }
 
-    private fun isRelayPreset(id: String): Boolean =
-        isValidProfileId(id)
-
     private fun sanitizeLicenseKeyInput(raw: String): String {
         val map = mapOf(
             'А' to 'A', 'В' to 'B', 'Е' to 'E', 'Ё' to 'E', 'І' to 'I', 'Ї' to 'I',
@@ -7147,19 +7013,6 @@ class NativeTeleportUi(
         }
     }
 
-    private fun activateMaxRazorTeleport() {
-        if (!bridge.isShizukuReady()) {
-            isMainTeleportOn = false
-            refreshPowerStateUi(animate = false)
-            showToast("Подключите Shizuku для запуска профиля «Резкий»")
-            animateModalShow(ensureShizukuModal())
-            return
-        }
-        selectTeleportPreset("hyper_direct", silent = true)
-        persistMasterConfigSilent()
-        setMainEnginePower(true, silent = true)
-        if (isMainTeleportOn) showToast("Профиль «Резкий» включён")
-    }
 
     private fun toggleMainEnginePowerBtn() {
         val now = System.currentTimeMillis()
@@ -7272,31 +7125,6 @@ class NativeTeleportUi(
         }
     }
 
-    private fun scheduleSensSliderPush() {
-        mainHandler.removeCallbacks(sliderPushRunnable)
-        mainHandler.postDelayed(sliderPushRunnable, 80L)
-    }
-
-    private fun pushCurrentSlidersToBridge() {
-        if (!isMainTeleportOn) return
-        runBg { pushCurrentSlidersSync() }
-    }
-
-    private fun pushCurrentSlidersSync() {
-        if (!isMainTeleportOn) return
-        val boost = 50.0
-        val sharp = ((sliderValues[StrVault.k(935679489, 106047852, byteArrayOf(109,106,-1,-103,103,71,41,-45))] ?: 1000) / 10.0) * boost
-        val sx = ((sliderValues[StrVault.x(51543, byteArrayOf(-11,66), byteArrayOf(-114,-99,118))] ?: 1000) / 10.0) * boost
-        val sy = ((sliderValues[StrVault.m(21994016, byteArrayOf(76,113,71,39,28))] ?: 1000) / 10.0) * boost
-        val chunks = sliderValues[StrVault.k(2028752909, 1508709779, byteArrayOf(2,-119,36,-74,-5,-125,-42,100,-43))] ?: 1000
-        val chunkFast = sliderValues[StrVault.x(62160, byteArrayOf(-97,65,26,-85,-77,17), byteArrayOf(-110,19,83,-86,-3,105))] ?: 1000
-        val straight = (sliderValues[StrVault.m(1792073695, byteArrayOf(-117,-62,-95,-18,123,-77,-51,90,79,-51,92))] ?: 0) / 100.0
-        val stick = sliderValues[StrVault.k(1223352655, 627266468, byteArrayOf(-73,-10,108,35,-36,-110,74,17))] ?: 0
-        val grid = sliderValues[StrVault.x(49251, byteArrayOf(107,51,1), byteArrayOf(-30,-92,7,-19))] ?: 1
-        val pause = sliderValues[StrVault.m(1580153284, byteArrayOf(26,83,-30,-102,121,0,2,81))] ?: 0
-        val accel = ((sliderValues[StrVault.k(1191971591, 899013491, byteArrayOf(81,-97,97,123,-35,97,79,-68))] ?: 1000) / 10.0) * boost
-        bridge.updateParameters(sharp, sx, sy, chunks, chunkFast, straight, stick, grid, pause, accel)
-    }
 
     private fun crosshairTypeLabel(t: String): String = when (t) {
         StrVault.x(21832, byteArrayOf(112,-22,-15,18), byteArrayOf(83,-83,42,122)) -> StrVault.d(36633, byteArrayOf(90,-83,-116,-34,-18,52,-54,20,-80,71,85,26,-121,-90,-126,57,-92,-20,-122,-32,9,-71,-8))
@@ -7979,56 +7807,6 @@ class NativeTeleportUi(
         }
     }
 
-    private fun applyBlackSkyFromUi(enable: Boolean) {
-        if (enable && (!bridge.isSessionHardVerified() || !NativeGuard.isSessionActive())) {
-            showAuthScreen(StrVault.d(12379, byteArrayOf(5,-61,-67,-54,-72,36,-64,20,29,-127,15,82,-4,51,-31,-99,-85,52,-31,-31,-46,-34,-112,-15,49,90,105,-44,85,17,-41,61,-114,98,-102,-24,-5,11,-12,74,11,90,-3,58,79,-38,105,-81,-3,31,79,-9,-87,97,-20,-126,-89,-6,79)))
-            return
-        }
-        runBg {
-            if (enable) {
-                val caps = fetchDeviceCapsSync(forceRefresh = !deviceCaps.probed || !deviceCaps.blackSkyAvailable)
-                if (!caps.blackSkyAvailable) {
-                    mainHandler.post {
-                        if (destroyed) return@post
-                        blackSkyEnabled = false
-                        savePersistedStr(StrVault.m(497256249, byteArrayOf(-28,76,-33,-63,-88,115,8,24,98,-105,127,-34,117,34,21,17,117)), StrVault.k(1062960951, 428003445, byteArrayOf(-93)))
-                        applyCapabilitiesToUi(caps)
-                        showToast(("Чёрное небо недоступно: " + ((caps.blackSkyReason.ifBlank { StrVault.m(2015947604, byteArrayOf(9,88,-64,-54,40,-72,27,-78,-91,24,72,33,-48,124,-4,-124,-89,-12,87,104,46,-30,40,-30,106,-108,-48,-76,95,127,123,-83,41,-59,-57,-93,70,65,72,73,8,112,-83,52,-64,-62,-34,73,2,17,48,-3,44,103,-24,-9)) }).toString())))
-                    }
-                    return@runBg
-                }
-            }
-            mainHandler.post {
-                if (!destroyed) showToast(if (enable) StrVault.d(63447, byteArrayOf(-126,48,-39,-75,31,-115,-80,-18,72,-104,36,-82,113,-7,80,78,-56,122,125,-107,-123,66,-5,-75,-74,-93,-56,-54,110,-97,66,39,-42,-103,-26,25,1,25,3,83,-30,-125,94,39,-121,-105,119,-100,61,-46,-52,24,-50,-121,-101,87,125,-56,-40,81,-128,-15)) else StrVault.d(1528, byteArrayOf(-94,36,60,-79,6,-7,47,-102,95,-48,-119,124,24,-8,42,-110,-12,-104,-71,-36,-113,40,5,7,98,8,71,-52,3,94,-33,-16,-57,-109,-9,-35,-44,38,-71,-5,34,-60,-107)))
-            }
-            if (!bridge.isShizukuReady()) {
-                val reqState = try { bridge.requestShizukuPermissionSmart() } catch (_: Throwable) { ShizukuManager.REQ_BINDER_DEAD }
-                mainHandler.post {
-                    if (destroyed) return@post
-                    refreshBlurryGraphicsVisuals(animate = true)
-                    if (reqState != ShizukuManager.REQ_DIALOG_LAUNCHED) {
-                        ensureShizukuModal().visibility = View.VISIBLE
-                    }
-                    showToast(StrVault.d(5145, byteArrayOf(21,3,-91,51,21,-114,67,-70,-101,81,127,102,51,-108,125,92,84,103,14,34,-82,-107,-39,1,41,-44,-41,47,7,62,59,-78,51,-125,70,127,-81,-27,76,-39,109,102,105,-2,30,18,43,111,78,80,125,-6,54,-77,28,103,-119,-41,-39,116,18,-67,-50,70,9,-39,-14,65,-41,11,33,-42,-109,-31,17,-72,-12,110)))
-                }
-                return@runBg
-            }
-            val ok = try { bridge.applyBlackSky(enable) } catch (_: Throwable) { false }
-            mainHandler.post {
-                if (destroyed) return@post
-                if (ok) {
-                    blackSkyEnabled = enable
-                    savePersistedStr(StrVault.m(846934198, byteArrayOf(-109,-75,103,-41,-76,111,36,-78,-59,32,125,45,81,84,120,32,-50)), if (enable) StrVault.k(1109896508, 716695193, byteArrayOf(124)) else StrVault.m(1138974196, byteArrayOf(-29)))
-                    refreshBlurryGraphicsVisuals(animate = true)
-                    persistMasterConfigSilent()
-                    showToast(if (enable) "Чёрное небо ВКЛ — запускайте игре" else "Обычное небо восстановлено")
-                } else {
-                    refreshBlurryGraphicsVisuals(animate = true)
-                    showToast(StrVault.d(8762, byteArrayOf(106,-48,93,-105,-122,-34,89,-17,-91,48,-95,-8,-86,-96,49,-45,-4,7,78,-38,13,-57,-61,32,-118,95,121,110,-60,34,-125,-12,18,90,-48,-20,85,113,-51,-44,-76,-75,105,8,68,29,-24,-87,-22,-23,-107,-88,-72,-91,-41,-39,-7,29,30,83,20,88,55,30,99,2,70,119,-43,-21,-45,0,71,79,22,3,-14,-97,4,-119,-83,-121,43,-99,-24,-52,36,-126,-72,-7,-126)))
-                }
-            }
-        }
-    }
 
     private fun selectBlurryLodPreset(level: Int, applyIfEnabled: Boolean) {
         blurryGfxLevel = level.coerceIn(1, 4)
@@ -8138,120 +7916,6 @@ class NativeTeleportUi(
     }
 
 
-    private fun setFpsLockEnabledFromUi(enabled: Boolean, force: Boolean = false) {
-        if (enabled && getDeviceFpsTiers().size <= 1) {
-            fpsLockEnabled = false
-            savePersistedStr(StrVault.m(1865681325, byteArrayOf(99,69,-25,-94,109,-17,-119,-23,17,87,57,-74,95,-53,2,120)), StrVault.k(3161450, 571975519, byteArrayOf(108)))
-            refreshFpsLockVisuals()
-            showToast("Недоступно: экран поддерживает только 60 Гц")
-            return
-        }
-        if ((!force && enabled == fpsLockEnabled) || fpsLockOperationInProgress) return
-        fpsLockOperationInProgress = true
-
-        // Binder/native shell work must never run on the Android main thread.
-        runBg {
-            var success = false
-            var permissionDialogLaunched = false
-            var failureMessage = if (enabled) {
-                StrVault.m(1510498163, byteArrayOf(-77,-76,-122,-77,-113,-119,26,-99,-73,105,-113,-65,31,-37,11,110,42,74,-53,35,27,-21,96,108,-13,-18,-68,-12,-64,-103,-96,-26,-112,-37,-40,-69,103,97,15,-32,-53,111,-7,7,-101,-37,29,-50,98,-81,32,110,-21,98,-96,59,88,101,15,90,24,52,105,1,-47,-94,-73,-62,-79,-110,-92,41,-96,41,52,-48,123,-17,-30,27,-21,-122,-23,-20,-25,20,-46,106,19,5,-119,100,51,61,-123,30,-107,-73,122,67,-127,-54,97,111,104,95,-14,25))
-            } else {
-                StrVault.k(751697010, 85077840, byteArrayOf(-74,-2,45,40,125,1,18,6,-17,-107,19,15,22,-69,34,-3,-55,104,-30,87,104,121,81,-112,16,38,-114,-42,-71,-97,-92,-93,-13,-24,95,2,-47,40,-91,127,108,7,-97,88,-103,34,43,-96,-119,-127,122,-19,-31,36,-3,-124,73,98,-25,116,113,54,-95,-37,0))
-            }
-            var target = snapToDeviceFpsTier(fpsLockTarget)
-
-            try {
-                if (enabled) {
-                    val ready = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
-                    if (!ready) {
-                        val requestState = try {
-                            bridge.requestShizukuPermissionSmart()
-                        } catch (_: Throwable) {
-                            ShizukuManager.REQ_BINDER_DEAD
-                        }
-                        permissionDialogLaunched = requestState == ShizukuManager.REQ_DIALOG_LAUNCHED
-                        failureMessage = if (permissionDialogLaunched) {
-                            StrVault.x(29063, byteArrayOf(-10,-20,-72,-56,-31,-8,-17,19,-23,-32,34,39,61,65,-52,80,44,26,76,-18,-125,100,-43,40,76,42,70,53,12,-57,-85,-61,-105,1,5,71,-92,-79,-112,94,29,110,-112,96,-25,-123,68), byteArrayOf(92,7,-120,-3,83,27,-15,92,-23,-35,91,-128,54,96,41,-38,-67,11,21,22,99,-43,-12,-64,-86,-11,-89,117,91,54,-57,97,-44,-31,109,-113,95,-121,120,-32,-37,-80,-28,56,73,85,86))
-                        } else {
-                            StrVault.m(827103433, byteArrayOf(-70,67,5,-102,-14,-26,-6,-8,5,104,-71,41,-99,54,116,-55,60,29,-108,-42,-115,-63,76,28,-40,0,-25,-122,-109,-22,99,-2,-64,71,22,-75,69,-37,68,-17,-12,19,-40,53,-8,-30,-89,6,8,-4,55,-103,16,-38,88,-46,67,77,-41,101,62,99,-105,-9))
-                        }
-                    } else {
-                        val sessionOk = try {
-                            bridge.isNativeSessionVerifiedJs() || bridge.tryRestoreNativeSessionAfterRecovery()
-                        } catch (_: Throwable) { false }
-                        if (!sessionOk) {
-                            failureMessage = StrVault.k(1021857126, 78279450, byteArrayOf(67,37,35,-61,-95,11,86,-1,-61,42,112,-104,112,110,72,-2,-37,84,-125,-33,-67,-38,-47,23,-65,4,27,55,-27,23,126,89,42,-119,-54,-5,96,-62,-100,-8,-100,82,-33,32,-124,15,-114,-26,-55,17,-70,-116,-68,64,-52,15,-11,31,-111,-97,-4,20,96,-88,72))
-                        } else {
-                            val caps = fetchDeviceCapsSync(forceRefresh = !deviceCaps.probed || !deviceCaps.refreshLockAvailable)
-                            if (!caps.refreshLockAvailable) {
-                                mainHandler.post { applyCapabilitiesToUi(caps) }
-                                failureMessage = ("Недоступно: " + ((caps.refreshReason.ifBlank { StrVault.x(8507, byteArrayOf(45,-39,1,0,-83,-61,-40,33,-63,-51,80,112,116,89,-48,23,117,122,-87,53,-40,-78,77,-13,96,-86), byteArrayOf(-111,-58,-75,19,40,13,118,-51,48,5,83,84,76,50,72,-34,-31,-76,-59,112,44,15,-11,-82,110,95)) }).toString()))
-                                success = false
-                            } else {
-                                success = try { bridge.applyGameFpsLock(target) } catch (_: Throwable) { false }
-                            }
-                        }
-                    }
-                } else {
-                    success = try {
-                        bridge.resetGameFpsLock()
-                        true
-                    } catch (_: Throwable) { false }
-                }
-            } catch (_: Throwable) {
-                success = false
-            }
-
-            mainHandler.post {
-                fpsLockOperationInProgress = false
-                if (destroyed || !isUiAlive()) return@post
-
-                if (success) {
-                    if (enabled) {
-                        fpsLockTarget = target
-                        fpsLockEnabled = true
-                        savePersistedStr(StrVault.m(765272919, byteArrayOf(-61,44,-65,94,-21,-16,90,64,-91,74,53,112,-103,-43,-58,-54)), StrVault.k(1446721763, 1334911589, byteArrayOf(57)))
-                        savePersistedStr(StrVault.x(28542, byteArrayOf(103,93,-2,-73,-25,35,-61), byteArrayOf(59,86,127,21,-14,114,-126,94)), target.toString())
-                        persistMasterConfigSilent()
-                        refreshFpsLockVisuals()
-                        showToast((StrVault.x(3342, byteArrayOf(56,50,15,83,63,-43,50,-71,-68,25,-117,-109,27,69,-102,6,-121,-116), byteArrayOf(-72,53,-83,83,-98,81,-54,40,-36,76,-109,-19,-86,20,93,106,97,109)) + ((target).toString()) + StrVault.k(1043495580, 1714284475, byteArrayOf(2,88,-62,89,45,70,34,101,80,70,116,-27,-43,35,92,-29,-74,116,-46,72,-31,84,-89,-120,-15,5,25,-72,86,83,-55,108,-105,-88,-16,104,19,-51,50,-9,110,-69,37,91,8,96,56,7,-102,-82,-88,-128,75,73,91,105,127))))
-                    } else {
-                        fpsLockEnabled = false
-                        savePersistedStr(StrVault.m(1531075572, byteArrayOf(104,16,-26,-26,126,56,73,52,28,28,4,47,48,-66,117,55)), StrVault.k(1680440496, 317710858, byteArrayOf(-70)))
-                        persistMasterConfigSilent()
-                        refreshFpsLockVisuals()
-                        showToast(StrVault.x(63668, byteArrayOf(-97,-16,120,64,-51,-109,-48,9,57,-47,102,119,-10,-102,112,-13,115,-46,-111,-40,123,113,35,50,67,-14,116,100,49,28,59,15,26,50,63,-37,1,-125,92,117,-112,-15,9,11,73,24), byteArrayOf(-119,-97,-21,-50,-88,-44,-55,62,-35,113,-89,121,-2,35,14,-82,-98,58,-17,112,51,86,14,74,-60,25,-73,92,66,104,23,23,52,125,23,-79,-12,54,77,17,91,124,-95,109,-59,14)))
-                    }
-                } else {
-                    refreshFpsLockVisuals()
-                    showToast(failureMessage)
-                    if (permissionDialogLaunched) {
-                        // Do not open another modal over Android's Shizuku permission dialog.
-                        shizukuModal?.visibility = View.GONE
-                    }
-                }
-
-                // Refresh the indicator asynchronously so a Binder query cannot stall UI.
-                runBg {
-                    val readyNow = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
-                    mainHandler.post {
-                        if (!destroyed && isUiAlive()) {
-                            cachedShizukuReady = readyNow
-                            val col = Color.parseColor(if (readyNow) StrVault.m(148277476, byteArrayOf(-80,-26,98,-75,-1,83,64)) else StrVault.k(68500343, 465615320, byteArrayOf(-106,26,33,-65,-66,-24,-1)))
-                            shizukuDot?.background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                setColor(col)
-                            }
-                            shizukuStateText?.apply {
-                                setTextColor(col)
-                            }
-                            if (readyNow) shizukuModal?.visibility = View.GONE
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     private fun refreshFpsLockVisuals() {
         val curTheme = theme()
@@ -8324,15 +7988,6 @@ class NativeTeleportUi(
         }
     }
 
-    private fun selectFpsLockPreset(fps: Int, silent: Boolean) {
-        fpsLockTarget = snapToDeviceFpsTier(fps)
-        refreshFpsLockVisuals()
-        if (!silent) {
-            savePersistedStr(StrVault.x(19204, byteArrayOf(72,-68,-81,19,77,28,11), byteArrayOf(-9,40,110,-42,-85,41,85,98)), fpsLockTarget.toString())
-            persistMasterConfigSilent()
-            showToast((StrVault.k(1792247387, 1583228343, byteArrayOf(-82,52,86,-51,-116,-4,-69,124,77,88,-105,-127,-35,-70,-16,16,78,103,43,-97,-31,20,-103,31,1,-108,8,57,58,-34,-113,-91,-55,-72,-101,42,-110,-3,-110,33)) + ((fpsLockTarget).toString()) + StrVault.k(790604741, 1708291774, byteArrayOf(48,-72,-47,-126,-10))))
-        }
-    }
 
     private fun updateGyroChipStyle(on: Boolean) {
         gyroStateChip?.apply {
@@ -12648,15 +12303,6 @@ class NativeTeleportUi(
         profileCardsContainer?.let { c -> populateProfileCards(c, loadMergedProfiles()) }
     }
 
-    fun onCapsuleResult(resultJson: String) {
-        try {
-            val o = JSONObject(resultJson)
-            if (!o.optBoolean(StrVault.m(1956025500, byteArrayOf(114,104)), true)) {
-                val err = o.optString(StrVault.m(194405889, byteArrayOf(10,-85,-94,-33,-24)), "")
-                if (err.isNotBlank()) showToast((StrVault.d(9008, byteArrayOf(-45,47,-15,-15,-70,44,102,117,-45,71,-85,53,-84,12,61,-3)) + ((err).toString())))
-            }
-        } catch (_: Throwable) {}
-    }
 
     fun applySystemBarInsets(topPx: Int, bottomPx: Int) {
         if (topPx == insetTopPx && bottomPx == insetBottomPx) return
@@ -12833,7 +12479,6 @@ class NativeTeleportUi(
         hdBgView?.release()
         shaderFxView?.release()
         snowBgView?.release()
-        GleamSyncEngine.clearCards()
         LiveCardBackdropBlurEngine.releaseAll()
         cachedInstalledApps?.forEach { entry ->
             entry.iconBmp?.let { if (!it.isRecycled) try { it.recycle() } catch (_: Throwable) {} }
