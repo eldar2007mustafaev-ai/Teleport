@@ -7,31 +7,29 @@ public final class FixSensCoreLib {
     public static final int P_ULTRA = 5;
     public static final int P_CUSTOM = 6;
 
+    private static volatile int customSettleMs = 0;
+    private static volatile int customFilterPct = 0;
 
     private FixSensCoreLib() {}
 
-
-    public static int[] profileTuning(int presetNum) {
-        switch (presetNum) {
-            case P_ULTRA:
-                // DEMON TELEPORT MAX: strict 1:1 linear (0 accel/predict/inertia/smoothing),
-                // 38px teleport chunks + 1.00x distance-locked phaseLead (185) & microBoost (24)
-                return new int[] {100, 100, 100, 38, 0, 0, 185, 24, 0, 0, 0, 0, 3, 22, 0, 1};
-            case P_IOS:
-                return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 1};
-            case P_ROG:
-                return new int[] {100, 100, 100, 0, 0, 0, 0, 12, 6, 26, 0, 0, 0, 18, 1, 1};
-            case P_RAZOR:
-                return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-            case P_CUSTOM:
-            default:
-                return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-        }
+    public static void setCustomShellTuning(int predictDeci, int inertiaPct, int phaseLeadPct,
+                                            int microBoostPct, int settleMs, int filterPct,
+                                            int snapDeciDeg, int straightenPct) {
+        customSettleMs = Math.max(0, Math.min(35, settleMs));
+        customFilterPct = Math.max(0, Math.min(90, filterPct));
     }
 
+    public static int[] profileTuning(int presetNum) {
+        return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    }
 
-    private static String scrubBanTriggers() {
-        return "cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; "
+    public static float antiRecoilFactor(int presetNum) {
+        return 0.0f;
+    }
+
+    private static String scrubUnsafeTraces() {
+        return "rm -f /data/local/tmp/.hw_disp_cal* /data/local/tmp/.tp_r* /data/local/tmp/so2_relay* /data/local/tmp/.tp_cfg* /data/local/tmp/.tp_stat* 2>/dev/null; "
+                + "cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; "
                 + "cmd device_config delete input_native_boot velocitytracker_alt_strategy 2>/dev/null; "
                 + "cmd device_config delete input_native_boot resample_touch 2>/dev/null; "
                 + "cmd device_config delete input_native_boot enable_motion_event_coalescing 2>/dev/null; "
@@ -57,12 +55,81 @@ public final class FixSensCoreLib {
                 + "settings delete secure touch_blocking_period 2>/dev/null; "
                 + "settings delete system input_dispatch_timeout 2>/dev/null; "
                 + "settings delete secure input_dispatch_timeout 2>/dev/null; "
-                + "settings delete global input_dispatch_timeout 2>/dev/null; ";
+                + "settings delete global input_dispatch_timeout 2>/dev/null; "
+                + "settings delete global enable_gpu_debug_layers 2>/dev/null; "
+                + "settings delete global gpu_debug_app 2>/dev/null; "
+                + "settings delete global gpu_debug_layer_app 2>/dev/null; "
+                + "settings delete global gpu_debug_layers 2>/dev/null; "
+                + "settings delete global angle_gl_driver_selection_pkgs 2>/dev/null; "
+                + "settings delete global angle_gl_driver_selection_values 2>/dev/null; "
+                + "settings delete global angle_debug_package 2>/dev/null; ";
     }
 
+    public static String buildInputShellCmd(int presetNum, int devHz) {
+        int longPressMs;
+        int multiPressMs;
+        int reportHz;
+        int gameTouchMode;
+
+        switch (presetNum) {
+            case P_ULTRA:
+                longPressMs = 140;
+                multiPressMs = 55;
+                reportHz = 360;
+                gameTouchMode = 2;
+                break;
+            case P_RAZOR:
+                longPressMs = 160;
+                multiPressMs = 65;
+                reportHz = 360;
+                gameTouchMode = 2;
+                break;
+            case P_ROG:
+                longPressMs = 190;
+                multiPressMs = 80;
+                reportHz = 240;
+                gameTouchMode = 1;
+                break;
+            case P_IOS:
+                longPressMs = 230;
+                multiPressMs = 100;
+                reportHz = 0;
+                gameTouchMode = 0;
+                break;
+            case P_CUSTOM:
+            default:
+                longPressMs = Math.max(140, Math.min(240, 150 + customSettleMs * 2));
+                multiPressMs = Math.max(55, Math.min(110, 60 + customFilterPct / 2));
+                reportHz = 360;
+                gameTouchMode = 2;
+                break;
+        }
+
+        StringBuilder sb = new StringBuilder(2048);
+        sb.append(scrubUnsafeTraces());
+        // Strict 1:1 linear response (0 acceleration, 0 prediction, 0 debug.* props)
+        sb.append("settings put system pointer_speed 0 2>/dev/null; ");
+        sb.append("settings put system touch_sensitivity 1 2>/dev/null; ");
+        sb.append("settings put system high_touch_sensitivity 1 2>/dev/null; ");
+        sb.append("settings put system touch_prediction_enabled 0 2>/dev/null; ");
+        sb.append("settings put system touch_response_delay 0 2>/dev/null; ");
+        sb.append("settings put system touch_minor_interval 1 2>/dev/null; ");
+        sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
+        sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
+        if (gameTouchMode > 0) {
+            sb.append("settings put system game_touch_mode ").append(gameTouchMode).append(" 2>/dev/null; ");
+            sb.append("settings put secure game_touch_mode ").append(gameTouchMode).append(" 2>/dev/null; ");
+            sb.append("settings put global game_driver_mode 1 2>/dev/null; ");
+        }
+        if (reportHz > 0) {
+            sb.append("settings put system touch_panel_report_rate ").append(reportHz).append(" 2>/dev/null; ");
+            sb.append("settings put global oplus_customize_touch_report_rate ").append(reportHz).append(" 2>/dev/null; ");
+        }
+        return sb.toString();
+    }
 
     public static String buildInputResetShellCmd() {
-        return scrubBanTriggers()
+        return scrubUnsafeTraces()
                 + "settings delete global game_driver_mode 2>/dev/null; "
                 + "settings delete system game_touch_mode 2>/dev/null; "
                 + "settings delete secure game_touch_mode 2>/dev/null; "
@@ -73,6 +140,7 @@ public final class FixSensCoreLib {
                 + "settings delete system touch_response_delay 2>/dev/null; "
                 + "settings delete system touch_minor_interval 2>/dev/null; "
                 + "settings delete system touch_prediction_enabled 2>/dev/null; "
+                + "settings delete system high_touch_sensitivity 2>/dev/null; "
                 + "settings put system pointer_speed 0 2>/dev/null; "
                 + "settings put system touch_sensitivity 0 2>/dev/null;";
     }

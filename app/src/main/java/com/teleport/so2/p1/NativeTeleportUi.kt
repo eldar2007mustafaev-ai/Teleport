@@ -269,7 +269,7 @@ class NativeTeleportUi(
         if (hasPendingConfigChanges) {
             configEditorDirtyHint?.apply {
                 text = "Есть неприменённые изменения"
-                setTextColor(Color.parseColor("#FFD60A"))
+                setTextColor(Color.parseColor("#30D158"))
             }
             configEditorApplyBtn?.apply {
                 text = "Применить"
@@ -332,7 +332,7 @@ class NativeTeleportUi(
         customProfileName.trim().ifBlank { "Мой профиль" }.take(24)
 
     private fun shortProfileLabel(id: String): String = when (id) {
-        "adaptive_auto" -> "Демон"
+        "adaptive_auto" -> "Резкая MAX"
         "hyper_direct" -> "Резкий"
         "ios_smooth" -> "Плавный 1:1"
         "rog_phone" -> "Мягкий"
@@ -430,33 +430,33 @@ class NativeTeleportUi(
     private val defaultProfiles = listOf(
         AimProfile(
             "adaptive_auto",
-            "Демон · Телепорт",
-            "ВСЕ ШУТЕРЫ · ДЕМОН",
-            "Максимально резкая сухая наводка кусками для всех шутеров (0 ускорения, мгновенный снап)."
+            "Резкая MAX 1:1",
+            "ВСЕ ШУТЕРЫ · 360 ГЦ · БЕЗ ДЕМОНА",
+            "Максимально резкий сухой отклик 1:1 без ускорения, без демона /dev/uinput и без debug-свойств в системе."
         ),
         AimProfile(
             "hyper_direct",
-            "Резкий 1:1",
-            "ВСЕ ШУТЕРЫ · БЕЗ ДЕМОНА",
-            "Чистый резкий отклик 1:1 без демона, без ускорения и без debug-флагов (360 Гц, pointer_speed 0). Подходит для безопасного использования."
+            "Сухая 1:1",
+            "ВСЕ ШУТЕРЫ · 360 ГЦ · БЕЗ ДЕМОНА",
+            "Чёткая линейная сенса 1:1 без ускорения и предсказания (pointer_speed 0, мгновенный старт касания)."
         ),
         AimProfile(
             "ios_smooth",
-            "Плавный 1:1",
+            "Плавная 1:1",
             "ВСЕ ШУТЕРЫ · БЕЗ ДЕМОНА",
-            "Чистый ровный 1:1 без рывков и ускорения. Подходит для безопасного использования."
+            "Ровное ведение прицела 1:1 без рывков, без ускорения и без вмешательства в процесс игры."
         ),
         AimProfile(
             "rog_phone",
-            "Мягкий контроль",
-            "ВСЕ ШУТЕРЫ · БЕЗ ДЕМОНА",
-            "Сбалансированный мягкий отклик для стабильной стрельбы на любых дистанциях. Подходит для безопасного использования."
+            "Баланс 1:1",
+            "ВСЕ ШУТЕРЫ · 240 ГЦ · БЕЗ ДЕМОНА",
+            "Сбалансированный чистый отклик для стабильной стрельбы на любых дистанциях."
         ),
         AimProfile(
             "custom_user",
             "Свой профиль",
             "ВСЕ ШУТЕРЫ · РУЧНАЯ НАСТРОЙКА",
-            "Ручной сухой профиль без демона и ускорения под любой шутер. Подходит для безопасного использования."
+            "Ручной профиль отклика без демона и без ускорения под любой шутер."
         )
     )
 
@@ -630,7 +630,7 @@ class NativeTeleportUi(
             com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwr)
         }
     }
-    private fun isDemonPresetId(id: String): Boolean = id == "adaptive_auto"
+    private fun isDemonPresetId(id: String): Boolean = false
     private var userExplicitlyTurnedOff = false
     private var isPadModeEnabled: Boolean = false
     private var currentStretchRatio: String = readPersistedStr(StrVault.x(28583, byteArrayOf(-34,5,25,-124,108,8), byteArrayOf(-72,-71,-22,44,-101,42,82)), StrVault.m(1426210145, byteArrayOf(78,-116,-73))).let { if (it == "1:1" || it == "5:4") "4:3" else it }
@@ -3608,12 +3608,14 @@ class NativeTeleportUi(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) })
 
-            body.addView(View(activity).apply { setBackgroundColor(Color.argb(38, 255, 255, 255)) },
+            val demonHiddenWrap = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+            body.addView(demonHiddenWrap)
+            demonHiddenWrap.addView(View(activity).apply { setBackgroundColor(Color.argb(38, 255, 255, 255)) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { bottomMargin = dp(6) })
 
-            body.addView(createSectionEyebrow("Демон"))
+            demonHiddenWrap.addView(createSectionEyebrow("Демон"))
 
-            body.addView(createSyncedToggleRow(
+            demonHiddenWrap.addView(createSyncedToggleRow(
                 "Демон",
                 "Телепорт-флики через /dev/uinput",
                 "tp_chunk_daemon_ui",
@@ -3674,7 +3676,7 @@ class NativeTeleportUi(
                 textSize = 11.5f
                 setLineSpacing(dpf(2.5f), 1f)
             })
-            body.addView(daemonGuide, LinearLayout.LayoutParams(
+            demonHiddenWrap.addView(daemonGuide, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(10) })
 
@@ -3718,7 +3720,7 @@ class NativeTeleportUi(
                     false
                 }
             }
-            body.addView(powerRow, LinearLayout.LayoutParams(
+            demonHiddenWrap.addView(powerRow, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }), LinearLayout.LayoutParams(
@@ -4067,7 +4069,7 @@ class NativeTeleportUi(
             // 2x2 .shelf-cards-grid
             shelfCardViews.clear()
             val shelfItems = listOf(
-                Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Демон", "Через демон · максимум"),
+                Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Резкая MAX", "360 Гц · без демона"),
                 Triple(StrVault.m(799362169, byteArrayOf(123,-120,36,-113,82,46,105,29,-100,-102,-53,82)), "Резкий", "Без демона · без кусков"),
                 Triple(StrVault.m(108283031, byteArrayOf(-30,-93,-51,100,-112,19,100,115,23,-25)), "Плавный 1:1", "Ровное ведение"),
                 Triple(StrVault.m(1177433592, byteArrayOf(-100,-52,63,119,-13,110,-30,-122,-69)), "Мягкий", "Плавный контроль")

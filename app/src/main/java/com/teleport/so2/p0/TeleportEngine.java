@@ -478,7 +478,7 @@ public class TeleportEngine {
 
     /** Only the DEMON profile is allowed to use the touch relay daemon (flick chunks). */
     public static boolean isDemonPresetId(String id) {
-        return id != null && "adaptive_auto".equals(id.trim().toLowerCase(Locale.US));
+        return false;
     }
 
     private static volatile int sChunkPowerPct = 50;
@@ -506,6 +506,8 @@ public class TeleportEngine {
     }
 
     public static void ensureGyroRelayState(boolean gyroOn) {
+        TouchRelayController.setGyroNeedsRelay(false);
+        if (true) { relayExecutor.execute(TouchRelayController::stopRelay); return; }
         TouchRelayController.setGyroNeedsRelay(gyroOn);
         if (!ShizukuManager.isPermissionGranted() || !NativeGuard.isSessionActive()) return;
         if (gyroOn) {
@@ -518,6 +520,9 @@ public class TeleportEngine {
     }
 
     public static void setChunkDaemonEnabled(boolean enabled) {
+        TouchRelayController.setUserRelayEnabled(false);
+        TouchRelayController.setPresetAllowsRelay(false);
+        if (true) { relayExecutor.execute(TouchRelayController::stopRelay); return; }
         if (enabled && !ShizukuManager.isPermissionGranted()) {
             TouchRelayController.setUserRelayEnabled(false);
             return;
