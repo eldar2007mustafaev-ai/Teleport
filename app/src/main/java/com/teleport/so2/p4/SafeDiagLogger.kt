@@ -401,8 +401,6 @@ object SafeDiagLogger {
     }
 
     @JvmStatic
-
-    @JvmStatic
     fun captureSafeRelaySnapshot() {
         runCatching {
             val shReady = ShizukuManager.isPermissionGranted()
