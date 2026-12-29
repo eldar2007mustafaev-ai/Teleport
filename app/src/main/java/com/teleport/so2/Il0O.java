@@ -417,18 +417,7 @@ public class Il0O extends Activity {
     public void toggleFloatingButton(boolean enable) { runOnUiThread(this::removeFloatingButton); }
 
     private void removeFloatingButton() {
-        if (isStretchedActive || displayChangePending) {
-            isStretchedActive = false;
-            TeleportEngine.resetResolutionToNative();
-        }
-        if (floatingBtnView != null) {
-            try { windowManager.removeView(floatingBtnView); } catch (Exception ignored) {}
-            floatingBtnView = null;
-        }
-        if (trashDropView != null) {
-            try { windowManager.removeView(trashDropView); } catch (Exception ignored) {}
-            trashDropView = null;
-        }
+        // no-op: floating overlay was removed; keep method for existing call sites
     }
 
     public void healBrokenTouchTimeouts() {
