@@ -431,14 +431,14 @@ class NativeTeleportUi(
         AimProfile(
             "adaptive_auto",
             "Резкая MAX 1:1",
-            "ВСЕ ШУТЕРЫ · 360 ГЦ · БЕЗ ДЕМОНА",
-            "Максимально резкий сухой отклик 1:1 без ускорения, без демона /dev/uinput и без debug-свойств в системе."
+            "ВСЕ ШУТЕРЫ · 360 ГЦ · MAX HZ · БЕЗ ДЕМОНА",
+            "Максимально жёсткий сухой отклик 1:1 без ускорения: 360 Гц тач, фиксация 120/144 Гц, Fixed-Performance CPU/GPU, ноль демонов и debug-флагов."
         ),
         AimProfile(
             "hyper_direct",
-            "Сухая 1:1",
+            "Сухая 1:1 PRO",
             "ВСЕ ШУТЕРЫ · 360 ГЦ · БЕЗ ДЕМОНА",
-            "Чёткая линейная сенса 1:1 без ускорения и предсказания (pointer_speed 0, мгновенный старт касания)."
+            "Чёткая линейная сенса 1:1 без ускорения и предсказания (pointer_speed 0, мгновенный старт касания, ноль демонов)."
         ),
         AimProfile(
             "ios_smooth",
@@ -450,13 +450,13 @@ class NativeTeleportUi(
             "rog_phone",
             "Баланс 1:1",
             "ВСЕ ШУТЕРЫ · 240 ГЦ · БЕЗ ДЕМОНА",
-            "Сбалансированный чистый отклик для стабильной стрельбы на любых дистанциях."
+            "Сбалансированный чистый отклик для стабильной стрельбы на длинных сессиях без нагрева."
         ),
         AimProfile(
             "custom_user",
             "Свой профиль",
             "ВСЕ ШУТЕРЫ · РУЧНАЯ НАСТРОЙКА",
-            "Ручной профиль отклика без демона и без ускорения под любой шутер."
+            "Ручной сухой профиль отклика 1:1 без демона и без ускорения под любой шутер."
         )
     )
 
@@ -1577,6 +1577,14 @@ class NativeTeleportUi(
             prefs.edit()
                 .putBoolean("v372_ultra_sens_audit", true)
                 .putInt("tp_chunk_power_pref", 65)
+                .apply()
+        }
+        if (!prefs.getBoolean("v375_zero_daemon_max", false)) {
+            chunkDaemonEnabled = false
+            prefs.edit()
+                .putBoolean("v375_zero_daemon_max", true)
+                .putBoolean("tp_chunk_daemon_pref", false)
+                .putBoolean("tp_chunk_daemon_ui", false)
                 .apply()
         }
         syncEditorSlidersFromProfile(currentPresetId)

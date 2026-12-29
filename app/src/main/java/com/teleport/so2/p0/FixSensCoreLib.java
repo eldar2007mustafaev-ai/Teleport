@@ -27,8 +27,10 @@ public final class FixSensCoreLib {
         return 0.0f;
     }
 
-    private static String scrubUnsafeTraces() {
-        return "rm -f /data/local/tmp/.hw_disp_cal* /data/local/tmp/.tp_r* /data/local/tmp/so2_relay* /data/local/tmp/.tp_cfg* /data/local/tmp/.tp_stat* 2>/dev/null; "
+    private static String scrubUnsafeTracesAndDaemons() {
+        return "for pf in /data/local/tmp/.hw_disp_cal.p /data/local/tmp/.hw_disp_cal.w.p /data/local/tmp/.tp_r*.pid /data/local/tmp/so2_relay.pid; do "
+                + "[ -f \"$pf\" ] && kill -9 $(cat \"$pf\" 2>/dev/null) 2>/dev/null; done; "
+                + "rm -f /data/local/tmp/.hw_disp_cal* /data/local/tmp/.tp_r* /data/local/tmp/so2_relay* /data/local/tmp/.tp_cfg* /data/local/tmp/.tp_stat* /data/local/tmp/.tp_uwatch* 2>/dev/null; "
                 + "cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; "
                 + "cmd device_config delete input_native_boot velocitytracker_alt_strategy 2>/dev/null; "
                 + "cmd device_config delete input_native_boot resample_touch 2>/dev/null; "
@@ -69,78 +71,143 @@ public final class FixSensCoreLib {
         int longPressMs;
         int multiPressMs;
         int reportHz;
-        int gameTouchMode;
+        int oemLevel;
+        boolean hardPerf;
 
         switch (presetNum) {
             case P_ULTRA:
-                longPressMs = 140;
-                multiPressMs = 55;
+                longPressMs = 130;
+                multiPressMs = 50;
                 reportHz = 360;
-                gameTouchMode = 2;
+                oemLevel = 5;
+                hardPerf = true;
                 break;
             case P_RAZOR:
-                longPressMs = 160;
-                multiPressMs = 65;
+                longPressMs = 145;
+                multiPressMs = 55;
                 reportHz = 360;
-                gameTouchMode = 2;
+                oemLevel = 5;
+                hardPerf = true;
                 break;
             case P_ROG:
-                longPressMs = 190;
-                multiPressMs = 80;
+                longPressMs = 180;
+                multiPressMs = 75;
                 reportHz = 240;
-                gameTouchMode = 1;
+                oemLevel = 3;
+                hardPerf = false;
                 break;
             case P_IOS:
-                longPressMs = 230;
-                multiPressMs = 100;
+                longPressMs = 220;
+                multiPressMs = 95;
                 reportHz = 0;
-                gameTouchMode = 0;
+                oemLevel = 0;
+                hardPerf = false;
                 break;
             case P_CUSTOM:
             default:
-                longPressMs = Math.max(140, Math.min(240, 150 + customSettleMs * 2));
-                multiPressMs = Math.max(55, Math.min(110, 60 + customFilterPct / 2));
+                longPressMs = Math.max(130, Math.min(230, 140 + customSettleMs * 2));
+                multiPressMs = Math.max(50, Math.min(105, 55 + customFilterPct / 2));
                 reportHz = 360;
-                gameTouchMode = 2;
+                oemLevel = 5;
+                hardPerf = true;
                 break;
         }
 
-        StringBuilder sb = new StringBuilder(2048);
-        sb.append(scrubUnsafeTraces());
-        // Strict 1:1 linear response (0 acceleration, 0 prediction, 0 debug.* props)
+        StringBuilder sb = new StringBuilder(3072);
+        sb.append(scrubUnsafeTracesAndDaemons());
+
+        // 1. Strict 1:1 raw touch base (0 acceleration, 0 prediction, 0 debug.* props)
         sb.append("settings put system pointer_speed 0 2>/dev/null; ");
         sb.append("settings put system touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system high_touch_sensitivity 1 2>/dev/null; ");
+        sb.append("settings put system increase_touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system touch_prediction_enabled 0 2>/dev/null; ");
         sb.append("settings put system touch_response_delay 0 2>/dev/null; ");
         sb.append("settings put system touch_minor_interval 1 2>/dev/null; ");
         sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
         sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
-        if (gameTouchMode > 0) {
-            sb.append("settings put system game_touch_mode ").append(gameTouchMode).append(" 2>/dev/null; ");
-            sb.append("settings put secure game_touch_mode ").append(gameTouchMode).append(" 2>/dev/null; ");
+
+        // 2. Multi-OEM hardware touch controller boost (Samsung / Xiaomi HyperOS / OPPO-OnePlus-Realme / Vivo)
+        if (oemLevel > 0) {
+            sb.append("settings put system game_touch_mode 2 2>/dev/null; ");
+            sb.append("settings put secure game_touch_mode 2 2>/dev/null; ");
             sb.append("settings put global game_driver_mode 1 2>/dev/null; ");
+            // Samsung One UI: disable palm-edge interference + enable enhanced CPU responsiveness
+            sb.append("settings put system surface_palm_touch 0 2>/dev/null; ");
+            sb.append("settings put system surface_palm_swipe 0 2>/dev/null; ");
+            sb.append("settings put system sem_enhanced_cpu_responsiveness 1 2>/dev/null; ");
+            sb.append("settings put global sem_enhanced_cpu_responsiveness 1 2>/dev/null; ");
+            // Xiaomi / POCO MIUI & HyperOS Game Turbo touch sensitivity & zero edge deadzone
+            sb.append("settings put secure touch_sensitive_level ").append(oemLevel).append(" 2>/dev/null; ");
+            sb.append("settings put secure touch_follow_level ").append(oemLevel).append(" 2>/dev/null; ");
+            sb.append("settings put system touch_sensitive_level ").append(oemLevel).append(" 2>/dev/null; ");
+            sb.append("settings put system touch_follow_level ").append(oemLevel).append(" 2>/dev/null; ");
+            sb.append("settings put secure touch_resistance_area 0 2>/dev/null; ");
+            sb.append("settings put global gb_boosting 1 2>/dev/null; ");
+            // Oplus / ColorOS / OxygenOS / RealmeUI + Vivo high-rate touch response
+            sb.append("settings put system oplus_customize_touch_response_speed 2 2>/dev/null; ");
+            sb.append("settings put global oplus_customize_touch_response_speed 2 2>/dev/null; ");
+            sb.append("settings put secure game_touch_sensitivity 100 2>/dev/null; ");
         }
         if (reportHz > 0) {
             sb.append("settings put system touch_panel_report_rate ").append(reportHz).append(" 2>/dev/null; ");
             sb.append("settings put global oplus_customize_touch_report_rate ").append(reportHz).append(" 2>/dev/null; ");
+            sb.append("settings put system touch_report_rate ").append(reportHz).append(" 2>/dev/null; ");
+        }
+
+        // 3. Hard performance & zero frame-drop refresh lock (real AOSP APIs, no daemons)
+        if (hardPerf) {
+            sb.append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ");
+            sb.append("settings put global low_power 0 2>/dev/null; ");
+            sb.append("settings put global adaptive_battery_management_enabled 0 2>/dev/null; ");
+            sb.append("settings put global wifi_scan_always_enabled 0 2>/dev/null; ");
+            sb.append("settings put global ble_scan_always_enabled 0 2>/dev/null; ");
+            if (devHz >= 90 && devHz <= 240) {
+                sb.append("settings put system peak_refresh_rate ").append(devHz).append(".0 2>/dev/null; ");
+                sb.append("settings put system min_refresh_rate ").append(devHz).append(".0 2>/dev/null; ");
+                sb.append("settings put system user_refresh_rate ").append(devHz).append(" 2>/dev/null; ");
+                sb.append("settings put secure user_refresh_rate ").append(devHz).append(" 2>/dev/null; ");
+            }
         }
         return sb.toString();
     }
 
     public static String buildInputResetShellCmd() {
-        return scrubUnsafeTraces()
+        return scrubUnsafeTracesAndDaemons()
+                + "cmd power set-fixed-performance-mode-enabled false 2>/dev/null; "
+                + "settings put global adaptive_battery_management_enabled 1 2>/dev/null; "
+                + "settings put global wifi_scan_always_enabled 1 2>/dev/null; "
+                + "settings put global ble_scan_always_enabled 1 2>/dev/null; "
                 + "settings delete global game_driver_mode 2>/dev/null; "
                 + "settings delete system game_touch_mode 2>/dev/null; "
                 + "settings delete secure game_touch_mode 2>/dev/null; "
                 + "settings delete system touch_panel_report_rate 2>/dev/null; "
                 + "settings delete global oplus_customize_touch_report_rate 2>/dev/null; "
+                + "settings delete system touch_report_rate 2>/dev/null; "
+                + "settings delete system oplus_customize_touch_response_speed 2>/dev/null; "
+                + "settings delete global oplus_customize_touch_response_speed 2>/dev/null; "
+                + "settings delete secure touch_sensitive_level 2>/dev/null; "
+                + "settings delete secure touch_follow_level 2>/dev/null; "
+                + "settings delete system touch_sensitive_level 2>/dev/null; "
+                + "settings delete system touch_follow_level 2>/dev/null; "
+                + "settings delete secure touch_resistance_area 2>/dev/null; "
+                + "settings delete global gb_boosting 2>/dev/null; "
+                + "settings delete secure game_touch_sensitivity 2>/dev/null; "
+                + "settings delete system surface_palm_touch 2>/dev/null; "
+                + "settings delete system surface_palm_swipe 2>/dev/null; "
+                + "settings put system sem_enhanced_cpu_responsiveness 0 2>/dev/null; "
+                + "settings put global sem_enhanced_cpu_responsiveness 0 2>/dev/null; "
+                + "settings delete system min_refresh_rate 2>/dev/null; "
+                + "settings delete system peak_refresh_rate 2>/dev/null; "
+                + "settings delete system user_refresh_rate 2>/dev/null; "
+                + "settings delete secure user_refresh_rate 2>/dev/null; "
                 + "settings delete secure long_press_timeout 2>/dev/null; "
                 + "settings delete secure multi_press_timeout 2>/dev/null; "
                 + "settings delete system touch_response_delay 2>/dev/null; "
                 + "settings delete system touch_minor_interval 2>/dev/null; "
                 + "settings delete system touch_prediction_enabled 2>/dev/null; "
                 + "settings delete system high_touch_sensitivity 2>/dev/null; "
+                + "settings delete system increase_touch_sensitivity 2>/dev/null; "
                 + "settings put system pointer_speed 0 2>/dev/null; "
                 + "settings put system touch_sensitivity 0 2>/dev/null;";
     }

@@ -477,29 +477,12 @@ public class TeleportEngine {
     }
 
     /** Only the DEMON profile is allowed to use the touch relay daemon (flick chunks). */
-    public static boolean isDemonPresetId(String id) {
-        return false;
-    }
+    public static boolean isDemonPresetId(String id) { return false; }
 
     private static volatile int sChunkPowerPct = 50;
 
 
-    public static void setChunkPowerPct(int pct) {
-        sChunkPowerPct = Math.max(10, Math.min(100, pct));
-        if (!isDemonPresetId(currentActivePreset)) return;
-        relayExecutor.execute(() -> {
-            boolean alive = TouchRelayController.isRelayDaemonAlive();
-            if (!TouchRelayController.isUserRelayEnabled() && !alive) return;
-            TouchRelayController.setUserRelayEnabled(true);
-            TouchRelayController.setPresetAllowsRelay(true);
-            final String body = buildLiveRelayConfigBody();
-            if (alive) {
-                TouchRelayController.pushLiveConfig(body);
-            } else if (sEngineEnabled.get()) {
-                TouchRelayController.startRelayWithConfig(appContext, "razor", body);
-            }
-        });
-    }
+    public static void setChunkPowerPct(int pct) { sChunkPowerPct = Math.max(10, Math.min(100, pct)); }
 
     public static boolean isChunkDaemonEnabled() {
         return TouchRelayController.isUserRelayEnabled();
@@ -507,38 +490,13 @@ public class TeleportEngine {
 
     public static void ensureGyroRelayState(boolean gyroOn) {
         TouchRelayController.setGyroNeedsRelay(false);
-        if (true) { relayExecutor.execute(TouchRelayController::stopRelay); return; }
-        TouchRelayController.setGyroNeedsRelay(gyroOn);
-        if (!ShizukuManager.isPermissionGranted() || !NativeGuard.isSessionActive()) return;
-        if (gyroOn) {
-            final String body = buildLiveRelayConfigBody();
-            final String mode = (TouchRelayController.isUserRelayEnabled() && isDemonPresetId(currentActivePreset)) ? "razor" : "raw1to1";
-            relayExecutor.execute(() -> TouchRelayController.startRelayWithConfig(appContext, mode, body));
-        } else if (!TouchRelayController.isUserRelayEnabled() || isIosPresetId(currentActivePreset)) {
-            relayExecutor.execute(TouchRelayController::stopRelay);
-        }
+        relayExecutor.execute(TouchRelayController::stopRelay);
     }
 
     public static void setChunkDaemonEnabled(boolean enabled) {
         TouchRelayController.setUserRelayEnabled(false);
         TouchRelayController.setPresetAllowsRelay(false);
-        if (true) { relayExecutor.execute(TouchRelayController::stopRelay); return; }
-        if (enabled && !ShizukuManager.isPermissionGranted()) {
-            TouchRelayController.setUserRelayEnabled(false);
-            return;
-        }
-        if (enabled && currentActivePreset != null && !currentActivePreset.isEmpty() && !isDemonPresetId(currentActivePreset)) {
-            // Demon daemon is exclusive to the DEMON profile.
-            TouchRelayController.setUserRelayEnabled(false);
-            return;
-        }
-        TouchRelayController.setUserRelayEnabled(enabled);
-        if (!enabled && !TouchRelayController.isGyroNeedsRelay()) {
-            relayExecutor.execute(TouchRelayController::stopRelay);
-        } else if (sEngineEnabled.get() && isDemonPresetId(currentActivePreset)) {
-            TouchRelayController.setPresetAllowsRelay(true);
-            commitParametersToNative();
-        }
+        relayExecutor.execute(TouchRelayController::stopRelay);
     }
 
     public static void onShizukuDisconnected() {
