@@ -239,14 +239,22 @@ public class Il0O extends Activity {
                             try { toggleFloatingButton(false); } catch (Throwable ignored) {}
                         }
                     } catch (Throwable t) {
+                        Throwable root = t;
+                        for (int depth = 0; depth < 4 && root.getCause() != null && root.getCause() != root; depth++) {
+                            root = root.getCause();
+                        }
                         String topFrame = "";
                         try {
-                            StackTraceElement[] st = t.getStackTrace();
+                            StackTraceElement[] st = root.getStackTrace();
                             if (st != null && st.length > 0 && st[0] != null) {
-                                topFrame = StrVault.m(1291033099, new byte[]{106}) + st[0].getClassName() + StrVault.k(184300520, 1346659983, new byte[]{96}) + st[0].getMethodName() + StrVault.m(1501699421, new byte[]{32}) + st[0].getLineNumber();
+                                topFrame = " " + st[0].getClassName() + "." + st[0].getMethodName() + ":" + st[0].getLineNumber();
                             }
                         } catch (Throwable ignored) {}
-                        final String errMsg = StrVault.d(48760, new byte[]{77,-9,21,-46,-50,-92,96,55,5,-63,49,-102,-27,-17,43}) + t.getClass().getSimpleName() + StrVault.d(52343, new byte[]{12,-41}) + t.getMessage() + topFrame;
+                        String rootMsg = root.getMessage();
+                        if (rootMsg == null || rootMsg.isEmpty()) rootMsg = t.getMessage();
+                        final String errMsg = StrVault.d(48760, new byte[]{77,-9,21,-46,-50,-92,96,55,5,-63,49,-102,-27,-17,43})
+                                + root.getClass().getSimpleName() + StrVault.d(52343, new byte[]{12,-41})
+                                + (rootMsg == null ? "" : rootMsg) + topFrame;
                         bootStatus.setTextColor(Color.parseColor(StrVault.d(45177, new byte[]{93,-94,-52,38,-75,38,42})));
                         bootStatus.setText(errMsg);
                         if (splashView != null) splashView.showError(errMsg);

@@ -101,14 +101,21 @@ public class ApiManager {
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .protocols(Collections.singletonList(Protocol.HTTP_1_1))
-                .dns(IPV4_FIRST_DNS)
-                .addInterceptor(NetSecurityGuard.createAntiMitmInterceptor());
-        javax.net.ssl.SSLSocketFactory sf = NetSecurityGuard.getHardenedSslSocketFactory();
-        javax.net.ssl.X509TrustManager tm = NetSecurityGuard.getHardenedTrustManager();
-        if (sf != null && tm != null) {
-            b.sslSocketFactory(sf, tm);
-        }
-        b.certificatePinner(NetSecurityGuard.buildCertificatePinner());
+                .dns(IPV4_FIRST_DNS);
+        try {
+            b.addInterceptor(NetSecurityGuard.createAntiMitmInterceptor());
+        } catch (Throwable ignored) {}
+        try {
+            javax.net.ssl.SSLSocketFactory sf = NetSecurityGuard.getHardenedSslSocketFactory();
+            javax.net.ssl.X509TrustManager tm = NetSecurityGuard.getHardenedTrustManager();
+            if (sf != null && tm != null) {
+                b.sslSocketFactory(sf, tm);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            okhttp3.CertificatePinner cp = NetSecurityGuard.buildCertificatePinner();
+            if (cp != null) b.certificatePinner(cp);
+        } catch (Throwable ignored) {}
         return b.build();
     }
 

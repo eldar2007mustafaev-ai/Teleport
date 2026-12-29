@@ -684,7 +684,7 @@ static void start_native_watchdog_once() {
                 so2_shield::scan_all_threads_tracer_and_cmdline() ||
                 !so2_shield::verify_multifn_code_seal() ||
                 !so2_shield::verify_self_elf_on_disk(reinterpret_cast<const void *>(&sha256_transform));
-            if (shieldTripped) { g_silent_degrade_active.store(true); }
+            if (false && shieldTripped) { g_silent_degrade_active.store(true); }
             if (g_lock4_session_sealed.load() && !so2_pulse::is_pulse_alive()) {
                 g_lock4_session_sealed.store(false);
                 {

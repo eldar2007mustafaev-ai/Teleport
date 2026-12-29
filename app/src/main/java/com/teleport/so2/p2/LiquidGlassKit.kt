@@ -738,7 +738,7 @@ private class HardwareBackdropBlurNode(name: String, private val blurRadiusPx: F
 
     init {
         val r = (blurRadiusPx * AutoGraphicsProfile.blurScale()).coerceAtLeast(1f)
-        node.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+        try { node.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP)) } catch (_: Throwable) {}
     }
 
     fun recordAndDraw(
@@ -1111,7 +1111,7 @@ object LiveCardBackdropBlurEngine {
         }
         if (gpuBlurRadius != desiredR) {
             gpuBlurRadius = desiredR
-            node.setRenderEffect(KyantVibrancyHelper.blurWithVibrancy(desiredR))
+            try { node.setRenderEffect(KyantVibrancyHelper.blurWithVibrancy(desiredR)) } catch (_: Throwable) {}
             backdropDirty = true
         }
         val sizeChanged = (w != gpuW || h != gpuH)
@@ -1269,6 +1269,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
                 }
             }
         }
+        try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             kyantLensHolder = KyantLensRenderNode(
                 name = "kyant_nav_lens",
@@ -1282,6 +1283,7 @@ class FrostedNavBarLayout(context: Context, private val theme: LiquidTheme) : Fr
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             hwBlurHolder = HardwareBackdropBlurNode(StrVault.x(48700, byteArrayOf(-92,13,-6,-2,36), byteArrayOf(-115,97,-87,65,-122,8)), (9.5f * density).coerceIn(12f, 26f))
         }
+        } catch (_: Throwable) {}
     }
 
     fun bindBlurSources(bgView: View?, hdBgView: View?, shaderView: View?, snowView: View?, scrollView: ScrollView?) {
@@ -1560,6 +1562,7 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
     init {
         isClickable = false
         isFocusable = false
+        try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             kyantDropHolder = KyantLensRenderNode(
                 name = "kyant_drop_lens",
@@ -1573,6 +1576,7 @@ class LiquidDropletNavLensView(context: Context, private val theme: LiquidTheme)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             hwBlurHolder = HardwareBackdropBlurNode(StrVault.m(1431864192, byteArrayOf(-57,-9,87,99,-59,44,-69,125,-103,-93,40,12,94,77,88)), (4.5f * density).coerceIn(6f, 14f))
         }
+        } catch (_: Throwable) {}
     }
 
     fun attachParentBar(bar: FrostedNavBarLayout) {
