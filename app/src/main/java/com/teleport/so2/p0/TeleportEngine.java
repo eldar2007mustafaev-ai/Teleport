@@ -666,23 +666,14 @@ public class TeleportEngine {
             }
         } catch (Throwable ignored) {}
 
-        int touchSlop = (currentCurveMode == 0 && !currentInstantSnap) ? 2 : 0;
         int multiPress = currentInstantSnap ? 60 : ((currentCurveMode == 1) ? 80 : 100);
-        String blockPeriod = (currentCurveMode == 3 && !currentInstantSnap) ? StrVault.d(7554, new byte[]{-118,-4,66}) : StrVault.d(11137, new byte[]{48,-1,-100});
         String cmd = String.format(Locale.US,
-                "settings put system pointer_speed 0; " +
-                "settings put system touch_slop %d; " +
-                "settings put secure touch_blocking_period %s; " +
-                "settings put secure tap_duration_threshold 0.0; " +
-                "settings put secure multi_press_timeout %d; " +
-                "settings put system motion_engine_enabled 0; " +
-                "setprop debug.sf.disable_backpressure 0 2>/dev/null; " +
-                "setprop debug.sf.enable_gl_backpressure 1 2>/dev/null; " +
-                "setprop debug.sf.latch_unsignaled 0 2>/dev/null; " +
-                "device_config put input_native_boot deep_press_enabled false 2>/dev/null; " +
-                "device_config put sensors high_sampling_rate_sensors_enabled %s 2>/dev/null;",
-                touchSlop, blockPeriod, multiPress,
-                highRateSensors ? "true" : "false");
+                "settings put system pointer_speed 0 2>/dev/null; " +
+                "settings put system touch_sensitivity 1 2>/dev/null; " +
+                "settings put system touch_prediction_enabled 0 2>/dev/null; " +
+                "settings put system touch_response_delay 0 2>/dev/null; " +
+                "settings put secure multi_press_timeout %d 2>/dev/null;",
+                multiPress);
         execShizukuCommand(cmd);
         return dspJson;
     }

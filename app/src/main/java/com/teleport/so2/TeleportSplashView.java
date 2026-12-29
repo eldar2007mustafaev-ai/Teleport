@@ -15,7 +15,7 @@ import android.os.SystemClock;
 import android.view.View;
 
 /**
- * iOS 26 style boot splash for Teleport PRO: liquid dark wallpaper,
+ * iOS 26 style boot splash for Teleport: liquid dark wallpaper,
  * glass monogram, clean typography and a single progress card.
  */
 public class TeleportSplashView extends View {
@@ -87,7 +87,7 @@ public class TeleportSplashView extends View {
 
     private void init() {
         density = getResources().getDisplayMetrics().density;
-        setContentDescription("Загрузка Teleport PRO");
+        setContentDescription("Загрузка Teleport");
         setBackgroundColor(Color.parseColor("#05070D"));
         try {
             uiRegular = Typeface.createFromAsset(getContext().getAssets(), "fonts/so2_sans.ttf");

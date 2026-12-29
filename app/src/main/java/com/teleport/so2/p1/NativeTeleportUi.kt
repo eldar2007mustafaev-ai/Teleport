@@ -432,13 +432,13 @@ class NativeTeleportUi(
             "adaptive_auto",
             "Демон · Телепорт",
             "ВСЕ ШУТЕРЫ · ДЕМОН · ⚠ РИСК БАНА",
-            "Мощная сухая наводка кусками для всех шутеров (0 ускорения, 0 сглаживания). ⚠ Внимание: риск бана относится к режиму «Демон» — для безопасного использования выберите любой другой конфиг."
+            "Максимально резкая сухая наводка кусками для всех шутеров (0 ускорения, мгновенный снап). ⚠ Внимание: риск бана относится к режиму «Демон» — для безопасного использования выберите любой другой конфиг."
         ),
         AimProfile(
             "hyper_direct",
-            "Резкий SH 1:1",
+            "Резкий 1:1",
             "ВСЕ ШУТЕРЫ · БЕЗ ДЕМОНА",
-            "Резкий сухой SH-отклик 1:1 без демона и без ускорения (360 Гц, pointer_speed 0). Подходит для безопасного использования."
+            "Чистый резкий отклик 1:1 без демона, без ускорения и без debug-флагов (360 Гц, pointer_speed 0). Подходит для безопасного использования."
         ),
         AimProfile(
             "ios_smooth",
@@ -1589,6 +1589,19 @@ class NativeTeleportUi(
                 .putInt("tp_chunk_power_pref", 50)
                 .apply()
         }
+        if (!prefs.getBoolean("v372_ultra_sens_audit", false)) {
+            val customId = StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94))
+            for (pid in injectProfileIds) {
+                if (pid != customId) saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
+            }
+            chunkPowerPct = 65
+            sliderValues["tp_chunk_power"] = 65
+            com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(65)
+            prefs.edit()
+                .putBoolean("v372_ultra_sens_audit", true)
+                .putInt("tp_chunk_power_pref", 65)
+                .apply()
+        }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
         ShizukuManager.setUiStateListener { binderAlive, granted, explicitDeny ->
@@ -2297,9 +2310,7 @@ class NativeTeleportUi(
             clipChildren = false
             clipToPadding = false
         }
-        val titleSpan = SpannableString("GameBoost PRO").apply {
-            setSpan(ForegroundColorSpan(theme().accentBright), 10, 13, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+        val titleSpan = SpannableString("Teleport")
         topRow.addView(TextView(activity).apply {
             text = titleSpan
             setTextColor(Color.WHITE)
@@ -6480,7 +6491,7 @@ class NativeTeleportUi(
             applyGlass(this, GlassKind.SURFACE, 30, 1f); elevation = 0f; outlineProvider = null
         }
         card.addView(TextView(activity).apply {
-            text = "Teleport PRO"; setTextColor(Color.WHITE); textSize = 26f
+            text = "Teleport"; setTextColor(Color.WHITE); textSize = 26f
             typeface = Typeface.create(activeFont(), Typeface.BOLD); gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         card.addView(TextView(activity).apply {
@@ -12177,7 +12188,7 @@ class NativeTeleportUi(
             onboardingQueue.add(PERM_STEP_SHIZUKU)
         }
         if (onboardingQueue.isEmpty()) {
-            showToast("Все разрешения уже выданы. Teleport PRO готов к работе.")
+            showToast("Все разрешения уже выданы. Teleport готов к работе.")
             return
         }
         showNextPermissionOnboarding()
@@ -12211,7 +12222,7 @@ class NativeTeleportUi(
             onboardingAwaitingSystem = false
             onboardingQueue.clear()
             refreshShizukuIndicator()
-            showToast("Настройка завершена. Teleport PRO готов к работе.")
+            showToast("Настройка завершена. Teleport готов к работе.")
             return
         }
         val step = onboardingQueue[onboardingStepPos]
@@ -12257,7 +12268,7 @@ class NativeTeleportUi(
             PERM_STEP_NOTIFICATIONS -> {
                 title = "Уведомления"
                 subtitle = "Статус защиты и лицензии"
-                body = "Разрешите Teleport PRO показывать сервисные уведомления: статус активного движка, срок действия ключа и важные события защиты. Рекламных рассылок нет."
+                body = "Разрешите Teleport показывать сервисные уведомления: статус активного движка, срок действия ключа и важные события защиты. Рекламных рассылок нет."
                 actionLabel = "Разрешить уведомления"
                 chipLabel = "Служебные уведомления"
             }
@@ -12278,7 +12289,7 @@ class NativeTeleportUi(
             PERM_STEP_OVERLAY -> {
                 title = "Поверх других приложений"
                 subtitle = "Прицел, HUD и плавающая кнопка"
-                body = "Чтобы показывать прицел, HUD и плавающую кнопку Teleport PRO поверх игры, откройте настройки Android и включите пункт «Поверх других приложений». После возвращения приложение продолжит настройку."
+                body = "Чтобы показывать прицел, HUD и плавающую кнопку Teleport поверх игры, откройте настройки Android и включите пункт «Поверх других приложений». После возвращения приложение продолжит настройку."
                 actionLabel = "Открыть настройки"
                 chipLabel = "Системное разрешение"
             }
@@ -12292,7 +12303,7 @@ class NativeTeleportUi(
             else -> {
                 title = "Разрешение"
                 subtitle = "Настройка доступа"
-                body = "Выдайте разрешение, чтобы Teleport PRO работал со всеми функциями."
+                body = "Выдайте разрешение, чтобы Teleport работал со всеми функциями."
                 actionLabel = "Разрешить"
                 chipLabel = "TELEPORT PRO"
             }
