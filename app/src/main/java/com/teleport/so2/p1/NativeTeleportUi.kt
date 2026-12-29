@@ -11348,8 +11348,7 @@ class NativeTeleportUi(
     }
 
 
-    private fun applySavedUiLayoutToTabs()
-        movableCardWrappers["acc_crosshair"]?.visibility = View.GONE {
+    private fun applySavedUiLayoutToTabs() {
         if (tabPages.size < 4) return
         for (t in 0 until 4) {
             val page = tabPages[t]
@@ -11455,7 +11454,6 @@ class NativeTeleportUi(
             animateEditModeCardScales(uiEditMode, skipCardId = grabbedCardId)
         } else {
             applySavedUiLayoutToTabs()
-        movableCardWrappers["acc_crosshair"]?.visibility = View.GONE
             animateEditModeCardScales(uiEditMode, skipCardId = grabbedCardId)
         }
         profileCardsContainer?.let { c -> populateProfileCards(c, loadMergedProfiles(), animate = false) }
