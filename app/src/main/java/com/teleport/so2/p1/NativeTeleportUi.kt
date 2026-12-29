@@ -431,8 +431,8 @@ class NativeTeleportUi(
         AimProfile(
             "adaptive_auto",
             "Демон · Телепорт",
-            "ВСЕ ШУТЕРЫ · ДЕМОН · ⚠ РИСК БАНА",
-            "Максимально резкая сухая наводка кусками для всех шутеров (0 ускорения, мгновенный снап). ⚠ Внимание: риск бана относится к режиму «Демон» — для безопасного использования выберите любой другой конфиг."
+            "ВСЕ ШУТЕРЫ · ДЕМОН",
+            "Максимально резкая сухая наводка кусками для всех шутеров (0 ускорения, мгновенный снап)."
         ),
         AimProfile(
             "hyper_direct",
@@ -3603,31 +3603,6 @@ class NativeTeleportUi(
                     setStroke(dp(1), Color.argb(70, 100, 210, 255))
                 }
             }
-            val configBanWarnCard = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(13), dp(10), dp(13), dp(10))
-                background = GradientDrawable().apply {
-                    cornerRadius = dpf(16f)
-                    setColor(Color.argb(38, 255, 69, 58))
-                    setStroke(dp(1), Color.argb(120, 255, 149, 0))
-                }
-            }
-            configBanWarnCard.addView(TextView(activity).apply {
-                text = "⚠ Риск бана — только «Демон»"
-                setTextColor(Color.parseColor("#FFD60A"))
-                textSize = 12f
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
-            configBanWarnCard.addView(TextView(activity).apply {
-                text = "• Риск бана есть только на конфиге «Демон · Телепорт» (работает через демон).\n• Для безопасного использования выберите любой другой конфиг."
-                setTextColor(Color.argb(235, 255, 236, 224))
-                textSize = 11.2f
-                setLineSpacing(dpf(2.2f), 1f)
-            })
-            body.addView(configBanWarnCard, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
-
             profileSetupHintTv = setupHint
             body.addView(setupHint, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3640,7 +3615,7 @@ class NativeTeleportUi(
 
             body.addView(createSyncedToggleRow(
                 "Демон",
-                "Телепорт-флики через /dev/uinput · ⚠ Высокий риск бана в играх с жёстким АЧ",
+                "Телепорт-флики через /dev/uinput",
                 "tp_chunk_daemon_ui",
                 hasUserSelectedPreset && isMainTeleportOn && isDemonPresetId(currentPresetId) && chunkDaemonEnabled,
                 beforeToggle = { next ->
@@ -3694,7 +3669,7 @@ class NativeTeleportUi(
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
             daemonGuide.addView(TextView(activity).apply {
-                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон во всех шутерах.\n• ⚠ Внимание: есть риск бана. Для безопасного использования выберите любой другой конфиг.\n• Сила демона: 10–40% мягче · 50% стандарт · 100% максимум."
+                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон во всех шутерах.\n• Сила демона: 10–40% мягче · 50% стандарт · 100% максимум."
                 setTextColor(Color.argb(200, 228, 238, 255))
                 textSize = 11.5f
                 setLineSpacing(dpf(2.5f), 1f)
@@ -3714,7 +3689,7 @@ class NativeTeleportUi(
                 "tp_chunk_power",
                 "Сила демона",
                 10, 100, 5,
-                "10–40% мягче · 50% стандарт · 100% максимум · ⚠ Риск бана (для безопасного использования выберите любой другой конфиг)",
+                "10–40% мягче · 50% стандарт · 100% максимум",
                 { "$it%" }
             ) {
                 if (!demonPowerAllowed()) {
