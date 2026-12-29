@@ -140,7 +140,7 @@ fn is_shizuku_server_alive() -> bool {
     false
 }
 
-fn spawn_display_and_game_monitor() {
+fn spawn_display_and_game_monitor(is_portrait_panel: bool) {
     let _ = thread::Builder::new()
         .name("hwc-vsync".to_string())
         .spawn(|| {
@@ -210,16 +210,15 @@ fn spawn_display_and_game_monitor() {
                 let cur_epoch = G_TOUCH_EPOCH.load(Ordering::Relaxed);
                 let had_touch = cur_epoch != last_epoch;
                 last_epoch = cur_epoch;
-                // v350: Screen-recording & VirtualDisplay-proof focus/rotation monitor (Android 14-16 / One UI)
-                let mon_cmd = r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); fi; echo "ROT:$R"; if dumpsys activity activities 2>/dev/null | grep -qiE '(topResumedActivity|mResumedActivity|ResumedActivity).*(standoff2|axlebolt|standleo|standknife|standchill|stendoff)'; then echo "GAME:1"; elif dumpsys window 2>/dev/null | grep -qiE '(mCurrentFocus|mFocusedApp).*(standoff2|axlebolt|standleo|standknife|standchill|stendoff)'; then echo "GAME:1"; else F=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window\{'); echo "GAME:0:$F"; fi"#;
+                // v370: Universal multi-shooter focus & rotation monitor (StandRise, PUBG, CODM, FF, SO2 & all landscape games)
+                let mon_cmd = r#"R=$(dumpsys input 2>/dev/null | grep -m1 'SurfaceOrientation:'); if [ -z "$R" ]; then R=$(dumpsys window displays 2>/dev/null | awk '/Display: mDisplayId=0/,/Display: mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentRotation=|SurfaceOrientation:'); fi; if [ -z "$R" ]; then R=$(dumpsys display 2>/dev/null | awk '/mDisplayId=0/,/mDisplayId=[1-9]/' | grep -m1 -E 'mCurrentOrientation=|mCurrentRotation='); fi; echo "ROT:$R"; A=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity|ResumedActivity'); W=$(dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window\{|mFocusedApp='); echo "ACT:$A"; echo "WIN:$W""#;
                 let out = Command::new("sh").args(["-c", mon_cmd]).output();
                 let mut rot_changed = false;
                 if let Ok(o) = out {
                     let text = String::from_utf8_lossy(&o.stdout);
                     let mut rot_set = false;
-                    let mut saw_game_line = false;
-                    let mut in_game = false;
-                    let mut is_overlay_focus = false;
+                    let mut act_line = String::new();
+                    let mut win_line = String::new();
                     for raw_line in text.lines() {
                         let line = raw_line.trim();
                         if !rot_set && line.starts_with("ROT:") {
@@ -230,39 +229,52 @@ fn spawn_display_and_game_monitor() {
                             }
                             continue;
                         }
-                        if line == "GAME:1" {
-                            saw_game_line = true;
-                            in_game = true;
-                        } else if let Some(rest) = line.strip_prefix("GAME:0:") {
-                            saw_game_line = true;
-                            let low = rest.to_ascii_lowercase();
-                            if low.is_empty()
-                                || low.contains("smartcapture")
-                                || low.contains("screenrecord")
-                                || low.contains("recorder")
-                                || low.contains("systemui")
-                                || low.contains("gametools")
-                                || low.contains("gamehome")
-                                || low.contains("screenshot")
-                                || low.contains("volume")
-                                || low.contains("inputmethod")
-                                || low.contains("capture")
-                                || low.contains("projection")
-                                || low.contains("teleport")
-                            {
-                                is_overlay_focus = true;
-                            }
+                        if let Some(rest) = line.strip_prefix("ACT:") {
+                            act_line = rest.trim().to_ascii_lowercase();
+                        } else if let Some(rest) = line.strip_prefix("WIN:") {
+                            win_line = rest.trim().to_ascii_lowercase();
                         }
                     }
-                    if saw_game_line {
-                        if in_game {
-                            game_miss_streak = 0;
-                            G_GAME_ACTIVE.store(true, Ordering::Relaxed);
-                        } else if !is_overlay_focus {
-                            game_miss_streak = game_miss_streak.saturating_add(1);
-                            if game_miss_streak >= 6 {
-                                G_GAME_ACTIVE.store(false, Ordering::Relaxed);
-                            }
+                    let combined = format!("{} {}", act_line, win_line);
+                    let target_line = if !act_line.is_empty() { act_line.as_str() } else { win_line.as_str() };
+                    let is_overlay_focus = win_line.contains("smartcapture")
+                        || win_line.contains("screenrecord")
+                        || win_line.contains("recorder")
+                        || win_line.contains("systemui")
+                        || win_line.contains("gametools")
+                        || win_line.contains("gamehome")
+                        || win_line.contains("screenshot")
+                        || win_line.contains("volume")
+                        || win_line.contains("inputmethod")
+                        || win_line.contains("capture")
+                        || win_line.contains("projection");
+                    let is_known_shooter = [
+                        "standrise", "standoff", "axlebolt", "standleo", "standknife", "standchill",
+                        "stendoff", "standhub", "standpro", "rework", "pubg", "tencent.ig", "krmobile",
+                        "codm", "activision", "callofduty", "freefire", "garena", "bloodstrike", "newspike",
+                        "criticalops", "criticalforce", "arenabreakout", "morefun", "warface", "combatmaster",
+                        "alfabravo", "farlight", "blockstrike", "pixelgun", "modernops", "bulletforce",
+                        "forwardassault", "deltaforce", "valorant", "rainbow6", "fortnite", "tacticool",
+                        "shadowgun", "specialforces", "moderncombat", "hyperfront", "deadtrigger",
+                        "maskedforces", "strikeforce", "defaultcompany", "unityplayer"
+                    ].iter().any(|k| combined.contains(k));
+                    let is_non_game = !target_line.is_empty() && (is_non_game_window(target_line) || [
+                        "teleport", "youtube", "telegram", "whatsapp", "viber", "discord", "tiktok",
+                        "musically", "instagram", "vkontakte", "chrome", "firefox", "browser",
+                        "opera", "yandex", "gallery", "photos", "camera", "launcher", "miui.home",
+                        "trebuchet", "nexuslauncher", "settings", "termux", "shizuku", "bin.mt",
+                        "netflix", "twitch", "vlc", "mxtech", "spotify", "vending", "documentsui",
+                        "contacts", "dialer", "messaging", "calendar", "clock"
+                    ].iter().any(|k| target_line.contains(k)));
+                    let is_landscape = if is_portrait_panel { (last_rot & 1) == 1 } else { (last_rot & 1) == 0 };
+                    let in_game = !is_non_game && (is_known_shooter || is_landscape);
+                    if in_game {
+                        game_miss_streak = 0;
+                        G_GAME_ACTIVE.store(true, Ordering::Relaxed);
+                    } else if !is_overlay_focus {
+                        game_miss_streak = game_miss_streak.saturating_add(1);
+                        if game_miss_streak >= 2 {
+                            G_GAME_ACTIVE.store(false, Ordering::Relaxed);
                         }
                     }
                 }
@@ -455,7 +467,7 @@ fn run_relay_loop(is_razor_mode: bool, mut notify_pipe_write_fd: c_int, host_lib
     }
 
     write_pid_file();
-    spawn_display_and_game_monitor();
+    spawn_display_and_game_monitor((dev.max_y - dev.min_y) >= (dev.max_x - dev.min_x));
 
     let mut total_events: u64 = 0;
     let mut chunks_sent: u64 = 0;

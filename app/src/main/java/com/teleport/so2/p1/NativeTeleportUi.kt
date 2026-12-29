@@ -431,32 +431,32 @@ class NativeTeleportUi(
         AimProfile(
             "adaptive_auto",
             "Демон · Телепорт",
-            "ДЕМОН + SH · ⚠ ВЫСОКИЙ РИСК БАНА",
-            "Мощная сухая наводка кусками через Rust-демон + SH (0 ускорения, 0 сглаживания). ⚠ В играх с Warden/жёстким АЧ высокий риск бана; лучше для приваток и тестов."
+            "ВСЕ ШУТЕРЫ · ДЕМОН + SH · ⚠ ВЫСОКИЙ РИСК БАНА",
+            "Мощная сухая наводка кусками для всех шутеров (StandRise Rework, PUBG, CODM, Free Fire, Blood Strike, SO2 и др., 0 ускорения). ⚠ ВНИМАНИЕ: высокий риск бана в играх с Warden/жёстким АЧ — используйте на твинках или в приватках."
         ),
         AimProfile(
             "hyper_direct",
             "Резкий SH 1:1",
-            "БЕЗ ДЕМОНА · ⚠ СРЕДНИЙ РИСК",
-            "Сухой резкий SH-отклик 1:1 без демона, без ускорения и ресэмплинга (360 Гц, pointer_speed 0). В играх с проверкой getprop есть средний риск."
+            "ВСЕ ШУТЕРЫ · БЕЗ ДЕМОНА · ⚠ СРЕДНИЙ РИСК",
+            "Резкий сухой SH-отклик 1:1 без демона и без ускорения (360 Гц, pointer_speed 0). ⚠ В играх с проверкой getprop сохраняется средний риск бана."
         ),
         AimProfile(
             "ios_smooth",
             "Плавный 1:1",
-            "БЕЗ ДЕМОНА · НИЗКИЙ РИСК",
-            "Чистый ровный 1:1 без демона и без записи debug-флагов. Минимальный риск бана."
+            "ВСЕ ШУТЕРЫ · НИЗКИЙ РИСК",
+            "Чистый ровный 1:1 без демона и без записи debug-свойств в систему. Минимальный риск бана."
         ),
         AimProfile(
             "rog_phone",
             "Мягкий контроль",
-            "БЕЗ ДЕМОНА · НИЗКИЙ РИСК",
-            "Сбалансированный чистый отклик без демона и без debug-свойств в системе. Минимальный риск бана."
+            "ВСЕ ШУТЕРЫ · НИЗКИЙ РИСК",
+            "Сбалансированный чистый отклик без демона и без debug-флагов. Минимальный риск бана."
         ),
         AimProfile(
             "custom_user",
             "Свой профиль",
-            "РУЧНАЯ · SH БЕЗ ДЕМОНА",
-            "Свой профиль без ускорения: настрой резкость и тайминги под любую игру."
+            "ВСЕ ШУТЕРЫ · SH · ⚠ СРЕДНИЙ РИСК",
+            "Ручной сухой профиль без ускорения под любой шутер. ⚠ Записывает SH-флаги отклика (средний риск при проверке getprop)."
         )
     )
 
@@ -3710,6 +3710,31 @@ class NativeTeleportUi(
                     setStroke(dp(1), Color.argb(70, 100, 210, 255))
                 }
             }
+            val configBanWarnCard = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), dp(10), dp(13), dp(10))
+                background = GradientDrawable().apply {
+                    cornerRadius = dpf(16f)
+                    setColor(Color.argb(38, 255, 69, 58))
+                    setStroke(dp(1), Color.argb(120, 255, 149, 0))
+                }
+            }
+            configBanWarnCard.addView(TextView(activity).apply {
+                text = "⚠ Предупреждение о риске бана (конфиги)"
+                setTextColor(Color.parseColor("#FFD60A"))
+                textSize = 12f
+                typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+            configBanWarnCard.addView(TextView(activity).apply {
+                text = "• «Демон · Телепорт» (демон + SH) — ВЫСОКИЙ риск бана в играх с Warden и жёстким АЧ; рекомендуется для приваток (StandRise Rework и др.) и тестов.\n• «Резкий SH 1:1» / «Свой профиль» — СРЕДНИЙ риск (пишут SH-флаги без демона).\n• «Плавный 1:1» и «Мягкий» — НИЗКИЙ риск (без демона и debug-флагов).\n• Работает во всех горизонтальных шутерах."
+                setTextColor(Color.argb(235, 255, 236, 224))
+                textSize = 11.2f
+                setLineSpacing(dpf(2.2f), 1f)
+            })
+            body.addView(configBanWarnCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
+
             profileSetupHintTv = setupHint
             body.addView(setupHint, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3759,7 +3784,7 @@ class NativeTeleportUi(
                     com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwrNow)
                     com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(on && isDemonPresetId(currentPresetId))
                 }
-                showToast("Демон активен (работает только в игре)")
+                showToast("Демон активен во всех горизонтальных шутерах")
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
@@ -3776,7 +3801,7 @@ class NativeTeleportUi(
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
             daemonGuide.addView(TextView(activity).apply {
-                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон + SH.\n• ⚠ Вероятность бана: ВЫСОКАЯ в играх с Warden/жёстким нативным АЧ (виден /dev/uinput и debug-флаги). Для приваток (StandRise и др.) риск заметно ниже, но не нулевой.\n• Сила демона: 10–40% мягче · 50% стандарт · 100% максимум."
+                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон + SH во всех шутерах (StandRise Rework, PUBG, CODM, Free Fire, Blood Strike, SO2 и др.).\n• ⚠ Вероятность бана: ВЫСОКАЯ в играх с Warden/жёстким нативным АЧ (виден /dev/uinput и debug-флаги). Для приваток риск ниже, но не нулевой.\n• Сила демона: 10–40% мягче · 50% стандарт · 100% максимум."
                 setTextColor(Color.argb(200, 228, 238, 255))
                 textSize = 11.5f
                 setLineSpacing(dpf(2.5f), 1f)
@@ -3796,7 +3821,7 @@ class NativeTeleportUi(
                 "tp_chunk_power",
                 "Сила демона",
                 10, 100, 5,
-                "10–40% мягче · 50% стандарт · 100% максимум",
+                "10–40% мягче · 50% стандарт · 100% максимум · ⚠ Высокий риск бана в играх с жёстким АЧ",
                 { "$it%" }
             ) {
                 if (!demonPowerAllowed()) {
