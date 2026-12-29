@@ -414,6 +414,23 @@ public class Il0O extends Activity {
         }
     }
 
+    public void toggleFloatingButton(boolean enable) { runOnUiThread(this::removeFloatingButton); }
+
+    private void removeFloatingButton() {
+        if (isStretchedActive || displayChangePending) {
+            isStretchedActive = false;
+            TeleportEngine.resetResolutionToNative();
+        }
+        if (floatingBtnView != null) {
+            try { windowManager.removeView(floatingBtnView); } catch (Exception ignored) {}
+            floatingBtnView = null;
+        }
+        if (trashDropView != null) {
+            try { windowManager.removeView(trashDropView); } catch (Exception ignored) {}
+            trashDropView = null;
+        }
+    }
+
     public void healBrokenTouchTimeouts() {
         if (!TeleportEngine.isShizukuReady() && !ShizukuManager.isPermissionGranted()) return;
         String pkg = getPackageName();
