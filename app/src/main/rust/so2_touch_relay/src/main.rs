@@ -143,7 +143,7 @@ fn is_shizuku_server_alive() -> bool {
 fn spawn_display_and_game_monitor(is_portrait_panel: bool) {
     let _ = thread::Builder::new()
         .name("hwc-vsync".to_string())
-        .spawn(|| {
+        .spawn(move || {
             // v288 CRITICAL ANTI-FREEZE FIX: Drop monitor thread (and all forked sh/dumpsys children)
             // back to SCHED_OTHER nice +10 so dumpsys NEVER inherits RT priority or freezes touch!
             drop_background_priority();
