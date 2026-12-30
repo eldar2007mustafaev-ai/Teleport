@@ -321,7 +321,7 @@ public class ShizukuManager {
                 try {
                     process.exitValue();
                     return true;
-                } catch (IllegalThreadStateException | IllegalArgumentException notYet) {
+                } catch (IllegalArgumentException notYet) { // covers IllegalThreadStateException (subclass) + Shizuku Process variant
                     try { Thread.sleep(25L); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         return false;
