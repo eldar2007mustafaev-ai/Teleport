@@ -7,7 +7,6 @@ public final class FixSensCoreLib {
     public static final int P_ULTRA = 5;
     public static final int P_CUSTOM = 6;
 
-    private static volatile int customPredictDeci = 0;
     private static volatile int customChunkPx = 0;
     private static volatile int customSettleMs = 0;
     private static volatile int customFilterPct = 0;
@@ -17,7 +16,6 @@ public final class FixSensCoreLib {
     public static void setCustomShellTuning(int predictDeci, int inertiaPct, int phaseLeadPct,
                                             int microBoostPct, int settleMs, int filterPct,
                                             int snapDeciDeg, int straightenPct) {
-        customPredictDeci = Math.max(0, Math.min(50, predictDeci));
         customSettleMs = Math.max(0, Math.min(35, settleMs));
         customFilterPct = Math.max(0, Math.min(90, filterPct));
     }
@@ -27,6 +25,7 @@ public final class FixSensCoreLib {
     }
 
     public static int[] profileTuning(int presetNum) {
+        // Strict 1:1 linear base: 0 predict, 0 inertia, 0 phaseLead, 0 settle
         return new int[] {100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     }
 
@@ -83,59 +82,49 @@ public final class FixSensCoreLib {
         int reportHz;
         int oemLevel;
         boolean hardPerf;
-        boolean useInputFlinger;
-        boolean usePredictor;
-        String vtPrimary;
-        String vtAlt;
+        boolean useTouchMapper;
+        boolean useInputReaderStepped;
 
         switch (presetNum) {
             case P_ULTRA:
-                // sens (2) (1).sh: choppy stepped discrete int2/int1, zero resample, zero predictor
+                // Телепорт · Куски (InputReader stepped int2/int1 + TouchInputMapper snap, 0 accel/predict)
                 longPressMs = 130;
                 multiPressMs = 50;
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
-                useInputFlinger = true;
-                usePredictor = false;
-                vtPrimary = "int2";
-                vtAlt = "int1";
+                useTouchMapper = true;
+                useInputReaderStepped = true;
                 break;
             case P_RAZOR:
-                // Резкость.sh + sens (1).sh: impulse tracker, zero resample, zero coalescing
+                // Срыв · Резкий 1:1 (TouchInputMapper snap, pure linear without impulse/predict)
                 longPressMs = 145;
                 multiPressMs = 55;
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
-                useInputFlinger = true;
-                usePredictor = false;
-                vtPrimary = "impulse";
-                vtAlt = "impulse";
+                useTouchMapper = true;
+                useInputReaderStepped = false;
                 break;
             case P_ROG:
-                // сенса с предсказанием.sh + РЕЗКОСТЬ ИСКУСТВЕННАЯ.sh: impulse + predictor + jerk pruning
-                longPressMs = 155;
-                multiPressMs = 60;
-                reportHz = 360;
-                oemLevel = 5;
-                hardPerf = true;
-                useInputFlinger = true;
-                usePredictor = true;
-                vtPrimary = "impulse";
-                vtAlt = "impulse";
+                // Сухой 1:1 · Контроль (TouchInputMapper zero-coalescing, 240Hz, low heat, 0 accel)
+                longPressMs = 175;
+                multiPressMs = 70;
+                reportHz = 240;
+                oemLevel = 3;
+                hardPerf = false;
+                useTouchMapper = true;
+                useInputReaderStepped = false;
                 break;
             case P_IOS:
-                // Cleanest 1:1 stock-safe mode: zero device_config & zero debug.* props
+                // Чистый 1:1 · Сток (0 device_config, 0 debug.*, 0 accel)
                 longPressMs = 210;
                 multiPressMs = 90;
                 reportHz = 0;
                 oemLevel = 0;
                 hardPerf = false;
-                useInputFlinger = false;
-                usePredictor = false;
-                vtPrimary = "";
-                vtAlt = "";
+                useTouchMapper = false;
+                useInputReaderStepped = false;
                 break;
             case P_CUSTOM:
             default:
@@ -144,45 +133,35 @@ public final class FixSensCoreLib {
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
-                useInputFlinger = true;
-                usePredictor = (customPredictDeci >= 5);
-                if (customChunkPx >= 15) {
-                    vtPrimary = "int2";
-                    vtAlt = "int1";
-                } else {
-                    vtPrimary = "impulse";
-                    vtAlt = "impulse";
-                }
+                useTouchMapper = true;
+                useInputReaderStepped = (customChunkPx >= 15);
                 break;
         }
 
         StringBuilder sb = new StringBuilder(4096);
         sb.append(clearInputPropsAndTraces());
 
-        // 1. Strict 1:1 touch base (zero accel, zero accessibility/animation/process breakage)
+        // 1. Strict 1:1 zero-acceleration base across ALL profiles
         sb.append("settings put system pointer_speed 0 2>/dev/null; ");
         sb.append("settings put system touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system high_touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system increase_touch_sensitivity 1 2>/dev/null; ");
-        sb.append("settings put system touch_prediction_enabled ").append(usePredictor ? 1 : 0).append(" 2>/dev/null; ");
+        sb.append("settings put system touch_prediction_enabled 0 2>/dev/null; ");
         sb.append("settings put system touch_response_delay 0 2>/dev/null; ");
         sb.append("settings put system touch_minor_interval 1 2>/dev/null; ");
         sb.append("settings put secure touch_exploration_enabled 0 2>/dev/null; ");
         sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
         sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
 
-        // 2. Real AOSP InputFlinger flags + InputTransport/VelocityTracker props (no fake setprop)
-        if (useInputFlinger) {
-            String predStr = usePredictor ? "true" : "false";
-            String resStr = usePredictor ? "1" : "0";
+        // 2. TouchInputMapper ("Срыв") + InputReader ("Телепорт"):
+        //    STRICTLY ZERO motion prediction, ZERO resampling horizon, ZERO impulse acceleration
+        if (useTouchMapper) {
             sb.append("cmd device_config set_sync_disabled_for_tests until_reboot 2>/dev/null; ");
-            sb.append("cmd device_config put input_native_boot velocitytracker_strategy ").append(vtPrimary).append(" 2>/dev/null; ");
-            sb.append("cmd device_config put input_native_boot velocitytracker_alt_strategy ").append(vtAlt).append(" 2>/dev/null; ");
-            sb.append("cmd device_config put input_native_boot resample_touch ").append(predStr).append(" 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot enable_motion_event_coalescing false 2>/dev/null; ");
+            sb.append("cmd device_config put input_native_boot resample_touch false 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot deep_press_enabled false 2>/dev/null; ");
-            sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor ").append(predStr).append(" 2>/dev/null; ");
-            sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding ").append(predStr).append(" 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_input_filter_rust_impl false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_new_touch_classifier false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.disable_reject_palm_on_edge true 2>/dev/null; ");
@@ -191,14 +170,19 @@ public final class FixSensCoreLib {
             sb.append("cmd device_config put input com.android.input.flags.enable_per_window_input_rotation true 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.rate_limit_user_activity_poke_in_dispatcher true 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.remove_pointer_event_tracking_in_wm true 2>/dev/null; ");
-            sb.append("setprop debug.inputconsumer.resample ").append(resStr).append(" 2>/dev/null; ");
-            sb.append("setprop debug.velocitytracker.strategy ").append(vtPrimary).append(" 2>/dev/null; ");
-            sb.append("setprop debug.velocitytracker.alt.strategy ").append(vtAlt).append(" 2>/dev/null; ");
+            sb.append("setprop debug.inputconsumer.resample 0 2>/dev/null; ");
             sb.append("setprop debug.input.unbuffered_dispatch 1 2>/dev/null; ");
             sb.append("setprop debug.input.log_resample_events 0 2>/dev/null; ");
+            if (useInputReaderStepped) {
+                // Discrete stepped kinematics (no float smoothing, no impulse acceleration)
+                sb.append("cmd device_config put input_native_boot velocitytracker_strategy int2 2>/dev/null; ");
+                sb.append("cmd device_config put input_native_boot velocitytracker_alt_strategy int1 2>/dev/null; ");
+                sb.append("setprop debug.velocitytracker.strategy int2 2>/dev/null; ");
+                sb.append("setprop debug.velocitytracker.alt.strategy int1 2>/dev/null; ");
+            }
         }
 
-        // 3. Multi-OEM hardware touch controller boost (Samsung / Xiaomi HyperOS / Oplus / Vivo)
+        // 3. Multi-OEM hardware touch controller response (Samsung / Xiaomi HyperOS / Oplus / Vivo)
         if (oemLevel > 0) {
             sb.append("settings put system game_touch_mode 2 2>/dev/null; ");
             sb.append("settings put secure game_touch_mode 2 2>/dev/null; ");
@@ -224,7 +208,7 @@ public final class FixSensCoreLib {
             sb.append("settings put system touch_report_rate ").append(reportHz).append(" 2>/dev/null; ");
         }
 
-        // 4. Fixed-Performance CPU/GPU + native max refresh rate lock (zero daemons)
+        // 4. Fixed-Performance CPU/GPU + native max refresh rate lock
         if (hardPerf) {
             sb.append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ");
             sb.append("settings put global low_power 0 2>/dev/null; ");

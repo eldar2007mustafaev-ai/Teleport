@@ -332,12 +332,12 @@ class NativeTeleportUi(
         customProfileName.trim().ifBlank { "Мой профиль" }.take(24)
 
     private fun shortProfileLabel(id: String): String = when (id) {
-        "adaptive_auto" -> "Куски · Zero"
-        "hyper_direct" -> "Резкость"
-        "ios_smooth" -> "Баланс 1:1"
-        "rog_phone" -> "Предсказание"
+        "adaptive_auto" -> "Телепорт · Куски"
+        "hyper_direct" -> "Срыв · Резкий"
+        "rog_phone" -> "Сухой 1:1"
+        "ios_smooth" -> "Чистый 1:1"
         "custom_user" -> getCustomProfileDisplayName()
-        else -> findImportedProfileMeta(id)?.name ?: "Резкий"
+        else -> findImportedProfileMeta(id)?.name ?: "Срыв · Резкий"
     }
 
     private fun saveAsCustomUserConfigNow() {
@@ -430,33 +430,33 @@ class NativeTeleportUi(
     private val defaultProfiles = listOf(
         AimProfile(
             "adaptive_auto",
-            "Куски · Zero Delay",
-            "ВСЕ ШУТЕРЫ · INT2/INT1 · 360 ГЦ · БЕЗ ДЕМОНА",
-            "Дискретный рваный отклик без ресэмплинга, без склейки тиков и без предсказания (int2/int1, 360 Гц, Fixed-Performance)."
+            "Телепорт · Куски",
+            "INPUTREADER + TOUCHINPUTMAPPER · 360 ГЦ · 0 УСКОРЕНИЯ",
+            "Кусковой сухой отклик 1:1 через InputReader (int2/int1, без склейки тиков и ресэмплинга) + TouchInputMapper (срыв без предиктора и ускорения)."
         ),
         AimProfile(
             "hyper_direct",
-            "Резкость · Impulse",
-            "ВСЕ ШУТЕРЫ · IMPULSE · 360 ГЦ · БЕЗ ДЕМОНА",
-            "Сухая резкая сенса 1:1 с импульсным трекером скорости и нулевой склейкой касаний (0 ускорения, 0 сглаживания)."
+            "Срыв · Резкий 1:1",
+            "TOUCHINPUTMAPPER · 360 ГЦ · 0 УСКОРЕНИЯ",
+            "Мгновенный линейный срыв 1:1 через TouchInputMapper: отключены предиктор, классификатор, ресэмплинг и краевое подавление."
         ),
         AimProfile(
             "rog_phone",
-            "Предсказание · Flick",
-            "ВСЕ ШУТЕРЫ · PREDICT + IMPULSE · 360 ГЦ",
-            "Мгновенный старт флика с системным предиктором и отсечкой по рывку (jerk pruning), без тянучки при остановке."
+            "Сухой 1:1 · Контроль",
+            "ЛИНЕЙНЫЙ 1:1 · 240 ГЦ · 0 УСКОРЕНИЯ",
+            "Ровный сухой 1:1 без ускорения, без предиктора и без нагрева CPU на длинных катках."
         ),
         AimProfile(
             "ios_smooth",
-            "Баланс · Чистый 1:1",
-            "ВСЕ ШУТЕРЫ · БЕЗ ФЛАГОВ · МАКС. БЕЗОПАСНОСТЬ",
-            "Чистый ровный 1:1 без device_config и без debug-свойств. Минимальный след в системе."
+            "Чистый 1:1 · Сток",
+            "ЧИСТЫЙ СТОК · БЕЗ ФЛАГОВ · 0 УСКОРЕНИЯ",
+            "Максимально чистый 1:1 без записи device_config и без debug-свойств в систему."
         ),
         AimProfile(
             "custom_user",
             "Свой профиль",
-            "ВСЕ ШУТЕРЫ · РУЧНАЯ НАСТРОЙКА SH",
-            "Управляется ползунками: «Куски» >= 15 включают int2/int1, «Предсказание» > 0 включает системный предиктор."
+            "РУЧНОЙ 1:1 · 0 УСКОРЕНИЯ",
+            "Ручной сухой профиль без ускорения и предиктора: ползунок «Куски» от 15 включает ступенчатый InputReader (int2/int1)."
         )
     )
 
@@ -607,15 +607,15 @@ class NativeTeleportUi(
         when {
             !hasUserSelectedPreset -> {
                 selectConfigPromptTitle?.text = "Сначала выберите профиль"
-                selectConfigPromptBody?.text = "«Демон» — мощная наводка с резкими фликами через демон. «Резкий» и плавные профили работают без демона."
+                selectConfigPromptBody?.text = "«Телепорт» — мощная наводка с резкими фликами через демон. «Резкий» и плавные профили работают 0 ускорения."
             }
             isDemonPresetId(currentPresetId) -> {
-                selectConfigPromptTitle?.text = "Демон ещё не активен"
+                selectConfigPromptTitle?.text = "Телепорт ещё не активен"
                 selectConfigPromptBody?.text = "Включите движок — демон запустится автоматически. Если он не запускается, проверьте доступ Shizuku."
             }
             else -> {
-                selectConfigPromptTitle?.text = "Демон доступен только в профиле «Демон»"
-                selectConfigPromptBody?.text = "Выберите профиль «Демон» — мощная наводка с резкими фликами запускает демон автоматически. Профиль «Резкий» и плавные профили работают без демона."
+                selectConfigPromptTitle?.text = "Телепорт доступен только в профиле «Телепорт»"
+                selectConfigPromptBody?.text = "Выберите профиль «Телепорт» — мощная наводка с резкими фликами запускает демон автоматически. Профиль «Резкий» и плавные профили работают 0 ускорения."
             }
         }
         animateModalShow(ov)
@@ -1586,6 +1586,13 @@ class NativeTeleportUi(
                 .putBoolean("tp_chunk_daemon_pref", false)
                 .putBoolean("tp_chunk_daemon_ui", false)
                 .apply()
+        }
+        if (!prefs.getBoolean("v381_zero_accel_teleport", false)) {
+            val customId = StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94))
+            for (pid in injectProfileIds) {
+                if (pid != customId) saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
+            }
+            prefs.edit().putBoolean("v381_zero_accel_teleport", true).apply()
         }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
@@ -3621,10 +3628,10 @@ class NativeTeleportUi(
             demonHiddenWrap.addView(View(activity).apply { setBackgroundColor(Color.argb(38, 255, 255, 255)) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { bottomMargin = dp(6) })
 
-            demonHiddenWrap.addView(createSectionEyebrow("Демон"))
+            demonHiddenWrap.addView(createSectionEyebrow("Телепорт"))
 
             demonHiddenWrap.addView(createSyncedToggleRow(
-                "Демон",
+                "Телепорт",
                 "Телепорт-флики через /dev/uinput",
                 "tp_chunk_daemon_ui",
                 hasUserSelectedPreset && isMainTeleportOn && isDemonPresetId(currentPresetId) && chunkDaemonEnabled,
@@ -3635,7 +3642,7 @@ class NativeTeleportUi(
                         false
                     } else if (!hasUserSelectedPreset) {
                         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
-                        showToast("Сначала выберите профиль «Демон»")
+                        showToast("Сначала выберите профиль «Телепорт»")
                         false
                     } else if (!isMainTeleportOn) {
                         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
@@ -3643,11 +3650,11 @@ class NativeTeleportUi(
                         false
                     } else if (!next) {
                         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", true)
-                        showToast("Профиль «Демон» работает через демон. Для отключения выберите другой профиль.")
+                        showToast("Профиль «Телепорт» работает через демон. Для отключения выберите другой профиль.")
                         false
                     } else if (!bridge.isShizukuReady()) {
                         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", true)
-                        showToast("Подключите Shizuku для работы демона")
+                        showToast("Подключите Shizuku для работы ускорения")
                         animateModalShow(ensureShizukuModal())
                         false
                     } else {
@@ -3662,7 +3669,7 @@ class NativeTeleportUi(
                     com.teleport.so2.p0.TeleportEngine.setChunkPowerPct(pwrNow)
                     com.teleport.so2.p0.TeleportEngine.setChunkDaemonEnabled(on && isDemonPresetId(currentPresetId))
                 }
-                showToast("Демон активен во всех горизонтальных шутерах")
+                showToast("Профиль активен во всех горизонтальных шутерах")
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
@@ -3673,13 +3680,13 @@ class NativeTeleportUi(
                 applyGlass(this, GlassKind.CARD, 18, 1f)
             }
             daemonGuide.addView(TextView(activity).apply {
-                text = "Как работает Демон"
+                text = "Как работает профиль"
                 setTextColor(theme().accentBright)
                 textSize = 12.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
             daemonGuide.addView(TextView(activity).apply {
-                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон во всех шутерах.\n• Сила демона: 10–40% мягче · 50% стандарт · 100% максимум."
+                text = "• Резкий телепорт-перенос прицела кусками (0 ускорения, 0 сглаживания) через Rust-демон во всех шутерах.\n• Сила отклика: 10–40% мягче · 50% стандарт · 100% максимум."
                 setTextColor(Color.argb(200, 228, 238, 255))
                 textSize = 11.5f
                 setLineSpacing(dpf(2.5f), 1f)
@@ -3697,7 +3704,7 @@ class NativeTeleportUi(
             val demonPowerAllowed = { isDemonPresetId(currentPresetId) && hasUserSelectedPreset && isMainTeleportOn }
             val powerRow = createProSliderRow(
                 "tp_chunk_power",
-                "Сила демона",
+                "Сила отклика",
                 10, 100, 5,
                 "10–40% мягче · 50% стандарт · 100% максимум",
                 { "$it%" }
@@ -3839,8 +3846,8 @@ class NativeTeleportUi(
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             val fsChunkRow = createProSliderRow(
-                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), "Сила демона (чанки)", 0, 60, 1,
-                "Работает в профиле «Демон» через демон: 0 — выкл, 4–12 — баланс",
+                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), "Сила отклика (чанки)", 0, 60, 1,
+                "Работает в профиле «Телепорт» через демон: 0 — выкл, 4–12 — баланс",
                 fmtInt
             ) { markConfigEditorDirty() }
             fsChunkRow.visibility = if (isDemonPresetId(currentPresetId)) View.GONE else View.VISIBLE
@@ -4077,10 +4084,10 @@ class NativeTeleportUi(
             // 2x2 .shelf-cards-grid
             shelfCardViews.clear()
             val shelfItems = listOf(
-                Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Куски · Zero", "int2/int1 · 360 Гц"),
-                Triple(StrVault.m(799362169, byteArrayOf(123,-120,36,-113,82,46,105,29,-100,-102,-53,82)), "Резкость", "impulse · 360 Гц"),
-                Triple(StrVault.m(108283031, byteArrayOf(-30,-93,-51,100,-112,19,100,115,23,-25)), "Баланс 1:1", "Чистый · без флагов"),
-                Triple(StrVault.m(1177433592, byteArrayOf(-100,-52,63,119,-13,110,-30,-122,-69)), "Предсказание", "Instant-Flick · 360 Гц")
+                Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Телепорт · Куски", "InputReader · 0 ускорения"),
+                Triple(StrVault.m(799362169, byteArrayOf(123,-120,36,-113,82,46,105,29,-100,-102,-53,82)), "Срыв · Резкий", "TouchInputMapper · 1:1"),
+                Triple(StrVault.m(1177433592, byteArrayOf(-100,-52,63,119,-13,110,-30,-122,-69)), "Сухой 1:1", "Контроль · 240 Гц"),
+                Triple(StrVault.m(108283031, byteArrayOf(-30,-93,-51,100,-112,19,100,115,23,-25)), "Чистый 1:1", "Сток · без флагов")
             )
             for (r in 0 until 2) {
                 val gRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
@@ -6724,11 +6731,11 @@ class NativeTeleportUi(
             val byId = list.associateBy { it.id }
             val merged = ArrayList<AimProfile>()
             val cleanMeta = mapOf(
-                "adaptive_auto" to Triple("Демон", "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН", "Мощная наводка кусками: резкие флики через демон и стабильный контроль отдачи. Работает только через демон. В игре: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."),
-                "hyper_direct" to Triple("Резкий", "БЕЗ ДЕМОНА · БЕЗ КУСКОВ", "Резкая сырая наводка без демона и кусков: минимум задержки, нулевое сглаживание. В игре: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл."),
-                "ios_smooth" to Triple("Плавный 1:1", "ПЛАВНЫЙ · 1:1", "Плавное ведение прицела без рывков: мягкое сглаживание и ровная траектория. Работает без демона."),
-                "rog_phone" to Triple("Мягкий", "ПЛАВНЫЙ · КОНТРОЛЬ", "Мягкое ведение и анти-тремор для стабильной стрельбы очередями и на дальних дистанциях. Работает без демона."),
-                "custom_user" to Triple(getCustomProfileDisplayName().ifBlank { "Свой профиль" }, "РУЧНАЯ НАСТРОЙКА", "Личный профиль без демона: настрой чувствительность и поведение прицела под себя.")
+                "adaptive_auto" to Triple("Телепорт", "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН", "Мощная наводка кусками: резкие флики через демон и стабильный контроль отдачи. Работает только через демон. В игре: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."),
+                "hyper_direct" to Triple("Резкий", "0 УСКОРЕНИЯ · БЕЗ КУСКОВ", "Резкая сырая наводка 0 ускорения и кусков: минимум задержки, нулевое сглаживание. В игре: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл."),
+                "ios_smooth" to Triple("Плавный 1:1", "ПЛАВНЫЙ · 1:1", "Плавное ведение прицела без рывков: мягкое сглаживание и ровная траектория. Работает 0 ускорения."),
+                "rog_phone" to Triple("Мягкий", "ПЛАВНЫЙ · КОНТРОЛЬ", "Мягкое ведение и анти-тремор для стабильной стрельбы очередями и на дальних дистанциях. Работает 0 ускорения."),
+                "custom_user" to Triple(getCustomProfileDisplayName().ifBlank { "Свой профиль" }, "РУЧНАЯ НАСТРОЙКА", "Личный профиль 0 ускорения: настрой чувствительность и поведение прицела под себя.")
             )
             defaultProfiles.forEach { def ->
                 val base = byId[def.id] ?: def
@@ -6872,10 +6879,10 @@ class NativeTeleportUi(
     }
 
     private fun editorScopeNoteText(): String = when {
-        isDemonPresetId(currentPresetId) -> "Параметры применяются к профилю «Демон» через демон. Сила и размер кусков настраиваются ползунком «Сила демона» выше."
-        currentPresetId == "custom_user" -> "Ползунки «Своего профиля» настраивают системный raw-режим без демона: трекер, фильтр и стабилизацию."
-        currentPresetId.startsWith("imp_") -> "Импортированный профиль работает без демона на базе системного raw-режима."
-        else -> "Текущий профиль работает на готовом системном режиме без демона. Ручные параметры применяются в профиле «Демон» или «Свой профиль»."
+        isDemonPresetId(currentPresetId) -> "Параметры применяются к профилю «Телепорт» через демон. Сила и размер кусков настраиваются ползунком «Сила отклика» выше."
+        currentPresetId == "custom_user" -> "Ползунки «Своего профиля» настраивают системный raw-режим 0 ускорения: трекер, фильтр и стабилизацию."
+        currentPresetId.startsWith("imp_") -> "Импортированный профиль работает 0 ускорения на базе системного raw-режима."
+        else -> "Текущий профиль работает на готовом системном режиме 0 ускорения. Ручные параметры применяются в профиле «Телепорт» или «Свой профиль»."
     }
 
     private fun updateDemonControlsState() {
@@ -6886,14 +6893,14 @@ class NativeTeleportUi(
     }
 
     private fun profileSetupHintText(): String {
-        if (!hasUserSelectedPreset) return "Выберите профиль. «Демон» работает через демон, «Резкий» и плавные — без него."
+        if (!hasUserSelectedPreset) return "Выберите профиль. «Телепорт» работает через демон, «Резкий» и плавные — без него."
         return when {
-            currentPresetId == "adaptive_auto" -> "В игре для «Демона»: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00. Демон включится автоматически."
-            currentPresetId == "hyper_direct" -> "В игре для «Резкого»: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл. Работает без демона и кусков."
-            currentPresetId == "ios_smooth" -> "«Плавный 1:1» работает без демона. В игре: ускорение 0.00 · сглаживание 0.00."
-            currentPresetId == "rog_phone" -> "«Мягкий» работает без демона. В игре: ускорение 0.00 · сглаживание 0.00."
-            currentPresetId == "custom_user" -> "«Свой профиль» работает без демона. Настройте параметры в редакторе ниже."
-            currentPresetId.startsWith("imp_") -> "Импортированный профиль. Работает без демона."
+            currentPresetId == "adaptive_auto" -> "В игре для «Телепорта»: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00. Телепорт включится автоматически."
+            currentPresetId == "hyper_direct" -> "В игре для «Резкого»: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл. Работает 0 ускорения и кусков."
+            currentPresetId == "ios_smooth" -> "«Плавный 1:1» работает 0 ускорения. В игре: ускорение 0.00 · сглаживание 0.00."
+            currentPresetId == "rog_phone" -> "«Мягкий» работает 0 ускорения. В игре: ускорение 0.00 · сглаживание 0.00."
+            currentPresetId == "custom_user" -> "«Свой профиль» работает 0 ускорения. Настройте параметры в редакторе ниже."
+            currentPresetId.startsWith("imp_") -> "Импортированный профиль. Работает 0 ускорения."
             else -> "Выберите профиль наводки."
         }
     }
@@ -6922,29 +6929,29 @@ class NativeTeleportUi(
         val profTxt: String
         when {
             currentPresetId == "adaptive_auto" -> {
-                chipTxt = "Демон · 1.40"
+                chipTxt = "Телепорт · 1.40"
                 subTxt = "Резкие флики кусками через демон. В игре: 1.40 · 1.40 · 0.00 · 0.00."
-                profTxt = "Демон · через демон"
+                profTxt = "Телепорт · через демон"
             }
             currentPresetId == "hyper_direct" -> {
-                chipTxt = "Резкий · без демона"
-                subTxt = "Резкая сырая наводка без демона и кусков. В игре: 0.26 · 0.26 · 0.06 · 0.00 · гироскоп выкл."
-                profTxt = "Резкий · без демона · без кусков"
+                chipTxt = "Резкий · 0 ускорения"
+                subTxt = "Резкая сырая наводка 0 ускорения и кусков. В игре: 0.26 · 0.26 · 0.06 · 0.00 · гироскоп выкл."
+                profTxt = "Резкий · 0 ускорения · без кусков"
             }
             currentPresetId == "ios_smooth" -> {
                 chipTxt = "Плавный 1:1"
-                subTxt = "Плавное ведение прицела без рывков. Работает без демона."
-                profTxt = "Плавный 1:1 · без демона"
+                subTxt = "Плавное ведение прицела без рывков. Работает 0 ускорения."
+                profTxt = "Плавный 1:1 · 0 ускорения"
             }
             currentPresetId == "rog_phone" -> {
                 chipTxt = "Мягкий · плавный контроль"
-                subTxt = "Мягкое ведение и анти-тремор для точной стрельбы. Работает без демона."
+                subTxt = "Мягкое ведение и анти-тремор для точной стрельбы. Работает 0 ускорения."
                 profTxt = "Мягкий · плавный контроль"
             }
             currentPresetId == "custom_user" -> {
                 val cname = getCustomProfileDisplayName().ifBlank { "Свой профиль" }
                 chipTxt = cname
-                subTxt = "Ручная настройка прицела. Работает без демона."
+                subTxt = "Ручная настройка прицела. Работает 0 ускорения."
                 profTxt = cname
             }
             currentPresetId.startsWith("imp_") -> {
