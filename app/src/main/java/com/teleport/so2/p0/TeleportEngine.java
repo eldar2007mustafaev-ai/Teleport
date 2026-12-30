@@ -774,11 +774,11 @@ public class TeleportEngine {
                 TouchRelayController.pushLiveConfig(body);
             }
         });
-        // Custom profile works without the daemon: live-apply slider changes to the
-        // system touch profile immediately (debounced upstream by UI auto-apply).
-        if (sEngineEnabled.get() && ("custom_user".equals(currentActivePreset) || (currentActivePreset != null && currentActivePreset.startsWith("imp_")))) {
+        // Live-apply slider/profile changes to the actual system touch profile immediately.
+        if (sEngineEnabled.get() && ShizukuManager.isPermissionGranted()) {
+            final String sensCmd = buildSharpLinearInputShellCmd(resolveActivePresetNum());
             stretchExecutor.execute(() -> {
-                try { ShizukuManager.execCommand(buildSharpLinearInputShellCmd(6)); } catch (Throwable ignored) {}
+                try { ShizukuManager.execCommand(sensCmd); } catch (Throwable ignored) {}
             });
         }
     }
@@ -918,13 +918,13 @@ public class TeleportEngine {
 
     private static String buildSharpLinearInputShellCmd(int presetIdNum) {
         int hz = getMaxSupportedFpsTier();
-        if (presetIdNum == FixSensCoreLib.P_CUSTOM) {
-            FixSensCoreLib.setCustomShellTuning(
-                    fsPredictDeci, fsInertiaPct, fsPhaseLeadPct, fsMicroBoostPct,
-                    fsSettleMs, fsSettleDampPct, fsSnapDeciDeg, fsStraightenPct
-            );
-            FixSensCoreLib.setCustomChunkPx(fsChunkPx);
-        }
+        // Apply live tuning for ALL presets so UI sliders actually change system sensitivity.
+        FixSensCoreLib.setCustomShellTuning(
+                fsPredictDeci, fsInertiaPct, fsPhaseLeadPct, fsMicroBoostPct,
+                fsSettleMs, fsSettleDampPct, fsSnapDeciDeg, fsStraightenPct
+        );
+        FixSensCoreLib.setCustomChunkPx(fsChunkPx);
+        FixSensCoreLib.setCustomSensTuning(fsGainPct, fsGainXPct, fsGainYPct, fsDzCenti, fsNzCenti);
         return FixSensCoreLib.buildInputShellCmd(presetIdNum, hz);
     }
 
@@ -970,21 +970,22 @@ public class TeleportEngine {
         final String finalOemCmd = oemCmd.toString();
         final String finalSensCmd = buildSharpLinearInputShellCmd(resolveActivePresetNum());
         long nowShellMs = System.currentTimeMillis();
-        if (nowShellMs - lastSystemShellCommitMs >= 15000L) {
-            lastSystemShellCommitMs = nowShellMs;
-            stretchExecutor.execute(() -> {
-                try {
+        final boolean allowOem = (nowShellMs - lastSystemShellCommitMs >= 15000L);
+        if (allowOem) lastSystemShellCommitMs = nowShellMs;
+        stretchExecutor.execute(() -> {
+            try {
+                if (allowOem) {
                     ExactRollbackEngineLib.captureAllPreStartSnapshots(appContext);
                     if (!finalOemCmd.trim().isEmpty()) {
                         ShizukuManager.execCommand(finalOemCmd);
                     }
-                    // Dedicated fast shell call for FixSensCoreLib so it never times out or gets overwritten
-                    ShizukuManager.execCommand(finalSensCmd);
                     OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
                     grantOverlayPermissionViaShizuku();
-                } catch (Throwable ignored) {}
-            });
-        }
+                }
+                // Always apply sensitivity/touch profile so preset/slider changes take effect.
+                ShizukuManager.execCommand(finalSensCmd);
+            } catch (Throwable ignored) {}
+        });
     }
 
     public static void setRawInputNoSmoothing(boolean enabled) {

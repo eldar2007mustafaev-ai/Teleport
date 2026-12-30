@@ -10,6 +10,10 @@ public final class FixSensCoreLib {
     private static volatile int customChunkPx = 0;
     private static volatile int customSettleMs = 0;
     private static volatile int customFilterPct = 0;
+    private static volatile int customGainPct = 100;
+    private static volatile int customPredictDeci = 0;
+    private static volatile int customDzCenti = 0;
+    private static volatile int customNzCenti = 0;
 
     private FixSensCoreLib() {}
 
@@ -18,10 +22,17 @@ public final class FixSensCoreLib {
                                             int snapDeciDeg, int straightenPct) {
         customSettleMs = Math.max(0, Math.min(35, settleMs));
         customFilterPct = Math.max(0, Math.min(90, filterPct));
+        customPredictDeci = Math.max(0, Math.min(50, predictDeci));
     }
 
     public static void setCustomChunkPx(int chunkPx) {
         customChunkPx = Math.max(0, Math.min(60, chunkPx));
+    }
+
+    public static void setCustomSensTuning(int gainPct, int gainXPct, int gainYPct, int dzCenti, int nzCenti) {
+        customGainPct = Math.max(50, Math.min(250, gainPct));
+        customDzCenti = Math.max(0, Math.min(400, dzCenti));
+        customNzCenti = Math.max(0, Math.min(800, nzCenti));
     }
 
     public static int[] profileTuning(int presetNum) {
@@ -116,6 +127,18 @@ public final class FixSensCoreLib {
                 + "settings delete system touch_response_delay 2>/dev/null;";
     }
 
+    private static int pointerSpeedForGain(int gainPct) {
+        // 100 = raw 0 (default). >100 gives stronger Android pointer response.
+        // Range kept within Android's valid -7..7.
+        if (gainPct <= 100) return 0;
+        if (gainPct <= 120) return 1;
+        if (gainPct <= 140) return 2;
+        if (gainPct <= 170) return 3;
+        if (gainPct <= 200) return 4;
+        if (gainPct <= 225) return 5;
+        return 6;
+    }
+
     public static String buildInputShellCmd(int presetNum, int devHz) {
         int longPressMs;
         int multiPressMs;
@@ -124,10 +147,13 @@ public final class FixSensCoreLib {
         boolean hardPerf;
         boolean useTouchMapper;
         boolean useInputReaderStepped;
+        int pointerSpeed = 0;
+        int touchMinorInterval = 1;
+        boolean predictionEnabled = false;
 
         switch (presetNum) {
             case P_ULTRA:
-                // Телепорт · Макс 1:1: absolute max zero-daemon touch-to-photon snap (0 accel)
+                // Телепорт · Макс 1:1: max response, 360Hz, stepped reader
                 longPressMs = 100;
                 multiPressMs = 40;
                 reportHz = 360;
@@ -135,9 +161,12 @@ public final class FixSensCoreLib {
                 hardPerf = true;
                 useTouchMapper = true;
                 useInputReaderStepped = true;
+                pointerSpeed = 0;
+                touchMinorInterval = 0;
+                predictionEnabled = false;
                 break;
             case P_RAZOR:
-                // Срыв · Резкий 1:1: pure linear zero-latency snap without int2/int1 stepping (0 accel)
+                // Срыв · Резкий 1:1: fast linear snap
                 longPressMs = 120;
                 multiPressMs = 45;
                 reportHz = 360;
@@ -145,9 +174,12 @@ public final class FixSensCoreLib {
                 hardPerf = true;
                 useTouchMapper = true;
                 useInputReaderStepped = false;
+                pointerSpeed = 1;
+                touchMinorInterval = 0;
+                predictionEnabled = false;
                 break;
             case P_ROG:
-                // Баланс · Сухой 1:1: cool 240Hz, no SF/CPU hard lock (0 accel)
+                // Баланс · Сухой 1:1: cooler profile
                 longPressMs = 165;
                 multiPressMs = 65;
                 reportHz = 240;
@@ -155,9 +187,12 @@ public final class FixSensCoreLib {
                 hardPerf = false;
                 useTouchMapper = true;
                 useInputReaderStepped = false;
+                pointerSpeed = 0;
+                touchMinorInterval = 1;
+                predictionEnabled = false;
                 break;
             case P_IOS:
-                // Чистый 1:1 · Сток: clears all device_config, SF, debug.* & OEM boosts (0 accel)
+                // Чистый 1:1 · Сток: clear flags/boosts
                 longPressMs = 210;
                 multiPressMs = 90;
                 reportHz = 0;
@@ -165,29 +200,61 @@ public final class FixSensCoreLib {
                 hardPerf = false;
                 useTouchMapper = false;
                 useInputReaderStepped = false;
+                pointerSpeed = 0;
+                touchMinorInterval = 1;
+                predictionEnabled = false;
                 break;
             case P_CUSTOM:
             default:
-                longPressMs = Math.max(100, Math.min(230, 115 + customSettleMs * 2));
-                multiPressMs = Math.max(40, Math.min(105, 45 + customFilterPct / 2));
-                reportHz = 360;
-                oemLevel = 5;
-                hardPerf = true;
+                longPressMs = Math.max(100, Math.min(260, 115 + customSettleMs * 2));
+                multiPressMs = Math.max(40, Math.min(120, 45 + customFilterPct / 2));
+                reportHz = (customGainPct >= 120 || customChunkPx >= 10) ? 360 : 240;
+                oemLevel = (customGainPct >= 110) ? 5 : 3;
+                hardPerf = (customGainPct >= 120 || customSettleMs <= 10);
                 useTouchMapper = true;
                 useInputReaderStepped = (customChunkPx >= 15);
+                pointerSpeed = pointerSpeedForGain(customGainPct);
+                touchMinorInterval = (customFilterPct >= 40) ? 2 : ((customGainPct >= 140) ? 0 : 1);
+                predictionEnabled = (customPredictDeci > 0);
                 break;
+        }
+
+        // Apply live slider tuning for all non-stock presets so sensitivity actually changes.
+        if (presetNum != P_IOS) {
+            pointerSpeed = pointerSpeedForGain(customGainPct);
+            if (customSettleMs > 0) {
+                longPressMs = Math.max(90, Math.min(260, longPressMs - (customSettleMs * 2)));
+            }
+            if (customFilterPct > 0) {
+                multiPressMs = Math.max(35, Math.min(140, multiPressMs - (customFilterPct / 3)));
+            }
+            if (customPredictDeci > 0) {
+                predictionEnabled = true;
+            }
+            if (customChunkPx >= 15) {
+                useInputReaderStepped = true;
+            }
+            if (customGainPct >= 140) {
+                touchMinorInterval = 0;
+                reportHz = Math.max(reportHz, 360);
+                oemLevel = Math.max(oemLevel, 4);
+                hardPerf = true;
+            } else if (customGainPct >= 115) {
+                reportHz = Math.max(reportHz, 240);
+                oemLevel = Math.max(oemLevel, 3);
+            }
         }
 
         StringBuilder sb = new StringBuilder(4096);
 
-        // 1. Strict 1:1 zero-acceleration base
-        sb.append("settings put system pointer_speed 0 2>/dev/null; ");
+        // 1. Base touch response (applies real tunables)
+        sb.append("settings put system pointer_speed ").append(pointerSpeed).append(" 2>/dev/null; ");
         sb.append("settings put system touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system high_touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system increase_touch_sensitivity 1 2>/dev/null; ");
-        sb.append("settings put system touch_prediction_enabled 0 2>/dev/null; ");
+        sb.append("settings put system touch_prediction_enabled ").append(predictionEnabled ? 1 : 0).append(" 2>/dev/null; ");
         sb.append("settings put system touch_response_delay 0 2>/dev/null; ");
-        sb.append("settings put system touch_minor_interval 1 2>/dev/null; ");
+        sb.append("settings put system touch_minor_interval ").append(touchMinorInterval).append(" 2>/dev/null; ");
         sb.append("settings put secure touch_exploration_enabled 0 2>/dev/null; ");
         sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
         sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
