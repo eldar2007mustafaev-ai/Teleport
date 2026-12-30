@@ -951,13 +951,10 @@ public class TeleportEngine {
 
         StringBuilder oemCmd = new StringBuilder();
         if (explicitFpsLock) {
-            oemCmd.append(OemRefreshUnlockLib.buildRefreshResetShellCmd()).append("
-");
+            oemCmd.append(OemRefreshUnlockLib.buildRefreshResetShellCmd()).append("\n");
         }
-        oemCmd.append(OemDynamicDeviceLib.buildDynamicDeviceFixShellCmd(hz)).append("
-");
-        oemCmd.append(OemLightAutoOptLib.buildLightAutoOptCmd(true)).append("
-");
+        oemCmd.append(OemDynamicDeviceLib.buildDynamicDeviceFixShellCmd(hz)).append("\n");
+        oemCmd.append(OemLightAutoOptLib.buildLightAutoOptCmd(true)).append("\n");
         oemCmd.append(SessionEndurance120Lib.buildSustained120MinCmd(hz));
 
         final String finalOemCmd = oemCmd.toString();
