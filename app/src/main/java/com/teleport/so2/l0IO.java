@@ -122,7 +122,8 @@ public class l0IO extends l0OI.Stub {
                 return partial.isEmpty() ? StrVault.k(513230235, 390572765, new byte[]{-37,-71,-59,61,-76,-121,108,-33,-113,73,-92,0,103,-94,83,42,-73,45}) : (StrVault.x(27815, new byte[]{-127,-45,89,15,9,113,80}, new byte[]{-49,80,122,-3,-83,101,101,-69}) + partial);
             }
             try { readerThread.join(350); } catch (InterruptedException ignored) {}
-            int code = process.exitValue();
+            int code = -1;
+            try { code = process.exitValue(); } catch (Throwable ignored) {}
             return (code == 0 ? StrVault.m(1448146230, new byte[]{-115,-77,-106}) : StrVault.k(651061115, 191701418, new byte[]{-21,-88,103,-33})) + code + StrVault.m(734981066, new byte[]{-53}) + out.toString();
         } catch (Throwable t) {
             String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();

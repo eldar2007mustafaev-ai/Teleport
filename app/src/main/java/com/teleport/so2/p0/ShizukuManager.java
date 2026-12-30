@@ -321,7 +321,7 @@ public class ShizukuManager {
                 try {
                     process.exitValue();
                     return true;
-                } catch (IllegalThreadStateException notYet) {
+                } catch (IllegalThreadStateException | IllegalArgumentException notYet) {
                     try { Thread.sleep(25L); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         return false;
@@ -424,7 +424,11 @@ public class ShizukuManager {
                 try { reader.join(400); } catch (InterruptedException ignored) {}
                 try { errReader.join(250); } catch (InterruptedException ignored) {}
                 int code = -1;
-                try { code = process.exitValue(); } catch (Throwable ignored) {}
+                for (int i = 0; i < 25 && code < 0; i++) {
+                    try { code = process.exitValue(); } catch (Throwable ignored) {
+                        try { Thread.sleep(20L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                    }
+                }
                 String outText = sb.toString().trim();
                 String errText = errSb.toString().trim();
                 if (outText.isEmpty() && !errText.isEmpty()) outText = errText;
@@ -475,12 +479,12 @@ public class ShizukuManager {
                     os.write((StrVault.d(7557, new byte[]{44,6}) + StealthShellLib.wrap(command) + StrVault.d(11140, new byte[]{-53,75,-68,-112,16,-22,91,-8,-41,62,-93,112,-105,41,-24,13,-3,-24,123,-77,-67,-47,-127,112,59})).getBytes(StandardCharsets.UTF_8));
                     os.flush();
                 }
-                boolean done = process.waitFor(6500, TimeUnit.MILLISECONDS);
+                boolean done = waitProcessSafe(process, 6500L);
                 if (!done) {
                     try { process.destroyForcibly(); } catch (Throwable ignored) {}
                     return false;
                 }
-                return process.exitValue() == 0;
+                try { return process.exitValue() == 0; } catch (Throwable ignored) { return false; }
             }
         } catch (Throwable ignored) {
         } finally {
