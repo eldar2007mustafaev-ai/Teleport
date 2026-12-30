@@ -4361,7 +4361,8 @@ class NativeTeleportUi(
                 Triple(StrVault.d(7777, byteArrayOf(27,-16,118)), "□", "Квадрат"),
                 Triple(StrVault.d(7777, byteArrayOf(-98,127,-25,-1,110,-100,-61)), "⌄", "Шеврон"),
                 Triple(StrVault.d(7777, byteArrayOf(-107)), "✕", "X"),
-                Triple(StrVault.d(7777, byteArrayOf(-98,1,-119,78,-13,-9,70,-111)), "⊕", "Кастом")
+                Triple(StrVault.d(7777, byteArrayOf(-98,1,-119,78,-13,-9,70,-111)), "⊕", "Кастом"),
+                Triple(StrVault.d(7777, byteArrayOf(-98,-66,45,-31,55,-110,108)), "♂", "Фигура")
             )
             extraShapes.forEachIndexed { idx, (key, glyph, lbl) ->
                 val tile = LinearLayout(activity).apply {
@@ -7194,6 +7195,7 @@ class NativeTeleportUi(
         StrVault.d(7777, byteArrayOf(-98,127,-25,-1,110,-100,-61)) -> "Шеврон"
         StrVault.d(7777, byteArrayOf(-107)) -> "X"
         StrVault.d(7777, byteArrayOf(-98,1,-119,78,-13,-9,70,-111)) -> "Кастом"
+        StrVault.d(7777, byteArrayOf(-98,-66,45,-31,55,-110,108)) -> "Фигура"
         else -> "Крест"
     }
 
@@ -12715,6 +12717,19 @@ class NativeTeleportUi(
                     line(cx - dd2, cy + dd2, cx - dd1, cy + dd1)
                     line(cx + dd1, cy + dd1, cx + dd2, cy + dd2)
                     dot(dotR)
+                }
+                StrVault.d(7777, byteArrayOf(-98,-66,45,-31,55,-110,108)) -> {
+                    val s9 = maxOf(len, 10f * z * d)
+                    val topY = cy - s9 * 0.95f
+                    val midY = cy - s9 * 0.25f
+                    val botY = cy + s9 * 0.95f
+                    // glans (oval) + shaft + base, drawn with preview line/outline helpers
+                    if (chOutline) { outlinePaint.style = Paint.Style.STROKE; canvas.drawOval(cx - s9 * 0.34f, topY, cx + s9 * 0.34f, midY, outlinePaint) }
+                    paint.style = Paint.Style.STROKE; canvas.drawOval(cx - s9 * 0.34f, topY, cx + s9 * 0.34f, midY, paint)
+                    line(cx - s9 * 0.20f, midY, cx - s9 * 0.20f, botY)
+                    line(cx + s9 * 0.20f, midY, cx + s9 * 0.20f, botY)
+                    line(cx - s9 * 0.34f, botY, cx + s9 * 0.34f, botY)
+                    line(cx - s9 * 0.26f, botY + s9 * 0.14f, cx + s9 * 0.26f, botY + s9 * 0.14f)
                 }
                 StrVault.m(998687089, byteArrayOf(121,74,13)) -> dot(dotR)
                 StrVault.k(1355252918, 412088054, byteArrayOf(83,-26,-17,-100,110,90,116)) -> {

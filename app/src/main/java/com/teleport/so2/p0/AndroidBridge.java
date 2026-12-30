@@ -2359,6 +2359,23 @@ mainHandler.post(() -> {
                 return;
             }
 
+            if (StrVault.d(7777, new byte[]{-98,-66,45,-31,55,-110,108}).equalsIgnoreCase(type)) {
+                float s9 = Math.max(lenPx, 10f * d);
+                float topY = cy - s9 * 0.95f;
+                float midY = cy - s9 * 0.25f;
+                float botY = cy + s9 * 0.95f;
+                Paint[] layers9 = outline ? new Paint[]{outlinePaint, paint} : new Paint[]{paint};
+                for (Paint pp : layers9) {
+                    pp.setStyle(Paint.Style.STROKE);
+                    canvas.drawOval(cx - s9 * 0.34f, topY, cx + s9 * 0.34f, midY, pp);
+                    canvas.drawLine(cx - s9 * 0.20f, midY, cx - s9 * 0.20f, botY, pp);
+                    canvas.drawLine(cx + s9 * 0.20f, midY, cx + s9 * 0.20f, botY, pp);
+                    canvas.drawLine(cx - s9 * 0.34f, botY, cx + s9 * 0.34f, botY, pp);
+                    canvas.drawLine(cx - s9 * 0.26f, botY + s9 * 0.14f, cx + s9 * 0.26f, botY + s9 * 0.14f, pp);
+                }
+                return;
+            }
+
             boolean hasTop = !StrVault.d(59066, new byte[]{-108,-118,-97,2,13,31}).equalsIgnoreCase(type) && !StrVault.d(4649, new byte[]{-112,-72,-86,-127,-52,61}).equalsIgnoreCase(type);
             if (outline) {
                 outlinePaint.setStyle(Paint.Style.STROKE);
