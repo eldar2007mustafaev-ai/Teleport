@@ -115,7 +115,7 @@ public class l0IO extends l0OI.Stub {
             readerThread.setDaemon(true);
             readerThread.start();
 
-            boolean finished = process.waitFor(9000, TimeUnit.MILLISECONDS);
+            boolean finished = process.waitFor(15000, TimeUnit.MILLISECONDS);
             if (!finished) {
                 try { process.destroyForcibly(); } catch (Throwable ignored) {}
                 String partial = out.toString().trim();

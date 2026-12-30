@@ -949,35 +949,30 @@ public class TeleportEngine {
         final String relayMode = (TouchRelayController.isUserRelayEnabled() && isDemonPresetId(currentActivePreset)) ? "razor" : "raw1to1";
         relayExecutor.execute(() -> TouchRelayController.startRelayWithConfig(appContext, relayMode, liveCfg));
 
-        StringBuilder cmd = new StringBuilder();
-        // Multi-OEM Refresh Rate Unlock (Realme/OPPO min=1 -> targetHz, all others 100% hard lock)
-        // v208 Anti-Overheat: ONLY lock display min_refresh_rate if user explicitly enabled FPS Lock!
+        StringBuilder oemCmd = new StringBuilder();
         if (explicitFpsLock) {
-            cmd.append(OemRefreshUnlockLib.buildRefreshResetShellCmd()).append(StrVault.m(2109492741, new byte[]{-23}));
+            oemCmd.append(OemRefreshUnlockLib.buildRefreshResetShellCmd()).append("
+");
         }
-        // Multi-OEM 240Hz Touch Sampling + Dynamic Per-Device/ROM Fixes (MIUI 14, Realme Note 50, Infinix Edge, etc.)
-        DeviceHardwareCatalogLib.PhoneSpec dbPhone = DeviceHardwareCatalogLib.detect(hz);
-        cmd.append(OemTouchRateLib.buildForce240HzShellCmd(Math.max(OemTouchRateLib.TARGET_POLL_HZ, dbPhone.touchHz))).append(StrVault.m(2107910062, new byte[]{2}));
-        cmd.append(OemDynamicDeviceLib.buildDynamicDeviceFixShellCmd(hz)).append(StrVault.k(718085874, 592435122, new byte[]{68}));
-        // v135: Engage 120-Minute Endurance, Light Auto-Opt & Hygiene Scrub (factory snapshots captured atomically on stretchExecutor!)
-        cmd.append(OemLightAutoOptLib.buildLightAutoOptCmd(true)).append(StrVault.m(1018362765, new byte[]{65}));
-        cmd.append(SessionEndurance120Lib.buildSustained120MinCmd(hz)).append(StrVault.m(2029879950, new byte[]{-118}));
-        cmd.append(InjectProtectionLib.buildHygieneScrubCmd()).append(StrVault.k(686310522, 292086922, new byte[]{-15}));
+        oemCmd.append(OemDynamicDeviceLib.buildDynamicDeviceFixShellCmd(hz)).append("
+");
+        oemCmd.append(OemLightAutoOptLib.buildLightAutoOptCmd(true)).append("
+");
+        oemCmd.append(SessionEndurance120Lib.buildSustained120MinCmd(hz));
 
-        cmd.append(StrVault.d(43607, new byte[]{-35,101,29,-39,70,23,113,-39,41,18,-11,-107,101,-35,-15,-48,9,28,-122,42,99,-83,-31,-4,-17,10,30,-7,114,59,-1,3,32,-24,38,-31,-108,7,89,-23,-118,-21,10,26,97,117,-25,0}));
-
-
-
-        cmd.append("\n").append(buildSharpLinearInputShellCmd(resolveActivePresetNum()));
-
-        final String finalCmd = cmd.toString();
+        final String finalOemCmd = oemCmd.toString();
+        final String finalSensCmd = buildSharpLinearInputShellCmd(resolveActivePresetNum());
         long nowShellMs = System.currentTimeMillis();
         if (nowShellMs - lastSystemShellCommitMs >= 15000L) {
             lastSystemShellCommitMs = nowShellMs;
             stretchExecutor.execute(() -> {
                 try {
                     ExactRollbackEngineLib.captureAllPreStartSnapshots(appContext);
-                    ShizukuManager.execCommand(finalCmd);
+                    if (!finalOemCmd.trim().isEmpty()) {
+                        ShizukuManager.execCommand(finalOemCmd);
+                    }
+                    // Dedicated fast shell call for FixSensCoreLib so it never times out or gets overwritten
+                    ShizukuManager.execCommand(finalSensCmd);
                     OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
                 } catch (Throwable ignored) {}
             });
