@@ -2067,7 +2067,6 @@ class NativeTeleportUi(
             ))
         }
         applySavedUiLayoutToTabs()
-        movableCardWrappers["acc_crosshair"]?.visibility = View.GONE
 
         vp.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (v.width > 0 && v.width != viewportWidthPx) {
@@ -7029,6 +7028,15 @@ class NativeTeleportUi(
     }
 
     private fun selectTeleportPreset(presetId: String, silent: Boolean) {
+        // First (adaptive) profile must run the finger-swipe calibration first:
+        // open it instead of silently enabling the profile. After calibration
+        // completes it calls selectTeleportPreset again with the calibrated flag set.
+        val adaptiveId = StrVault.x(49348, byteArrayOf(38,-94,-4,84,15,73), byteArrayOf(-28,122,-82,-34,117,118,13))
+        val adaptiveCalibrated = prefs.getBoolean(StrVault.k(461448044, 1480703728, byteArrayOf(44,104,114,27,14,-83,8,-96,39,111,-24,-107,-29,-128,24,81,41,47,25)), false)
+        if (!silent && presetId == adaptiveId && !adaptiveCalibrated) {
+            openAdaptiveOverlay()
+            return
+        }
         // A selected profile always counts as an explicit user choice (e.g. the quick "Резкий" action),
         // otherwise setMainEnginePower(true, silent = true) would silently refuse to start the engine.
         hasUserSelectedPreset = true
