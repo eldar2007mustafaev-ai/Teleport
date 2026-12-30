@@ -7,6 +7,8 @@ public final class FixSensCoreLib {
     public static final int P_ULTRA = 5;
     public static final int P_CUSTOM = 6;
 
+    private static volatile int customPredictDeci = 0;
+    private static volatile int customChunkPx = 0;
     private static volatile int customSettleMs = 0;
     private static volatile int customFilterPct = 0;
 
@@ -15,8 +17,13 @@ public final class FixSensCoreLib {
     public static void setCustomShellTuning(int predictDeci, int inertiaPct, int phaseLeadPct,
                                             int microBoostPct, int settleMs, int filterPct,
                                             int snapDeciDeg, int straightenPct) {
+        customPredictDeci = Math.max(0, Math.min(50, predictDeci));
         customSettleMs = Math.max(0, Math.min(35, settleMs));
         customFilterPct = Math.max(0, Math.min(90, filterPct));
+    }
+
+    public static void setCustomChunkPx(int chunkPx) {
+        customChunkPx = Math.max(0, Math.min(60, chunkPx));
     }
 
     public static int[] profileTuning(int presetNum) {
@@ -27,10 +34,13 @@ public final class FixSensCoreLib {
         return 0.0f;
     }
 
-    private static String scrubUnsafeTracesAndDaemons() {
+    private static String clearInputPropsAndTraces() {
         return "for pf in /data/local/tmp/.hw_disp_cal.p /data/local/tmp/.hw_disp_cal.w.p /data/local/tmp/.tp_r*.pid /data/local/tmp/so2_relay.pid; do "
                 + "[ -f \"$pf\" ] && kill -9 $(cat \"$pf\" 2>/dev/null) 2>/dev/null; done; "
                 + "rm -f /data/local/tmp/.hw_disp_cal* /data/local/tmp/.tp_r* /data/local/tmp/so2_relay* /data/local/tmp/.tp_cfg* /data/local/tmp/.tp_stat* /data/local/tmp/.tp_uwatch* /data/local/tmp/touch_input_mapper.* 2>/dev/null; "
+                + "for dp in debug.inputconsumer.resample debug.velocitytracker.strategy debug.velocitytracker.alt.strategy debug.input.unbuffered_dispatch debug.input.log_resample_events debug.touch.lock; do "
+                + "[ -n \"$(getprop \"$dp\")\" ] && setprop \"$dp\" '' 2>/dev/null; done; "
+                + "cmd device_config set_sync_disabled_for_tests none 2>/dev/null; "
                 + "cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; "
                 + "cmd device_config delete input_native_boot velocitytracker_alt_strategy 2>/dev/null; "
                 + "cmd device_config delete input_native_boot resample_touch 2>/dev/null; "
@@ -73,40 +83,59 @@ public final class FixSensCoreLib {
         int reportHz;
         int oemLevel;
         boolean hardPerf;
-        boolean rawInputFlinger;
+        boolean useInputFlinger;
+        boolean usePredictor;
+        String vtPrimary;
+        String vtAlt;
 
         switch (presetNum) {
             case P_ULTRA:
+                // sens (2) (1).sh: choppy stepped discrete int2/int1, zero resample, zero predictor
                 longPressMs = 130;
                 multiPressMs = 50;
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
-                rawInputFlinger = true;
+                useInputFlinger = true;
+                usePredictor = false;
+                vtPrimary = "int2";
+                vtAlt = "int1";
                 break;
             case P_RAZOR:
+                // Резкость.sh + sens (1).sh: impulse tracker, zero resample, zero coalescing
                 longPressMs = 145;
                 multiPressMs = 55;
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
-                rawInputFlinger = false;
+                useInputFlinger = true;
+                usePredictor = false;
+                vtPrimary = "impulse";
+                vtAlt = "impulse";
                 break;
             case P_ROG:
-                longPressMs = 180;
-                multiPressMs = 75;
-                reportHz = 240;
-                oemLevel = 3;
-                hardPerf = false;
-                rawInputFlinger = false;
+                // сенса с предсказанием.sh + РЕЗКОСТЬ ИСКУСТВЕННАЯ.sh: impulse + predictor + jerk pruning
+                longPressMs = 155;
+                multiPressMs = 60;
+                reportHz = 360;
+                oemLevel = 5;
+                hardPerf = true;
+                useInputFlinger = true;
+                usePredictor = true;
+                vtPrimary = "impulse";
+                vtAlt = "impulse";
                 break;
             case P_IOS:
-                longPressMs = 220;
-                multiPressMs = 95;
+                // Cleanest 1:1 stock-safe mode: zero device_config & zero debug.* props
+                longPressMs = 210;
+                multiPressMs = 90;
                 reportHz = 0;
                 oemLevel = 0;
                 hardPerf = false;
-                rawInputFlinger = false;
+                useInputFlinger = false;
+                usePredictor = false;
+                vtPrimary = "";
+                vtAlt = "";
                 break;
             case P_CUSTOM:
             default:
@@ -115,34 +144,58 @@ public final class FixSensCoreLib {
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
-                rawInputFlinger = false;
+                useInputFlinger = true;
+                usePredictor = (customPredictDeci >= 5);
+                if (customChunkPx >= 15) {
+                    vtPrimary = "int2";
+                    vtAlt = "int1";
+                } else {
+                    vtPrimary = "impulse";
+                    vtAlt = "impulse";
+                }
                 break;
         }
 
-        StringBuilder sb = new StringBuilder(3584);
-        sb.append(scrubUnsafeTracesAndDaemons());
+        StringBuilder sb = new StringBuilder(4096);
+        sb.append(clearInputPropsAndTraces());
 
-        // 1. Strict 1:1 raw touch base (0 acceleration, 0 prediction, 0 fake setprop)
+        // 1. Strict 1:1 touch base (zero accel, zero accessibility/animation/process breakage)
         sb.append("settings put system pointer_speed 0 2>/dev/null; ");
         sb.append("settings put system touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system high_touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system increase_touch_sensitivity 1 2>/dev/null; ");
-        sb.append("settings put system touch_prediction_enabled 0 2>/dev/null; ");
+        sb.append("settings put system touch_prediction_enabled ").append(usePredictor ? 1 : 0).append(" 2>/dev/null; ");
         sb.append("settings put system touch_response_delay 0 2>/dev/null; ");
         sb.append("settings put system touch_minor_interval 1 2>/dev/null; ");
+        sb.append("settings put secure touch_exploration_enabled 0 2>/dev/null; ");
         sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
         sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
 
-        // 2. Real AOSP InputFlinger flags (Android 13-15, P_ULTRA only): zero coalescing/resampling/predictor
-        if (rawInputFlinger) {
+        // 2. Real AOSP InputFlinger flags + InputTransport/VelocityTracker props (no fake setprop)
+        if (useInputFlinger) {
+            String predStr = usePredictor ? "true" : "false";
+            String resStr = usePredictor ? "1" : "0";
+            sb.append("cmd device_config set_sync_disabled_for_tests until_reboot 2>/dev/null; ");
+            sb.append("cmd device_config put input_native_boot velocitytracker_strategy ").append(vtPrimary).append(" 2>/dev/null; ");
+            sb.append("cmd device_config put input_native_boot velocitytracker_alt_strategy ").append(vtAlt).append(" 2>/dev/null; ");
+            sb.append("cmd device_config put input_native_boot resample_touch ").append(predStr).append(" 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot enable_motion_event_coalescing false 2>/dev/null; ");
-            sb.append("cmd device_config put input_native_boot resample_touch false 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot deep_press_enabled false 2>/dev/null; ");
-            sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor false 2>/dev/null; ");
-            sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding false 2>/dev/null; ");
-            sb.append("cmd device_config put input com.android.input.flags.enable_new_touch_classifier false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor ").append(predStr).append(" 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding ").append(predStr).append(" 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_input_filter_rust_impl false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_new_touch_classifier false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.disable_reject_palm_on_edge true 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_input_policy_profile true 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_multi_device_same_window_stream true 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_per_window_input_rotation true 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.rate_limit_user_activity_poke_in_dispatcher true 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.remove_pointer_event_tracking_in_wm true 2>/dev/null; ");
+            sb.append("setprop debug.inputconsumer.resample ").append(resStr).append(" 2>/dev/null; ");
+            sb.append("setprop debug.velocitytracker.strategy ").append(vtPrimary).append(" 2>/dev/null; ");
+            sb.append("setprop debug.velocitytracker.alt.strategy ").append(vtAlt).append(" 2>/dev/null; ");
+            sb.append("setprop debug.input.unbuffered_dispatch 1 2>/dev/null; ");
+            sb.append("setprop debug.input.log_resample_events 0 2>/dev/null; ");
         }
 
         // 3. Multi-OEM hardware touch controller boost (Samsung / Xiaomi HyperOS / Oplus / Vivo)
@@ -150,6 +203,7 @@ public final class FixSensCoreLib {
             sb.append("settings put system game_touch_mode 2 2>/dev/null; ");
             sb.append("settings put secure game_touch_mode 2 2>/dev/null; ");
             sb.append("settings put global game_driver_mode 1 2>/dev/null; ");
+            sb.append("settings put system game_speed_up_switch 1 2>/dev/null; ");
             sb.append("settings put system surface_palm_touch 0 2>/dev/null; ");
             sb.append("settings put system surface_palm_swipe 0 2>/dev/null; ");
             sb.append("settings put system sem_enhanced_cpu_responsiveness 1 2>/dev/null; ");
@@ -188,7 +242,7 @@ public final class FixSensCoreLib {
     }
 
     public static String buildInputResetShellCmd() {
-        return scrubUnsafeTracesAndDaemons()
+        return clearInputPropsAndTraces()
                 + "cmd power set-fixed-performance-mode-enabled false 2>/dev/null; "
                 + "settings put global adaptive_battery_management_enabled 1 2>/dev/null; "
                 + "settings put global wifi_scan_always_enabled 1 2>/dev/null; "
@@ -196,6 +250,7 @@ public final class FixSensCoreLib {
                 + "settings delete global game_driver_mode 2>/dev/null; "
                 + "settings delete system game_touch_mode 2>/dev/null; "
                 + "settings delete secure game_touch_mode 2>/dev/null; "
+                + "settings delete system game_speed_up_switch 2>/dev/null; "
                 + "settings delete system touch_panel_report_rate 2>/dev/null; "
                 + "settings delete global oplus_customize_touch_report_rate 2>/dev/null; "
                 + "settings delete system touch_report_rate 2>/dev/null; "

@@ -907,7 +907,15 @@ public class TeleportEngine {
     }
 
     private static String buildSharpLinearInputShellCmd(int presetIdNum) {
-        return "settings put system touch_sensitivity 1 2>/dev/null; settings put system pointer_speed 0 2>/dev/null; cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; cmd device_config delete input_native_boot velocitytracker_alt_strategy 2>/dev/null; settings delete global block_untrusted_touches 2>/dev/null; settings delete secure block_untrusted_touches 2>/dev/null; settings delete system block_untrusted_touches 2>/dev/null; settings delete global maximum_obscuring_opacity_for_touch 2>/dev/null; settings delete secure touch_slop 2>/dev/null; settings delete global touch_slop 2>/dev/null; settings delete secure touch_blocking_period 2>/dev/null; settings delete secure tap_duration_threshold 2>/dev/null;";
+        int hz = getMaxSupportedFpsTier();
+        if (presetIdNum == FixSensCoreLib.P_CUSTOM) {
+            FixSensCoreLib.setCustomShellTuning(
+                    fsPredictDeci, fsInertiaPct, fsPhaseLeadPct, fsMicroBoostPct,
+                    fsSettleMs, fsSettleDampPct, fsSnapDeciDeg, fsStraightenPct
+            );
+            FixSensCoreLib.setCustomChunkPx(fsChunkPx);
+        }
+        return FixSensCoreLib.buildInputShellCmd(presetIdNum, hz);
     }
 
     private static String buildSharpLinearResetShellCmd() {

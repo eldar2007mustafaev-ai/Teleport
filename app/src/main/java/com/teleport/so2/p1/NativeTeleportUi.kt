@@ -332,10 +332,10 @@ class NativeTeleportUi(
         customProfileName.trim().ifBlank { "Мой профиль" }.take(24)
 
     private fun shortProfileLabel(id: String): String = when (id) {
-        "adaptive_auto" -> "Резкая MAX"
-        "hyper_direct" -> "Резкий"
-        "ios_smooth" -> "Плавный 1:1"
-        "rog_phone" -> "Мягкий"
+        "adaptive_auto" -> "Куски · Zero"
+        "hyper_direct" -> "Резкость"
+        "ios_smooth" -> "Баланс 1:1"
+        "rog_phone" -> "Предсказание"
         "custom_user" -> getCustomProfileDisplayName()
         else -> findImportedProfileMeta(id)?.name ?: "Резкий"
     }
@@ -430,33 +430,33 @@ class NativeTeleportUi(
     private val defaultProfiles = listOf(
         AimProfile(
             "adaptive_auto",
-            "Резкая MAX 1:1",
-            "ВСЕ ШУТЕРЫ · 360 ГЦ · MAX HZ · БЕЗ ДЕМОНА",
-            "Максимально жёсткий сухой отклик 1:1 без ускорения: 360 Гц тач, фиксация 120/144 Гц, Fixed-Performance CPU/GPU, ноль демонов и debug-флагов."
+            "Куски · Zero Delay",
+            "ВСЕ ШУТЕРЫ · INT2/INT1 · 360 ГЦ · БЕЗ ДЕМОНА",
+            "Дискретный рваный отклик без ресэмплинга, без склейки тиков и без предсказания (int2/int1, 360 Гц, Fixed-Performance)."
         ),
         AimProfile(
             "hyper_direct",
-            "Сухая 1:1 PRO",
-            "ВСЕ ШУТЕРЫ · 360 ГЦ · БЕЗ ДЕМОНА",
-            "Чёткая линейная сенса 1:1 без ускорения и предсказания (pointer_speed 0, мгновенный старт касания, ноль демонов)."
-        ),
-        AimProfile(
-            "ios_smooth",
-            "Плавная 1:1",
-            "ВСЕ ШУТЕРЫ · БЕЗ ДЕМОНА",
-            "Ровное ведение прицела 1:1 без рывков, без ускорения и без вмешательства в процесс игры."
+            "Резкость · Impulse",
+            "ВСЕ ШУТЕРЫ · IMPULSE · 360 ГЦ · БЕЗ ДЕМОНА",
+            "Сухая резкая сенса 1:1 с импульсным трекером скорости и нулевой склейкой касаний (0 ускорения, 0 сглаживания)."
         ),
         AimProfile(
             "rog_phone",
-            "Баланс 1:1",
-            "ВСЕ ШУТЕРЫ · 240 ГЦ · БЕЗ ДЕМОНА",
-            "Сбалансированный чистый отклик для стабильной стрельбы на длинных сессиях без нагрева."
+            "Предсказание · Flick",
+            "ВСЕ ШУТЕРЫ · PREDICT + IMPULSE · 360 ГЦ",
+            "Мгновенный старт флика с системным предиктором и отсечкой по рывку (jerk pruning), без тянучки при остановке."
+        ),
+        AimProfile(
+            "ios_smooth",
+            "Баланс · Чистый 1:1",
+            "ВСЕ ШУТЕРЫ · БЕЗ ФЛАГОВ · МАКС. БЕЗОПАСНОСТЬ",
+            "Чистый ровный 1:1 без device_config и без debug-свойств. Минимальный след в системе."
         ),
         AimProfile(
             "custom_user",
             "Свой профиль",
-            "ВСЕ ШУТЕРЫ · РУЧНАЯ НАСТРОЙКА",
-            "Ручной сухой профиль отклика 1:1 без демона и без ускорения под любой шутер."
+            "ВСЕ ШУТЕРЫ · РУЧНАЯ НАСТРОЙКА SH",
+            "Управляется ползунками: «Куски» >= 15 включают int2/int1, «Предсказание» > 0 включает системный предиктор."
         )
     )
 
@@ -4077,10 +4077,10 @@ class NativeTeleportUi(
             // 2x2 .shelf-cards-grid
             shelfCardViews.clear()
             val shelfItems = listOf(
-                Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Резкая MAX", "360 Гц · без демона"),
-                Triple(StrVault.m(799362169, byteArrayOf(123,-120,36,-113,82,46,105,29,-100,-102,-53,82)), "Резкий", "Без демона · без кусков"),
-                Triple(StrVault.m(108283031, byteArrayOf(-30,-93,-51,100,-112,19,100,115,23,-25)), "Плавный 1:1", "Ровное ведение"),
-                Triple(StrVault.m(1177433592, byteArrayOf(-100,-52,63,119,-13,110,-30,-122,-69)), "Мягкий", "Плавный контроль")
+                Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Куски · Zero", "int2/int1 · 360 Гц"),
+                Triple(StrVault.m(799362169, byteArrayOf(123,-120,36,-113,82,46,105,29,-100,-102,-53,82)), "Резкость", "impulse · 360 Гц"),
+                Triple(StrVault.m(108283031, byteArrayOf(-30,-93,-51,100,-112,19,100,115,23,-25)), "Баланс 1:1", "Чистый · без флагов"),
+                Triple(StrVault.m(1177433592, byteArrayOf(-100,-52,63,119,-13,110,-30,-122,-69)), "Предсказание", "Instant-Flick · 360 Гц")
             )
             for (r in 0 until 2) {
                 val gRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
