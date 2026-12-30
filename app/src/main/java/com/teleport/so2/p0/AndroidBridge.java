@@ -2363,15 +2363,16 @@ mainHandler.post(() -> {
                 float s9 = Math.max(lenPx, 10f * d);
                 float topY = cy - s9 * 0.95f;
                 float midY = cy - s9 * 0.25f;
-                float botY = cy + s9 * 0.95f;
+                float botY = cy + s9 * 0.80f;
+                float ballR = s9 * 0.21f;
                 Paint[] layers9 = outline ? new Paint[]{outlinePaint, paint} : new Paint[]{paint};
                 for (Paint pp : layers9) {
                     pp.setStyle(Paint.Style.STROKE);
-                    canvas.drawOval(cx - s9 * 0.34f, topY, cx + s9 * 0.34f, midY, pp);
-                    canvas.drawLine(cx - s9 * 0.20f, midY, cx - s9 * 0.20f, botY, pp);
-                    canvas.drawLine(cx + s9 * 0.20f, midY, cx + s9 * 0.20f, botY, pp);
-                    canvas.drawLine(cx - s9 * 0.34f, botY, cx + s9 * 0.34f, botY, pp);
-                    canvas.drawLine(cx - s9 * 0.26f, botY + s9 * 0.14f, cx + s9 * 0.26f, botY + s9 * 0.14f, pp);
+                    canvas.drawOval(cx - s9 * 0.30f, topY, cx + s9 * 0.30f, midY, pp);
+                    canvas.drawCircle(cx - s9 * 0.28f, botY, ballR, pp);
+                    canvas.drawCircle(cx + s9 * 0.28f, botY, ballR, pp);
+                    canvas.drawLine(cx - s9 * 0.16f, midY, cx - s9 * 0.16f, botY, pp);
+                    canvas.drawLine(cx + s9 * 0.16f, midY, cx + s9 * 0.16f, botY, pp);
                 }
                 return;
             }
