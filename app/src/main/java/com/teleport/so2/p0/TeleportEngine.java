@@ -456,6 +456,7 @@ public class TeleportEngine {
         if (StrVault.d(26141, new byte[]{35,-82,113,-25,-74,117,18,51,-72,-1,-106,47,-86}).equalsIgnoreCase(cleanPreset)) { resetResolutionToNative(); return; }
         if (!ShizukuManager.isPermissionGranted()) {
             sEngineEnabled.set(false);
+            ShizukuManager.requestPermissionIfNeeded();
             return;
         }
         sEngineEnabled.set(true);

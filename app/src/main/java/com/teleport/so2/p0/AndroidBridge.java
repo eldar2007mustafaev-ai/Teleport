@@ -1518,7 +1518,7 @@ mainHandler.post(() -> {
         }
         if (!safeNativeIsSessionOk() || getSavedKey().isEmpty() || isClientTampered()) return;
         if (!NetGate.requireOnline(context)) return;
-        if (!ShizukuManager.isPermissionGranted()) return;
+        if (!ShizukuManager.isPermissionGranted()) { requestShizukuPermissionSmart(); return; }
         TeleportEngine.startTeleport(presetId);
     }
 

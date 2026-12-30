@@ -156,6 +156,9 @@ class NativeTeleportUi(
     }
 
     private fun pushTuningToBridgeSync(t: ProfileTuning, pushNow: Boolean = true) {
+        // Live pushes need Shizuku; without it nothing is applied, so ask for
+        // the permission instead of silently dropping the settings.
+        if (pushNow && !ensureShizukuOrRequest("применения сенсы")) return
         bridge.setExtendedDspParams(t.inertia, t.phaseLead, t.microBoost)
         if (pushNow) {
             bridge.updateFixsensProfileConfig(
@@ -313,6 +316,7 @@ class NativeTeleportUi(
         hasPendingConfigChanges = false
         refreshConfigEditorApplyVisuals()
         persistMasterConfigSilent()
+        if (!ensureShizukuOrRequest("применения сенсы")) return
         runBg { pushTuningToBridgeSync(t, pushNow = true) }
         val gainStr = String.format(Locale.US, StrVault.x(32976, byteArrayOf(-40,-17), byteArrayOf(-23,-45)), t.gain / 100.0)
         val msg = if (isMainTeleportOn) {
@@ -5117,11 +5121,7 @@ class NativeTeleportUi(
 
         fun ensureBoostReady(turningOn: Boolean): Boolean {
             if (!turningOn) return true
-            if (!bridge.isShizukuReady()) {
-                showToast("Подключите Shizuku для работы бустера")
-                animateModalShow(ensureShizukuModal())
-                return false
-            }
+            if (!ensureShizukuOrRequest("работы бустера")) return false
             if (!bridge.isNativeSessionVerifiedJs() && !bridge.tryRestoreNativeSessionAfterRecovery()) {
                 showToast("Требуется активная лицензия")
                 return false
@@ -7044,10 +7044,10 @@ class NativeTeleportUi(
             chunkDaemonEnabled = false
             prefs.edit().putBoolean("tp_main_engine_on_v339", false).putBoolean("tp_chunk_daemon_pref", false).commit()
             refreshPowerStateUi(animate = false)
-            if (!silent) {
-                showToast("Подключите Shizuku для запуска Teleport")
-                animateModalShow(ensureShizukuModal())
-            }
+            // Always request the permission (system dialog when binder is alive,
+            // guide modal when Shizuku itself is off) — even for silent callers
+            // like profile picking, otherwise the tap looks like it worked.
+            ensureShizukuOrRequest("запуска Teleport")
             return
         }
         if (turnOn) userExplicitlyTurnedOff = false else if (!silent) userExplicitlyTurnedOff = true
@@ -7783,6 +7783,7 @@ class NativeTeleportUi(
     }
 
     private fun resetAllGraphicsToStockFromUi() {
+        if (!ensureShizukuOrRequest("сброса графики")) return
         showToast(StrVault.d(9101, byteArrayOf(56,-68,-63,-37,-14,-8,-29,-127,-122,-22,-79,-82,-112,-63,2,-29,114,-95,-108,118,21,-118,55,-57,102,30,80,-43,117,60,114,32,20,75,28,-61,-62,41,30,-123,-18,94,49,-18,-107,-35,106,118,-67,-126,-100,82,77,72,-57,111,-98,16,123,-32,78,-124,-108,105,17,54,114,69,74,80,21,-38,98,30,118,112,31,11,-55,-80,109,12,35,-31,63,82,90,44)))
         runBg {
             if (!bridge.isShizukuReady()) {
@@ -7843,6 +7844,7 @@ class NativeTeleportUi(
 
     private fun applyBlurryGraphicsFromUi(enable: Boolean) {
         if (blurryGfxApplyBusy) return
+        if (enable && !ensureShizukuOrRequest("применения графики")) return
         if (enable && (!bridge.isSessionHardVerified() || !NativeGuard.isSessionActive())) {
             showAuthScreen(StrVault.d(58933, byteArrayOf(-120,78,-96,19,-44,-8,-7,116,-54,-16,34,122,59,81,-5,82,100,-125,-59,-119,63,23,76,-77,101,-11,43,-69,-118,121,-31,63,-114,68,-82,118,5,-59,-88,-3,-46,-34,-96,13,-27,-97,22,87,-90,123,103,106,-9,-11,-8,97,-70,-20,16)))
             return
@@ -11878,6 +11880,36 @@ class NativeTeleportUi(
 
     private fun isShizukuBinderAlive(): Boolean {
         return try { ShizukuManager.isBinderAlive() } catch (_: Throwable) { false }
+    }
+
+    /**
+     * Gate for every Shizuku-backed action. Returns true only when Shizuku is
+     * actually granted. Otherwise triggers the system Shizuku permission dialog
+     * (binder alive) or shows the "Shizuku не запущен" guide modal (binder dead),
+     * so a tap never silently pretends to apply settings.
+     */
+    private fun ensureShizukuOrRequest(feature: String): Boolean {
+        if (destroyed) return false
+        val ready = try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+        if (ready) return true
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { if (!destroyed) ensureShizukuOrRequest(feature) }
+            return false
+        }
+        val state = try { bridge.requestShizukuPermissionSmart() } catch (_: Throwable) { ShizukuManager.REQ_BINDER_DEAD }
+        return when (state) {
+            ShizukuManager.REQ_ALREADY_GRANTED ->
+                try { bridge.isShizukuReady() } catch (_: Throwable) { false }
+            ShizukuManager.REQ_DIALOG_LAUNCHED -> {
+                showToast("Разрешите доступ Shizuku: " + feature)
+                false
+            }
+            else -> {
+                animateModalShow(ensureShizukuModal())
+                showToast("Shizuku выключен — включите его для: " + feature)
+                false
+            }
+        }
     }
 
     private fun showNextPermissionOnboarding() {
