@@ -332,7 +332,7 @@ class NativeTeleportUi(
         customProfileName.trim().ifBlank { "Мой профиль" }.take(24)
 
     private fun shortProfileLabel(id: String): String = when (id) {
-        "adaptive_auto" -> "Телепорт · Куски"
+        "adaptive_auto" -> "Телепорт · Макс 1:1"
         "hyper_direct" -> "Срыв · Резкий"
         "rog_phone" -> "Сухой 1:1"
         "ios_smooth" -> "Чистый 1:1"
@@ -430,7 +430,7 @@ class NativeTeleportUi(
     private val defaultProfiles = listOf(
         AimProfile(
             "adaptive_auto",
-            "Телепорт · Куски",
+            "Телепорт · Макс 1:1",
             "INPUTREADER + TOUCHINPUTMAPPER · 360 ГЦ · 0 УСКОРЕНИЯ",
             "Кусковой сухой отклик 1:1 через InputReader (int2/int1, без склейки тиков и ресэмплинга) + TouchInputMapper (срыв без предиктора и ускорения)."
         ),
@@ -442,7 +442,7 @@ class NativeTeleportUi(
         ),
         AimProfile(
             "rog_phone",
-            "Сухой 1:1 · Контроль",
+            "Баланс · Сухой 1:1",
             "ЛИНЕЙНЫЙ 1:1 · 240 ГЦ · 0 УСКОРЕНИЯ",
             "Ровный сухой 1:1 без ускорения, без предиктора и без нагрева CPU на длинных катках."
         ),
@@ -607,15 +607,15 @@ class NativeTeleportUi(
         when {
             !hasUserSelectedPreset -> {
                 selectConfigPromptTitle?.text = "Сначала выберите профиль"
-                selectConfigPromptBody?.text = "«Телепорт» — мощная наводка с резкими фликами через демон. «Резкий» и плавные профили работают 0 ускорения."
+                selectConfigPromptBody?.text = "Выберите любой профиль — все профили работают в 1:1 с нулевым ускорением."
             }
             isDemonPresetId(currentPresetId) -> {
                 selectConfigPromptTitle?.text = "Телепорт ещё не активен"
-                selectConfigPromptBody?.text = "Включите движок — демон запустится автоматически. Если он не запускается, проверьте доступ Shizuku."
+                selectConfigPromptBody?.text = "Включите движок — параметры применятся через Shizuku автоматически."
             }
             else -> {
                 selectConfigPromptTitle?.text = "Телепорт доступен только в профиле «Телепорт»"
-                selectConfigPromptBody?.text = "Выберите профиль «Телепорт» — мощная наводка с резкими фликами запускает демон автоматически. Профиль «Резкий» и плавные профили работают 0 ускорения."
+                selectConfigPromptBody?.text = "Выберите профиль «Телепорт · Макс 1:1» для максимального отклика без ускорения."
             }
         }
         animateModalShow(ov)
@@ -3646,15 +3646,15 @@ class NativeTeleportUi(
                         false
                     } else if (!isMainTeleportOn) {
                         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", false)
-                        showToast("Сначала включите движок — демон запустится автоматически")
+                        showToast("Сначала включите движок.")
                         false
                     } else if (!next) {
                         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", true)
-                        showToast("Профиль «Телепорт» работает через демон. Для отключения выберите другой профиль.")
+                        showToast("Чтобы сменить режим, выберите другой профиль.")
                         false
                     } else if (!bridge.isShizukuReady()) {
                         setSyncedToggleProgrammatic("tp_chunk_daemon_ui", true)
-                        showToast("Подключите Shizuku для работы ускорения")
+                        showToast("Подключите Shizuku для применения сенсы")
                         animateModalShow(ensureShizukuModal())
                         false
                     } else {
@@ -3847,7 +3847,7 @@ class NativeTeleportUi(
 
             val fsChunkRow = createProSliderRow(
                 StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), "Сила отклика (чанки)", 0, 60, 1,
-                "Работает в профиле «Телепорт» через демон: 0 — выкл, 4–12 — баланс",
+                "В «Своём профиле»: 0–14 линейный 1:1, 15+ ступенчатый InputReader (int2/int1)",
                 fmtInt
             ) { markConfigEditorDirty() }
             fsChunkRow.visibility = if (isDemonPresetId(currentPresetId)) View.GONE else View.VISIBLE
@@ -4084,7 +4084,7 @@ class NativeTeleportUi(
             // 2x2 .shelf-cards-grid
             shelfCardViews.clear()
             val shelfItems = listOf(
-                Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Телепорт · Куски", "InputReader · 0 ускорения"),
+                Triple(StrVault.m(919687507, byteArrayOf(23,92,-110,-17,117,-5,-54,83,-10,-54,-46,77,-128)), "Телепорт · Макс 1:1", "InputReader · 0 ускорения"),
                 Triple(StrVault.m(799362169, byteArrayOf(123,-120,36,-113,82,46,105,29,-100,-102,-53,82)), "Срыв · Резкий", "TouchInputMapper · 1:1"),
                 Triple(StrVault.m(1177433592, byteArrayOf(-100,-52,63,119,-13,110,-30,-122,-69)), "Сухой 1:1", "Контроль · 240 Гц"),
                 Triple(StrVault.m(108283031, byteArrayOf(-30,-93,-51,100,-112,19,100,115,23,-25)), "Чистый 1:1", "Сток · без флагов")
@@ -6731,11 +6731,31 @@ class NativeTeleportUi(
             val byId = list.associateBy { it.id }
             val merged = ArrayList<AimProfile>()
             val cleanMeta = mapOf(
-                "adaptive_auto" to Triple("Телепорт", "1.40 · ТОЛЬКО ЧЕРЕЗ ДЕМОН", "Мощная наводка кусками: резкие флики через демон и стабильный контроль отдачи. Работает только через демон. В игре: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00."),
-                "hyper_direct" to Triple("Резкий", "0 УСКОРЕНИЯ · БЕЗ КУСКОВ", "Резкая сырая наводка 0 ускорения и кусков: минимум задержки, нулевое сглаживание. В игре: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл."),
-                "ios_smooth" to Triple("Плавный 1:1", "ПЛАВНЫЙ · 1:1", "Плавное ведение прицела без рывков: мягкое сглаживание и ровная траектория. Работает 0 ускорения."),
-                "rog_phone" to Triple("Мягкий", "ПЛАВНЫЙ · КОНТРОЛЬ", "Мягкое ведение и анти-тремор для стабильной стрельбы очередями и на дальних дистанциях. Работает 0 ускорения."),
-                "custom_user" to Triple(getCustomProfileDisplayName().ifBlank { "Свой профиль" }, "РУЧНАЯ НАСТРОЙКА", "Личный профиль 0 ускорения: настрой чувствительность и поведение прицела под себя.")
+                "adaptive_auto" to Triple(
+                    "Телепорт · Макс 1:1",
+                    "INPUTREADER + TOUCHINPUTMAPPER · 360 ГЦ · 0 УСКОРЕНИЯ",
+                    "Максимально сухой отклик 1:1 (InputReader int2/int1 + TouchInputMapper, 360 Гц, Fixed-Performance, Max Hz). В игре: ускорение 0.00 · сглаживание 0.00."
+                ),
+                "hyper_direct" to Triple(
+                    "Срыв · Резкий 1:1",
+                    "TOUCHINPUTMAPPER · 360 ГЦ · 0 УСКОРЕНИЯ",
+                    "Мгновенный линейный срыв 1:1 без ступенек и без предиктора (0 склейки, 0 ресэмплинга, 360 Гц). В игре: ускорение 0.00 · сглаживание 0.00."
+                ),
+                "rog_phone" to Triple(
+                    "Баланс · Сухой 1:1",
+                    "ЛИНЕЙНЫЙ 1:1 · 240 ГЦ · БЕЗ НАГРЕВА",
+                    "Ровный сухой 1:1 на 240 Гц без принудительного лока CPU/герцовки — стабильно для длинных каток. В игре: ускорение 0.00 · сглаживание 0.00."
+                ),
+                "ios_smooth" to Triple(
+                    "Чистый 1:1 · Сток",
+                    "ЧИСТЫЙ СТОК · БЕЗ ФЛАГОВ · 0 УСКОРЕНИЯ",
+                    "Полностью очищает device_config, debug-свойства и OEM-бусты. Максимально чистая линейная 1:1 сенса."
+                ),
+                "custom_user" to Triple(
+                    getCustomProfileDisplayName().ifBlank { "Свой профиль" },
+                    "РУЧНОЙ 1:1 · 0 УСКОРЕНИЯ",
+                    "Личный сухой профиль 1:1 без ускорения и предиктора: ползунок «Куски» от 15 включает ступенчатый InputReader (int2/int1)."
+                )
             )
             defaultProfiles.forEach { def ->
                 val base = byId[def.id] ?: def
@@ -6879,10 +6899,9 @@ class NativeTeleportUi(
     }
 
     private fun editorScopeNoteText(): String = when {
-        isDemonPresetId(currentPresetId) -> "Параметры применяются к профилю «Телепорт» через демон. Сила и размер кусков настраиваются ползунком «Сила отклика» выше."
-        currentPresetId == "custom_user" -> "Ползунки «Своего профиля» настраивают системный raw-режим 0 ускорения: трекер, фильтр и стабилизацию."
-        currentPresetId.startsWith("imp_") -> "Импортированный профиль работает 0 ускорения на базе системного raw-режима."
-        else -> "Текущий профиль работает на готовом системном режиме 0 ускорения. Ручные параметры применяются в профиле «Телепорт» или «Свой профиль»."
+        currentPresetId == "custom_user" -> "Ползунки «Своего профиля» настраивают системный 1:1 режим без ускорения: порог старта и ступенчатый InputReader."
+        currentPresetId.startsWith("imp_") -> "Импортированный профиль работает в системном режиме 1:1 без ускорения."
+        else -> "Текущий профиль работает на готовом системном режиме 1:1 с полным сбросом предыдущего при переключении."
     }
 
     private fun updateDemonControlsState() {
@@ -6893,14 +6912,14 @@ class NativeTeleportUi(
     }
 
     private fun profileSetupHintText(): String {
-        if (!hasUserSelectedPreset) return "Выберите профиль. «Телепорт» работает через демон, «Резкий» и плавные — без него."
+        if (!hasUserSelectedPreset) return "Выберите профиль — все профили работают в чистом 1:1 с нулевым ускорением и автоматически сбрасывают предыдущий при переключении."
         return when {
-            currentPresetId == "adaptive_auto" -> "В игре для «Телепорта»: чувствительность 1.40 · с прицелом 1.40 · ускорение 0.00 · сглаживание 0.00. Телепорт включится автоматически."
-            currentPresetId == "hyper_direct" -> "В игре для «Резкого»: чувствительность 0.26 · с прицелом 0.26 · ускорение 0.06 · сглаживание 0.00 · гироскоп выкл. Работает 0 ускорения и кусков."
-            currentPresetId == "ios_smooth" -> "«Плавный 1:1» работает 0 ускорения. В игре: ускорение 0.00 · сглаживание 0.00."
-            currentPresetId == "rog_phone" -> "«Мягкий» работает 0 ускорения. В игре: ускорение 0.00 · сглаживание 0.00."
-            currentPresetId == "custom_user" -> "«Свой профиль» работает 0 ускорения. Настройте параметры в редакторе ниже."
-            currentPresetId.startsWith("imp_") -> "Импортированный профиль. Работает 0 ускорения."
+            currentPresetId == "adaptive_auto" -> "«Телепорт · Макс 1:1»: InputReader (int2/int1) + TouchInputMapper + 360 Гц + Max Hz. В игре: ускорение 0.00 · сглаживание 0.00."
+            currentPresetId == "hyper_direct" -> "«Срыв · Резкий 1:1»: линейный TouchInputMapper + 360 Гц без ступенек. В игре: ускорение 0.00 · сглаживание 0.00."
+            currentPresetId == "rog_phone" -> "«Баланс · Сухой 1:1»: 240 Гц без нагрева и без ускорения. В игре: ускорение 0.00 · сглаживание 0.00."
+            currentPresetId == "ios_smooth" -> "«Чистый 1:1 · Сток»: все флаги device_config и OEM-бусты очищены. В игре: ускорение 0.00 · сглаживание 0.00."
+            currentPresetId == "custom_user" -> "«Свой профиль»: 0 ускорения, ползунок «Куски» от 15 включает InputReader (int2/int1)."
+            currentPresetId.startsWith("imp_") -> "Импортированный профиль · чистый 1:1 без ускорения."
             else -> "Выберите профиль наводки."
         }
     }
