@@ -131,12 +131,71 @@ public final class FixSensCoreLib {
         // 100 = raw 0 (default). >100 gives stronger Android pointer response.
         // Range kept within Android's valid -7..7.
         if (gainPct <= 100) return 0;
-        if (gainPct <= 120) return 1;
-        if (gainPct <= 140) return 2;
-        if (gainPct <= 170) return 3;
-        if (gainPct <= 200) return 4;
-        if (gainPct <= 225) return 5;
-        return 6;
+        if (gainPct <= 110) return 2;
+        if (gainPct <= 125) return 3;
+        if (gainPct <= 140) return 4;
+        if (gainPct <= 160) return 5;
+        if (gainPct <= 190) return 6;
+        return 7;
+    }
+
+    private static void appendSharpTouchProps(StringBuilder sb) {
+        // Safe debug props (input/touch only) inspired by raw-sharp profiles.
+        sb.append("setprop debug.input.disable_smoothing 1 2>/dev/null; ");
+        sb.append("setprop debug.input.smoothing 0 2>/dev/null; ");
+        sb.append("setprop debug.input.kalman_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.input.kalman.enabled 0 2>/dev/null; ");
+        sb.append("setprop debug.touch.smoothing 0 2>/dev/null; ");
+        sb.append("setprop debug.touch.kalman_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.pointer.smoothing 0 2>/dev/null; ");
+        sb.append("setprop debug.pointer.kalman_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.motion_event.smoothing 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.smooth_level 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.kalman_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.edge_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.anti_mistouch_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.jitter_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.jump_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.bad_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.averaging_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.prediction 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.resample 0 2>/dev/null; ");
+        sb.append("setprop debug.vendor.touch.kalman_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.vendor.touch.smoothing 0 2>/dev/null; ");
+        sb.append("setprop debug.vendor.touch.filter 0 2>/dev/null; ");
+        sb.append("setprop debug.vendor.touch.prediction 0 2>/dev/null; ");
+        sb.append("setprop debug.vendor.touch.resample 0 2>/dev/null; ");
+        sb.append("setprop debug.input.resample 0 2>/dev/null; ");
+        sb.append("setprop debug.inputconsumer.resample 0 2>/dev/null; ");
+        sb.append("setprop debug.input.resampling.enabled 0 2>/dev/null; ");
+        sb.append("setprop debug.input.resampling.latency_ns 0 2>/dev/null; ");
+        sb.append("setprop debug.input.resampling.min_delay_ns 0 2>/dev/null; ");
+        sb.append("setprop debug.input.resampling.max_predict_ns 0 2>/dev/null; ");
+        sb.append("setprop debug.input.coalesce_motion_events 0 2>/dev/null; ");
+        sb.append("setprop debug.input.unbuffered_dispatch 1 2>/dev/null; ");
+        sb.append("setprop debug.input.log_resample_events 0 2>/dev/null; ");
+        sb.append("setprop debug.velocitytracker.strategy impulse 2>/dev/null; ");
+        sb.append("setprop debug.velocitytracker.alt.strategy impulse 2>/dev/null; ");
+    }
+
+    private static void appendPredictionProps(StringBuilder sb) {
+        sb.append("setprop debug.input.disable_smoothing 1 2>/dev/null; ");
+        sb.append("setprop debug.input.smoothing 0 2>/dev/null; ");
+        sb.append("setprop debug.input.kalman_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.touch.smoothing 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.smooth_level 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.kalman_filter 0 2>/dev/null; ");
+        sb.append("setprop debug.oplus.touch.prediction 1 2>/dev/null; ");
+        sb.append("setprop debug.input.resample 1 2>/dev/null; ");
+        sb.append("setprop debug.inputconsumer.resample 1 2>/dev/null; ");
+        sb.append("setprop debug.input.resampling.enabled 1 2>/dev/null; ");
+        sb.append("setprop debug.input.resampling.latency_ns 0 2>/dev/null; ");
+        sb.append("setprop debug.input.resampling.min_delay_ns 0 2>/dev/null; ");
+        sb.append("setprop debug.input.resampling.max_predict_ns 1500000 2>/dev/null; ");
+        sb.append("setprop debug.input.coalesce_motion_events 0 2>/dev/null; ");
+        sb.append("setprop debug.input.unbuffered_dispatch 1 2>/dev/null; ");
+        sb.append("setprop debug.velocitytracker.strategy impulse 2>/dev/null; ");
+        sb.append("setprop debug.velocitytracker.alt.strategy impulse 2>/dev/null; ");
     }
 
     public static String buildInputShellCmd(int presetNum, int devHz) {
@@ -150,23 +209,25 @@ public final class FixSensCoreLib {
         int pointerSpeed = 0;
         int touchMinorInterval = 1;
         boolean predictionEnabled = false;
+        boolean impulseTracker = true;
 
         switch (presetNum) {
             case P_ULTRA:
-                // Телепорт · Макс 1:1: max response, 360Hz, stepped reader
+                // Телепорт · Макс 1:1: max response
                 longPressMs = 100;
-                multiPressMs = 40;
+                multiPressMs = 35;
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
                 useTouchMapper = true;
                 useInputReaderStepped = true;
-                pointerSpeed = 0;
+                pointerSpeed = 7;
                 touchMinorInterval = 0;
                 predictionEnabled = false;
+                impulseTracker = true;
                 break;
             case P_RAZOR:
-                // Срыв · Резкий 1:1: fast linear snap
+                // Срыв · Резкий 1:1
                 longPressMs = 120;
                 multiPressMs = 45;
                 reportHz = 360;
@@ -174,25 +235,27 @@ public final class FixSensCoreLib {
                 hardPerf = true;
                 useTouchMapper = true;
                 useInputReaderStepped = false;
-                pointerSpeed = 1;
+                pointerSpeed = 6;
                 touchMinorInterval = 0;
-                predictionEnabled = false;
+                predictionEnabled = true;
+                impulseTracker = true;
                 break;
             case P_ROG:
-                // Баланс · Сухой 1:1: cooler profile
-                longPressMs = 165;
-                multiPressMs = 65;
+                // Баланс · Сухой 1:1
+                longPressMs = 160;
+                multiPressMs = 60;
                 reportHz = 240;
                 oemLevel = 3;
                 hardPerf = false;
                 useTouchMapper = true;
                 useInputReaderStepped = false;
-                pointerSpeed = 0;
+                pointerSpeed = 3;
                 touchMinorInterval = 1;
                 predictionEnabled = false;
+                impulseTracker = true;
                 break;
             case P_IOS:
-                // Чистый 1:1 · Сток: clear flags/boosts
+                // Чистый 1:1 · Сток
                 longPressMs = 210;
                 multiPressMs = 90;
                 reportHz = 0;
@@ -203,11 +266,12 @@ public final class FixSensCoreLib {
                 pointerSpeed = 0;
                 touchMinorInterval = 1;
                 predictionEnabled = false;
+                impulseTracker = false;
                 break;
             case P_CUSTOM:
             default:
-                longPressMs = Math.max(100, Math.min(260, 115 + customSettleMs * 2));
-                multiPressMs = Math.max(40, Math.min(120, 45 + customFilterPct / 2));
+                longPressMs = Math.max(80, Math.min(260, 115 + customSettleMs * 2));
+                multiPressMs = Math.max(30, Math.min(120, 45 + customFilterPct / 2));
                 reportHz = (customGainPct >= 120 || customChunkPx >= 10) ? 360 : 240;
                 oemLevel = (customGainPct >= 110) ? 5 : 3;
                 hardPerf = (customGainPct >= 120 || customSettleMs <= 10);
@@ -216,36 +280,22 @@ public final class FixSensCoreLib {
                 pointerSpeed = pointerSpeedForGain(customGainPct);
                 touchMinorInterval = (customFilterPct >= 40) ? 2 : ((customGainPct >= 140) ? 0 : 1);
                 predictionEnabled = (customPredictDeci > 0);
+                impulseTracker = true;
                 break;
         }
 
-        // Apply live slider tuning for all non-stock presets so sensitivity actually changes.
+        // Live slider overrides for all non-stock presets.
         if (presetNum != P_IOS) {
-            pointerSpeed = pointerSpeedForGain(customGainPct);
-            if (customSettleMs > 0) {
-                longPressMs = Math.max(90, Math.min(260, longPressMs - (customSettleMs * 2)));
-            }
-            if (customFilterPct > 0) {
-                multiPressMs = Math.max(35, Math.min(140, multiPressMs - (customFilterPct / 3)));
-            }
-            if (customPredictDeci > 0) {
-                predictionEnabled = true;
-            }
-            if (customChunkPx >= 15) {
-                useInputReaderStepped = true;
-            }
-            if (customGainPct >= 140) {
-                touchMinorInterval = 0;
-                reportHz = Math.max(reportHz, 360);
-                oemLevel = Math.max(oemLevel, 4);
-                hardPerf = true;
-            } else if (customGainPct >= 115) {
-                reportHz = Math.max(reportHz, 240);
-                oemLevel = Math.max(oemLevel, 3);
-            }
+            pointerSpeed = Math.max(pointerSpeed, pointerSpeedForGain(customGainPct));
+            if (customSettleMs > 0) longPressMs = Math.max(80, Math.min(260, longPressMs - (customSettleMs * 2)));
+            if (customFilterPct > 0) multiPressMs = Math.max(30, Math.min(140, multiPressMs - (customFilterPct / 3)));
+            if (customPredictDeci > 0) predictionEnabled = true;
+            if (customChunkPx >= 15) useInputReaderStepped = true;
+            if (customGainPct >= 140) { touchMinorInterval = 0; reportHz = Math.max(reportHz, 360); oemLevel = Math.max(oemLevel, 4); hardPerf = true; }
+            else if (customGainPct >= 115) { reportHz = Math.max(reportHz, 240); oemLevel = Math.max(oemLevel, 3); }
         }
 
-        StringBuilder sb = new StringBuilder(4096);
+        StringBuilder sb = new StringBuilder(8192);
 
         // 1. Base touch response (applies real tunables)
         sb.append("settings put system pointer_speed ").append(pointerSpeed).append(" 2>/dev/null; ");
@@ -256,19 +306,27 @@ public final class FixSensCoreLib {
         sb.append("settings put system touch_response_delay 0 2>/dev/null; ");
         sb.append("settings put system touch_minor_interval ").append(touchMinorInterval).append(" 2>/dev/null; ");
         sb.append("settings put secure touch_exploration_enabled 0 2>/dev/null; ");
+        sb.append("settings put secure tap_duration_threshold 0 2>/dev/null; ");
+        sb.append("settings put secure touch_blocking_period 0 2>/dev/null; ");
         sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
         sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
 
-        // 2. TouchInputMapper + InputReader zero-lag AOSP layer (0 accel, 0 prediction, 0 coalescing)
+        // Safe touch/input prop profiles
+        if (useTouchMapper) {
+            if (predictionEnabled) appendPredictionProps(sb);
+            else appendSharpTouchProps(sb);
+        }
+
+        // 2. TouchInputMapper + InputReader AOSP layer
         if (useTouchMapper) {
             sb.append("cmd device_config set_sync_disabled_for_tests until_reboot 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot enable_motion_event_coalescing false 2>/dev/null; ");
-            sb.append("cmd device_config put input_native_boot resample_touch false 2>/dev/null; ");
+            sb.append("cmd device_config put input_native_boot resample_touch ").append(predictionEnabled ? "true" : "false").append(" 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot deep_press_enabled false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_outbound_event_verification false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_inbound_event_verification false 2>/dev/null; ");
-            sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor false 2>/dev/null; ");
-            sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor ").append(predictionEnabled ? "true" : "false").append(" 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding ").append(predictionEnabled ? "true" : "false").append(" 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_input_filter_rust_impl false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_new_touch_classifier false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.disable_reject_palm_on_edge true 2>/dev/null; ");
@@ -277,7 +335,7 @@ public final class FixSensCoreLib {
             sb.append("cmd device_config put input com.android.input.flags.enable_per_window_input_rotation true 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.rate_limit_user_activity_poke_in_dispatcher true 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.remove_pointer_event_tracking_in_wm true 2>/dev/null; ");
-            sb.append("setprop debug.inputconsumer.resample 0 2>/dev/null; ");
+            sb.append("setprop debug.inputconsumer.resample ").append(predictionEnabled ? "1" : "0").append(" 2>/dev/null; ");
             sb.append("setprop debug.input.unbuffered_dispatch 1 2>/dev/null; ");
             sb.append("setprop debug.input.log_resample_events 0 2>/dev/null; ");
             if (useInputReaderStepped) {
@@ -285,6 +343,11 @@ public final class FixSensCoreLib {
                 sb.append("cmd device_config put input_native_boot velocitytracker_alt_strategy int1 2>/dev/null; ");
                 sb.append("setprop debug.velocitytracker.strategy int2 2>/dev/null; ");
                 sb.append("setprop debug.velocitytracker.alt.strategy int1 2>/dev/null; ");
+            } else if (impulseTracker) {
+                sb.append("cmd device_config put input_native_boot velocitytracker_strategy impulse 2>/dev/null; ");
+                sb.append("cmd device_config put input_native_boot velocitytracker_alt_strategy impulse 2>/dev/null; ");
+                sb.append("setprop debug.velocitytracker.strategy impulse 2>/dev/null; ");
+                sb.append("setprop debug.velocitytracker.alt.strategy impulse 2>/dev/null; ");
             } else {
                 sb.append("cmd device_config delete input_native_boot velocitytracker_strategy 2>/dev/null; ");
                 sb.append("cmd device_config delete input_native_boot velocitytracker_alt_strategy 2>/dev/null; ");
