@@ -427,6 +427,16 @@ public class TeleportEngine {
         execShizukuCommand(OemLightAutoOptLib.buildLightAutoOptCmd(true));
     }
 
+    public static void grantOverlayPermissionViaShizuku() {
+        if (!ShizukuManager.isPermissionGranted()) return;
+        final String pkg = (appContext != null) ? appContext.getPackageName() : "com.teleport.so2";
+        stretchExecutor.execute(() -> {
+            try {
+                ShizukuManager.execCommand("appops set " + pkg + " SYSTEM_ALERT_WINDOW allow 2>/dev/null");
+            } catch (Throwable ignored) {}
+        });
+    }
+
     public static void startTeleport(String presetId) {
         if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) {
             return;
@@ -971,6 +981,7 @@ public class TeleportEngine {
                     // Dedicated fast shell call for FixSensCoreLib so it never times out or gets overwritten
                     ShizukuManager.execCommand(finalSensCmd);
                     OemUninstallCleanupGuardLib.armWatchdogAsync(appContext);
+                    grantOverlayPermissionViaShizuku();
                 } catch (Throwable ignored) {}
             });
         }

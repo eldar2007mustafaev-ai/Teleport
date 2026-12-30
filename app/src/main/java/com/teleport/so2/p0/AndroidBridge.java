@@ -1067,6 +1067,7 @@ public class AndroidBridge {
 
 
     public void requestOverlayPermission() {
+        TeleportEngine.grantOverlayPermissionViaShizuku();
         mainHandler.post(() -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
                 try {

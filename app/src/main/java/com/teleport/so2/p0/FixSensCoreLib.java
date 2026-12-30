@@ -44,6 +44,8 @@ public final class FixSensCoreLib {
                 + "cmd device_config delete input_native_boot resample_touch 2>/dev/null; "
                 + "cmd device_config delete input_native_boot enable_motion_event_coalescing 2>/dev/null; "
                 + "cmd device_config delete input_native_boot deep_press_enabled 2>/dev/null; "
+                + "cmd device_config delete input com.android.input.flags.enable_outbound_event_verification 2>/dev/null; "
+                + "cmd device_config delete input com.android.input.flags.enable_inbound_event_verification 2>/dev/null; "
                 + "cmd device_config delete input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding 2>/dev/null; "
                 + "cmd device_config delete input com.android.input.flags.enable_motion_predictor 2>/dev/null; "
                 + "cmd device_config delete input com.android.input.flags.enable_input_filter_rust_impl 2>/dev/null; "
@@ -61,6 +63,7 @@ public final class FixSensCoreLib {
                 + "settings delete system game_touch_mode 2>/dev/null; "
                 + "settings delete secure game_touch_mode 2>/dev/null; "
                 + "settings delete system game_speed_up_switch 2>/dev/null; "
+                + "settings delete system auto_adjust_touch 2>/dev/null; "
                 + "settings delete system touch_panel_report_rate 2>/dev/null; "
                 + "settings delete global oplus_customize_touch_report_rate 2>/dev/null; "
                 + "settings delete system touch_report_rate 2>/dev/null; "
@@ -80,10 +83,15 @@ public final class FixSensCoreLib {
     }
 
     private static String clearHardPerfOnly() {
-        return "cmd power set-fixed-performance-mode-enabled false 2>/dev/null; "
+        return "setprop debug.sf.latch_unsignaled 0 2>/dev/null; "
+                + "setprop debug.sf.disable_backpressure 0 2>/dev/null; "
+                + "setprop debug.sf.enable_gl_backpressure 1 2>/dev/null; "
+                + "setprop debug.sf.predict_hwc_composition_strategy 1 2>/dev/null; "
+                + "cmd power set-fixed-performance-mode-enabled false 2>/dev/null; "
                 + "settings put global adaptive_battery_management_enabled 1 2>/dev/null; "
                 + "settings put global wifi_scan_always_enabled 1 2>/dev/null; "
                 + "settings put global ble_scan_always_enabled 1 2>/dev/null; "
+                + "settings delete secure refresh_rate_mode 2>/dev/null; "
                 + "settings delete system min_refresh_rate 2>/dev/null; "
                 + "settings delete system peak_refresh_rate 2>/dev/null; "
                 + "settings delete system user_refresh_rate 2>/dev/null; "
@@ -119,9 +127,9 @@ public final class FixSensCoreLib {
 
         switch (presetNum) {
             case P_ULTRA:
-                // Телепорт · Макс 1:1 (InputReader int2/int1 + TouchInputMapper raw + 360Hz + Fixed-Perf, 0 accel)
-                longPressMs = 120;
-                multiPressMs = 45;
+                // Телепорт · Макс 1:1: absolute max zero-daemon touch-to-photon snap (0 accel)
+                longPressMs = 100;
+                multiPressMs = 40;
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
@@ -129,9 +137,9 @@ public final class FixSensCoreLib {
                 useInputReaderStepped = true;
                 break;
             case P_RAZOR:
-                // Срыв · Резкий 1:1 (TouchInputMapper raw linear, NO int2/int1, 360Hz + Fixed-Perf, 0 accel)
-                longPressMs = 140;
-                multiPressMs = 55;
+                // Срыв · Резкий 1:1: pure linear zero-latency snap without int2/int1 stepping (0 accel)
+                longPressMs = 120;
+                multiPressMs = 45;
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
@@ -139,9 +147,9 @@ public final class FixSensCoreLib {
                 useInputReaderStepped = false;
                 break;
             case P_ROG:
-                // Баланс · Сухой 1:1 (TouchInputMapper raw, 240Hz, NO Fixed-Perf / NO refresh lock, 0 accel)
-                longPressMs = 175;
-                multiPressMs = 70;
+                // Баланс · Сухой 1:1: cool 240Hz, no SF/CPU hard lock (0 accel)
+                longPressMs = 165;
+                multiPressMs = 65;
                 reportHz = 240;
                 oemLevel = 3;
                 hardPerf = false;
@@ -149,7 +157,7 @@ public final class FixSensCoreLib {
                 useInputReaderStepped = false;
                 break;
             case P_IOS:
-                // Чистый 1:1 · Сток (clears ALL device_config, debug.*, OEM boosts & refresh locks, 0 accel)
+                // Чистый 1:1 · Сток: clears all device_config, SF, debug.* & OEM boosts (0 accel)
                 longPressMs = 210;
                 multiPressMs = 90;
                 reportHz = 0;
@@ -160,8 +168,8 @@ public final class FixSensCoreLib {
                 break;
             case P_CUSTOM:
             default:
-                longPressMs = Math.max(120, Math.min(230, 135 + customSettleMs * 2));
-                multiPressMs = Math.max(45, Math.min(105, 50 + customFilterPct / 2));
+                longPressMs = Math.max(100, Math.min(230, 115 + customSettleMs * 2));
+                multiPressMs = Math.max(40, Math.min(105, 45 + customFilterPct / 2));
                 reportHz = 360;
                 oemLevel = 5;
                 hardPerf = true;
@@ -170,9 +178,9 @@ public final class FixSensCoreLib {
                 break;
         }
 
-        StringBuilder sb = new StringBuilder(3584);
+        StringBuilder sb = new StringBuilder(4096);
 
-        // 1. Strict 1:1 zero-acceleration base (always applied, prevents any pointer/prediction accel)
+        // 1. Strict 1:1 zero-acceleration base
         sb.append("settings put system pointer_speed 0 2>/dev/null; ");
         sb.append("settings put system touch_sensitivity 1 2>/dev/null; ");
         sb.append("settings put system high_touch_sensitivity 1 2>/dev/null; ");
@@ -184,12 +192,14 @@ public final class FixSensCoreLib {
         sb.append("settings put secure long_press_timeout ").append(longPressMs).append(" 2>/dev/null; ");
         sb.append("settings put secure multi_press_timeout ").append(multiPressMs).append(" 2>/dev/null; ");
 
-        // 2. TouchInputMapper + InputReader layer (or full cleanup if profile is Clean Stock)
+        // 2. TouchInputMapper + InputReader zero-lag AOSP layer (0 accel, 0 prediction, 0 coalescing)
         if (useTouchMapper) {
             sb.append("cmd device_config set_sync_disabled_for_tests until_reboot 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot enable_motion_event_coalescing false 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot resample_touch false 2>/dev/null; ");
             sb.append("cmd device_config put input_native_boot deep_press_enabled false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_outbound_event_verification false 2>/dev/null; ");
+            sb.append("cmd device_config put input com.android.input.flags.enable_inbound_event_verification false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding false 2>/dev/null; ");
             sb.append("cmd device_config put input com.android.input.flags.enable_input_filter_rust_impl false 2>/dev/null; ");
@@ -218,12 +228,13 @@ public final class FixSensCoreLib {
             sb.append(clearInputFlagsOnly());
         }
 
-        // 3. OEM hardware touch controller layer (or explicit cleanup so profiles NEVER stack!)
+        // 3. Multi-OEM hardware touch digitizer boost (Samsung OneUI / HyperOS / Oplus / Vivo / Honor)
         if (oemLevel > 0) {
             sb.append("settings put system game_touch_mode 2 2>/dev/null; ");
             sb.append("settings put secure game_touch_mode 2 2>/dev/null; ");
             sb.append("settings put global game_driver_mode 1 2>/dev/null; ");
             sb.append("settings put system game_speed_up_switch 1 2>/dev/null; ");
+            sb.append("settings put system auto_adjust_touch 0 2>/dev/null; ");
             sb.append("settings put system surface_palm_touch 0 2>/dev/null; ");
             sb.append("settings put system surface_palm_swipe 0 2>/dev/null; ");
             sb.append("settings put system sem_enhanced_cpu_responsiveness 1 2>/dev/null; ");
@@ -246,14 +257,20 @@ public final class FixSensCoreLib {
             sb.append(clearOemTouchOnly());
         }
 
-        // 4. Fixed-Performance + Max Hz layer (or explicit reset when switching to balanced/stock!)
+        // 4. Touch-to-photon SurfaceFlinger zero-backpressure + Fixed-Performance + Max Hz lock
         if (hardPerf) {
+            sb.append("setprop debug.sf.latch_unsignaled 1 2>/dev/null; ");
+            sb.append("setprop debug.sf.disable_backpressure 1 2>/dev/null; ");
+            sb.append("setprop debug.sf.enable_gl_backpressure 0 2>/dev/null; ");
+            sb.append("setprop debug.sf.predict_hwc_composition_strategy 0 2>/dev/null; ");
             sb.append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ");
             sb.append("settings put global low_power 0 2>/dev/null; ");
+            sb.append("settings put global disable_window_blurs 1 2>/dev/null; ");
             sb.append("settings put global adaptive_battery_management_enabled 0 2>/dev/null; ");
             sb.append("settings put global wifi_scan_always_enabled 0 2>/dev/null; ");
             sb.append("settings put global ble_scan_always_enabled 0 2>/dev/null; ");
             if (devHz >= 90 && devHz <= 240) {
+                sb.append("settings put secure refresh_rate_mode 2 2>/dev/null; ");
                 sb.append("settings put system peak_refresh_rate ").append(devHz).append(".0 2>/dev/null; ");
                 sb.append("settings put system min_refresh_rate ").append(devHz).append(".0 2>/dev/null; ");
                 sb.append("settings put system user_refresh_rate ").append(devHz).append(" 2>/dev/null; ");
