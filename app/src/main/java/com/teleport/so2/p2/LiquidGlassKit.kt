@@ -796,15 +796,15 @@ private class HardwareBackdropBlurNode(name: String, private val blurRadiusPx: F
 @TargetApi(Build.VERSION_CODES.S)
 private object KyantVibrancyHelper {
     val vibrancyMatrix: ColorMatrix by lazy {
-        val sat = 1.48f
+        val sat = 1.12f
         val inv = 1f - sat
         val r = 0.213f * inv
         val g = 0.715f * inv
         val b = 0.072f * inv
         ColorMatrix(floatArrayOf(
-            r + sat, g, b, 0f, 4f,
-            r, g + sat, b, 0f, 4f,
-            r, g, b + sat, 0f, 4f,
+            r + sat, g, b, 0f, 0f,
+            r, g + sat, b, 0f, 0f,
+            r, g, b + sat, 0f, 0f,
             0f, 0f, 0f, 1f, 0f
         ))
     }

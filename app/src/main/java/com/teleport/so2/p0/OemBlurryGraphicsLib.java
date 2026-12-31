@@ -246,12 +246,7 @@ public final class OemBlurryGraphicsLib {
         OemGraphicsDriverLib.appendAngleRouting(sb, true, angleFeats);
 
         // 2. Native Teleport PRO Vulkan Layer (single profile: Plasticine 0x70000078, Blocky Potato, Black Sky, or Combined)
-        sb.append("if [ \"$(getprop ro.debuggable 2>/dev/null)\" = 1 ]; then ");
-        sb.append("settings put global enable_gpu_debug_layers 1 2>/dev/null; ");
-        sb.append("settings put global gpu_debug_app \"$TARGET_PKG\" 2>/dev/null; ");
-        sb.append("settings put global gpu_debug_layer_app '").append(hostPkg).append("' 2>/dev/null; ");
-        sb.append("settings put global gpu_debug_layers '").append(layerName).append("' 2>/dev/null; ");
-        sb.append("fi; ");
+        OemGraphicsDriverLib.appendVulkanLayerStockReset(sb);
 
         // 3. Per-GPU & multi-OEM tuning
         OemGraphicsDriverLib.appendGpuVendorTuning(sb, ctx);

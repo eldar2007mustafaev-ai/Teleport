@@ -1256,9 +1256,9 @@ public class TeleportEngine {
                         OemGraphicsDriverLib.diagnosePotatoStatus(appContext, StrVault.x(28614, new byte[]{-6,-25,59,9,92}, new byte[]{84,-110,-19,26,40}));
                         return false;
                     }
-                    boolean vkWorked = caps.vulkanLayerAvailable;
+                    boolean vkWorked = false;
                     // Honest ANGLE gate: M1 (system ANGLE) works everywhere; M2 (user APK) only works when ro.debuggable=1!
-                    boolean angleWorked = out.contains("ANGLE_M1_OK") || (vkWorked && out.contains("ANGLE_M2_OK"));
+                    boolean angleWorked = out.contains("ANGLE_M1_OK");
                     boolean gmWorked = (effectiveScale < 100) && out.contains(StrVault.d(60654, new byte[]{76,-33,33,-99,90,-14,-114,-111,-71,24,71,-3,-68,53,-35}));
                     String wmRes = "";
 
