@@ -1129,6 +1129,7 @@ mainHandler.post(() -> {
                 trashFlags &= ~WindowManager.LayoutParams.FLAG_SECURE;
 
                 trashParams = new WindowManager.LayoutParams(dpToPx(300), dpToPx(84), overlayType, trashFlags, PixelFormat.TRANSLUCENT);
+                if (Build.VERSION.SDK_INT >= 23) trashParams.preferredRefreshRate = TeleportEngine.getMaxSupportedFpsTier();
                 trashParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
                 trashParams.y = dpToPx(22);
                 trashParams.alpha = 1.0f;
@@ -1146,6 +1147,7 @@ mainHandler.post(() -> {
                 btnFlags &= ~WindowManager.LayoutParams.FLAG_SECURE;
 
                 stretchParams = new WindowManager.LayoutParams(sizePx, sizePx, overlayType, btnFlags, PixelFormat.TRANSLUCENT);
+                if (Build.VERSION.SDK_INT >= 23) stretchParams.preferredRefreshRate = TeleportEngine.getMaxSupportedFpsTier();
                 stretchParams.gravity = Gravity.TOP | Gravity.START;
                 stretchParams.x = dpToPx(20);
                 stretchParams.y = dpToPx(140);
@@ -1770,6 +1772,10 @@ mainHandler.post(() -> {
 
     public void resetGameFpsLock() {
         TeleportEngine.resetGameFpsLock();
+    }
+
+    public String getLastFpsLockError() {
+        return TeleportEngine.getLastFpsLockError();
     }
 
     public int getDeviceMaxRefreshRateJs() {

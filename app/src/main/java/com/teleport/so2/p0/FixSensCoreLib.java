@@ -75,7 +75,7 @@ public final class FixSensCoreLib {
     private static void dc(StringBuilder sb, String ns, String k, String v) { sb.append("cmd device_config put ").append(ns).append(' ').append(k).append(' ').append(v).append(" 2>/dev/null; "); }
     private static void dcDel(StringBuilder sb, String ns, String... ks) { for (String k : ks) sb.append("cmd device_config delete ").append(ns).append(' ').append(k).append(" 2>/dev/null; "); }
 
-    private static Set<String> collectInstalledGamePackages(Context ctx) {
+    static Set<String> collectInstalledGamePackages(Context ctx) {
         Set<String> pkgs = new LinkedHashSet<>();
         try {
             String t = TeleportEngine.getBlurryTargetPackage();
@@ -93,20 +93,32 @@ public final class FixSensCoreLib {
                 String p = ai.packageName;
                 if (p == null || p.equals(self) || !p.matches("[a-zA-Z0-9._]{3,120}")) continue;
                 boolean isGame = (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0 || (Build.VERSION.SDK_INT >= 26 && ai.category == ApplicationInfo.CATEGORY_GAME);
+                if (!isGame && (ai.flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
+                    String lp = p.toLowerCase(java.util.Locale.US);
+                    if (lp.contains("evolute") || lp.contains("stand") || lp.contains("so2") || lp.contains("pubg")
+                            || lp.contains("codm") || lp.contains("callofduty") || lp.contains("freefire")
+                            || lp.contains("bloodstrike") || lp.contains("critical") || lp.contains("shooter")
+                            || lp.contains("warface") || lp.contains("breakout") || lp.contains("deltaforce")
+                            || lp.contains("farlight") || lp.contains("private") || lp.contains("project")) isGame = true;
+                }
                 if (isGame) { pkgs.add(p); if (pkgs.size() >= 48) break; }
             }
         } catch (Throwable ignored) {}
         return pkgs;
     }
 
-    private static void appendGamesPerf(StringBuilder sb, Context ctx, boolean enable) {
+    private static void appendGamesPerf(StringBuilder sb, Context ctx, boolean enable, int devHz) {
         if (Build.VERSION.SDK_INT < 31) return;
+        int hz = Math.max(60, Math.min(240, devHz));
         for (String pkg : collectInstalledGamePackages(ctx)) {
             if (enable) {
                 sb.append("cmd game mode performance ").append(pkg).append(" 2>/dev/null; ");
+                sb.append("cmd game set --mode performance --fps ").append(hz).append(' ').append(pkg).append(" 2>/dev/null; ");
+                sb.append("cmd device_config put game_overlay ").append(pkg).append(" mode=2,fps=").append(hz).append(":mode=3,fps=").append(hz).append(" 2>/dev/null; ");
                 sb.append("am set-standby-bucket ").append(pkg).append(" active 2>/dev/null; ");
             } else {
                 sb.append("cmd game mode standard ").append(pkg).append(" 2>/dev/null; ");
+                sb.append("cmd device_config delete game_overlay ").append(pkg).append(" 2>/dev/null; ");
             }
         }
     }
@@ -189,7 +201,7 @@ public final class FixSensCoreLib {
         String vt1 = "impulse", vt2 = "int1";
 
         switch (presetNum) {
-            case P_ULTRA: longPressMs = 100; multiPressMs = 35; reportHz = 480; vt1 = "int1"; vt2 = "legacy"; break;
+            case P_ULTRA: longPressMs = 95; multiPressMs = 30; reportHz = 480; vt1 = "impulse"; vt2 = "int1"; if (predLvl == 0) predLvl = 3; break;
             case P_RAZOR: longPressMs = 115; multiPressMs = 40; reportHz = 360; vt1 = "impulse"; vt2 = "int1"; break;
             case P_ROG: longPressMs = 160; multiPressMs = 60; reportHz = 240; oemLevel = 3; hardPerf = false; ultraSf = false; minorInt = 1; vt1 = "impulse"; vt2 = "legacy"; break;
             case P_IOS: longPressMs = 210; multiPressMs = 90; reportHz = 0; oemLevel = 0; hardPerf = false; ultraSf = false; useMapper = false; minorInt = 1; predLvl = 0; vt1 = null; vt2 = null; break;
@@ -205,7 +217,7 @@ public final class FixSensCoreLib {
                 if (customSettleMs > 0) longPressMs = Math.max(80, Math.min(260, longPressMs + customSettleMs * 3));
                 if (customFilterPct > 0) multiPressMs = Math.max(30, Math.min(140, multiPressMs + customFilterPct / 2));
             }
-            if (customChunkPx >= 35) { vt1 = "int2"; vt2 = "int1"; }
+            if (customChunkPx >= 35) { vt1 = "impulse"; vt2 = "int1"; if (predLvl < 3) predLvl = 3; }
             else if (customChunkPx >= 15) { vt1 = "int1"; vt2 = "legacy"; }
             if (nzLvl >= 5) { reportHz = 480; oemLevel = 5; }
             else if (nzLvl >= 3) { reportHz = Math.max(reportHz, 360); oemLevel = Math.max(oemLevel, 4); }
@@ -247,7 +259,7 @@ public final class FixSensCoreLib {
                 sp(sb, "debug.input.resample", "1"); sp(sb, "debug.inputconsumer.resample", "1");
                 sp(sb, "debug.input.resampling.enabled", "1");
                 if (predLvl >= 3) {
-                    sp(sb, "debug.input.resampling.max_predict_ns", String.valueOf(Math.min(4500000, predLvl * 1000000)));
+                    sp(sb, "debug.input.resampling.max_predict_ns", String.valueOf(Math.min(4800000, 1200000 + predLvl * 750000))); sp(sb, "debug.velocitytracker.impulse.initial_velocity", "1");
                     sp(sb, "debug.touch.size.calibration", "geometric"); sp(sb, "debug.touch.pressure.calibration", "none");
                     sp(sb, "debug.touch.orientation.calibration", "none"); sp(sb, "debug.touch.amplitude", "100");
                     sp(sb, "debug.input.touch.amplitude", "100");
@@ -300,7 +312,7 @@ public final class FixSensCoreLib {
                 st(sb, "system", "touch_sensitivity_level", lvl); sp(sb, "sys.tp.grip_enable", "0");
                 if (reportHz > 0) { st(sb, "secure", "miui_touch_sampling_rate", hzS); sp(sb, "persist.vendor.touch.rate", hzS); }
             } else if (OemRefreshUnlockLib.isSamsungFamily()) {
-                st(sb, "system", "touch_sensitivity_mode", "1"); st(sb, "secure", "touch_sensitivity_mode", "1");
+                st(sb, "system", "touch_sensitivity_mode", "1"); st(sb, "secure", "touch_sensitivity_mode", "1"); st(sb, "secure", "game_auto_temperature_control", "0");
                 if (reportHz > 0) sp(sb, "persist.sys.tsp.rate", hzS);
             } else if (OemRefreshUnlockLib.isOplusFamily()) {
                 st(sb, "system", "oplus_customize_touch_response_speed", "2"); st(sb, "global", "oplus_customize_touch_response_speed", "2");
@@ -340,10 +352,10 @@ public final class FixSensCoreLib {
                 st(sb, "system", "peak_refresh_rate", dh + ".0"); st(sb, "system", "min_refresh_rate", dh + ".0");
                 st(sb, "system", "user_refresh_rate", dh); st(sb, "secure", "user_refresh_rate", dh);
             }
-            appendGamesPerf(sb, ctx, true);
+            appendGamesPerf(sb, ctx, true, devHz);
         } else {
             appendClearPerf(sb);
-            appendGamesPerf(sb, ctx, false);
+            appendGamesPerf(sb, ctx, false, 0);
         }
         return sb.toString();
     }
@@ -352,7 +364,7 @@ public final class FixSensCoreLib {
 
     public static String buildInputResetShellCmd(Context ctx) {
         StringBuilder sb = new StringBuilder(3072);
-        appendClearInput(sb); appendClearOem(sb); appendClearPerf(sb); appendGamesPerf(sb, ctx, false);
+        appendClearInput(sb); appendClearOem(sb); appendClearPerf(sb); appendGamesPerf(sb, ctx, false, 0);
         del(sb, "secure", "long_press_timeout", "multi_press_timeout");
         del(sb, "system", "touch_response_delay", "touch_minor_interval", "touch_prediction_enabled",
                 "high_touch_sensitivity", "increase_touch_sensitivity");

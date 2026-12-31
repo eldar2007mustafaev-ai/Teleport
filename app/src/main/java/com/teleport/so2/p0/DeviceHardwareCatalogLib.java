@@ -178,6 +178,10 @@ public final class DeviceHardwareCatalogLib {
                     : new PhoneSpec(niceName, cleanBrand, new String[0], StrVault.d(26364, new byte[]{-95,-89,-15,73,25,-34,53,-4,113,-62}), StrVault.d(29977, new byte[]{61,38,-116,113,-56,86,36,-52,66,110,-13,-105,-88,-20}), StrVault.d(33590, new byte[]{52,-91,72,-98,-86,72,6,33}) + hz + StrVault.d(37203, new byte[]{90,58}), hz, 180, StrVault.d(40816, new byte[]{59,44,46,22,-90,-35,47,69,-112,126,79,14,-57,-12,108}), 22, 41.5f, 1.00f, 1, 0, 2, StrVault.d(44429, new byte[]{-106,122,-101,-112,-124,-63,121,-49,108,11,123,20,-33,-28,-27,89,-3,-109,34,-59}), true, StrVault.d(48042, new byte[]{-15,-55}), 10);
         }
 
+        if (hasAny(soc, "sm8750", "sun")) {
+            return new PhoneSpec(niceName, cleanBrand, new String[0], "Snapdragon 8 Elite (SM8750)", "Adreno 830",
+                    "AMOLED LTPO " + hz + "Hz", hz, 480, "qti_touch_elite", 10, 44.0f, 1.00f, 1, 0, 2, "Flagship Elite", false, "LTPO", 12);
+        }
         if (hasAny(soc, StrVault.d(51655, new byte[]{80,50,106,81,-56,87}), StrVault.d(55268, new byte[]{33,-127,-22}), StrVault.d(58881, new byte[]{-80,-127,-47,97,113,114}), StrVault.d(62494, new byte[]{1,-52,107,-83,-21,13,-9,-24,80}), StrVault.d(4728, new byte[]{-117,-41,38,42,97,13}),
                 StrVault.d(8341, new byte[]{-102,59,-33,111,-26,-87}), StrVault.d(11954, new byte[]{84,-122,103,-76,88,-10}), StrVault.d(15567, new byte[]{-92,53,-99,112}), StrVault.d(19180, new byte[]{112,-74,-112,-94,43,-39}), StrVault.d(22793, new byte[]{104,109,-19,11,69,61}),
                 StrVault.d(26406, new byte[]{122,65,113,83,64,64}), StrVault.d(30019, new byte[]{-5,54,-36,108,-53,113}))) {
@@ -259,6 +263,20 @@ public final class DeviceHardwareCatalogLib {
 
             String combined = StrVault.k(1534970328, 1190423250, new byte[]{-29}) + mfr + StrVault.m(2127486648, new byte[]{-113}) + model + StrVault.m(1719319821, new byte[]{29}) + device + StrVault.k(1537138593, 1966712506, new byte[]{6}) + product + StrVault.m(1193805368, new byte[]{25}) + board + StrVault.m(737974059, new byte[]{-13}) + hw + StrVault.k(1640901085, 1697484827, new byte[]{16});
             boolean isPadModel = detectIsTabletHardware(ctx, combined);
+            int safeHz = detectedDisplayHz >= 60 ? detectedDisplayHz : 120;
+            if (model.contains("sm-s938") || device.contains("pa3q")) {
+                cachedPhone = new PhoneSpec("Samsung Galaxy S25 Ultra", "Samsung", new String[]{"sm-s938","pa3q"},
+                        "Snapdragon 8 Elite (SM8750)", "Adreno 830", "Dynamic AMOLED 2X LTPO " + safeHz + "Hz",
+                        safeHz, 480, "sec_ts_s25u", 9, 44.0f, 1.00f, 1, 0, 2, "Flagship Ultra", false, "LTPO", 12);
+                return cachedPhone;
+            }
+            if (model.contains("sm-s936") || device.contains("pa2q") || model.contains("sm-s931") || device.contains("pa1q")) {
+                String nm = (model.contains("sm-s936") || device.contains("pa2q")) ? "Samsung Galaxy S25+" : "Samsung Galaxy S25";
+                cachedPhone = new PhoneSpec(nm, "Samsung", new String[]{"sm-s93"},
+                        "Snapdragon 8 Elite (SM8750)", "Adreno 830", "Dynamic AMOLED 2X LTPO " + safeHz + "Hz",
+                        safeHz, 480, "sec_ts_s25", 9, 43.5f, 1.00f, 1, 0, 2, "Flagship", false, "LTPO", 12);
+                return cachedPhone;
+            }
 
             // Tier 2: Encrypted tp_hwdb_v154.bin streaming lookup
             String[] exactKeys = new String[]{ device, model, (mfr + StrVault.m(1371526420, new byte[]{-117}) + model).trim(), product };

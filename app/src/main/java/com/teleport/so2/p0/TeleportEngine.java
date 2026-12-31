@@ -1562,9 +1562,74 @@ public class TeleportEngine {
         });
     }
 
+    private static volatile String lastFpsLockError = "";
+
+    public static String getLastFpsLockError() {
+        return lastFpsLockError == null ? "" : lastFpsLockError;
+    }
+
     public static boolean applyGameFpsLock(int targetFps) {
-        resetGameFpsLock();
-        return targetFps <= 0;
+        if (targetFps <= 0) {
+            lastFpsLockError = "";
+            resetGameFpsLock();
+            return true;
+        }
+        if (targetFps < 30 || targetFps > 240) {
+            lastFpsLockError = "Невозможно зафиксировать " + targetFps + " FPS на этом девайсе (допустимо 30–240 FPS).";
+            return false;
+        }
+        if (!ShizukuManager.isPermissionGranted()) {
+            ShizukuManager.requestPermissionIfNeeded();
+            lastFpsLockError = "Нет доступа Shizuku для фиксации " + targetFps + " FPS.";
+            return false;
+        }
+        int[] tiers = getAvailableFpsTiers();
+        int maxHz = getMaxSupportedFpsTier();
+        boolean exactMode = false;
+        StringBuilder avail = new StringBuilder();
+        if (tiers != null) {
+            for (int i = 0; i < tiers.length; i++) {
+                if (i > 0) avail.append(", ");
+                avail.append(tiers[i]);
+                if (Math.abs(tiers[i] - targetFps) <= 1) exactMode = true;
+            }
+        }
+        boolean cleanDivisor = (Build.VERSION.SDK_INT >= 31 && targetFps <= maxHz && (maxHz % targetFps == 0));
+        if (!exactMode && !cleanDivisor) {
+            String modesStr = avail.length() > 0 ? avail.toString() : String.valueOf(maxHz);
+            lastFpsLockError = "Невозможно зафиксировать " + targetFps + " FPS на этом девайсе (экран поддерживает: " + modesStr + " Гц).";
+            return false;
+        }
+        lastFpsLockError = "";
+        int dispHz = exactMode ? targetFps : maxHz;
+        StringBuilder cmd = new StringBuilder(2048);
+        String refMode = OemRefreshUnlockLib.isSamsungFamily() ? (dispHz <= 60 ? "0" : "1") : (dispHz <= 60 ? "0" : "2");
+        cmd.append("settings put secure refresh_rate_mode ").append(refMode).append(" 2>/dev/null; ");
+        cmd.append("settings put system peak_refresh_rate ").append(dispHz).append(".0 2>/dev/null; ");
+        cmd.append("settings put system min_refresh_rate ").append(dispHz).append(".0 2>/dev/null; ");
+        cmd.append("settings put system user_refresh_rate ").append(dispHz).append(" 2>/dev/null; ");
+        cmd.append("settings put secure user_refresh_rate ").append(dispHz).append(" 2>/dev/null; ");
+        if (OemRefreshUnlockLib.isSamsungFamily()) {
+            cmd.append("settings put secure game_auto_temperature_control 0 2>/dev/null; ");
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            for (String pkg : FixSensCoreLib.collectInstalledGamePackages(appContext)) {
+                cmd.append("cmd game mode performance ").append(pkg).append(" 2>/dev/null; ");
+                cmd.append("cmd game set --mode performance --fps ").append(targetFps).append(' ').append(pkg).append(" 2>/dev/null; ");
+                cmd.append("cmd device_config put game_overlay ").append(pkg).append(" mode=2,fps=").append(targetFps).append(":mode=3,fps=").append(targetFps).append(" 2>/dev/null; ");
+            }
+        }
+        try {
+            ShizukuManager.execCommand(cmd.toString());
+            if (appContext != null) {
+                appContext.getSharedPreferences("so2_tp_cfg_v10", Context.MODE_PRIVATE).edit()
+                        .putBoolean("fps_lock_active", true).putInt("fps_lock_value", targetFps).apply();
+            }
+            return true;
+        } catch (Throwable t) {
+            lastFpsLockError = "Невозможно зафиксировать " + targetFps + " FPS на этом девайсе.";
+            return false;
+        }
     }
 
     public static void resetGameFpsLock() {

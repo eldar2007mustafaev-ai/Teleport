@@ -144,7 +144,7 @@ class NativeTeleportUi(
         return when (id) {
             // adaptive_auto / "Телепорт · Макс 1:1" (max sharpness, NO pointer acceleration)
             StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) ->
-                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 40, predict = 0, inertia = 0, phaseLead = 250, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 45, predict = 3, inertia = 0, phaseLead = 300, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // hyper_direct / "Срыв · Резкий 1:1"
             StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) ->
                 ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 2, inertia = 0, phaseLead = 200, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 4, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
@@ -5368,6 +5368,98 @@ class NativeTeleportUi(
         // 3. Touch sampling and network
         var touchNetBadgeRef: TextView? = null
         var selectedTouchHz = readPersistedInt("boost_touch_hz", 240).let { if (it in setOf(240, 360, 480)) it else 240 }
+        col.addView(createCollapsibleCard(
+            title = "Фиксация FPS",
+            subtitle = "60–240 FPS и кастомные значения (напр. 83) с проверкой экрана",
+            badgeText = "Авто",
+            defaultOpen = true,
+            onBadgeCreated = { fpsLockBadge = it }
+        ) { fBody ->
+            val tiers = getDeviceFpsTiers()
+            val tiersLabel = tiers.joinToString(", ") + " Гц"
+            val statusTv = TextView(activity).apply {
+                text = "Экран поддерживает: $tiersLabel · Выбери пресет или введи свой FPS (30–240)"
+                setTextColor(Color.argb(215, 224, 238, 255))
+                textSize = 11.5f
+            }
+            fpsLockStatusTxt = statusTv
+            val customInput = android.widget.EditText(activity).apply {
+                hint = "Свой FPS (напр. 83)"
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.argb(140, 210, 225, 245))
+                textSize = 13f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                applyGlass(this, GlassKind.CARD, 14, 1f)
+            }
+            val presetPills = LinkedHashMap<Int, TextView>()
+            fun applyFpsNow(target: Int) {
+                customInput.setText(target.toString())
+                presetPills.forEach { (v, tv) -> applyGlass(tv, if (v == target) GlassKind.ACTIVE else GlassKind.CARD, 14, 1f) }
+                runBg {
+                    val ok = try { bridge.applyGameFpsLock(target) } catch (_: Throwable) { false }
+                    val err = try { bridge.getLastFpsLockError() } catch (_: Throwable) { "" }
+                    mainHandler.post {
+                        if (ok) {
+                            fpsLockEnabled = true; fpsLockTarget = target
+                            fpsLockBadge?.text = "$target FPS"
+                            statusTv.text = "Зафиксировано: $target FPS (перезапусти игру, если уже открыта)"
+                            statusTv.setTextColor(theme().accentBright)
+                            showToast("FPS зафиксирован: $target")
+                        } else {
+                            val msg = err.ifBlank { "Невозможно зафиксировать $target FPS на этом девайсе" }
+                            fpsLockBadge?.text = "Ошибка"
+                            statusTv.text = msg
+                            statusTv.setTextColor(Color.parseColor("#FF6B6B"))
+                            showToast(msg)
+                        }
+                    }
+                }
+            }
+            val presets = listOf(listOf(60, 90, 120), listOf(144, 165, 240))
+            presets.forEach { rowVals ->
+                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                rowVals.forEachIndexed { i, v ->
+                    val pill = TextView(activity).apply {
+                        text = "$v FPS"
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        textSize = 12.5f
+                        typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                        setPadding(dp(6), dp(10), dp(6), dp(10))
+                        applyGlass(this, GlassKind.CARD, 14, 1f)
+                        setOnClickListener { applyFpsNow(v) }
+                    }
+                    presetPills[v] = pill
+                    row.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (i < rowVals.lastIndex) marginEnd = dp(8)
+                    })
+                }
+                fBody.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            }
+            val inputRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            inputRow.addView(customInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            inputRow.addView(createPrimaryButton("Зафиксировать") {
+                val v = customInput.text?.toString()?.trim()?.toIntOrNull()
+                if (v == null || v !in 30..240) showToast("Введи число от 30 до 240")
+                else applyFpsNow(v)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            fBody.addView(inputRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            fBody.addView(statusTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            fBody.addView(createPrimaryButton("Сброс (Авто)") {
+                runBg {
+                    try { bridge.resetGameFpsLock() } catch (_: Throwable) {}
+                    mainHandler.post {
+                        fpsLockEnabled = false
+                        fpsLockBadge?.text = "Авто"
+                        statusTv.text = "Сброшено на авто · Экран поддерживает: $tiersLabel"
+                        statusTv.setTextColor(Color.argb(215, 224, 238, 255))
+                        presetPills.values.forEach { applyGlass(it, GlassKind.CARD, 14, 1f) }
+                        showToast("Фиксация FPS сброшена")
+                    }
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         col.addView(registerMovableCard("acc_boost_touch_net", "Отклик и сеть", createSpringAccordion(
             prefKey = "accBoostTouchNet",
             iconGlyph = "◉",
