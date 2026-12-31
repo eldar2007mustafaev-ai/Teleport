@@ -142,23 +142,23 @@ class NativeTeleportUi(
         // gain -> pointer_speed, predict -> prediction/resample, chunk -> int2/int1 step mode,
         // settleMs/touchFilter -> long/multi press timing. Others kept for compatibility.
         return when (id) {
-            // adaptive_auto / "Телепорт · Макс 1:1"
+            // adaptive_auto / "Телепорт · Макс 1:1" (max sharpness, NO pointer acceleration)
             StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) ->
-                ProfileTuning(gain = 180, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // hyper_direct / "Срыв · Резкий 1:1"
             StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) ->
-                ProfileTuning(gain = 160, gainX = 100, gainY = 100, chunk = 0, predict = 1, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 5, touchFilter = 10, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // rog_phone / "Баланс · Сухой 1:1"
             StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) ->
-                ProfileTuning(gain = 120, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 10, touchFilter = 20, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 8, touchFilter = 15, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // ios_smooth / "Чистый 1:1 · Сток"
             StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) ->
                 ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 15, touchFilter = 30, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // custom_user
             StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) ->
-                ProfileTuning(gain = 140, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 8, touchFilter = 15, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 5, touchFilter = 10, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             else ->
-                ProfileTuning(gain = 130, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 8, touchFilter = 15, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 8, touchFilter = 15, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
         }
     }
 
