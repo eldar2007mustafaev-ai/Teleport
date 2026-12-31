@@ -31,6 +31,7 @@ public final class FixSensCoreLib {
 
     public static void setCustomSensTuning(int gainPct, int gainXPct, int gainYPct, int dzCenti, int nzCenti) {
         customGainPct = Math.max(50, Math.min(250, gainPct));
+        // gainX/gainY/dz/nz kept for config compatibility (no separate system axis/deadzone API).
         customDzCenti = Math.max(0, Math.min(400, dzCenti));
         customNzCenti = Math.max(0, Math.min(800, nzCenti));
     }
@@ -291,8 +292,9 @@ public final class FixSensCoreLib {
             if (customFilterPct > 0) multiPressMs = Math.max(30, Math.min(140, multiPressMs - (customFilterPct / 3)));
             if (customPredictDeci > 0) predictionEnabled = true;
             if (customChunkPx >= 15) useInputReaderStepped = true;
-            if (customGainPct >= 140) { touchMinorInterval = 0; reportHz = Math.max(reportHz, 360); oemLevel = Math.max(oemLevel, 4); hardPerf = true; }
-            else if (customGainPct >= 115) { reportHz = Math.max(reportHz, 240); oemLevel = Math.max(oemLevel, 3); }
+            if (customGainPct >= 140) { touchMinorInterval = 0; reportHz = Math.max(reportHz, 360); oemLevel = 5; hardPerf = true; }
+            else if (customGainPct >= 115) { touchMinorInterval = Math.min(touchMinorInterval, 1); reportHz = Math.max(reportHz, 360); oemLevel = Math.max(oemLevel, 4); hardPerf = true; }
+            else if (customGainPct >= 100) { reportHz = Math.max(reportHz, 240); oemLevel = Math.max(oemLevel, 3); }
         }
 
         StringBuilder sb = new StringBuilder(8192);

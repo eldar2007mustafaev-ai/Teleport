@@ -138,21 +138,28 @@ class NativeTeleportUi(
     private var customConfigNameInput: EditText? = null
 
     private fun defaultTuningForProfile(id: String): ProfileTuning {
-        val presetNum = when (id) {
-            StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) -> 5
-            StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) -> 1
-            StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) -> 4
-            StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) -> 3
-            StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) -> 6
-            else -> 1
+        // Only these fields are actually applied by the current (no-daemon) input path:
+        // gain -> pointer_speed, predict -> prediction/resample, chunk -> int2/int1 step mode,
+        // settleMs/touchFilter -> long/multi press timing. Others kept for compatibility.
+        return when (id) {
+            // adaptive_auto / "Телепорт · Макс 1:1"
+            StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) ->
+                ProfileTuning(gain = 180, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+            // hyper_direct / "Срыв · Резкий 1:1"
+            StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) ->
+                ProfileTuning(gain = 160, gainX = 100, gainY = 100, chunk = 0, predict = 1, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 5, touchFilter = 10, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+            // rog_phone / "Баланс · Сухой 1:1"
+            StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) ->
+                ProfileTuning(gain = 120, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 10, touchFilter = 20, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+            // ios_smooth / "Чистый 1:1 · Сток"
+            StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) ->
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 15, touchFilter = 30, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+            // custom_user
+            StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) ->
+                ProfileTuning(gain = 140, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 8, touchFilter = 15, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+            else ->
+                ProfileTuning(gain = 130, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 8, touchFilter = 15, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
         }
-        val a = com.teleport.so2.p0.FixSensCoreLib.profileTuning(presetNum)
-        return ProfileTuning(
-            gain = a[0], gainX = a[1], gainY = a[2], chunk = a[3], predict = a[4],
-            inertia = a[5], phaseLead = a[6], microBoost = a[7], settleMs = a[8],
-            touchFilter = a[9], dz = a[10], nz = a[11], snap = a[12], straighten = a[13],
-            anchor = a[14] != 0, antiTremorRecoil = a[15] != 0
-        )
     }
 
     private fun pushTuningToBridgeSync(t: ProfileTuning, pushNow: Boolean = true) {
@@ -827,7 +834,6 @@ class NativeTeleportUi(
     private var profileCardsContainer: LinearLayout? = null
     private var profileSetupHintTv: TextView? = null
     private var demonPowerRowView: View? = null
-    private var fsChunkRowView: View? = null
     private var editorScopeNoteTv: TextView? = null
     private val profileCardViews = HashMap<String, View>()
     private var activeConfigEditorBadge: TextView? = null
@@ -3828,107 +3834,37 @@ class NativeTeleportUi(
             body.addView(createSectionEyebrow("Основные параметры"))
 
             body.addView(createProSliderRow(
-                StrVault.x(28788, byteArrayOf(-116,-6,74,34,-72), byteArrayOf(-87,98,75,-113,-60)), "Общая чувствительность", 50, 250, 1,
-                "1.00 — стандартная чувствительность прицела",
+                StrVault.x(28788, byteArrayOf(-116,-6,74,34,-72), byteArrayOf(-87,98,75,-113,-60)), "Чувствительность", 50, 250, 1,
+                "Реально меняет pointer_speed (системная чувствительность). 100 = стандарт, выше = быстрее.",
                 fmtDec2
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.x(43881, byteArrayOf(-37,-97,43,94,-58,-60), byteArrayOf(-97,117,-66,64,94,-66)), StrVault.m(563854575, byteArrayOf(-71,36,59,-122,95,56,-118,40,-79,43,66,-118,76,-13,-101,92,92,-103,-27,12,-60,22,-120,14,-119,122,99,-52,10,95,-13,-89,41,-12,-9,74,90,-114,-27,-74,-64,63,19)), 70, 150, 1,
-                StrVault.k(1129348556, 1148877091, byteArrayOf(-59,15,-67,6,54,5,-54,-70,-9,-128,-20,96,106,30,-117,-52,69,-41,32,-60,115,-49,-33,-79,-31,-71,80,100,-44,-68,80,20,121,103,-15,16,-47,-74,-103,4,-87,61,82,115,-110,-110,-50,-45,-5,-91,80,-101,30,62,58,-51,73,-88,118,69,-95,30,-52,5,112,-60,10,-125,-75,-57,115,-109,127,118,86,-8,-37,19,-96,-18,-104,-126,-38,-63,72,126,-95,31,101,1,55,-20,69,-18,-35,89,97,-51,93,-64,6,-14,1,47,97,27,114,72,-107,-26,96,-109,-79,-64,-73,-117,-119)),
-                fmtDec2
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                StrVault.x(42865, byteArrayOf(-47,-100,-83,109,64,5), byteArrayOf(48,66,6,60,84,82)), StrVault.m(470077837, byteArrayOf(-107,84,-111,-63,-30,-78,52,-113,-110,80,80,23,11,-76,-102,-100,67,-35,-78,-2,-76,40,-93,-12,52,110,38,67,58,67,99,49,-103,69,95,-38,-41,-115,39)), 70, 150, 1,
-                StrVault.k(1996834684, 1141177294, byteArrayOf(80,-59,-115,69,-114,-75,-20,116,-128,77,-66,-26,25,-53,-13,55,-15,-70,-88,5,-37,-124,102,118,-37,0,70,-71,-108,-122,-36,-97,105,110,-91,90,123,46,-85,25,13,1,-103,-111,-34,70,74,-91,-32,-92,-49,-54,-65,105,2,1,-126,23,58,-57,-13,81,-126,-124,-98,-72,-91,65,31,90,95,15,101,-85,108,58,38,-44,101,32,-59,-91,-121,85,14,16,106,35,-20,-120,18,-107,114,-90,-91,-16,-113,26,3,14,-9,42,-11,-20,79,-28,-61,-28,-70,54,21,-6,-73,33,35,76,10,-119,125,68,-61,-50,-109,-77,-25,-26,-13,21,-22,-111,-80)),
-                fmtDec2
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            val fsChunkRow = createProSliderRow(
-                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), "Сила отклика (чанки)", 0, 60, 1,
-                "В «Своём профиле»: 0–14 линейный 1:1, 15+ ступенчатый InputReader (int2/int1)",
-                fmtInt
-            ) { markConfigEditorDirty() }
-            fsChunkRow.visibility = if (isDemonPresetId(currentPresetId)) View.GONE else View.VISIBLE
-            fsChunkRowView = fsChunkRow
-            body.addView(fsChunkRow,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                StrVault.x(54784, byteArrayOf(-27,-122,-72,-21,15,-116), byteArrayOf(124,90,114,-62,-84,83,-25)), "Упреждение", 0, 5, 1,
-                "Насколько прицел опережает движение: 0–5, выше — быстрее",
+                StrVault.x(54784, byteArrayOf(-27,-122,-72,-21,15,-116), byteArrayOf(124,90,114,-62,-84,83,-25)), "Предикт/ресэмпл", 0, 1, 1,
+                "0 = сырой ввод без предикта. 1 = включить prediction/resample (плавнее, но не всегда быстрее).",
                 fmtInt
             ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-
-            body.addView(createSectionEyebrow("Динамика и инерция"))
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.m(585161233, byteArrayOf(125,-45,6,107,-94,-126,46,-11,-83,95,79,87,96)), StrVault.k(605844561, 882797879, byteArrayOf(31,-21,88,17,-96,6,-64,21,7,-91,9,82,-109,-28,122,-17,75,-77)), 0, 60, 1,
-                StrVault.x(17417, byteArrayOf(43,-28,17,78,-91,-59,125,11,51,-113,5,27,-13,39,-39,110,91,-56,-53,112,37,84,-74,121,-11,111,-119,-63,-64,30,-62,-77,-3,3,-74,-64,28,17,-108,-4,-44,82,-107,44,84,68,31,99,25,112,99,10,70,-100,-85,-87,-126,-63,69,42,-92), byteArrayOf(-9,14,-103,104,-73,78,67,-3,-126,-110,116,-61,34,51,-112,-20,-71,-103,96,-19,-94,123,91,-103,-128,34,-18,9,14,60,-121,-24,66,-118,47,66,83,-86,100,-34,66,83,114,85,29,-51,67,116,108,99,-76,-85,38,61,-83,-115,97,-53,-8,41,-32,126)),
-                fmtPct
+                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), "Режим отклика", 0, 60, 1,
+                "0–14: обычный импульсный трекер. 15+: ступенчатый velocitytracker (int2/int1) — более резкий отклик.",
+                fmtInt
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.m(39255151, byteArrayOf(123,54,72,-5,123,-108,2,-76,-12,89,-117,-100,90,72,18,-28)), "Стартовый рывок", 0, 400, 5,
-                "Импульс в начале быстрого движения: 0.00 — выключен",
-                fmtDec2
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                StrVault.m(93931289, byteArrayOf(29,29,65,-2,-23,-55,121,7,116,-115,101,-109,98,-38,-11,-16,-22)), StrVault.k(1507258175, 1584397227, byteArrayOf(44,-61,-103,74,117,78,80,-10,102,126,26,40,-61,113,-118,67,-5,-23,-17,-31,24,-13,25,-6,-126,126,19,78,-124,-103,64,-109,-28,-106,6,35,118,-113,-64,-65,85)), 0, 60, 1,
-                StrVault.x(29487, byteArrayOf(-93,-39,-64,79,-90,-63,11,-127,-79,-73,-113,38,-115,100,-38,-95,28,61,61,-114,-5,57,-60,-40,-114,-36,-76,-98,1,103,-43,52,42,-124,-42,10,-106,123,56,7,34,49,110,83,-111,84,-84,106,-121,-40,116,-8,-94,-45,64,47), byteArrayOf(-117,91,16,52,-25,42,31,-69,-32,-127,123,-17,66,45,26,-58,39,40,-82,-18,3,28,-63,34,83,-82,-43,18,-66,30,5,-42,11,-76,105,78,-95,-13,100,-50,21,-118,60,2,-89,-46,25,90,-127,77,-56,-99,-97,33,18,49)),
-                fmtDec2
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                StrVault.m(428928491, byteArrayOf(70,-43,-87,-22,14,19,-28,122,72,-104,30,-8,81,117,-21)), StrVault.k(224821553, 1740428611, byteArrayOf(-6,-21,-105,-108,31,58,60,106,123,124,-121,93,-67,-99,7,-49,-5,-79,119,-16,8,-94,-78,-14,-114,93,47,101,-87,-118,111,21,-69,-59,-89,-70,22,21,-70,48,-56,-43,-118)), 0, 30, 1,
-                StrVault.x(33601, byteArrayOf(-20,33,-83,-12,-37,9,-104,-114,-47,-104,-116,38,31,43,-110,18,7,100,-87,-108,-6,-84,6,-60,-101,37,-51,82,120,127,72,-40,109,-11,-3,-124,3,-4,100,-114,-13,-92,-106,97,-24,-40,102,34,-110,17,71,-105,81,-96,-10,-19,102), byteArrayOf(-9,127,-55,9,99,-49,89,88,53,122,-127,123,-4,82,23,110,34,-85,28,100,-38,-23,108,14,46,-98,-30,-59,-47,-109,-43,22,-97,25,85,-60,69,-14,59,-73,109,43,-104,-53,-69,-37,15,-49,-7,116,88,42,127,109,-118,-21,97,-116)),
+                StrVault.m(428928491, byteArrayOf(70,-43,-87,-22,14,19,-28,122,72,-104,30,-8,81,117,-21)), "Задержка удержания", 0, 30, 1,
+                "Влияет на long_press_timeout (меньше = быстрее отклик на удержание).",
                 fmtMs
             ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.m(977888627, byteArrayOf(-63,-30,-106,-60,112,90,16,-93,109,20,72,-61,55,21,27,-85,83,-56)), StrVault.k(515097557, 1889559629, byteArrayOf(-106,99,-16,-31,-116,-93,-121,-109,-17,-67,93,-102,96,29,-71,26,106,91,90,-114,49,3,12,105,-20,-12,64,56,30,14,-40,4,-106,-61,-46)), 0, 90, 1,
-                StrVault.x(6496, byteArrayOf(5,-12,-18,-39,125,53,77,-8,-61,-124,125,-39,-7,26,-71,111,103,4,-31,24,121,-91,-122,49,-9,-19,-25,-25,-123,-123,122,-104,-53,-22,108,-120,21,-125,39,39,-79,-125,54,-117,-119,-88,-96,107,-1,62,-47,-44,106,36,-122,116,87,88,-6,-67,-43,-55,-95,-118,55,35,22,94,-84,65,116,28,77,44,54,54,93,-19,10,118,-106,-111,-98,-126,111,-94,68,-51,-74,69,-97,-47,-120,-1,112,111,-68,-69,40,44,-42,-9,-46,67,-76,11,19,-44,127,-73,-75,98,-59,88,-114,118,57,22,104,-61,-1,-37,-126), byteArrayOf(-117,-4,-7,-33,-22,101,-51,-67,-110,-106,-74,-122,-34,-66,88,44,-79,-107,-81,-7,-45,-59,-34,48,38,40,73,89,-82,-79,3,-33,-80,17,-77,-94,-115,-99,-26,69,-65,-104,-117,71,-82,92,-13,90,99,19,-58,-64,-109,22,-58,88,28,123,13,33,-9,-120,-119,35,-79,-89,118,-93,102,47,-34,-107,93,-122,25,45,18,60,115,-85,77,-14,-123,-102,-108,-12,13,75,12,-92,-41,-111,-122,32,-82,41,-78,-47,-37,-126,-43,113,-51,115,-25,-94,-60,-4,-4,-13,-67,-21,42,-85,9,66,-67,-122,108,59,58,-121,-20)),
+                StrVault.m(977888627, byteArrayOf(-63,-30,-106,-60,112,90,16,-93,109,20,72,-61,55,21,27,-85,83,-56)), "Фильтр тапа", 0, 90, 1,
+                "Влияет на multi_press_timeout/интервал тача (меньше = резче, больше = стабильнее).",
                 fmtPct
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-
-            body.addView(createSectionEyebrow("Точность и стабилизация"))
-
-            body.addView(createProSliderRow(
-                StrVault.k(1170008132, 871818811, byteArrayOf(-12,120,-72,-82,-109,-27,-108,108)), "Мёртвая зона", 0, 200, 5,
-                "Игнорирует микро-дрожание пальца: 0.00 — самый быстрый отклик",
-                fmtDec2
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                StrVault.k(2009251108, 1746310203, byteArrayOf(36,27,-6,-47,-95,-37,-57,22)), "Шум на старте", 0, 5, 1,
-                "Сглаживание первого касания: 0 — максимальная отзывчивость",
-                fmtInt
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                StrVault.k(1853872581, 1123008845, byteArrayOf(103,-18,-125,34,17,-36,17,16,111,-126)), StrVault.x(2501, byteArrayOf(-21,-67,-72,-30,94,-26,35,76,-95,-11,-107,-83,-88,-57,116,-3), byteArrayOf(105,-123,-115,-25,-16,35,60,-7,-80,3,56,99,-39,-14,25,-26)), 0, 15, 1,
-                StrVault.m(599500680, byteArrayOf(-36,26,-87,-66,-115,-2,-92,22,96,21,-3,114,-93,-107,-106,22,38,69,29,-32,81,-126,75,-5,41,-92,43,75,-62,-35,-24,-91,-46,98,-104,30,-44,7,118,73,123,8,2,101,-33,36,-98,-91,89,-95,30,-29,44,61,-84,-127,-111,10,-96,-113,-117,5,-5,-27,55,105,97,76,73,-46,-96,99,3,97,-62,43,71,-105,-86,-34,-86,-44,27,-127,-36,-36,-48,122,-54,-119,101,-13,-85,15,35,111,-41,92,-73,79,71,127,-90,-38,-128,-65,49,41,21,-48,107,-20,-48,-74)),
-                fmtDeg
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                StrVault.k(1302199535, 226633043, byteArrayOf(-72,-25,-119,62,23,1,-76,-68,-70,-78,4,-69,-118,-56,63,33)), StrVault.x(22633, byteArrayOf(21,29,79,-18,70,-83,-86,109,-21,-41,92,-26,-106,73,-13,90,-91,50,-96,-72,-71), byteArrayOf(26,-118,30,-57,-90,44,-54,66,-36,91,31,-43,121,-98,-98,-70,52,-7,-110,12,103,10)), 0, 55, 1,
-                StrVault.m(824871951, byteArrayOf(-105,-112,19,-67,33,-103,-38,72,-12,-117,-61,-6,35,28,69,35,87,-24,5,-117,107,15,-77,4,76,-15,-4,120,-9,121,4,-75,-96,-104,-119,26,-57,-91,18,70,78,27,-117,-52,12,85,-76,-48,73,77,-64,-3,-47,103,53,-26,39,-5,-3,59,122,-75,15,-127,108,56,9,-32,-96,-23,-77,74,-115,77,-58,37,-44,89,-107,27,41,-86,-43,103,-107,-48,16,-47,94,48,-50,-99,-37,81,-42,-29,-93,-78,106,107,-126,127,4,52,80,-33,-125,-21,-126,60,-86,9,-76,-101,95,12)),
-                fmtDec2
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
@@ -6945,7 +6881,6 @@ class NativeTeleportUi(
     private fun updateDemonControlsState() {
         val demonReady = isDemonPresetId(currentPresetId) && hasUserSelectedPreset && isMainTeleportOn
         demonPowerRowView?.alpha = if (demonReady) 1f else 0.50f
-        fsChunkRowView?.visibility = if (isDemonPresetId(currentPresetId)) View.GONE else View.VISIBLE
         editorScopeNoteTv?.text = editorScopeNoteText()
     }
 
