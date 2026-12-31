@@ -37,7 +37,33 @@ public final class OemGraphicsDriverLib {
         sb.append(StrVault.d(55733, new byte[]{22,-34,30,24,-53,-74,122,99,50,78,5,124,7,58,93,85,42,105,99,56,33,59,111,7,-94,-29,-61,-40,-27,-120,28,112,-44,86,125,-39,42,97,62,-17,122,69,39,-21,97,-114,-67,11,-9,-67,-81,62,-110,39,60,-121,-86,87,-97,108,55,58,48,-21,-44,86,-73,24,18,83,123,16,30,-44,-6,-95,-55,-127,-124,-74,-56,52,120}));
     }
 
-    static void appendAngleRouting(StringBuilder sb, boolean e, String o) { sb.append("settings delete global angle_gl_driver_selection_pkgs 2>/dev/null; settings delete global angle_gl_driver_selection_values 2>/dev/null; settings delete global angle_debug_package 2>/dev/null; settings delete global angle_egl_features 2>/dev/null; "); }
+    static void appendAngleRouting(StringBuilder sb, boolean enable, String feats) {
+        if (!enable) {
+            sb.append("settings delete global angle_gl_driver_selection_pkgs 2>/dev/null; ")
+              .append("settings delete global angle_gl_driver_selection_values 2>/dev/null; ")
+              .append("settings delete global angle_debug_package 2>/dev/null; ")
+              .append("settings delete global angle_egl_features 2>/dev/null; ")
+              .append("setprop debug.angle.feature_overrides_enabled '' 2>/dev/null; ");
+            return;
+        }
+        String sf = (feats == null) ? "" : feats.replace("'", "");
+        String featCmd = sf.isEmpty() ? "" : ("settings put global angle_egl_features '" + sf + "' 2>/dev/null; setprop debug.angle.feature_overrides_enabled '" + sf + "' 2>/dev/null; ");
+        sb.append("ASYS=0; ")
+          .append("if [ -f /system/lib64/libEGL_angle.so ] || [ -f /system_ext/lib64/libEGL_angle.so ] || [ -f /vendor/lib64/egl/libEGL_angle.so ] || [ -f /vendor/lib64/libEGL_angle.so ] || [ -f /system/lib64/egl/libEGL_angle.so ] || [ -f /product/lib64/libEGL_angle.so ] || [ -f /odm/lib64/egl/libEGL_angle.so ] || [ -d /apex/com.android.angle ] || [ \"$(getprop ro.gfx.angle.supported 2>/dev/null)\" = true ] || [ \"$(getprop ro.hardware.egl 2>/dev/null)\" = angle ] || [ -n \"$(pm path com.android.angle 2>/dev/null)\" ]; then ASYS=1; fi; ")
+          .append("AUSR=0; if [ -n \"$(pm path org.chromium.angle 2>/dev/null)\" ]; then AUSR=1; fi; ")
+          .append("if [ \"$ASYS\" = 1 ]; then ")
+          .append("settings delete global angle_debug_package 2>/dev/null; ")
+          .append("settings put global angle_gl_driver_all_angle 0 2>/dev/null; ")
+          .append("settings put global angle_gl_driver_selection_pkgs \"$TARGET_PKG\" 2>/dev/null; ")
+          .append("settings put global angle_gl_driver_selection_values angle 2>/dev/null; ")
+          .append(featCmd).append("echo ANGLE_M1_OK; ")
+          .append("elif [ \"$AUSR\" = 1 ] && [ \"$(getprop ro.debuggable 2>/dev/null)\" = 1 ]; then ")
+          .append("settings put global angle_debug_package org.chromium.angle 2>/dev/null; ")
+          .append("settings put global angle_gl_driver_selection_pkgs \"$TARGET_PKG\" 2>/dev/null; ")
+          .append("settings put global angle_gl_driver_selection_values angle 2>/dev/null; ")
+          .append(featCmd).append("echo ANGLE_M2_OK; ")
+          .append("fi; ");
+    }
 
     static void appendGpuVendorTuning(StringBuilder sb, Context ctx) {
         // Cool graphics tuning ONLY: disable blurs & MSAA to REDUCE GPU heat (zero voltage-cooking boosts!)

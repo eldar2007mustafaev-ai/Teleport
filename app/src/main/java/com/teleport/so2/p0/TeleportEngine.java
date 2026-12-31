@@ -1258,7 +1258,7 @@ public class TeleportEngine {
                     }
                     boolean vkWorked = caps.vulkanLayerAvailable;
                     // Honest ANGLE gate: M1 (system ANGLE) works everywhere; M2 (user APK) only works when ro.debuggable=1!
-                    boolean angleWorked = out.contains(StrVault.d(40648, new byte[]{-86,112,-84,-103,-59,78,-103,-65,-115,14,-37,-107,97,-88,-62,-76,-96,80,18})) || (vkWorked && out.contains(StrVault.x(31215, new byte[]{-69,42,-9,-54,1,56,-41,31,3}, new byte[]{90,8,-125,58,45,84,82,81,55,95})));
+                    boolean angleWorked = out.contains("ANGLE_M1_OK") || (vkWorked && out.contains("ANGLE_M2_OK"));
                     boolean gmWorked = (effectiveScale < 100) && out.contains(StrVault.d(60654, new byte[]{76,-33,33,-99,90,-14,-114,-111,-71,24,71,-3,-68,53,-35}));
                     String wmRes = "";
 

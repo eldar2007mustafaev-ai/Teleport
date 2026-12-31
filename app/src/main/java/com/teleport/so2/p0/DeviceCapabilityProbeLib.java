@@ -66,15 +66,12 @@ final class DeviceCapabilityProbeLib {
 
         boolean canApplyBlurry(int renderScalePct, boolean univFallback) {
             if (!shizukuReady) return false;
-            if (renderScalePct < 100) {
-                return angleAvailable || globalSettingsWrite || vulkanLayerAvailable || gameModeAvailable || wmSizeAvailable;
-            }
-            return angleAvailable || globalSettingsWrite || vulkanLayerAvailable;
+            return angleAvailable || vulkanLayerAvailable || gameModeAvailable || wmSizeAvailable;
         }
 
         String blurryUnavailableReason(int renderScalePct, boolean univFallback) {
             if (!shizukuReady) return wmReason.isEmpty() ? StrVault.d(56444, new byte[]{5,36,3,-25,27,-35,-62,19,32,-59,-71,88,-94,49,-40,-118,2,-117,-93,-41,-75,79,92,82,79,-31,-53,-36,7,64,-50,-81,44,88,124,22,91,-20,-69,-20,-110,-55,80,93,52,57,-30,-51,-97,-12}) : wmReason;
-            if (!globalSettingsWrite && !wmSizeAvailable) {
+            if (!angleAvailable && !vulkanLayerAvailable && !gameModeAvailable && !wmSizeAvailable) {
                 return OemRefreshUnlockLib.isXiaomiFamily()
                         ? StrVault.d(60177, new byte[]{15,-60,-17,104,116,-12,-31,64,-50,119,17,14,-80,46,-50,84,89,105,-105,-62,-95,74,-123,6,-88,65,-120,-102,-48,-117,-5,-104,38,-37,66,-32,-110,-100,6,79,55,-111,3,-36,-3,-98,-61,41,34,-76,-127,-16,-115,-63,4,-126,-16,15,-61,82,20,109,105,-119,-83,-99,-68,-123,92,-111,-62,-120,-13,-90,-114,-95,-40,50,-74,-98,-101,82,120,23,24,111,-110,-1,-91,1,-108,94,-75,-112,-107,123,-100,-66,-31,-26,-77,54,-106,93,-15,90,-78,82,25,12,-90,58})
                         : StrVault.d(63910, new byte[]{-26,-113,105,-19,63,-81,127,80,-90,60,-102,127,125,66,-61,-49,65,-10,-65,28,118,-3,36,53,-69,-32,52,-116,-48,117,-97,114,68,106,-105,23,-117,99,84,30,-90,110,-117,76,-10,-128,69,-50,121,-51,-89,47,-87,47,-11,105,-50,88,118,62,120,-2,63,-93,38,-80,89,30,86,-109,-54,58,127,-105,-23,58,-92,-121,77,127,-30,-43,-58,63,1,24,-45,-30,-92,39,-65,44,72,79,41});
@@ -223,8 +220,8 @@ final class DeviceCapabilityProbeLib {
             boolean sysOk = outB.contains(StrVault.d(28026, new byte[]{49,29,32,-45,66}));
             boolean hasGm = outB.contains(StrVault.d(31787, new byte[]{63,-90,75,32})) && !gmRuntimeRejected;
 
-            boolean vkAvail = false;
-            boolean angleAvail = false;
+            boolean vkAvail = globOk && hasDbg;
+            boolean angleAvail = globOk && hasAngle;
             boolean gmAvail = globOk && hasGm;
             boolean blackSkyAvail = vkAvail;
             boolean masterOptAvail = (sysOk || globOk);

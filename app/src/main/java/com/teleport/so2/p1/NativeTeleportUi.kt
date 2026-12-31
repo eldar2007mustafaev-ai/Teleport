@@ -5368,7 +5368,9 @@ class NativeTeleportUi(
         // 3. Touch sampling and network
         var touchNetBadgeRef: TextView? = null
         var selectedTouchHz = readPersistedInt("boost_touch_hz", 240).let { if (it in setOf(240, 360, 480)) it else 240 }
-        col.addView(createCollapsibleCard(
+        col.addView(registerMovableCard("acc_boost_fps_lock", "Фиксация FPS", createSpringAccordion(
+            prefKey = "accBoostFpsLock",
+            iconGlyph = "⚡",
             title = "Фиксация FPS",
             subtitle = "60–240 FPS и кастомные значения (напр. 83) с проверкой экрана",
             badgeText = "Авто",
@@ -5459,7 +5461,7 @@ class NativeTeleportUi(
                     }
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+        }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         col.addView(registerMovableCard("acc_boost_touch_net", "Отклик и сеть", createSpringAccordion(
             prefKey = "accBoostTouchNet",
             iconGlyph = "◉",
