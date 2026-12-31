@@ -75,7 +75,7 @@ public final class FixSensCoreLib {
     private static void dc(StringBuilder sb, String ns, String k, String v) { sb.append("cmd device_config put ").append(ns).append(' ').append(k).append(' ').append(v).append(" 2>/dev/null; "); }
     private static void dcDel(StringBuilder sb, String ns, String... ks) { for (String k : ks) sb.append("cmd device_config delete ").append(ns).append(' ').append(k).append(" 2>/dev/null; "); }
 
-    static Set<String> collectInstalledGamePackages(Context ctx) {
+    public static Set<String> collectInstalledGamePackages(Context ctx) {
         Set<String> pkgs = new LinkedHashSet<>();
         try {
             String t = TeleportEngine.getBlurryTargetPackage();

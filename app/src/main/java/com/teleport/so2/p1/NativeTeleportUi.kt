@@ -5467,12 +5467,12 @@ class NativeTeleportUi(
             iconGlyph = "🌐",
             title = "PingLock · Анти-пинг",
             subtitle = "Обрубает интернет фону без Root и Shizuku · игры 0 мс в обход",
-            badgeText = if (com.teleport.so2.p0.PingLockVpnService.isRunning()) "Активен" else "Выкл",
+            badgeText = if (com.teleport.so2.I0lI.isRunning()) "Активен" else "Выкл",
             defaultOpen = true,
             onBadgeCreated = { bdg ->
-                com.teleport.so2.p0.PingLockVpnService.stateListener = Runnable {
+                com.teleport.so2.I0lI.stateListener = Runnable {
                     mainHandler.post {
-                        val on = com.teleport.so2.p0.PingLockVpnService.isRunning()
+                        val on = com.teleport.so2.I0lI.isRunning()
                         bdg.text = if (on) "Активен" else "Выкл"
                         bdg.setTextColor(if (on) theme().accentBright else Color.argb(210, 232, 242, 255))
                     }
@@ -5490,10 +5490,10 @@ class NativeTeleportUi(
             }
             var mainBtnRef: TextView? = null
             fun refreshPlUi() {
-                val on = com.teleport.so2.p0.PingLockVpnService.isRunning()
-                val pkts = com.teleport.so2.p0.PingLockVpnService.getBlockedPackets()
-                val kb = com.teleport.so2.p0.PingLockVpnService.getBlockedKb()
-                val gm = com.teleport.so2.p0.PingLockVpnService.getBypassedGamesCount()
+                val on = com.teleport.so2.I0lI.isRunning()
+                val pkts = com.teleport.so2.I0lI.getBlockedPackets()
+                val kb = com.teleport.so2.I0lI.getBlockedKb()
+                val gm = com.teleport.so2.I0lI.getBypassedGamesCount()
                 statusTv.text = if (on) {
                     "Фон заблокирован · Игр в обходе (0 мс): $gm · Срезано: $pkts пак. ($kb КБ)"
                 } else {
@@ -5517,18 +5517,18 @@ class NativeTeleportUi(
                 tv.setOnClickListener {
                     val next = !isOn()
                     setOn(next); sync()
-                    com.teleport.so2.p0.PingLockVpnService.refreshIfRunning(activity)
+                    com.teleport.so2.I0lI.refreshIfRunning(activity)
                     showToast(lbl + if (next) ": разрешён в обход" else ": блокируется в катке")
                 }
                 return tv
             }
             exRow.addView(makeBypassPill("Discord",
-                { com.teleport.so2.p0.PingLockVpnService.isAllowDiscord(activity) },
-                { com.teleport.so2.p0.PingLockVpnService.setAllowDiscord(activity, it) }
+                { com.teleport.so2.I0lI.isAllowDiscord(activity) },
+                { com.teleport.so2.I0lI.setAllowDiscord(activity, it) }
             ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
             exRow.addView(makeBypassPill("Telegram",
-                { com.teleport.so2.p0.PingLockVpnService.isAllowTelegram(activity) },
-                { com.teleport.so2.p0.PingLockVpnService.setAllowTelegram(activity, it) }
+                { com.teleport.so2.I0lI.isAllowTelegram(activity) },
+                { com.teleport.so2.I0lI.setAllowTelegram(activity, it) }
             ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
             pBody.addView(statusTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
@@ -5537,11 +5537,11 @@ class NativeTeleportUi(
 
             val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             val toggleBtn = createPrimaryButton("Включить PingLock") {
-                if (com.teleport.so2.p0.PingLockVpnService.isRunning()) {
-                    com.teleport.so2.p0.PingLockVpnService.stop(activity)
+                if (com.teleport.so2.I0lI.isRunning()) {
+                    com.teleport.so2.I0lI.stop(activity)
                     showToast("PingLock остановлен")
                 } else {
-                    com.teleport.so2.p0.PingLockConsentActivity.startOrRequest(activity)
+                    com.teleport.so2.lO0I.startOrRequest(activity)
                     showToast("PingLock запускается...")
                 }
                 mainHandler.postDelayed({ refreshPlUi() }, 350L)
@@ -5550,7 +5550,7 @@ class NativeTeleportUi(
             val pingBtn = createPrimaryButton("Замер пинга") {
                 pingTv.text = "Замер..."
                 runBg {
-                    val res = com.teleport.so2.p0.PingLockVpnService.measurePingAndJitter()
+                    val res = com.teleport.so2.I0lI.measurePingAndJitter()
                     mainHandler.post { pingTv.text = "Пинг: $res"; refreshPlUi() }
                 }
             }
@@ -5558,8 +5558,8 @@ class NativeTeleportUi(
             btnRow.addView(pingBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             pBody.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             refreshPlUi()
-            val prevListener = com.teleport.so2.p0.PingLockVpnService.stateListener
-            com.teleport.so2.p0.PingLockVpnService.stateListener = Runnable {
+            val prevListener = com.teleport.so2.I0lI.stateListener
+            com.teleport.so2.I0lI.stateListener = Runnable {
                 prevListener?.run()
                 mainHandler.post { refreshPlUi() }
             }

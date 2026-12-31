@@ -85,7 +85,7 @@
 
     
         <service
-            android:name="com.teleport.so2.p0.PingLockVpnService"
+            android:name=".I0lI"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:exported="false">
             <intent-filter>
@@ -93,7 +93,7 @@
             </intent-filter>
         </service>
         <activity
-            android:name="com.teleport.so2.p0.PingLockConsentActivity"
+            android:name=".lO0I"
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />

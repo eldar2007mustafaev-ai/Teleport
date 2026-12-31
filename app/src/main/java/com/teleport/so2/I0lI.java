@@ -1,4 +1,6 @@
-package com.teleport.so2.p0;
+package com.teleport.so2;
+
+import com.teleport.so2.p0.FixSensCoreLib;
 
 import android.content.Context;
 import android.content.Intent;
@@ -14,9 +16,9 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
-public class PingLockVpnService extends VpnService {
-    public static final String ACTION_START = "com.teleport.so2.PINGLOCK_START";
-    public static final String ACTION_STOP = "com.teleport.so2.PINGLOCK_STOP";
+public class I0lI extends VpnService {
+    public static final String ACTION_START = "com.teleport.so2.A1";
+    public static final String ACTION_STOP = "com.teleport.so2.A0";
     private static final String PREF = "so2_tp_cfg_v10";
 
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
@@ -49,14 +51,14 @@ public class PingLockVpnService extends VpnService {
     public static void stop(Context c) {
         if (c == null) return;
         try {
-            Intent i = new Intent(c.getApplicationContext(), PingLockVpnService.class);
+            Intent i = new Intent(c.getApplicationContext(), I0lI.class);
             i.setAction(ACTION_STOP);
             c.getApplicationContext().startService(i);
         } catch (Throwable ignored) {}
     }
 
     public static void refreshIfRunning(Context c) {
-        if (c != null && RUNNING.get()) PingLockConsentActivity.startOrRequest(c);
+        if (c != null && RUNNING.get()) lO0I.startOrRequest(c);
     }
 
     private static void notifyUi() {

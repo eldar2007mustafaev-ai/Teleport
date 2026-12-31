@@ -1,4 +1,4 @@
-package com.teleport.so2.p0;
+package com.teleport.so2;
 
 import android.app.Activity;
 import android.content.Context;
@@ -6,18 +6,18 @@ import android.content.Intent;
 import android.net.VpnService;
 import android.os.Bundle;
 
-public class PingLockConsentActivity extends Activity {
+public class lO0I extends Activity {
     private static final int REQ_VPN = 7701;
 
     public static void startOrRequest(Context ctx) {
         if (ctx == null) return;
         Intent prep = VpnService.prepare(ctx);
         if (prep == null) {
-            Intent svc = new Intent(ctx.getApplicationContext(), PingLockVpnService.class);
-            svc.setAction(PingLockVpnService.ACTION_START);
+            Intent svc = new Intent(ctx.getApplicationContext(), I0lI.class);
+            svc.setAction(I0lI.ACTION_START);
             ctx.getApplicationContext().startService(svc);
         } else {
-            Intent act = new Intent(ctx, PingLockConsentActivity.class);
+            Intent act = new Intent(ctx, lO0I.class);
             act.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(act);
         }
@@ -43,8 +43,8 @@ public class PingLockConsentActivity extends Activity {
     }
 
     private void startSvc() {
-        Intent svc = new Intent(getApplicationContext(), PingLockVpnService.class);
-        svc.setAction(PingLockVpnService.ACTION_START);
+        Intent svc = new Intent(getApplicationContext(), I0lI.class);
+        svc.setAction(I0lI.ACTION_START);
         startService(svc);
     }
 }
