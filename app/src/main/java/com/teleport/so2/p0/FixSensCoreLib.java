@@ -305,7 +305,7 @@ public final class FixSensCoreLib {
             st(sb, "global", "wifi_scan_always_enabled", "0"); st(sb, "global", "ble_scan_always_enabled", "0");
             if (devHz >= 90 && devHz <= 240) {
                 String dh = String.valueOf(devHz);
-                st(sb, "secure", "refresh_rate_mode", "2");
+                st(sb, "secure", "refresh_rate_mode", OemRefreshUnlockLib.isSamsungFamily() ? "1" : "2");
                 st(sb, "system", "peak_refresh_rate", dh + ".0"); st(sb, "system", "min_refresh_rate", dh + ".0");
                 st(sb, "system", "user_refresh_rate", dh); st(sb, "secure", "user_refresh_rate", dh);
             }
