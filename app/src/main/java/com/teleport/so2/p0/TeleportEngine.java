@@ -926,11 +926,11 @@ public class TeleportEngine {
         );
         FixSensCoreLib.setCustomChunkPx(fsChunkPx);
         FixSensCoreLib.setCustomSensTuning(fsGainPct, fsGainXPct, fsGainYPct, fsDzCenti, fsNzCenti);
-        return FixSensCoreLib.buildInputShellCmd(presetIdNum, hz);
+        return FixSensCoreLib.buildInputShellCmd(appContext, presetIdNum, hz);
     }
 
     private static String buildSharpLinearResetShellCmd() {
-        return FixSensCoreLib.buildInputResetShellCmd();
+        return FixSensCoreLib.buildInputResetShellCmd(appContext);
     }
 
     private static void commitParametersToNative() {
@@ -1070,7 +1070,7 @@ public class TeleportEngine {
         int targetHz = snapFpsToSystemTier(fpsLock <= 0 ? getMaxSupportedFpsTier() : fpsLock);
         int safeNet = Math.max(10, Math.min(120, netBuffer));
         applyGameFpsLock(targetHz);
-        String cmd = OemTouchRateLib.buildForce240HzShellCmd(OemTouchRateLib.TARGET_POLL_HZ) +
+        String cmd = OemTouchRateLib.buildForce240HzShellCmd(360) +
                 String.format(Locale.US, StrVault.d(31514, new byte[]{38,80,59,13,69,27,114,-121,21,-4,51,48,-49,37,6,84,-49,23,15,-75,88,-89,61,-109,125,-24,114,11,38,4,80,91,59,22,-117,122,12,28,-8,-30,56,-38,118,30,29,-121,92,6,0,-49,-65,52,-75,11,29,14,103,85,55,-12,17}), safeNet);
         execShizukuCommand(cmd);
     }

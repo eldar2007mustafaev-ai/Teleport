@@ -442,7 +442,7 @@ class NativeTeleportUi(
         AimProfile(
             "adaptive_auto",
             "Телепорт · Макс 1:1",
-            "INPUTREADER + TOUCHINPUTMAPPER · 360 ГЦ · 0 УСКОРЕНИЯ",
+            "INPUTREADER int1/legacy · 480 ГЦ · ВСЕ ШУТЕРЫ",
             "Кусковой сухой отклик 1:1 через InputReader (int2/int1, без склейки тиков и ресэмплинга) + TouchInputMapper (срыв без предиктора и ускорения)."
         ),
         AimProfile(
@@ -6707,7 +6707,7 @@ class NativeTeleportUi(
             val cleanMeta = mapOf(
                 "adaptive_auto" to Triple(
                     "Телепорт · Макс 1:1",
-                    "INPUTREADER + TOUCHINPUTMAPPER · 360 ГЦ · 0 УСКОРЕНИЯ",
+                    "INPUTREADER int1/legacy · 480 ГЦ · ВСЕ ШУТЕРЫ",
                     "Максимально сухой отклик 1:1 (InputReader int2/int1 + TouchInputMapper, 360 Гц, Fixed-Performance, Max Hz). В игре: ускорение 0.00 · сглаживание 0.00."
                 ),
                 "hyper_direct" to Triple(
@@ -6921,14 +6921,14 @@ class NativeTeleportUi(
         val profTxt: String
         when {
             currentPresetId == "adaptive_auto" -> {
-                chipTxt = "Телепорт · 1.40"
-                subTxt = "Резкие флики кусками через демон. В игре: 1.40 · 1.40 · 0.00 · 0.00."
-                profTxt = "Телепорт · через демон"
+                chipTxt = "Телепорт · Макс 1:1"
+                subTxt = "Макс резкость 1:1 без демона для всех шутеров (480 Гц · 0 ускорения). В игре: ускорение 0.00 · сглаживание 0.00."
+                profTxt = "Телепорт · Макс 1:1 · все шутеры"
             }
             currentPresetId == "hyper_direct" -> {
                 chipTxt = "Резкий · 0 ускорения"
-                subTxt = "Резкая сырая наводка 0 ускорения и кусков. В игре: 0.26 · 0.26 · 0.06 · 0.00 · гироскоп выкл."
-                profTxt = "Резкий · 0 ускорения · без кусков"
+                subTxt = "Мгновенный импульсный срыв 1:1 без ускорения (360 Гц · все шутеры). В игре: ускорение 0.00 · сглаживание 0.00."
+                profTxt = "Срыв · Резкий 1:1 · все шутеры"
             }
             currentPresetId == "ios_smooth" -> {
                 chipTxt = "Плавный 1:1"
