@@ -2321,8 +2321,8 @@ mainHandler.post(() -> {
 
             if (StrVault.d(51900, new byte[]{99,-104,83,31,-84,-86,-50}).equalsIgnoreCase(type)) {
                 float arm = Math.max(3.5f * d, lenPx * 0.55f);
-                if (outline) { outlinePaint.setStyle(Paint.Style.STROKE); canvas.drawLine(cx, cy - gapPx * 0.4f, cx - arm, cy + arm, outlinePaint); canvas.drawLine(cx, cy - gapPx * 0.4f, cx + arm, cy + arm, outlinePaint); }
-                paint.setStyle(Paint.Style.STROKE); canvas.drawLine(cx, cy - gapPx * 0.4f, cx - arm, cy + arm, paint); canvas.drawLine(cx, cy - gapPx * 0.4f, cx + arm, cy + arm, paint);
+                if (outline) { outlinePaint.setStyle(Paint.Style.STROKE); canvas.drawLine(cx, cy, cx - arm, cy + arm, outlinePaint); canvas.drawLine(cx, cy, cx + arm, cy + arm, outlinePaint); }
+                paint.setStyle(Paint.Style.STROKE); canvas.drawLine(cx, cy, cx - arm, cy + arm, paint); canvas.drawLine(cx, cy, cx + arm, cy + arm, paint);
                 return;
             }
 
@@ -2361,18 +2361,20 @@ mainHandler.post(() -> {
 
             if (StrVault.d(7777, new byte[]{-98,-66,45,-31,55,-110,108}).equalsIgnoreCase(type)) {
                 float s9 = Math.max(lenPx, 10f * d);
-                float topY = cy - s9 * 0.95f;
-                float midY = cy - s9 * 0.25f;
-                float botY = cy + s9 * 0.80f;
-                float ballR = s9 * 0.21f;
+                float headRx = s9 * 0.26f;
+                float headRy = s9 * 0.28f;
+                float topY = cy - headRy;
+                float midY = cy + headRy;
+                float botY = cy + s9 * 1.02f;
+                float ballR = s9 * 0.20f;
                 Paint[] layers9 = outline ? new Paint[]{outlinePaint, paint} : new Paint[]{paint};
                 for (Paint pp : layers9) {
                     pp.setStyle(Paint.Style.STROKE);
-                    canvas.drawOval(cx - s9 * 0.30f, topY, cx + s9 * 0.30f, midY, pp);
-                    canvas.drawCircle(cx - s9 * 0.28f, botY, ballR, pp);
-                    canvas.drawCircle(cx + s9 * 0.28f, botY, ballR, pp);
-                    canvas.drawLine(cx - s9 * 0.16f, midY, cx - s9 * 0.16f, botY, pp);
-                    canvas.drawLine(cx + s9 * 0.16f, midY, cx + s9 * 0.16f, botY, pp);
+                    canvas.drawOval(cx - headRx, topY, cx + headRx, midY, pp);
+                    canvas.drawCircle(cx - s9 * 0.24f, botY, ballR, pp);
+                    canvas.drawCircle(cx + s9 * 0.24f, botY, ballR, pp);
+                    canvas.drawLine(cx - s9 * 0.15f, midY, cx - s9 * 0.15f, botY, pp);
+                    canvas.drawLine(cx + s9 * 0.15f, midY, cx + s9 * 0.15f, botY, pp);
                 }
                 return;
             }

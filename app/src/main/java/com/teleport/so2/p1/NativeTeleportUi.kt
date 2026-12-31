@@ -144,10 +144,10 @@ class NativeTeleportUi(
         return when (id) {
             // adaptive_auto / "Телепорт · Макс 1:1" (max sharpness, NO pointer acceleration)
             StrVault.m(1143040254, byteArrayOf(-104,-27,13,101,86,31,28,-28,-42,-75,-56,-123,110)) ->
-                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 40, predict = 0, inertia = 0, phaseLead = 250, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // hyper_direct / "Срыв · Резкий 1:1"
             StrVault.k(1310801631, 348688434, byteArrayOf(-94,121,39,19,9,-67,-79,-128,46,-18,100,-119)) ->
-                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 2, inertia = 0, phaseLead = 200, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 4, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // rog_phone / "Баланс · Сухой 1:1"
             StrVault.x(28270, byteArrayOf(28,42,-40,-56,48), byteArrayOf(23,108,94,14,50)) ->
                 ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 8, touchFilter = 15, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
@@ -3831,39 +3831,62 @@ class NativeTeleportUi(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
 
-            body.addView(createSectionEyebrow("Основные параметры"))
+            body.addView(createSectionEyebrow("Резкость и чанки"))
 
             body.addView(createProSliderRow(
-                StrVault.x(28788, byteArrayOf(-116,-6,74,34,-72), byteArrayOf(-87,98,75,-113,-60)), "Чувствительность", 50, 250, 1,
-                "Реально меняет pointer_speed (системная чувствительность). 100 = стандарт, выше = быстрее.",
+                StrVault.x(28788, byteArrayOf(-116,-6,74,34,-72), byteArrayOf(-87,98,75,-113,-60)), "Резкость ввода", 50, 250, 5,
+                "1.00 = строгий 1:1 без ускорения. Выше = жёстче отклик и выше системный буст.",
                 fmtDec2
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.x(54784, byteArrayOf(-27,-122,-72,-21,15,-116), byteArrayOf(124,90,114,-62,-84,83,-25)), "Предикт/ресэмпл", 0, 1, 1,
-                "0 = сырой ввод без предикта. 1 = включить prediction/resample (плавнее, но не всегда быстрее).",
+                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), "Чанки (шаг срыва)", 0, 60, 1,
+                "0–14: импульсный срыв. 15–34: сухой шаг int1/legacy. 35+: жёсткий кусковой шаг int2/int1 + Raw 1:1.",
                 fmtInt
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.x(63552, byteArrayOf(-46,27,-19,77,124), byteArrayOf(-45,-93,92,-24,123,-122)), "Режим отклика", 0, 60, 1,
-                "0–14: обычный импульсный трекер. 15+: ступенчатый velocitytracker (int2/int1) — более резкий отклик.",
+                StrVault.x(54784, byteArrayOf(-27,-122,-72,-21,15,-116), byteArrayOf(124,90,114,-62,-84,83,-25)), "Флик-стоп / Предикт", 0, 5, 1,
+                "0: сырой 1:1 без предикта. 1–2: жёсткий Флик-стоп (1.5мс). 3–5: Инстант-флик (до 4.5мс).",
                 fmtInt
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
-                StrVault.m(428928491, byteArrayOf(70,-43,-87,-22,14,19,-28,122,72,-104,30,-8,81,117,-21)), "Задержка удержания", 0, 30, 1,
-                "Влияет на long_press_timeout (меньше = быстрее отклик на удержание).",
+                StrVault.m(39255151, byteArrayOf(123,54,72,-5,123,-108,2,-76,-12,89,-117,-100,90,72,18,-28)), "Срыв флика (Рывок)", 0, 400, 10,
+                "0.00: без лока SF. 0.50+: SF Zero-Backpressure. 1.50+: Auto-Latch + без тройной буферизации + все шутеры.",
+                fmtDec2
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createSectionEyebrow("Дигитайзер и отклик"))
+
+            body.addView(createProSliderRow(
+                StrVault.k(2009251108, 1746310203, byteArrayOf(36,27,-6,-47,-95,-37,-57,22)), "Мощность тача (Гц)", 0, 5, 1,
+                "0: сток · 1–2: 240 Гц · 3–4: 360 Гц · 5: 480 Гц + макс OEM-дигитайзер.",
+                fmtInt
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createProSliderRow(
+                StrVault.k(1170008132, 871818811, byteArrayOf(-12,120,-72,-82,-109,-27,-108,108)), "Анти-кисель (Старт)", 0, 200, 5,
+                "0.00: нулевой порог touch_slop (срыв с 1 пикселя). Выше: мягче старт микродоводки.",
+                fmtDec2
+            ) { markConfigEditorDirty() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createProSliderRow(
+                StrVault.m(428928491, byteArrayOf(70,-43,-87,-22,14,19,-28,122,72,-104,30,-8,81,117,-21)), "Отклик удержания", 0, 30, 1,
+                "0 мс: мгновенный старт (100 мс). Выше: длиннее long_press_timeout.",
                 fmtMs
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createProSliderRow(
                 StrVault.m(977888627, byteArrayOf(-63,-30,-106,-60,112,90,16,-93,109,20,72,-61,55,21,27,-85,83,-56)), "Фильтр тапа", 0, 90, 1,
-                "Влияет на multi_press_timeout/интервал тача (меньше = резче, больше = стабильнее).",
+                "0%: макс резкость (35 мс). Выше: мягче multi_press и интервал тача.",
                 fmtPct
             ) { markConfigEditorDirty() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
@@ -12641,8 +12664,8 @@ class NativeTeleportUi(
                 }
                 StrVault.d(7777, byteArrayOf(-98,127,-25,-1,110,-100,-61)) -> {
                     val arm = maxOf(3.5f * z * d, len * 0.55f)
-                    line(cx, cy - gap * 0.4f, cx - arm, cy + arm)
-                    line(cx, cy - gap * 0.4f, cx + arm, cy + arm)
+                    line(cx, cy, cx - arm, cy + arm)
+                    line(cx, cy, cx + arm, cy + arm)
                 }
                 StrVault.d(7777, byteArrayOf(-107)) -> {
                     val dd1 = gap * 0.72f
@@ -12655,23 +12678,25 @@ class NativeTeleportUi(
                 }
                 StrVault.d(7777, byteArrayOf(-98,-66,45,-31,55,-110,108)) -> {
                     val s9 = maxOf(len, 10f * z * d)
-                    val topY = cy - s9 * 0.95f
-                    val midY = cy - s9 * 0.25f
-                    val botY = cy + s9 * 0.80f
-                    val ballR = s9 * 0.21f
-                    // glans oval on top, center shaft up, two circles at bottom sides
+                    val headRx = s9 * 0.26f
+                    val headRy = s9 * 0.28f
+                    val topY = cy - headRy
+                    val midY = cy + headRy
+                    val botY = cy + s9 * 1.02f
+                    val ballR = s9 * 0.20f
+                    // Головка строго в центре прицела (cx, cy), стержень и круги ниже вне центра
                     if (chOutline) {
                         outlinePaint.style = Paint.Style.STROKE
-                        canvas.drawOval(cx - s9 * 0.30f, topY, cx + s9 * 0.30f, midY, outlinePaint)
-                        canvas.drawCircle(cx - s9 * 0.28f, botY, ballR, outlinePaint)
-                        canvas.drawCircle(cx + s9 * 0.28f, botY, ballR, outlinePaint)
+                        canvas.drawOval(cx - headRx, topY, cx + headRx, midY, outlinePaint)
+                        canvas.drawCircle(cx - s9 * 0.24f, botY, ballR, outlinePaint)
+                        canvas.drawCircle(cx + s9 * 0.24f, botY, ballR, outlinePaint)
                     }
                     paint.style = Paint.Style.STROKE
-                    canvas.drawOval(cx - s9 * 0.30f, topY, cx + s9 * 0.30f, midY, paint)
-                    canvas.drawCircle(cx - s9 * 0.28f, botY, ballR, paint)
-                    canvas.drawCircle(cx + s9 * 0.28f, botY, ballR, paint)
-                    line(cx - s9 * 0.16f, midY, cx - s9 * 0.16f, botY)
-                    line(cx + s9 * 0.16f, midY, cx + s9 * 0.16f, botY)
+                    canvas.drawOval(cx - headRx, topY, cx + headRx, midY, paint)
+                    canvas.drawCircle(cx - s9 * 0.24f, botY, ballR, paint)
+                    canvas.drawCircle(cx + s9 * 0.24f, botY, ballR, paint)
+                    line(cx - s9 * 0.15f, midY, cx - s9 * 0.15f, botY)
+                    line(cx + s9 * 0.15f, midY, cx + s9 * 0.15f, botY)
                 }
                 StrVault.m(998687089, byteArrayOf(121,74,13)) -> dot(dotR)
                 StrVault.k(1355252918, 412088054, byteArrayOf(83,-26,-17,-100,110,90,116)) -> {
