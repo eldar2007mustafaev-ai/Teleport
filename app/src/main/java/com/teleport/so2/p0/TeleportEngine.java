@@ -463,7 +463,7 @@ public class TeleportEngine {
         String low = cleanPreset.toLowerCase(Locale.US);
         if (!low.startsWith(StrVault.d(44573, new byte[]{109,75,119,49}))
                 && !StrVault.d(29724, new byte[]{7,76,44,-84,-14,79,63,60,-36,14,-89,20,9}).equals(low) && !StrVault.d(33307, new byte[]{-56,104,-102,-27,21,-50,-69,-99,21,-4,-11,-119}).equals(low) && !StrVault.d(63920, new byte[]{108,-122,-9,84,20,108,68,54,41,64,96}).equals(low)
-                && !StrVault.d(40473, new byte[]{110,105,108,-76,-60,-63,-74,77,85,92}).equals(low) && !StrVault.d(44056, new byte[]{-46,-28,-74,92,-66,-128,-123,-116,-127}).equals(low)) {
+                && !StrVault.d(40473, new byte[]{110,105,108,-76,-60,-63,-74,77,85,92}).equals(low) && !StrVault.d(44056, new byte[]{-46,-28,-74,92,-66,-128,-123,-116,-127}).equals(low) && !"derganniy".equals(low)) {
             low = StrVault.d(47639, new byte[]{-89,-69,90,120,-102,-16,-54,-65,84,-123,78,-39});
         }
         currentActivePreset = low;
@@ -848,6 +848,10 @@ public class TeleportEngine {
             presetIdNum = 4;
             gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
             chunkPx = 20.0f; recoilGripFlag = 1;
+        } else if ("derganniy".equals(p)) {
+            presetIdNum = FixSensCoreLib.P_DERGANNIY;
+            gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
+            chunkPx = 0.0f; recoilGripFlag = 1; crispChunkMode = 0;
         }
 
         if (hasFixsensLiveTuning) {
@@ -914,6 +918,7 @@ public class TeleportEngine {
         if (StrVault.d(55632, new byte[]{15,-93,9,-102,-71,-49,-16,74,11,4,94}).equals(p) || p.startsWith(StrVault.m(1954170948, new byte[]{14,-71,20,-111}))) return 6;
         if (StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(p)) return 3;
         if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) return 4;
+        if ("derganniy".equals(p)) return FixSensCoreLib.P_DERGANNIY;
         return 1;
     }
 

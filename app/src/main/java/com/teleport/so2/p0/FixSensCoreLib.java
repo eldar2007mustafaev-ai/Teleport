@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Set;
 
 public final class FixSensCoreLib {
-    public static final int P_RAZOR = 1, P_IOS = 3, P_ROG = 4, P_ULTRA = 5, P_CUSTOM = 6;
+    public static final int P_RAZOR = 1, P_IOS = 3, P_ROG = 4, P_ULTRA = 5, P_CUSTOM = 6, P_DERGANNIY = 7;
+    private static final String PREF_DERGANNIY = "so2_tp_cfg_v10";
+    private static final String KEY_DERGANNIY_DPI = "derganniy_dpi_active";
     private static volatile int customChunkPx = 0, customSettleMs = 0, customFilterPct = 0;
     private static volatile int customGainPct = 100, customPredictDeci = 0, customPhaseLeadPct = 0;
     private static volatile int customDzCenti = 0, customNzCenti = 0;
@@ -205,6 +207,7 @@ public final class FixSensCoreLib {
             case P_RAZOR: longPressMs = 115; multiPressMs = 40; reportHz = 360; vt1 = "impulse"; vt2 = "int1"; break;
             case P_ROG: longPressMs = 160; multiPressMs = 60; reportHz = 240; oemLevel = 3; hardPerf = false; ultraSf = false; minorInt = 1; vt1 = "impulse"; vt2 = "legacy"; break;
             case P_IOS: longPressMs = 210; multiPressMs = 90; reportHz = 0; oemLevel = 0; hardPerf = false; ultraSf = false; useMapper = false; minorInt = 1; predLvl = 0; vt1 = null; vt2 = null; break;
+            case P_DERGANNIY: longPressMs = 200; multiPressMs = 180; reportHz = 480; oemLevel = 5; pointerSpeed = 7; hardPerf = true; ultraSf = true; minorInt = 0; predLvl = 0; vt1 = "impulse"; vt2 = "int1"; break;
             default:
                 longPressMs = Math.max(80, Math.min(260, 100 + customSettleMs * 4));
                 multiPressMs = Math.max(30, Math.min(120, 35 + customFilterPct / 2));
@@ -357,7 +360,56 @@ public final class FixSensCoreLib {
             appendClearPerf(sb);
             appendGamesPerf(sb, ctx, false, 0);
         }
+        if (presetNum == P_DERGANNIY) {
+            boolean wmDown = false;
+            try { wmDown = (ctx != null && OemBlurryGraphicsLib.isWmDownscaleActive(ctx)); } catch (Throwable ignored) {}
+            if (!wmDown) {
+                sb.append("PHYS_DPI=$(wm density 2>/dev/null | grep 'Physical density:' | sed 's/[^0-9]//g'); ");
+                sb.append("if [ -n \"$PHYS_DPI\" ] && [ \"$PHYS_DPI\" -gt 160 ]; then ");
+                sb.append("NEW_DPI=$(( PHYS_DPI * 85 / 100 )); [ \"$NEW_DPI\" -lt 260 ] && NEW_DPI=260; wm density \"$NEW_DPI\" 2>/dev/null; fi; ");
+            }
+            dc(sb, "input_native_boot", "velocity_tracker_strategy", "impulse");
+            dc(sb, "input_native_boot", "palm_rejection_enabled", "false");
+            st(sb, "system", "auto_adjust_touch", "1");
+            st(sb, "system", "touch_sensitivity_mode", "1");
+            st(sb, "system", "game_touch_response", "5");
+            st(sb, "system", "game_touch_sensitivity", "5");
+            st(sb, "system", "game_touch_resistant_area", "0");
+            st(sb, "secure", "speed_mode", "1");
+            st(sb, "global", "high_touch_polling_rate", "1");
+            sp(sb, "debug.sf.enable_adpf_cpu_hint", "true");
+            sp(sb, "debug.input.resampling", "0");
+            st(sb, "global", "window_animation_scale", "0");
+            st(sb, "global", "transition_animation_scale", "0");
+            st(sb, "global", "animator_duration_scale", "0");
+            if (ctx != null) {
+                try { ctx.getApplicationContext().getSharedPreferences(PREF_DERGANNIY, Context.MODE_PRIVATE).edit().putBoolean(KEY_DERGANNIY_DPI, true).apply(); } catch (Throwable ignored) {}
+            }
+        } else if (ctx != null) {
+            try {
+                android.content.SharedPreferences dp = ctx.getApplicationContext().getSharedPreferences(PREF_DERGANNIY, Context.MODE_PRIVATE);
+                if (dp.getBoolean(KEY_DERGANNIY_DPI, false)) {
+                    dp.edit().putBoolean(KEY_DERGANNIY_DPI, false).apply();
+                    appendClearDerganniy(sb, ctx);
+                }
+            } catch (Throwable ignored) {}
+        }
         return sb.toString();
+    }
+
+    private static void appendClearDerganniy(StringBuilder sb, Context ctx) {
+        boolean wmDown = false;
+        try { wmDown = (ctx != null && OemBlurryGraphicsLib.isWmDownscaleActive(ctx)); } catch (Throwable ignored) {}
+        if (!wmDown) sb.append("wm density reset 2>/dev/null; ");
+        dcDel(sb, "input_native_boot", "velocity_tracker_strategy", "palm_rejection_enabled");
+        del(sb, "system", "game_touch_sensitivity", "game_touch_resistant_area");
+        del(sb, "secure", "speed_mode");
+        del(sb, "global", "high_touch_polling_rate");
+        sp(sb, "debug.input.resampling", "1");
+        sp(sb, "debug.sf.enable_adpf_cpu_hint", "''");
+        st(sb, "global", "window_animation_scale", "1");
+        st(sb, "global", "transition_animation_scale", "1");
+        st(sb, "global", "animator_duration_scale", "1");
     }
 
     public static String buildInputResetShellCmd() { return buildInputResetShellCmd(null); }
@@ -365,6 +417,15 @@ public final class FixSensCoreLib {
     public static String buildInputResetShellCmd(Context ctx) {
         StringBuilder sb = new StringBuilder(3072);
         appendClearInput(sb); appendClearOem(sb); appendClearPerf(sb); appendGamesPerf(sb, ctx, false, 0);
+        if (ctx != null) {
+            try {
+                android.content.SharedPreferences dp = ctx.getApplicationContext().getSharedPreferences(PREF_DERGANNIY, Context.MODE_PRIVATE);
+                if (dp.getBoolean(KEY_DERGANNIY_DPI, false)) {
+                    dp.edit().putBoolean(KEY_DERGANNIY_DPI, false).apply();
+                    appendClearDerganniy(sb, ctx);
+                }
+            } catch (Throwable ignored) {}
+        }
         del(sb, "secure", "long_press_timeout", "multi_press_timeout");
         del(sb, "system", "touch_response_delay", "touch_minor_interval", "touch_prediction_enabled",
                 "high_touch_sensitivity", "increase_touch_sensitivity");
