@@ -94,16 +94,28 @@ public final class FixSensCoreLib {
                 ApplicationInfo ai = ri.activityInfo.applicationInfo;
                 String p = ai.packageName;
                 if (p == null || p.equals(self) || !p.matches("[a-zA-Z0-9._]{3,120}")) continue;
-                boolean isGame = (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0 || (Build.VERSION.SDK_INT >= 26 && ai.category == ApplicationInfo.CATEGORY_GAME);
+                boolean isGame = (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0
+                        || (Build.VERSION.SDK_INT >= 26 && ai.category == ApplicationInfo.CATEGORY_GAME);
                 if (!isGame && (ai.flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
                     String lp = p.toLowerCase(java.util.Locale.US);
-                    if (lp.contains("evolute") || lp.contains("stand") || lp.contains("so2") || lp.contains("pubg")
-                            || lp.contains("codm") || lp.contains("callofduty") || lp.contains("freefire")
-                            || lp.contains("bloodstrike") || lp.contains("critical") || lp.contains("shooter")
-                            || lp.contains("warface") || lp.contains("breakout") || lp.contains("deltaforce")
-                            || lp.contains("farlight") || lp.contains("private") || lp.contains("project")) isGame = true;
+                    if (lp.contains("stand") || lp.contains("so2") || lp.contains("axlebolt")
+                            || lp.contains("chillow") || lp.contains("customrise") || lp.contains("counterflame")
+                            || lp.contains("evolute") || lp.contains("pubg") || lp.contains("codm")
+                            || lp.contains("callofduty") || lp.contains("activision") || lp.contains("freefire")
+                            || lp.contains("garena") || lp.contains("bloodstrike") || lp.contains("critical")
+                            || lp.contains("shooter") || lp.contains("warface") || lp.contains("breakout")
+                            || lp.contains("arena") || lp.contains("deltaforce") || lp.contains("farlight")
+                            || lp.contains("private") || lp.contains("project") || lp.contains("strikers")
+                            || lp.contains("combat") || lp.contains("tactical") || lp.contains("blockstrike")
+                            || lp.contains("polywar") || lp.contains("forward") || lp.contains("modern")
+                            || lp.contains("valorant") || lp.contains("fortnite") || lp.contains("apex")
+                            || lp.contains("specialforces") || lp.contains("pixelgun") || lp.contains("fps")
+                            || lp.contains("netease") || lp.contains("tencent") || lp.contains("mlbb")
+                            || lp.contains("wildrift") || lp.contains("brawl") || lp.contains("carx")) {
+                        isGame = true;
+                    }
                 }
-                if (isGame) { pkgs.add(p); if (pkgs.size() >= 48) break; }
+                if (isGame) { pkgs.add(p); if (pkgs.size() >= 128) break; }
             }
         } catch (Throwable ignored) {}
         return pkgs;
@@ -174,6 +186,7 @@ public final class FixSensCoreLib {
         sb.append("cmd power set-fixed-performance-mode-enabled false 2>/dev/null; ");
         st(sb, "global", "adaptive_battery_management_enabled", "1");
         st(sb, "global", "wifi_scan_always_enabled", "1"); st(sb, "global", "ble_scan_always_enabled", "1");
+        del(sb, "system", "min_refresh_rate");
     }
 
     public static String buildRawToggleCmd(boolean enabled) {
@@ -336,6 +349,14 @@ public final class FixSensCoreLib {
                 if (reportHz > 0) { st(sb, "system", "tran_touch_sampling_rate", hzS); sp(sb, "persist.vendor.tp.rate", hzS); }
             } else if (OemRefreshUnlockLib.isHonorHuaweiFamily() && reportHz > 0) {
                 st(sb, "system", "hw_touch_sampling_rate", hzS); sp(sb, "persist.vendor.touch.sampling_rate", hzS);
+            } else {
+                st(sb, "global", "high_touch_polling_rate", "1");
+                st(sb, "system", "touch_response_level", lvl);
+                st(sb, "system", "touch_sensitivity_level", lvl);
+                if (reportHz > 0) {
+                    sp(sb, "persist.vendor.touch.rate", hzS);
+                    sp(sb, "debug.touch.report_rate", hzS);
+                }
             }
         } else {
             appendClearOem(sb);
@@ -353,6 +374,11 @@ public final class FixSensCoreLib {
             st(sb, "global", "low_power", "0"); st(sb, "global", "disable_window_blurs", "1");
             st(sb, "global", "adaptive_battery_management_enabled", "0");
             st(sb, "global", "wifi_scan_always_enabled", "0"); st(sb, "global", "ble_scan_always_enabled", "0");
+            if (devHz >= 90 && devHz <= 240) {
+                String dh = String.valueOf(devHz);
+                st(sb, "system", "peak_refresh_rate", dh + ".0");
+                st(sb, "system", "min_refresh_rate", dh + ".0");
+            }
             appendGamesPerf(sb, ctx, true, devHz);
         } else {
             appendClearPerf(sb);
