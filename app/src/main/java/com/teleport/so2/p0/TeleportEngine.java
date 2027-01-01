@@ -463,7 +463,7 @@ public class TeleportEngine {
         String low = cleanPreset.toLowerCase(Locale.US);
         if (!low.startsWith(StrVault.d(44573, new byte[]{109,75,119,49}))
                 && !StrVault.d(29724, new byte[]{7,76,44,-84,-14,79,63,60,-36,14,-89,20,9}).equals(low) && !StrVault.d(33307, new byte[]{-56,104,-102,-27,21,-50,-69,-99,21,-4,-11,-119}).equals(low) && !StrVault.d(63920, new byte[]{108,-122,-9,84,20,108,68,54,41,64,96}).equals(low)
-                && !StrVault.d(40473, new byte[]{110,105,108,-76,-60,-63,-74,77,85,92}).equals(low) && !StrVault.d(44056, new byte[]{-46,-28,-74,92,-66,-128,-123,-116,-127}).equals(low) && !"derganniy".equals(low)) {
+                && !StrVault.d(40473, new byte[]{110,105,108,-76,-60,-63,-74,77,85,92}).equals(low) && !StrVault.d(44056, new byte[]{-46,-28,-74,92,-66,-128,-123,-116,-127}).equals(low) && !"derganniy".equals(low) && !"spray_ctrl".equals(low) && !"raw_ios".equals(low)) {
             low = StrVault.d(47639, new byte[]{-89,-69,90,120,-102,-16,-54,-65,84,-123,78,-39});
         }
         currentActivePreset = low;
@@ -919,6 +919,8 @@ public class TeleportEngine {
         if (StrVault.d(49878, new byte[]{48,92,-3,-89,-119,-16,78,-78,-47,64}).equals(p)) return 3;
         if (StrVault.d(53461, new byte[]{78,119,-107,89,58,54,-37,116,98}).equals(p)) return 4;
         if ("derganniy".equals(p)) return FixSensCoreLib.P_DERGANNIY;
+        if ("spray_ctrl".equals(p)) return FixSensCoreLib.P_SPRAY;
+        if ("raw_ios".equals(p)) return FixSensCoreLib.P_RAW_IOS;
         return 1;
     }
 

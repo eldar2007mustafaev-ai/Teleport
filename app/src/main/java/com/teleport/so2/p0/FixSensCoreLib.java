@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 public final class FixSensCoreLib {
-    public static final int P_RAZOR = 1, P_IOS = 3, P_ROG = 4, P_ULTRA = 5, P_CUSTOM = 6, P_DERGANNIY = 7;
+    public static final int P_RAZOR = 1, P_IOS = 3, P_ROG = 4, P_ULTRA = 5, P_CUSTOM = 6, P_DERGANNIY = 7, P_SPRAY = 8, P_RAW_IOS = 9;
     private static final String PREF_DERGANNIY = "so2_tp_cfg_v10";
     private static final String KEY_DERGANNIY_DPI = "derganniy_dpi_active";
     private static volatile int customChunkPx = 0, customSettleMs = 0, customFilterPct = 0;
@@ -209,7 +209,9 @@ public final class FixSensCoreLib {
             case P_RAZOR: longPressMs = 115; multiPressMs = 40; reportHz = 360; vt1 = "impulse"; vt2 = "int1"; break;
             case P_ROG: longPressMs = 160; multiPressMs = 60; reportHz = 240; oemLevel = 3; hardPerf = false; ultraSf = false; minorInt = 1; vt1 = "impulse"; vt2 = "legacy"; break;
             case P_IOS: longPressMs = 210; multiPressMs = 90; reportHz = 0; oemLevel = 0; hardPerf = false; ultraSf = false; useMapper = false; minorInt = 1; predLvl = 0; vt1 = null; vt2 = null; break;
-            case P_DERGANNIY: longPressMs = 70; multiPressMs = 20; reportHz = 480; oemLevel = 5; pointerSpeed = 0; hardPerf = true; ultraSf = true; minorInt = 0; predLvl = 4; vt1 = "impulse"; vt2 = "impulse"; break;
+            case P_DERGANNIY: longPressMs = 85; multiPressMs = 25; reportHz = 480; oemLevel = 5; pointerSpeed = 0; hardPerf = true; ultraSf = true; minorInt = 0; predLvl = 0; vt1 = "impulse"; vt2 = "int1"; break;
+            case P_SPRAY: longPressMs = 130; multiPressMs = 45; reportHz = 360; oemLevel = 4; pointerSpeed = 0; hardPerf = true; ultraSf = false; minorInt = 0; predLvl = 0; vt1 = "int1"; vt2 = "legacy"; break;
+            case P_RAW_IOS: longPressMs = 150; multiPressMs = 60; reportHz = 240; oemLevel = 2; pointerSpeed = 0; hardPerf = true; ultraSf = false; minorInt = 0; predLvl = 0; vt1 = null; vt2 = null; break;
             default:
                 longPressMs = Math.max(80, Math.min(260, 100 + customSettleMs * 4));
                 multiPressMs = Math.max(30, Math.min(120, 35 + customFilterPct / 2));
@@ -359,11 +361,7 @@ public final class FixSensCoreLib {
         if (presetNum == P_DERGANNIY) {
             boolean wmDown = false;
             try { wmDown = (ctx != null && OemBlurryGraphicsLib.isWmDownscaleActive(ctx)); } catch (Throwable ignored) {}
-            if (!wmDown) {
-                sb.append("PHYS_DPI=$(wm density 2>/dev/null | grep 'Physical density:' | sed 's/[^0-9]//g'); ");
-                sb.append("if [ -n \"$PHYS_DPI\" ] && [ \"$PHYS_DPI\" -gt 160 ]; then ");
-                sb.append("NEW_DPI=$(( PHYS_DPI * 85 / 100 )); [ \"$NEW_DPI\" -lt 260 ] && NEW_DPI=260; wm density \"$NEW_DPI\" 2>/dev/null; fi; ");
-            }
+            if (!wmDown) { /* DPI не трогаем — чистый отклик без искажения масштаба */ }
             dc(sb, "input_native_boot", "velocity_tracker_strategy", "impulse");
             dc(sb, "input_native_boot", "palm_rejection_enabled", "false");
             st(sb, "system", "auto_adjust_touch", "1");

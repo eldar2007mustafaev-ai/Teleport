@@ -94,7 +94,7 @@ class NativeTeleportUi(
     ) { override fun toString(): String = "" }
 
     private val injectProfileIds = setOf(
-        StrVault.x(53257, byteArrayOf(-4,-123,122,-33,69,114), byteArrayOf(2,-99,98,-12,30,-41,80)), StrVault.m(586150685, byteArrayOf(96,-105,31,25,103,119,37,-125,45,63,-52,-61)), StrVault.k(242460150, 1222947023, byteArrayOf(-21,-96,-50,70,60,35,20,-39,9,-83)), StrVault.x(1412, byteArrayOf(-109,-10,2,-89), byteArrayOf(-105,-126,98,-120,7)), StrVault.m(664849056, byteArrayOf(-96,102,-111,-87,-111,-79,-60,-107,87,-77,-19)), "derganniy"
+        StrVault.x(53257, byteArrayOf(-4,-123,122,-33,69,114), byteArrayOf(2,-99,98,-12,30,-41,80)), StrVault.m(586150685, byteArrayOf(96,-105,31,25,103,119,37,-125,45,63,-52,-61)), StrVault.k(242460150, 1222947023, byteArrayOf(-21,-96,-50,70,60,35,20,-39,9,-83)), StrVault.x(1412, byteArrayOf(-109,-10,2,-89), byteArrayOf(-105,-126,98,-120,7)), StrVault.m(664849056, byteArrayOf(-96,102,-111,-87,-111,-79,-60,-107,87,-77,-19)), "derganniy", "spray_ctrl", "raw_ios"
     )
 
     private data class ImportedProfileMeta(
@@ -154,9 +154,15 @@ class NativeTeleportUi(
             // ios_smooth / "Чистый 1:1 · Сток"
             StrVault.m(1613873244, byteArrayOf(-105,-15,-111,-51,114,-54,-33,87,95)) ->
                 ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 15, touchFilter = 30, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+            // spray_ctrl / "Спрей · Контроль"
+            "spray_ctrl" ->
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 4, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+            // raw_ios / "Raw 1:1 · iOS"
+            "raw_ios" ->
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 2, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // derganniy / "Дёрганный"
             "derganniy" ->
-                ProfileTuning(gain = 110, gainX = 105, gainY = 105, chunk = 12, predict = 4, inertia = 0, phaseLead = 240, microBoost = 12, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // custom_user
             StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) ->
                 ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 5, touchFilter = 10, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
@@ -351,6 +357,8 @@ class NativeTeleportUi(
         "rog_phone" -> "Сухой 1:1"
         "ios_smooth" -> "Чистый 1:1"
         "derganniy" -> "Дёрганный"
+        "spray_ctrl" -> "Спрей · Контроль"
+        "raw_ios" -> "Raw 1:1 · iOS"
         "custom_user" -> getCustomProfileDisplayName()
         else -> findImportedProfileMeta(id)?.name ?: "Срыв · Резкий"
     }
@@ -460,6 +468,18 @@ class NativeTeleportUi(
             "Дёрганный",
             "DPI -15% · IMPULSE · 480 ГЦ · БЕЗ ДЕМОНА",
             "Сухая резкая сенса без киселя: сдвиг DPI (-15%), impulse-трекер без сглаживания, нулевые задержки тача и буст 480 Гц. В игре ставь ускорение 0.00."
+        ),
+        AimProfile(
+            "spray_ctrl",
+            "Спрей · Контроль",
+            "INT1 · 360 ГЦ · РОВНАЯ ГОРИЗОНТАЛЬ",
+            "Стабильный зажим и точная доводка по бегущим целям без сглаживания, ресэмплинга и предикта."
+        ),
+        AimProfile(
+            "raw_ios",
+            "Raw 1:1 · iOS",
+            "RAW 1:1 · 0 ПРЕДИКТА · 0 СГЛАЖИВАНИЯ",
+            "Максимально чистый прямой ввод 1:1 без подмены трекера, ресэмплинга и лишних фильтров."
         ),
         AimProfile(
             "rog_phone",
