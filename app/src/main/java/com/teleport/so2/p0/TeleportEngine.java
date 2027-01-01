@@ -933,6 +933,7 @@ public class TeleportEngine {
         );
         FixSensCoreLib.setCustomChunkPx(fsChunkPx);
         FixSensCoreLib.setCustomSensTuning(fsGainPct, fsGainXPct, fsGainYPct, fsDzCenti, fsNzCenti);
+        FixSensCoreLib.setCustomRealFlags(fsAnchorLock, fsRecoilGrip);
         return FixSensCoreLib.buildInputShellCmd(appContext, presetIdNum, hz);
     }
 
@@ -1015,9 +1016,9 @@ public class TeleportEngine {
     public static void setNetPingStabilizer(boolean enabled) {
         if (enabled) {
             if (!NativeGuard.isIntegrityOk() || !NativeGuard.isSessionActive()) return;
-            execShizukuCommand(StrVault.d(57267, new byte[]{34,-72,-24,-125,-101,35,1,116,-104,76,51,93,100,-125,60,-124,-87,80,39,61,116,-99,-31,-122,-126,92,-110,63,-32,-40,94,-16,-36,-2,59,-123,-96,74,27,87,-56,-104,-72,-19,23,-12,47,-18,-46}));
+            execShizukuCommand("settings put global wifi_scan_always_enabled 0 2>/dev/null; settings put global ble_scan_always_enabled 0 2>/dev/null;");
         } else {
-            execShizukuCommand(StrVault.d(60850, new byte[]{17,41,28,-61,79,22,58,117,-47,20,56,84,-71,-10,41,111,-77,-65,56,-25,27,63,-120,-102,98,-72,61,12,-22,-85,-9,8,15,87,81,126,-109,70,38,65,-80,73,-20,-42,0,124,-16,83,121}));
+            execShizukuCommand("settings put global wifi_scan_always_enabled 1 2>/dev/null; settings put global ble_scan_always_enabled 1 2>/dev/null;");
         }
     }
 
@@ -1074,11 +1075,11 @@ public class TeleportEngine {
     }
 
     public static void applyShooterOptimizer(int fpsLock, int gpuBoost, int frameTime, int edgeSens, int multiTouch, int netBuffer, int thermalLim) {
-        int targetHz = snapFpsToSystemTier(fpsLock <= 0 ? getMaxSupportedFpsTier() : fpsLock);
-        int safeNet = Math.max(10, Math.min(120, netBuffer));
-        applyGameFpsLock(targetHz);
-        String cmd = OemTouchRateLib.buildForce240HzShellCmd(360) +
-                String.format(Locale.US, StrVault.d(31514, new byte[]{38,80,59,13,69,27,114,-121,21,-4,51,48,-49,37,6,84,-49,23,15,-75,88,-89,61,-109,125,-24,114,11,38,4,80,91,59,22,-117,122,12,28,-8,-30,56,-38,118,30,29,-121,92,6,0,-49,-65,52,-75,11,29,14,103,85,55,-12,17}), safeNet);
+        String cmd = OemCpuBoostLib.buildCpuOptimizeCmd(true)
+                + OemGpuBoostLib.buildGpuOptimizeCmd(true)
+                + OemRamOptLib.buildSafeRamOptimizeCmd(true)
+                + OemThermalCoolingLib.buildAntiOverheatCmd(true)
+                + FixSensCoreLib.buildRawToggleCmd(true);
         execShizukuCommand(cmd);
     }
 
@@ -1651,24 +1652,18 @@ public class TeleportEngine {
     public static void applyGyroTuner(boolean enabled, int sensPct, int pollHz, int smoothPct, int deadzone) {
         if (enabled) {
             if (!NativeGuard.isSessionActive() || !NetGate.requireOnline(appContext)) return;
-            String cmd =
-                    StrVault.d(42486, new byte[]{57,-6,29,73,53,-39,-26,-105,-103,116,-24,-16,-85,-36,71,79,79,32,-118,-21,58,123,29,-117,119,50,29,109,-42,-2,-78,-74,11,4,-112,14,33,62,29,113,-104,10,-46,-9,23,-76,50,-111,-83,56,124,112,-71,-27,102,-58,-55,15}) +
-                    StrVault.d(46069, new byte[]{124,-47,-71,76,104,-71,-61,-100,-43,-55,79,67,-78,59,-111,-124,-75,-45,71,-26,116,-88,-78,10,-80,93,-70,-92,-4,8,-36,-125,-43,-27,90,61,65,13,84,91,108,97,-128,-119,115,0,36,55,72,121,-85,-18,111,-19,-68,122,-42,104,-22,82,120,102,-30,-45,-96,-28,106,-30,19,-79,-17,-80,97,7,-78,-97,72,-87,53}) +
-                    StrVault.d(49652, new byte[]{124,-40,-15,-103,35,103,111,-119,31,47,56,-29,82,-36,-9,-69,92,-32,96,10,-39,126,26,-69,-9,0,-68,35,76,83,-35,-25,13,-94,-4,-48,-32,13,102,71,-96,102,91,-97,22,21,-6,73,-123,13,61,53,-21,-110,-13,-42,-61,-6,95,39,-111,104,-46,-58}) +
-                    StrVault.d(53235, new byte[]{99,-58,103,-125,-93,48,101,-81,-85,-34,-81,28,100,112,124,114,-28,-80,-51,-57,110,56,112,2,113,-49,23,4,111,67,-53,88,109,47,-34,-19,-40,48,103,-108,74,24,4,-20,-9,-101,-4,82,-109});
-            execShizukuCommand(cmd);
+            StringBuilder cmd = new StringBuilder(512);
+            cmd.append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ");
+            cmd.append("settings put global low_power 0 2>/dev/null; ");
+            for (String pkg : FixSensCoreLib.collectInstalledGamePackages(appContext)) {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    cmd.append("cmd game mode performance ").append(pkg).append(" 2>/dev/null; ");
+                }
+                cmd.append("am set-standby-bucket ").append(pkg).append(" active 2>/dev/null; ");
+            }
+            execShizukuCommand(cmd.toString());
         } else {
-            execShizukuCommand(
-                    StrVault.d(56818, new byte[]{112,-125,-3,-124,-54,28,-19,-115,-118,102,108,117,-28,-120,-87,47,62,-32,-9,-127,58,108,48,44,125,114,10,-119,117,-69,70,22,115,47,-21,-20,-118,61,-100,65,37,-59,-43,-42,83,83,37,-96,44,-118,-40,72,-59,-124,78,5,23,104}) +
-                    StrVault.d(60401, new byte[]{-11,8,87,-62,-11,112,-28,-91,77,85,109,13,91,74,61,-2,-45,62,72,-103,-95,5,23,72,-82,-77,-15,-126,-75,41,120,-67,118,26,-107,23,76,12,-47,-81,-96,49,63,-32,-1,-64,-17,-98,10,85,48,65,-104,93,-42}) +
-                    StrVault.d(5984, new byte[]{-90,-74,31,-7,-55,112,49,20,50,84,-58,-121,-115,9,-91,-54,84,-43,-70,53,29,62,16,-24,32,-34,-3,106,-18,38,78,106,104,-98,84,-11,81,-69,-65,-102,-121,61,-106,-75,-30,71,-59,108,30,-103,114,-1,24}) +
-                    StrVault.d(9567, new byte[]{125,-28,-7,-13,95,-101,-91,45,103,-88,-44,-18,122,107,-117,66,86,89,-64,50,106,-22,-120,119,63,-122,45,43,88,-42,125,-34,-48,-15,64,-49,88,-119,-3,59,-17,24,-93,-98,-19,16,78,19,-48,47,-52,63,-17,-26,52,55,21}) +
-                    StrVault.d(13150, new byte[]{-74,-83,127,75,-117,94,126,-76,-75,44,51,100,-105,23,35,116,85,49,52,51,92,-123,-83,104,-62,2,-80,-2,-94,11,97,119,-37,-21,75,50,-62,84,30,2,13,64,-108,104,-89,-42,-43,-73,56,-88,-38,-91,116,88,-115,43,0,78,-64}) +
-                    StrVault.d(16733, new byte[]{-29,34,-83,27,83,-110,-101,-70,-66,3,38,-53,3,31,3,42,-4,-116,-89,109,-1,116,63,59,-51,85,-36,-9,40,16,14,40,-28,49,17,-27,-85,-31,-66,88,87,-102,-5,4,65,103,-84,-68,-75,58,81,-1,-81,-105,109,3,-90,41,56}) +
-                    StrVault.d(20316, new byte[]{-58,-121,73,-3,-36,76,-64,-125,44,8,105,-114,-19,42,-99,-124,-112,-127,-70,3,-30,88,27,-2,-74,39,52,-50,18,6,-123,-88,46,39,-33,-109,-26,-56,56,12,122,101,-61,77,-103,96,-100,96,45,74,95,64,3,2,-125,115,-119,13,81,77,-30,7,121,120,-64,87,46,1,74,85,83,25,-79,-121,120,92,-11}) +
-                    StrVault.d(23899, new byte[]{115,-105,97,-27,105,45,-59,120,-61,50,-126,-79,33,49,37,117,43,-3,124,100,-10,-127,-71,-128,-37,-79,-19,24,-56,-35,9,-106,58,-106,-6,63,-81,16,39,-92,14,-51,-32,-97,89,67,-20,59,-42,-16,30,-11,-12,-73,-57,77,-126,-71,35,-15,63,113,-110,31,-100}) +
-                    StrVault.d(27482, new byte[]{-11,58,95,-126,83,-79,-6,-108,-86,-121,-35,-79,39,-2,12,50,-128,23,39,31,68,66,30,44,51,114,45,87,43,-108,39,-13,-79,43,107,43,31,94,79,36,-28,23,-12,-46,-16,-88,-34,78,-54})
-            );
+            execShizukuCommand("cmd power set-fixed-performance-mode-enabled false 2>/dev/null;");
         }
     }
 

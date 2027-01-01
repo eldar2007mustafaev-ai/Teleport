@@ -172,6 +172,7 @@ public final class IosGyroEngine {
 
     public static void configure(Context ctx, boolean enabled, int sensPct, int smoothPct, int deadzone) {
         if (ctx == null) return;
+        if (enabled && !TouchRelayController.isRelayDaemonAlive()) enabled = false;
         sSens = Math.max(50, Math.min(400, sensPct)) / 100.0f;
         float sm = Math.max(0, Math.min(100, smoothPct)) / 100.0f;
         sAlpha = Math.max(0.18f, 1.0f - sm * 0.80f);
