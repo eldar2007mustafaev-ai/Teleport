@@ -111,16 +111,20 @@ public final class FixSensCoreLib {
 
     private static void appendGamesPerf(StringBuilder sb, Context ctx, boolean enable, int devHz) {
         if (Build.VERSION.SDK_INT < 31) return;
-        int hz = Math.max(60, Math.min(240, devHz));
+        boolean gfxActive = false;
+        try { gfxActive = (ctx != null && OemBlurryGraphicsLib.isBlurryGraphicsActive(ctx)); } catch (Throwable ignored) {}
         for (String pkg : collectInstalledGamePackages(ctx)) {
             if (enable) {
                 sb.append("cmd game mode performance ").append(pkg).append(" 2>/dev/null; ");
-                sb.append("cmd game set --mode performance --fps ").append(hz).append(' ').append(pkg).append(" 2>/dev/null; ");
-                sb.append("cmd device_config put game_overlay ").append(pkg).append(" mode=2,fps=").append(hz).append(":mode=3,fps=").append(hz).append(" 2>/dev/null; ");
                 sb.append("am set-standby-bucket ").append(pkg).append(" active 2>/dev/null; ");
+                if (!gfxActive) {
+                    sb.append("cmd device_config delete game_overlay ").append(pkg).append(" 2>/dev/null; ");
+                }
             } else {
                 sb.append("cmd game mode standard ").append(pkg).append(" 2>/dev/null; ");
-                sb.append("cmd device_config delete game_overlay ").append(pkg).append(" 2>/dev/null; ");
+                if (!gfxActive) {
+                    sb.append("cmd device_config delete game_overlay ").append(pkg).append(" 2>/dev/null; ");
+                }
             }
         }
     }
@@ -170,8 +174,6 @@ public final class FixSensCoreLib {
         sb.append("cmd power set-fixed-performance-mode-enabled false 2>/dev/null; ");
         st(sb, "global", "adaptive_battery_management_enabled", "1");
         st(sb, "global", "wifi_scan_always_enabled", "1"); st(sb, "global", "ble_scan_always_enabled", "1");
-        del(sb, "secure", "refresh_rate_mode", "user_refresh_rate");
-        del(sb, "system", "min_refresh_rate", "peak_refresh_rate", "user_refresh_rate");
     }
 
     public static String buildRawToggleCmd(boolean enabled) {
@@ -207,7 +209,7 @@ public final class FixSensCoreLib {
             case P_RAZOR: longPressMs = 115; multiPressMs = 40; reportHz = 360; vt1 = "impulse"; vt2 = "int1"; break;
             case P_ROG: longPressMs = 160; multiPressMs = 60; reportHz = 240; oemLevel = 3; hardPerf = false; ultraSf = false; minorInt = 1; vt1 = "impulse"; vt2 = "legacy"; break;
             case P_IOS: longPressMs = 210; multiPressMs = 90; reportHz = 0; oemLevel = 0; hardPerf = false; ultraSf = false; useMapper = false; minorInt = 1; predLvl = 0; vt1 = null; vt2 = null; break;
-            case P_DERGANNIY: longPressMs = 200; multiPressMs = 180; reportHz = 480; oemLevel = 5; pointerSpeed = 7; hardPerf = true; ultraSf = true; minorInt = 0; predLvl = 0; vt1 = "impulse"; vt2 = "int1"; break;
+            case P_DERGANNIY: longPressMs = 85; multiPressMs = 25; reportHz = 480; oemLevel = 5; pointerSpeed = 0; hardPerf = true; ultraSf = true; minorInt = 0; predLvl = 4; vt1 = "impulse"; vt2 = "int1"; break;
             default:
                 longPressMs = Math.max(80, Math.min(260, 100 + customSettleMs * 4));
                 multiPressMs = Math.max(30, Math.min(120, 35 + customFilterPct / 2));
@@ -340,21 +342,15 @@ public final class FixSensCoreLib {
         if (hardPerf) {
             sp(sb, "debug.sf.latch_unsignaled", "1"); sp(sb, "debug.sf.disable_backpressure", "1");
             sp(sb, "debug.sf.enable_gl_backpressure", "0"); sp(sb, "debug.sf.predict_hwc_composition_strategy", "0");
-            sp(sb, "debug.sf.enable_transaction_tracing", "false"); sp(sb, "debug.sf.frame_rate_multiple_threshold", "0");
+            sp(sb, "debug.sf.enable_transaction_tracing", "false"); 
             if (ultraSf) {
-                sp(sb, "debug.sf.auto_latch_unsignaled", "true"); sp(sb, "debug.sf.disable_triple_buffer", "1");
-                sp(sb, "debug.sf.triple_buffer", "0"); sp(sb, "debug.sf.enable_advanced_sf_phase_offset", "0");
+                sp(sb, "debug.sf.auto_latch_unsignaled", "true"); 
+                 sp(sb, "debug.sf.enable_advanced_sf_phase_offset", "0");
             }
             sb.append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ");
             st(sb, "global", "low_power", "0"); st(sb, "global", "disable_window_blurs", "1");
             st(sb, "global", "adaptive_battery_management_enabled", "0");
             st(sb, "global", "wifi_scan_always_enabled", "0"); st(sb, "global", "ble_scan_always_enabled", "0");
-            if (devHz >= 90 && devHz <= 240) {
-                String dh = String.valueOf(devHz);
-                st(sb, "secure", "refresh_rate_mode", OemRefreshUnlockLib.isSamsungFamily() ? "1" : "2");
-                st(sb, "system", "peak_refresh_rate", dh + ".0"); st(sb, "system", "min_refresh_rate", dh + ".0");
-                st(sb, "system", "user_refresh_rate", dh); st(sb, "secure", "user_refresh_rate", dh);
-            }
             appendGamesPerf(sb, ctx, true, devHz);
         } else {
             appendClearPerf(sb);
