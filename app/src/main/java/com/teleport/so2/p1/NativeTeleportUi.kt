@@ -139,14 +139,12 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning {
         return when (id) {
-            "derganniy" ->
-                ProfileTuning(gain = 114, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 0, touchFilter = 5, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
-            "spray_ctrl" ->
-                ProfileTuning(gain = 90, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 6, touchFilter = 30, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
-            "raw_ios" ->
-                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 5, touchFilter = 25, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
-            else ->
-                ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 5, touchFilter = 20, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
+            "hyper_direct" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 55, predict = 0, inertia = 0, phaseLead = 250, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
+            "derganniy" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 40, predict = 0, inertia = 0, phaseLead = 200, microBoost = 0, settleMs = 2, touchFilter = 5, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
+            "spray_ctrl" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 7, touchFilter = 25, dz = 0, nz = 4, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
+            "ios_smooth" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 1, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 11, touchFilter = 45, dz = 0, nz = 3, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
+            "raw_ios" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 9, touchFilter = 40, dz = 0, nz = 2, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
+            else -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 35, predict = 0, inertia = 0, phaseLead = 150, microBoost = 0, settleMs = 3, touchFilter = 15, dz = 0, nz = 4, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
         }
     }
 
@@ -331,11 +329,13 @@ class NativeTeleportUi(
         customProfileName.trim().ifBlank { "Мой профиль" }.take(24)
 
     private fun shortProfileLabel(id: String): String = when (id) {
+        "hyper_direct" -> "Телепорт · Кусковой"
         "derganniy" -> "Дёрганный · Резкий"
         "spray_ctrl" -> "Спрей · Контроль"
+        "ios_smooth" -> "Плавный · iOS"
         "raw_ios" -> "Raw 1:1 · Чистый"
         "custom_user" -> getCustomProfileDisplayName()
-        else -> findImportedProfileMeta(id)?.name ?: "Дёрганный · Резкий"
+        else -> findImportedProfileMeta(id)?.name ?: "Телепорт · Кусковой"
     }
 
     private fun saveAsCustomUserConfigNow() {
@@ -426,30 +426,12 @@ class NativeTeleportUi(
     }
 
     private val defaultProfiles = listOf(
-        AimProfile(
-            "derganniy",
-            "Дёрганный · Резкий",
-            "DPI -14% · АНТИ-РЕСЭМПЛИНГ · ВСЕ ИГРЫ",
-            "Быстрый резкий отклик через сдвиг DPI (-14%), отключение ресэмплинга InputConsumer и короткие таймауты. После включения перезапусти игру."
-        ),
-        AimProfile(
-            "spray_ctrl",
-            "Спрей · Контроль",
-            "DPI +10% · РОВНЫЙ ЗАЖИМ · ВСЕ ИГРЫ",
-            "Плотный стабильный контроль зажима через сдвиг DPI (+10%), анти-ресэмплинг и ровный отклик без киселя. После включения перезапусти игру."
-        ),
-        AimProfile(
-            "raw_ios",
-            "Raw 1:1 · Чистый",
-            "СТОК DPI 1:1 · ПРЯМОЙ ВВОД · ВСЕ ИГРЫ",
-            "Родной масштаб экрана 1:1 без сдвига DPI — только отключение системного сглаживания ввода, GameMode и защита герцовки."
-        ),
-        AimProfile(
-            "custom_user",
-            "Свой профиль",
-            "РУЧНОЙ DPI · ТАЙМАУТЫ · РАБОЧИЕ ФЛАГИ",
-            "Собери свой профиль ниже в «Дополнительных параметрах» — там остались только реально работающие настройки."
-        )
+        AimProfile("hyper_direct", "Телепорт · Кусковой", "SH · КУСКОВОЙ СРЫВ · 480 ГЦ · БЕЗ DPI", "Жёсткий кусковой отклик и рывки: обнуление AOSP/OEM фильтров, осей касания и touch_slop, impulse-трекер и Auto-Latch SF."),
+        AimProfile("derganniy", "Дёрганный · Резкий", "SH · IMPULSE · 480 ГЦ · БЕЗ DPI", "Резкий старт и мгновенный стоп под AWM и Deagle: impulse/int1, без предикта и ресэмплинга, нулевой touch_slop."),
+        AimProfile("spray_ctrl", "Спрей · Контроль", "SH · INT1 · 360 ГЦ · БЕЗ DPI", "Ровный зажим и стабильная доводка по движущимся целям через int1/legacy, без сглаживания и без рывков."),
+        AimProfile("ios_smooth", "Плавный · iOS", "SH · ONE-EURO · 240 ГЦ · БЕЗ DPI", "Мягкое плавное ведение прицела в стиле iOS: лёгкий one-euro фильтр, короткий предикт (1.1 мс) и мягкие таймауты."),
+        AimProfile("raw_ios", "Raw 1:1 · Чистый", "SH · RAW 1:1 · 240 ГЦ · БЕЗ DPI", "Сырой ввод 1:1 без подмены трекера и без предикта — только срез системного сглаживания и задержек тапа."),
+        AimProfile("custom_user", "Свой профиль", "TOUCHINPUTMAPPER · РУЧНОЙ .SH", "Настрой TouchInputMapper ниже в «Дополнительных параметрах» — генерирует чистый .sh скрипт без изменения DPI и анимаций.")
     )
 
     private val prefs: SharedPreferences =
@@ -1585,15 +1567,15 @@ class NativeTeleportUi(
             }
             prefs.edit().putBoolean("v381_zero_accel_teleport", true).apply()
         }
-        if (!prefs.getBoolean("v400_real_only_v1", false)) {
-            for (pid in listOf("derganniy", "spray_ctrl", "raw_ios")) {
+        if (!prefs.getBoolean("v403_touch_mapper_v1", false)) {
+            for (pid in listOf("hyper_direct", "derganniy", "spray_ctrl", "ios_smooth", "raw_ios", "custom_user")) {
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
-            if (currentPresetId !in setOf("derganniy", "spray_ctrl", "raw_ios", "custom_user") && !currentPresetId.startsWith("imp_")) {
-                currentPresetId = "derganniy"
-                savePersistedStr("active_preset", "derganniy")
+            if (currentPresetId !in setOf("hyper_direct", "derganniy", "spray_ctrl", "ios_smooth", "raw_ios", "custom_user") && !currentPresetId.startsWith("imp_")) {
+                currentPresetId = "hyper_direct"
+                savePersistedStr("active_preset", "hyper_direct")
             }
-            prefs.edit().putBoolean("v400_real_only_v1", true).apply()
+            prefs.edit().putBoolean("v403_touch_mapper_v1", true).apply()
         }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
@@ -3822,53 +3804,26 @@ class NativeTeleportUi(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
 
-            body.addView(createSectionEyebrow("Реальные параметры ввода"))
+            body.addView(createSectionEyebrow("TouchInputMapper (Java + SH)"))
+            val fmtTracker: (Int) -> String = { v -> when { v >= 45 -> "$v · Телепорт"; v >= 35 -> "$v · Impulse"; v >= 15 -> "$v · Int1"; else -> "$v · Raw / Плавный" } }
+            val fmtPred: (Int) -> String = { v -> if (v == 0) "0 (Выкл · Резко)" else "$v (+${String.format(Locale.US, "%.1f", 0.65 + v * 0.45)} мс)" }
+            val fmtSf: (Int) -> String = { v -> when { v >= 150 -> "Макс (Auto-Latch)"; v >= 50 -> "Быстрый SF"; else -> "Стабильный (Сток)" } }
+            val fmtOemHz: (Int) -> String = { v -> when { v >= 5 -> "480 Гц"; v >= 3 -> "360 Гц"; v >= 1 -> "240 Гц"; else -> "Сток" } }
+            val fmtSlop: (Int) -> String = { v -> if (v == 0) "0 px (Срыв)" else "Сток" }
+            val fmtLongPress: (Int) -> String = { "${70 + it * 10} мс" }
+            val fmtMultiTap: (Int) -> String = { "${20 + it} мс" }
 
-            val fmtDpiScale: (Int) -> String = { v ->
-                val d = 100 - v
-                when {
-                    d == 0 -> "Сток (1:1)"
-                    d < 0 -> "DPI ${d}% (резче)"
-                    else -> "DPI +${d}% (плавнее)"
-                }
-            }
-            val fmtLongPress: (Int) -> String = { "${100 + it * 10} мс" }
-            val fmtMultiTap: (Int) -> String = { "${35 + it} мс" }
+            body.addView(createProSliderRow("sl_fs_chunk", "Характер ввода (Трекер / Срыв)", 0, 60, 5, "0–14: Raw/Плавный · 15–34: Int1 · 35–44: Impulse · 45+: Кусковой Телепорт.", fmtTracker) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createProSliderRow("sl_fs_predict", "Предикт и сглаживание (InputReader)", 0, 5, 1, "0 — сухой резкий отклик; 1–2 — плавное ведение в стиле iOS.", fmtPred) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createProSliderRow("sl_fs_phase_lead", "Пайплайн кадра (SurfaceFlinger)", 0, 300, 50, "Ускоряет вывод кадра без отключения тройного буфера (90/120 FPS сохраняются).", fmtSf) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createProSliderRow("sl_fs_nz", "Профиль OEM-дигитайзера", 0, 5, 1, "Игровой профиль тача под Samsung / Xiaomi / Oplus / Vivo / AOSP (240–480 Гц).", fmtOemHz) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createProSliderRow("sl_fs_dz", "Порог старта (touch_slop)", 0, 100, 50, "0 px — мгновенный срыв с первого пикселя движения пальца.", fmtSlop) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createProSliderRow("sl_fs_settle_ms", "Порог удержания (long_press)", 0, 30, 1, "Системный long_press_timeout (70–370 мс).", fmtLongPress) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createProSliderRow("sl_fs_touch_filter", "Интервал мульти-тапа", 0, 90, 5, "Системный multi_press_timeout (20–110 мс).", fmtMultiTap) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            body.addView(createSyncedToggleRow("Срез фильтров касаний (AOSP + OEM)", "Применяет профиль фильтров TouchInputMapper (kalman/jumpy/coalescing/deep_press)", "tgFsAnchor", true) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createSyncedToggleRow("Игровой профиль OEM и GameMode", "Включает OEM-параметры тача и режим performance для всех установленных шутеров", "tgFsAntiTremorRecoil", true) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
 
-            body.addView(createProSliderRow(
-                "sl_fs_gain", "Масштаб отклика (DPI)", 70, 130, 2,
-                "Реально меняет wm density. Выше 100% — быстрее и резче, ниже 100% — плотнее под зажим. После смены перезапусти игру.",
-                fmtDpiScale
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                "sl_fs_settle_ms", "Порог удержания (long_press)", 0, 30, 1,
-                "Системный long_press_timeout (100–400 мс). Ниже — быстрее срабатывает удержание.",
-                fmtLongPress
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createProSliderRow(
-                "sl_fs_touch_filter", "Интервал мульти-тапа", 0, 90, 5,
-                "Системный multi_press_timeout (35–125 мс). Ниже — резче быстрые повторные нажатия.",
-                fmtMultiTap
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-
-            body.addView(createSyncedToggleRow(
-                "Анти-ресэмплинг ввода (Raw)",
-                "Отключает сглаживание InputConsumer и предикт Android (убирает кисель на фликах)",
-                "tgFsAnchor", true
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createSyncedToggleRow(
-                "Усиленный отклик экрана (OEM)",
-                "Включает повышенную чувствительность экрана и обнуляет задержки тапа",
-                "tgFsAntiTremorRecoil", true
-            ) { markConfigEditorDirty() },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+            
 
             
 
@@ -4013,10 +3968,10 @@ class NativeTeleportUi(
             // 2x2 .shelf-cards-grid
             shelfCardViews.clear()
             val shelfItems = listOf(
-                Triple("derganniy", "Дёрганный · Резкий", "DPI -14% · Анти-ресэмплинг"),
-                Triple("spray_ctrl", "Спрей · Контроль", "DPI +10% · Ровный зажим"),
-                Triple("raw_ios", "Raw 1:1 · Чистый", "Сток DPI · Прямой ввод"),
-                Triple("custom_user", "Свой профиль", "Ручной DPI и таймауты")
+                Triple("hyper_direct", "Телепорт · Кусковой", "Жёсткий срыв · 480 Гц"),
+                Triple("derganniy", "Дёрганный · Резкий", "Impulse · Флики"),
+                Triple("spray_ctrl", "Спрей · Контроль", "Int1 · Ровный зажим"),
+                Triple("ios_smooth", "Плавный · iOS", "One-Euro · Мягкий")
             )
             for (r in 0 until 2) {
                 val gRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
@@ -5532,43 +5487,39 @@ class NativeTeleportUi(
                 mainHandler.post { refreshPlUi() }
             }
         }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
-        col.addView(registerMovableCard("acc_boost_touch_net", "Ввод и система", createSpringAccordion(
-            prefKey = "accBoostTouchNet",
-            iconGlyph = "◉",
-            title = "Ввод и система",
-            subtitle = "Прямой отклик, отключение анимаций и фонового скана",
-            badgeText = "Raw Input",
-            defaultOpen = true,
-            onBadgeCreated = { touchNetBadgeRef = it }
+        col.addView(registerMovableCard("acc_boost_touch_net", "Отклик и сеть", createSpringAccordion(
+            prefKey = "accBoostTouchNet", iconGlyph = "◉", title = "Отклик и сеть",
+            subtitle = "OEM-профиль тача, прямой ввод и отключение фонового скана",
+            badgeText = "$selectedTouchHz Гц", defaultOpen = true, onBadgeCreated = { touchNetBadgeRef = it }
         ) { body ->
-            body.addView(createSyncedToggleRow(
-                "Прямой отклик касаний",
-                "Отключает ресэмплинг InputConsumer и системные задержки тапа",
-                "tgRawInput", true,
-                beforeToggle = { ensureBoostReady(it) }
-            ) { on -> bridge.setRawInputNoSmoothing(on); showToast(if (on) "Прямой отклик включён" else "Прямой отклик выключен") },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createSyncedToggleRow(
-                "Убрать системные анимации (0x)",
-                "Ускоряет переключение окон и отклик интерфейса (window/transition/animator = 0)",
-                "tgZeroAnim", false,
-                beforeToggle = { ensureBoostReady(it) }
-            ) { on ->
-                val v = if (on) "0" else "1"
-                TeleportEngine.execShizukuCommand("settings put global window_animation_scale $v 2>/dev/null; settings put global transition_animation_scale $v 2>/dev/null; settings put global animator_duration_scale $v 2>/dev/null;")
-                showToast(if (on) "Системные анимации отключены" else "Системные анимации возвращены")
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            body.addView(createSyncedToggleRow(
-                "Отключить фоновый скан Wi-Fi и BLE",
-                "Убирает периодические микролаги сети; для полной блокировки фона используй PingLock выше",
-                "tgNetPing", true,
-                beforeToggle = { ensureBoostReady(it) }
-            ) { on -> bridge.setNetPingStabilizer(on); showToast(if (on) "Фоновый скан Wi-Fi/BLE отключён" else "Фоновый скан Wi-Fi/BLE включён") })
-        }), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
+            body.addView(createSectionEyebrow("Профиль OEM-тача"))
+            val hzPills = LinkedHashMap<Int, LinearLayout>()
+            val hzRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            val hzOptions = listOf(Triple(240, "240 Гц", "Баланс"), Triple(360, "360 Гц", "Плавнее"), Triple(480, "480 Гц", "Максимум"))
+            fun refreshHzPills() {
+                hzPills.forEach { (hz, view) -> applyGlass(view, if (hz == selectedTouchHz) GlassKind.ACTIVE else GlassKind.CARD, 18, 1f) }
+                touchNetBadgeRef?.text = "$selectedTouchHz Гц"
+            }
+            hzOptions.forEachIndexed { idx, (hz, title, sub) ->
+                val pill = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(6), dp(11), dp(6), dp(11))
+                    setOnClickListener {
+                        if (!ensureBoostReady(true)) return@setOnClickListener
+                        selectedTouchHz = hz; savePersistedInt("boost_touch_hz", hz); refreshHzPills()
+                        bridge.setTouchSamplingBoost(true, hz); persistMasterConfigSilent()
+                        showToast("Профиль тача: $hz Гц")
+                    }
+                }
+                pill.addView(TextView(activity).apply { text = title; setTextColor(Color.WHITE); textSize = 13f; tag = "mono_keep"; typeface = Typeface.create(monoFont(), Typeface.BOLD) })
+                pill.addView(TextView(activity).apply { text = sub; setTextColor(Color.argb(175, 230, 240, 255)); textSize = 10.5f; maxLines = 1 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+                attachSpringPress(pill, 0.94f); hzPills[hz] = pill
+                hzRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < hzOptions.lastIndex) marginEnd = dp(8) })
+            }
+            refreshHzPills()
+            body.addView(hzRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            body.addView(createSyncedToggleRow("Прямой отклик касаний", "Запускает TouchInputMapper Raw 1:1 (без сглаживания и задержек тапа)", "tgRawInput", true, beforeToggle = { ensureBoostReady(it) }) { on -> bridge.setRawInputNoSmoothing(on); showToast(if (on) "Прямой отклик включён" else "Прямой отклик выключен") }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createSyncedToggleRow("Отключить фоновый скан Wi-Fi и BLE", "Убирает периодические микролаги сети; для полной блокировки фона используй PingLock выше", "tgNetPing", true, beforeToggle = { ensureBoostReady(it) }) { on -> bridge.setNetPingStabilizer(on); showToast(if (on) "Фоновый скан Wi-Fi/BLE отключён" else "Фоновый скан Wi-Fi/BLE включён") })
+        }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
 
         // 4. Cooling and diagnostics
         val initTempC = try { bridge.getBatteryTempCelsius() } catch (_: Throwable) { 0f }
