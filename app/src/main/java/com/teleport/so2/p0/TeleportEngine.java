@@ -850,7 +850,7 @@ public class TeleportEngine {
             chunkPx = 20.0f; recoilGripFlag = 1;
         } else if ("derganniy".equals(p)) {
             presetIdNum = FixSensCoreLib.P_DERGANNIY;
-            gain = 1.00f; gainX = 1.00f; gainY = 1.00f;
+            gain = 1.00f; gainX = 1.05f; gainY = 1.05f;
             chunkPx = 0.0f; recoilGripFlag = 1; crispChunkMode = 0;
         }
 

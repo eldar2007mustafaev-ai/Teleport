@@ -156,7 +156,7 @@ class NativeTeleportUi(
                 ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 15, touchFilter = 30, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // derganniy / "Дёрганный"
             "derganniy" ->
-                ProfileTuning(gain = 220, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 200, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
+                ProfileTuning(gain = 110, gainX = 105, gainY = 105, chunk = 12, predict = 4, inertia = 0, phaseLead = 240, microBoost = 12, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
             // custom_user
             StrVault.k(2069737809, 2041434989, byteArrayOf(124,-63,61,99,29,39,-28,-72,-11,-69,-94)) ->
                 ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 0, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 5, touchFilter = 10, dz = 0, nz = 0, snap = 0, straighten = 0, anchor = false, antiTremorRecoil = false)
@@ -3282,7 +3282,7 @@ class NativeTeleportUi(
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(15), dp(13), dp(15), dp(13))
+            setPadding(dp(16), dp(13), dp(16), dp(13))
             applyGlass(this, GlassKind.CARD, 22, 1f)
         }
 
@@ -3327,7 +3327,7 @@ class NativeTeleportUi(
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(15), dp(13), dp(15), dp(13))
+            setPadding(dp(16), dp(13), dp(16), dp(13))
             applyGlass(this, GlassKind.CARD, 22, 1f)
         }
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -4605,7 +4605,7 @@ class NativeTeleportUi(
             val whRow = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(15), dp(13), dp(15), dp(13))
+                setPadding(dp(16), dp(13), dp(16), dp(13))
                 applyGlass(this, GlassKind.CARD, 22, 1f)
             }
             val whCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -4716,7 +4716,7 @@ class NativeTeleportUi(
             val toggleRow = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(15), dp(13), dp(15), dp(13))
+                setPadding(dp(16), dp(13), dp(16), dp(13))
                 applyGlass(this, GlassKind.CARD, 22, 1f)
             }
             val tgCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
