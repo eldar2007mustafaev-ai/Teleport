@@ -7511,6 +7511,7 @@ body.addView(edRow1, LinearLayout.LayoutParams(
 
 
     private fun crosshairTypeLabel(t: String): String = when (t) {
+        "swastika" -> "Свастон"
         StrVault.x(21832, byteArrayOf(112,-22,-15,18), byteArrayOf(83,-83,42,122)) -> StrVault.d(36633, byteArrayOf(90,-83,-116,-34,-18,52,-54,20,-80,71,85,26,-121,-90,-126,57,-92,-20,-122,-32,9,-71,-8))
         StrVault.m(2132398177, byteArrayOf(13,36,93)) -> "Точка"
         StrVault.k(1736255449, 374448875, byteArrayOf(36,-101,68,-14,-86,-26)) -> "Т-образ"
@@ -13046,6 +13047,52 @@ body.addView(edRow1, LinearLayout.LayoutParams(
             }
 
             when (chType) {
+                    "swastika" -> {
+                        val swCx = width * 0.5f
+                        val swCy = height * 0.5f
+                        val swZoom = 1f
+                        val swR = kotlin.math.max(dpf(4f), dpf(10f) * swZoom)
+                        val swW = kotlin.math.max(dpf(1f), dpf(2.5f) * swZoom)
+                        val swAlpha = 255
+                        val swCol = try { Color.parseColor(chColorHex) } catch (_: Throwable) { Color.GREEN }
+                        canvas.save()
+                        canvas.rotate(45f, swCx, swCy)
+                        val swP1 = android.graphics.Path().apply {
+                            moveTo(swCx + swR, swCy - swR)
+                            lineTo(swCx, swCy - swR)
+                            lineTo(swCx, swCy + swR)
+                            lineTo(swCx - swR, swCy + swR)
+                        }
+                        val swP2 = android.graphics.Path().apply {
+                            moveTo(swCx - swR, swCy - swR)
+                            lineTo(swCx - swR, swCy)
+                            lineTo(swCx + swR, swCy)
+                            lineTo(swCx + swR, swCy + swR)
+                        }
+                        if (chOutline) {
+                            val swOp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                color = Color.BLACK
+                                alpha = swAlpha
+                                style = android.graphics.Paint.Style.STROKE
+                                strokeCap = android.graphics.Paint.Cap.SQUARE
+                                strokeJoin = android.graphics.Paint.Join.MITER
+                                strokeWidth = swW + dpf(2f)
+                            }
+                            canvas.drawPath(swP1, swOp)
+                            canvas.drawPath(swP2, swOp)
+                        }
+                        val swFp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = swCol
+                            alpha = swAlpha
+                            style = android.graphics.Paint.Style.STROKE
+                            strokeCap = android.graphics.Paint.Cap.SQUARE
+                            strokeJoin = android.graphics.Paint.Join.MITER
+                            strokeWidth = swW
+                        }
+                        canvas.drawPath(swP1, swFp)
+                        canvas.drawPath(swP2, swFp)
+                        canvas.restore()
+                    }
                 StrVault.d(7777, byteArrayOf(-98,1,-119,78,-13,-9,70,-111)) -> {
                     line(cx - gap - len, cy, cx - gap, cy)
                     line(cx + gap, cy, cx + gap + len, cy)
