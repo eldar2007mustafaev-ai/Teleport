@@ -4286,7 +4286,7 @@ class NativeTeleportUi(
                     setTextColor(try { Color.parseColor(chColorHex) } catch (_: Throwable) { theme().accentBright })
                 }
                 chShapeIcons.add(ic)
-                tile.addView(ic)
+                tile.addView(ic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 tile.addView(TextView(activity).apply {
                     text = lbl
                     setTextColor(Color.WHITE)
@@ -4328,7 +4328,7 @@ class NativeTeleportUi(
                     setTextColor(try { Color.parseColor(chColorHex) } catch (_: Throwable) { theme().accentBright })
                 }
                 chShapeIcons.add(ic)
-                tile.addView(ic)
+                tile.addView(ic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 tile.addView(TextView(activity).apply {
                     text = lbl
                     setTextColor(Color.WHITE)
