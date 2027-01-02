@@ -4,21 +4,16 @@ import android.content.Context;
 import android.os.Build;
 import java.util.Set;
 
-/**
- * Trust-Safe GyroCoreLib:
- * 0 debug.* пропов, 0 файлов в /data/local/tmp, 0 device_config.
- * Только штатная блокировка автоповорота, GameMode, анти-LTPO и охлаждение фона.
- */
 public final class GyroCoreLib {
     public static final String PROFILE_IOS_RAW = "gyro_ios_raw";
     public static final String PROFILE_SNIPER = "gyro_sniper";
     public static final String PROFILE_TOURNEY = "gyro_tourney";
 
     private GyroCoreLib() {}
-
     private static void ln(StringBuilder sb, String s) { sb.append(s).append('\n'); }
 
     public static void applyProfile(Context ctx, String profileId, boolean lockRot, boolean sfLowLat, boolean coolBg, int devHz) {
+        if (ctx != null && !AppIntegrityGuard.isAppSafe(ctx)) return;
         String p = (profileId == null || profileId.isEmpty()) ? PROFILE_IOS_RAW : profileId;
         boolean tourney = PROFILE_TOURNEY.equals(p);
 

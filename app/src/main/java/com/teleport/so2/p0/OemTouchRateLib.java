@@ -14,13 +14,13 @@ final class OemTouchRateLib {
         sb.append("settings put secure tap_duration_enabled 0 >/dev/null 2>&1; ");
         sb.append("settings put secure touch_blocking_enabled 0 >/dev/null 2>&1; ");
         if (OemRefreshUnlockLib.isXiaomiFamily()) {
-            sb.append(String.format(Locale.US, "settings put system touch_edge_filter 0 >/dev/null 2>&1; settings put system miui_opt_touch 1 >/dev/null 2>&1; settings put secure miui_touch_sampling_rate %d >/dev/null 2>&1; settings put system touch_response_level 5 >/dev/null 2>&1; settings put system touch_sensitivity_level 5 >/dev/null 2>&1; ", hz));
+            sb.append(String.format(Locale.US, "settings put system touch_edge_filter 0 >/dev/null 2>&1; settings put system miui_opt_touch 1 >/dev/null 2>&1; settings put secure miui_touch_sampling_rate %d >/dev/null 2>&1; ", hz));
         } else if (OemRefreshUnlockLib.isOplusFamily()) {
-            sb.append(String.format(Locale.US, "settings put global oplus_customize_touch_report_rate %d >/dev/null 2>&1; settings put system oplus_customize_touch_sampling_rate %d >/dev/null 2>&1; settings put system oplus_customize_touch_response_speed 2 >/dev/null 2>&1; ", hz, hz));
+            sb.append(String.format(Locale.US, "settings put global oplus_customize_touch_report_rate %d >/dev/null 2>&1; settings put system oplus_customize_touch_sampling_rate %d >/dev/null 2>&1; ", hz, hz));
         } else if (OemRefreshUnlockLib.isSamsungFamily()) {
             sb.append("settings put system touch_sensitivity_mode 1 >/dev/null 2>&1; settings put secure touch_sensitivity_mode 1 >/dev/null 2>&1; ");
         } else if (OemRefreshUnlockLib.isVivoFamily()) {
-            sb.append(String.format(Locale.US, "settings put system vivo_touch_sampling_rate %d >/dev/null 2>&1; settings put system game_touch_rate %d >/dev/null 2>&1; ", hz, hz));
+            sb.append(String.format(Locale.US, "settings put system vivo_touch_sampling_rate %d >/dev/null 2>&1; ", hz));
         } else if (OemRefreshUnlockLib.isTranssionFamily()) {
             sb.append(String.format(Locale.US, "settings put system tran_touch_sampling_rate %d >/dev/null 2>&1; ", hz));
         } else if (OemRefreshUnlockLib.isHonorHuaweiFamily()) {

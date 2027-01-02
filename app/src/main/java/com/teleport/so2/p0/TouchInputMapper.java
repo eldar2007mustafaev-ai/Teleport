@@ -8,11 +8,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
-/**
- * Trust-Safe Java + SH движок:
- * Читает чистый .sh из APK assets -> передаёт параметры профиля/ползунков ->
- * запускает в памяти через stdin (0 файлов в /data/local/tmp, 0 debug.* пропов, 0 device_config).
- */
 public final class TouchInputMapper {
     private static volatile boolean sApplied = false;
 
@@ -64,6 +59,7 @@ public final class TouchInputMapper {
             int dzCenti, int settleMs, int filterPct,
             boolean rawNoSmooth, boolean oemBoost
     ) {
+        if (ctx != null && !AppIntegrityGuard.isAppSafe(ctx)) return "true";
         sApplied = true;
         boolean sharp = (presetNum == FixSensCoreLib.P_RAZOR || presetNum == FixSensCoreLib.P_ULTRA
                 || presetNum == FixSensCoreLib.P_DERGANNIY || chunkPx >= 35);
@@ -72,31 +68,27 @@ public final class TouchInputMapper {
         int nzLvl = (nzCenti >= 100) ? (nzCenti / 100) : nzCenti;
         int oemLvl = rawOnly ? 2 : (sharp ? 5 : Math.max(3, Math.min(5, nzLvl > 0 ? nzLvl : 4)));
         int oemHz = (oemLvl >= 5) ? 480 : (oemLvl >= 3 ? 360 : 240);
-
-        // Строго безопасные системные пределы Android (200..400 мс и 40..100 мс)
         int baseLp = sharp ? 200 : (rawOnly ? 360 : 260);
         int lpMs = Math.max(200, Math.min(400, baseLp + settleMs * 5));
         int mpMs = Math.max(40, Math.min(100, 40 + (filterPct / 2)));
         int safeHz = (devHz >= 90 && devHz <= 240) ? devHz : 0;
 
         String body = loadAssetScript(ctx, "sens/engine_apply.sh");
-        if (body.isEmpty()) {
+        if (!AppIntegrityGuard.isScriptTrustSafe(body)) {
             body = "settings put system increase_touch_sensitivity 1 >/dev/null 2>&1\n"
                  + "settings put secure long_press_timeout " + lpMs + " >/dev/null 2>&1\n";
         }
 
-        StringBuilder env = new StringBuilder(384);
-        env.append("TP_RAW=").append(rawNoSmooth ? "1" : "0").append('\n');
-        env.append("TP_OEM_BOOST=").append(oemBoost ? "1" : "0").append('\n');
-        env.append("TP_OEM_LVL=").append(oemLvl).append('\n');
-        env.append("TP_OEM_HZ=").append(oemHz).append('\n');
-        env.append("TP_OEM_FAM=").append(detectOemFamily()).append('\n');
-        env.append("TP_LP_MS=").append(lpMs).append('\n');
-        env.append("TP_MP_MS=").append(mpMs).append('\n');
-        env.append("TP_DEV_HZ=").append(safeHz).append('\n');
-        env.append("TP_GAMES='").append(collectGamesLine(ctx)).append("'\n");
-
-        return wrapBase64Sh(null, env.toString() + body);
+        String env = "TP_RAW=" + (rawNoSmooth ? "1" : "0") + "\n"
+                + "TP_OEM_BOOST=" + (oemBoost ? "1" : "0") + "\n"
+                + "TP_OEM_LVL=" + oemLvl + "\n"
+                + "TP_OEM_HZ=" + oemHz + "\n"
+                + "TP_OEM_FAM=" + detectOemFamily() + "\n"
+                + "TP_LP_MS=" + lpMs + "\n"
+                + "TP_MP_MS=" + mpMs + "\n"
+                + "TP_DEV_HZ=" + safeHz + "\n"
+                + "TP_GAMES='" + collectGamesLine(ctx) + "'\n";
+        return wrapBase64Sh(null, env + body);
     }
 
     public static String buildResetCommand(Context ctx) {
@@ -109,7 +101,5 @@ public final class TouchInputMapper {
         return wrapBase64Sh(null, "TP_GAMES='" + collectGamesLine(ctx) + "'\n" + body);
     }
 
-    public static boolean isApplied() {
-        return sApplied;
-    }
+    public static boolean isApplied() { return sApplied; }
 }
