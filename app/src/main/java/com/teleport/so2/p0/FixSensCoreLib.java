@@ -95,8 +95,8 @@ public final class FixSensCoreLib {
                 shMode = ctx.getSharedPreferences("tp_ui", Context.MODE_PRIVATE).getString("sens_sh_mode", SensShProfiles.MODE_GREEN_SHARP);
             }
         } catch (Throwable ignored) {}
-        return SensShProfiles.buildCommand(ctx, shMode);
+        return SensShProfiles.buildCommand(ctx, shMode, customPredictDeci, customChunkPx);
     }
     public static String buildInputResetShellCmd() { return buildInputResetShellCmd(null); }
-    public static String buildInputResetShellCmd(Context ctx) { return TouchInputMapper.buildResetCommand(ctx); }
+    public static String buildInputResetShellCmd(Context ctx) { return SensShProfiles.buildWardenCleanCommand(); }
 }
