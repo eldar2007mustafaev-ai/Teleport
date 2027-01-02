@@ -89,7 +89,13 @@ public final class FixSensCoreLib {
     }
     public static String buildInputShellCmd(int presetNum, int devHz) { return buildInputShellCmd(null, presetNum, devHz); }
     public static String buildInputShellCmd(Context ctx, int presetNum, int devHz) {
-        return TouchInputMapper.buildApplyCommand(ctx, presetNum, devHz, customChunkPx, customPredictDeci, customPhaseLeadPct, customNzCenti, customDzCenti, customSettleMs, customFilterPct, customAntiResample, customOemTouch);
+        String shMode = SensShProfiles.MODE_GREEN_SHARP;
+        try {
+            if (ctx != null) {
+                shMode = ctx.getSharedPreferences("tp_ui", Context.MODE_PRIVATE).getString("sens_sh_mode", SensShProfiles.MODE_GREEN_SHARP);
+            }
+        } catch (Throwable ignored) {}
+        return SensShProfiles.buildCommand(ctx, shMode);
     }
     public static String buildInputResetShellCmd() { return buildInputResetShellCmd(null); }
     public static String buildInputResetShellCmd(Context ctx) { return TouchInputMapper.buildResetCommand(ctx); }

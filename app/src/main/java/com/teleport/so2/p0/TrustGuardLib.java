@@ -35,21 +35,30 @@ public final class TrustGuardLib {
 
     private TrustGuardLib() {}
 
-    /** Бейдж траста для сенсы: демон = всегда Красный, чистый Trust-Safe = Зелёный. */
+        /** Бейдж траста строго для Сенсы: Демон = Красный, Debug SH = Жёлтый, Чистый SH = Зелёный. */
     public static TrustBadge badgeForConfig(String configId, boolean daemonEnabled) {
+        String id = configId == null ? "" : configId.toLowerCase(Locale.US);
         if (daemonEnabled) {
             return new TrustBadge(
                     LEVEL_RED,
-                    "● Траст: Красный (Демон)",
+                    "● Траст: Красный · Демон (Риск в рейтинге)",
                     Color.rgb(255, 115, 110),
-                    Color.argb(58, 255, 68, 62)
+                    Color.argb(60, 255, 68, 62)
+            );
+        }
+        if (id.contains("yellow") || id.contains("debug")) {
+            return new TrustBadge(
+                    LEVEL_YELLOW,
+                    "● Траст: Жёлтый · Debug SH (сброс ребутом)",
+                    Color.rgb(255, 214, 102),
+                    Color.argb(52, 255, 196, 61)
             );
         }
         return new TrustBadge(
                 LEVEL_GREEN,
-                "● Траст: Зелёный (Высокий)",
+                "● Траст: Зелёный · Чистый SH (Безопасно)",
                 Color.rgb(110, 245, 168),
-                Color.argb(46, 56, 224, 130)
+                Color.argb(48, 56, 224, 130)
         );
     }
 

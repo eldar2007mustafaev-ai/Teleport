@@ -3871,6 +3871,84 @@ class NativeTeleportUi(
             val fmtLongPress: (Int) -> String = { "${70 + it * 10} мс" }
             val fmtMultiTap: (Int) -> String = { "${20 + it} мс" }
 
+            // === ТРАСТ-ФАКТОР СЕНСЫ + SH-ПРОФИЛИ + ДЕМОН ===
+            val savedShMode = prefs.getString("sens_sh_mode", com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP) ?: com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP
+            val sensTrustIndicator = makeTrustPill(savedShMode, readPersistedBool("tgDaemonMode", false))
+            body.addView(sensTrustIndicator, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            val shRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val shModes = listOf(
+                Triple(com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP, "Резкость SH", "Зелёный"),
+                Triple(com.teleport.so2.p0.SensShProfiles.MODE_GREEN_PREDICT, "Флик+Предикт", "Зелёный"),
+                Triple(com.teleport.so2.p0.SensShProfiles.MODE_YELLOW_DEBUG, "Godmode SH", "Жёлтый")
+            )
+            shModes.forEachIndexed { idx, (modeKey, titleTxt, subTxt) ->
+                val btn = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(6), dp(8), dp(6), dp(8))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dpf(12f)
+                        setColor(Color.argb(56, 255, 255, 255))
+                        setStroke(dp(1), Color.argb(90, 255, 255, 255))
+                    }
+                    addView(TextView(activity).apply {
+                        text = titleTxt
+                        setTextColor(Color.WHITE)
+                        textSize = 10.5f
+                        gravity = Gravity.CENTER
+                        typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    })
+                    addView(TextView(activity).apply {
+                        text = subTxt
+                        setTextColor(if (modeKey.contains("yellow")) Color.rgb(255, 214, 102) else Color.rgb(110, 245, 168))
+                        textSize = 9f
+                        gravity = Gravity.CENTER
+                    })
+                    setOnClickListener {
+                        if (!ensureShizukuOrRequest("применения SH-сенсы")) return@setOnClickListener
+                        prefs.edit().putString("sens_sh_mode", modeKey).apply()
+                        activity.getSharedPreferences("tp_ui", android.content.Context.MODE_PRIVATE).edit().putString("sens_sh_mode", modeKey).apply()
+                        updateTrustPill(sensTrustIndicator, modeKey, readPersistedBool("tgDaemonMode", false))
+                        runBg {
+                            try {
+                                val cmd = com.teleport.so2.p0.SensShProfiles.buildCommand(activity, modeKey)
+                                TeleportEngine.execShizukuCommand(cmd)
+                            } catch (_: Throwable) {}
+                        }
+                        showToast("Применён профиль: $titleTxt ($subTxt траст)")
+                    }
+                }
+                shRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < shModes.lastIndex) marginEnd = dp(6)
+                })
+            }
+            body.addView(shRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
+            body.addView(createSyncedToggleRow(
+                "Режим Демона (TouchRelay · Красный траст)",
+                "Нативный перехват для всех шутеров и приваток. Для рейтинга SO2 выключай — останется Зелёный SH!",
+                "tgDaemonMode", false,
+                beforeToggle = { if (it) ensureShizukuOrRequest("запуска демона TouchRelay") else true }
+            ) { on ->
+                val curMode = prefs.getString("sens_sh_mode", com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP) ?: com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP
+                updateTrustPill(sensTrustIndicator, curMode, on)
+                prefs.edit().putBoolean("tgDaemonMode", on).apply()
+                runBg {
+                    try {
+                        if (on) {
+                            com.teleport.so2.p0.TouchRelayController.isUserRelayEnabled()
+                            
+                        } else {
+                            com.teleport.so2.p0.TouchRelayController.markExplicitStopRequested()
+                        }
+                    } catch (_: Throwable) {}
+                }
+                showToast(if (on) "Демон TouchRelay включён · Красный траст" else "Демон выключен · Работает SH-сенса")
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             body.addView(createProSliderRow("sl_fs_chunk", "Характер ввода (Трекер / Срыв)", 0, 60, 5, "0–14: Raw/Плавный · 15–34: Int1 · 35–44: Impulse · 45+: Кусковой Телепорт.", fmtTracker) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(createProSliderRow("sl_fs_predict", "Сила рывка / Переброс (InputReader)", 0, 9, 1, "0.0 мс — сухой стоп; 2.5–4.5 мс — мощный резкий переброс при переводках.", fmtPred) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(createProSliderRow("sl_fs_phase_lead", "Пайплайн кадра (SurfaceFlinger)", 0, 300, 50, "Ускоряет вывод кадра без отключения тройного буфера (90/120 FPS сохраняются).", fmtSf) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -4675,17 +4753,6 @@ class NativeTeleportUi(
             defaultOpen = true,
             onBadgeCreated = { blurryGfxBadge = it }
         ) { body ->
-            val gfxTrustPill = makeTrustPill("gfx_stock", false).apply {
-                val b = com.teleport.so2.p0.TrustGuardLib.badgeForGraphics(
-                    readPersistedBool("tgGfxEnabled", false),
-                    prefs.getInt("gfx_lod", 0),
-                    prefs.getInt("gfx_scale", 100),
-                    readPersistedBool("tgGfxDownscale", false)
-                )
-                text = b.label; setTextColor(b.textColor)
-                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dpf(10f); setColor(b.bgColor) }
-            }
-            body.addView(gfxTrustPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             val pvWrap = FrameLayout(activity).apply {
                 applyGlass(this, GlassKind.PREVIEW_BOX, 22, 1f)
             }
