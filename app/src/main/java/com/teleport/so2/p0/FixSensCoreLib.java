@@ -84,19 +84,26 @@ public final class FixSensCoreLib {
     }
 
     public static String buildRawToggleCmd(boolean enabled) {
-        return enabled ? TouchInputMapper.buildApplyCommand(null, P_RAW_IOS, 120, 0, 0, 0, 200, 0, 0, 0, true, true)
-                       : TouchInputMapper.buildResetCommand(null);
+        return enabled
+                ? SensShProfiles.buildPresetCommand(null, SensShProfiles.PROFILE_RAW, 240, 0, 0, false)
+                : SensShProfiles.buildResetCommand();
     }
     public static String buildInputShellCmd(int presetNum, int devHz) { return buildInputShellCmd(null, presetNum, devHz); }
     public static String buildInputShellCmd(Context ctx, int presetNum, int devHz) {
-        String shMode = SensShProfiles.MODE_GREEN_SHARP;
-        try {
-            if (ctx != null) {
-                shMode = ctx.getSharedPreferences("tp_ui", Context.MODE_PRIVATE).getString("sens_sh_mode", SensShProfiles.MODE_GREEN_SHARP);
-            }
-        } catch (Throwable ignored) {}
-        return SensShProfiles.buildCommand(ctx, shMode, customPredictDeci, customChunkPx);
+        int profile = SensShProfiles.PROFILE_SHARP;
+        switch (presetNum) {
+            case P_RAZOR: profile = SensShProfiles.PROFILE_SHARP; break;
+            case P_DERGANNIY: profile = SensShProfiles.PROFILE_FLICK_MAX; break;
+            default:
+                profile = (customPredictDeci > 0 || customChunkPx != 0)
+                        ? SensShProfiles.PROFILE_CUSTOM
+                        : SensShProfiles.PROFILE_SHARP;
+                break;
+        }
+        return SensShProfiles.buildPresetCommand(
+                ctx, profile, devHz, customChunkPx, customPredictDeci, customOemTouch
+        );
     }
     public static String buildInputResetShellCmd() { return buildInputResetShellCmd(null); }
-    public static String buildInputResetShellCmd(Context ctx) { return SensShProfiles.buildWardenCleanCommand(); }
+    public static String buildInputResetShellCmd(Context ctx) { return SensShProfiles.buildResetCommand(); }
 }

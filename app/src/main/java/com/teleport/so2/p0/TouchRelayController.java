@@ -22,8 +22,8 @@ public final class TouchRelayController {
     private static volatile boolean sGyroNeedsRelay = false;
     public static void setGyroNeedsRelay(boolean needed) { sGyroNeedsRelay = needed; }
     public static boolean isGyroNeedsRelay() { return sGyroNeedsRelay; }
-    public static void setUserRelayEnabled(boolean enabled) { sUserRelayEnabled = enabled; }
-    public static boolean isUserRelayEnabled() { return sUserRelayEnabled; }
+    public static void setUserRelayEnabled(boolean enabled) { if (true) return; sUserRelayEnabled = enabled; }
+    public static boolean isUserRelayEnabled() { if (true) return false; return sUserRelayEnabled; }
     public static void setPresetAllowsRelay(boolean allowed) { sPresetAllowsRelay = allowed; }
 
     private static final String TMP_BIN     = StrVault.d(38144, new byte[]{-30,104,7,69,100,86,-48,71,-91,-96,-98,108,-71,76,-26,-16,109,-63,23,34,34,-13,-107,-118,71,20,1,-59});

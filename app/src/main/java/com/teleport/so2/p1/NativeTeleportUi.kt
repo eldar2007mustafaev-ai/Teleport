@@ -1808,24 +1808,7 @@ class NativeTeleportUi(
         sensBottomTrustPillRef?.let { updateTrustPill(it, modeOrId, daemonOn) }
     }
 
-    private fun activateDaemonImbaMode(on: Boolean) {
-        val curMode = if (on) com.teleport.so2.p0.SensShProfiles.MODE_YELLOW_DEBUG else (prefs.getString("sens_sh_mode", com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP) ?: com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP)
-        prefs.edit().putBoolean("tgDaemonMode", on).apply()
-        syncAllSensTrustPills(curMode, on)
-        runBg {
-            try {
-                if (on) {
-                    val shCmd = com.teleport.so2.p0.SensShProfiles.buildCommand(activity, com.teleport.so2.p0.SensShProfiles.MODE_YELLOW_DEBUG, 45, 64)
-                    TeleportEngine.execShizukuCommand(shCmd)
-                    
-                    com.teleport.so2.p0.TouchRelayController.isUserRelayEnabled()
-                    
-                } else {
-                    com.teleport.so2.p0.TouchRelayController.markExplicitStopRequested()
-                }
-            } catch (_: Throwable) {}
-        }
-    }
+    private fun activateDaemonImbaMode(on: Boolean) { prefs.edit().putBoolean("tgDaemonMode", false).apply() }
 
     private fun runWardenFullClean() {
         if (!ensureShizukuOrRequest("очистки триггеров Warden")) return
@@ -1857,57 +1840,11 @@ class NativeTeleportUi(
     }
 
     
-    private fun makeCompactTrustPill(configTitle: String): TextView {
-        val lo = configTitle.lowercase()
-        val isRed = lo.contains("демон") || lo.contains("daemon")
-        val isYellow = !isRed && (lo.contains("дёрган") || lo.contains("дерган") || lo.contains("godmode") || lo.contains("debug") || lo.contains("yellow"))
-        val (lbl, fg, bg, stroke) = when {
-            isRed -> listOf("● Красный траст", Color.rgb(255, 122, 118), Color.argb(54, 255, 68, 62), Color.argb(120, 255, 105, 100))
-            isYellow -> listOf("● Жёлтый траст", Color.rgb(255, 214, 102), Color.argb(48, 255, 196, 61), Color.argb(120, 255, 214, 102))
-            else -> listOf("● Зелёный траст", Color.rgb(110, 245, 168), Color.argb(44, 56, 224, 130), Color.argb(115, 110, 245, 168))
-        }
-        return TextView(activity).apply {
-            text = lbl as String
-            setTextColor(fg as Int)
-            textSize = 9.5f
-            maxLines = 1
-            gravity = Gravity.CENTER
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            setPadding(dp(8), dp(2), dp(8), dp(2))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dpf(10f)
-                setColor(bg as Int)
-                setStroke(dp(1), stroke as Int)
-            }
-        }
-    }
+    private fun makeCompactTrustPill(configTitle: String): TextView { return TextView(activity).apply { visibility = View.GONE } }
 
-    private fun makeTrustPill(configId: String, daemonOn: Boolean): TextView {
-        val b = com.teleport.so2.p0.TrustGuardLib.badgeForConfig(configId, daemonOn)
-        return TextView(activity).apply {
-            text = b.label
-            setTextColor(b.textColor)
-            textSize = 9.5f
-            maxLines = 1
-            gravity = Gravity.CENTER
-            typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            setPadding(dp(7), dp(2), dp(7), dp(2))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dpf(10f)
-                setColor(b.bgColor)
-            }
-        }
-    }
+    private fun makeTrustPill(configId: String, daemonOn: Boolean): TextView { return TextView(activity).apply { visibility = View.GONE } }
 
-    private fun updateTrustPill(tv: TextView, configId: String, daemonOn: Boolean) {
-        val b = com.teleport.so2.p0.TrustGuardLib.badgeForConfig(configId, daemonOn)
-        tv.text = b.label
-        tv.setTextColor(b.textColor)
-        tv.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dpf(10f)
-            setColor(b.bgColor)
-        }
-    }
+    private fun updateTrustPill(tv: TextView, configId: String, daemonOn: Boolean) { pill.visibility = View.GONE }
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), activity.resources.displayMetrics
@@ -3954,82 +3891,7 @@ body.addView(createSectionEyebrow("Стиль наводки"))
             val fmtLongPress: (Int) -> String = { "${70 + it * 10} мс" }
             val fmtMultiTap: (Int) -> String = { "${20 + it} мс" }
 
-            // === ТРАСТ-ФАКТОР СЕНСЫ + SH-ПРОФИЛИ + ДЕМОН ===
-            val savedShMode = prefs.getString("sens_sh_mode", com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP) ?: com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP
-            val shRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val shModes = listOf(
-                Triple(com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP, "Резкость SH", "Зелёный"),
-                Triple(com.teleport.so2.p0.SensShProfiles.MODE_GREEN_PREDICT, "Флик+Предикт", "Зелёный"),
-                Triple(com.teleport.so2.p0.SensShProfiles.MODE_YELLOW_DEBUG, "Godmode SH", "Жёлтый")
-            )
-            shModes.forEachIndexed { idx, (modeKey, titleTxt, subTxt) ->
-                val btn = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    setPadding(dp(6), dp(8), dp(6), dp(8))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = dpf(12f)
-                        setColor(Color.argb(56, 255, 255, 255))
-                        setStroke(dp(1), Color.argb(90, 255, 255, 255))
-                    }
-                    addView(TextView(activity).apply {
-                        text = titleTxt
-                        setTextColor(Color.WHITE)
-                        textSize = 10.5f
-                        gravity = Gravity.CENTER
-                        typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                    })
-                    addView(TextView(activity).apply {
-                        text = subTxt
-                        setTextColor(if (modeKey.contains("yellow")) Color.rgb(255, 214, 102) else Color.rgb(110, 245, 168))
-                        textSize = 9f
-                        gravity = Gravity.CENTER
-                    })
-                    setOnClickListener {
-                        if (!ensureShizukuOrRequest("применения SH-сенсы")) return@setOnClickListener
-                        prefs.edit().putString("sens_sh_mode", modeKey).apply()
-                        activity.getSharedPreferences("tp_ui", android.content.Context.MODE_PRIVATE).edit().putString("sens_sh_mode", modeKey).apply()
-                        syncAllSensTrustPills(modeKey, readPersistedBool("tgDaemonMode", false))
-                        runBg {
-                            try {
-                                val cmd = com.teleport.so2.p0.SensShProfiles.buildCommand(activity, modeKey)
-                                TeleportEngine.execShizukuCommand(cmd)
-                            } catch (_: Throwable) {}
-                        }
-                        showToast("Применён профиль: $titleTxt ($subTxt траст)")
-                    }
-                }
-                shRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (idx < shModes.lastIndex) marginEnd = dp(6)
-                })
-            }
-            body.addView(shRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-
-            body.addView(createSyncedToggleRow(
-                "Режим Демона (TouchRelay · Красный траст)",
-                "Нативный перехват для всех шутеров и приваток. Для рейтинга SO2 выключай — останется Зелёный SH!",
-                "tgDaemonMode", false,
-                beforeToggle = { if (it) ensureShizukuOrRequest("запуска демона TouchRelay") else true }
-            ) { on ->
-                val curMode = prefs.getString("sens_sh_mode", com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP) ?: com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP
-                syncAllSensTrustPills(curMode, on)
-                prefs.edit().putBoolean("tgDaemonMode", on).apply()
-                runBg {
-                    try {
-                        if (on) {
-                            com.teleport.so2.p0.TouchRelayController.isUserRelayEnabled()
-                            
-                        } else {
-                            com.teleport.so2.p0.TouchRelayController.markExplicitStopRequested()
-                        }
-                    } catch (_: Throwable) {}
-                }
-                showToast(if (on) "Демон TouchRelay включён · Красный траст" else "Демон выключен · Работает SH-сенса")
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-            body.addView(createProSliderRow("sl_fs_chunk", "Характер ввода (Трекер / Срыв)", 0, 60, 5, "0–14: Raw/Плавный · 15–34: Int1 · 35–44: Impulse · 45+: Кусковой Телепорт.", fmtTracker) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+body.addView(createProSliderRow("sl_fs_chunk", "Характер ввода (Трекер / Срыв)", 0, 60, 5, "0–14: Raw/Плавный · 15–34: Int1 · 35–44: Impulse · 45+: Кусковой Телепорт.", fmtTracker) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(createProSliderRow("sl_fs_predict", "Сила рывка / Переброс (InputReader)", 0, 9, 1, "0.0 мс — сухой стоп; 2.5–4.5 мс — мощный резкий переброс при переводках.", fmtPred) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(createProSliderRow("sl_fs_phase_lead", "Пайплайн кадра (SurfaceFlinger)", 0, 300, 50, "Ускоряет вывод кадра без отключения тройного буфера (90/120 FPS сохраняются).", fmtSf) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(createProSliderRow("sl_fs_nz", "Профиль OEM-дигитайзера", 0, 5, 1, "Игровой профиль тача под Samsung / Xiaomi / Oplus / Vivo / AOSP (240–480 Гц).", fmtOemHz) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -4069,20 +3931,7 @@ body.addView(createSectionEyebrow("Стиль наводки"))
             edRow1.addView(makeCompactEditorBtn("Сохранить свой", GlassKind.ACTIVE) {
                 saveAsCustomUserConfigNow()
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            body.addView(createSyncedToggleRow(
-                "Очистка траста (Сброс для Warden)",
-                "Включи перед рейтингом: глушит демон, удаляет /data/local/tmp, debug.* и возвращает чистый зелёный траст.",
-                "tgWardenClean", false,
-                beforeToggle = { if (it) ensureShizukuOrRequest("очистки триггеров Warden") else true }
-            ) { on ->
-                if (on) {
-                    runWardenFullClean()
-                } else {
-                    showToast("Очистка снята — можно выбрать игровой профиль")
-                }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-
-            body.addView(edRow1, LinearLayout.LayoutParams(
+body.addView(edRow1, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) })
             refreshConfigEditorApplyVisuals()
