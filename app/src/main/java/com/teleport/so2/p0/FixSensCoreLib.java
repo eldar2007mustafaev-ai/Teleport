@@ -40,62 +40,44 @@ public final class FixSensCoreLib {
     public static int[] profileTuning(int presetNum) { return new int[] {100,100,100,0,0,0,0,0,0,0,0,0,0,0,0,0}; }
     public static float antiRecoilFactor(int presetNum) { return 0.0f; }
 
-    public static Set<String> collectInstalledGamePackages(Context ctx) {
-        Set<String> pkgs = new LinkedHashSet<>();
+    public static java.util.Set<String> collectInstalledGamePackages(Context ctx) {
+        java.util.Set<String> pkgs = new java.util.LinkedHashSet<>();
         try {
             String t = TeleportEngine.getBlurryTargetPackage();
             if (t != null && t.matches("[a-zA-Z0-9._]{3,120}")) pkgs.add(t);
         } catch (Throwable ignored) {}
-        if (ctx == null) 
+        if (ctx == null) return pkgs;
         try {
-            if (ctx != null && ctx.getPackageManager() != null) {
-                
-        try {
-            if (ctx != null && ctx.getPackageManager() != null) {
-                String[] kws = new String[]{
-                    "stand", "chillow", "so2", "axlebolt", "counter", "flame",
-                    "standleo", "standknife", "standrise", "standprivate",
-                    "pubg", "ig", "codm", "callofduty", "freefire", "bloodstrike",
-                    "criticalops", "arenabreakout", "combatmaster", "blockstrike",
-                    "forwardassault", "strikers", "shooter", "fps", "valorant"
-                };
-                for (android.content.pm.ApplicationInfo ai : ctx.getPackageManager().getInstalledApplications(0)) {
-                    if (ai == null || ai.packageName == null) continue;
-                    String pn = ai.packageName.toLowerCase(java.util.Locale.US);
-                    if (pn.startsWith("com.android.") || pn.startsWith("com.google.") || pn.startsWith("com.teleport.")) continue;
-                    for (String kw : kws) {
-                        if (pn.contains(kw)) { pkgs.add(ai.packageName); break; }
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return pkgs;
-        try {
-            PackageManager pm = ctx.getPackageManager();
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
             if (pm == null) return pkgs;
             String self = ctx.getPackageName();
-            List<ResolveInfo> list = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-            if (list != null) for (ResolveInfo ri : list) {
-                if (ri == null || ri.activityInfo == null || ri.activityInfo.applicationInfo == null) continue;
-                ApplicationInfo ai = ri.activityInfo.applicationInfo;
-                String p = ai.packageName;
-                if (p == null || p.equals(self) || !p.matches("[a-zA-Z0-9._]{3,120}")) continue;
-                boolean isGame = (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0 || (Build.VERSION.SDK_INT >= 26 && ai.category == ApplicationInfo.CATEGORY_GAME);
-                if (!isGame && (ai.flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
-                    String lp = p.toLowerCase(Locale.US);
-                    if (lp.contains("stand") || lp.contains("so2") || lp.contains("axlebolt") || lp.contains("chillow")
-                            || lp.contains("customrise") || lp.contains("counterflame") || lp.contains("evolute")
-                            || lp.contains("pubg") || lp.contains("codm") || lp.contains("callofduty") || lp.contains("activision")
-                            || lp.contains("freefire") || lp.contains("garena") || lp.contains("bloodstrike") || lp.contains("critical")
-                            || lp.contains("shooter") || lp.contains("warface") || lp.contains("breakout") || lp.contains("arena")
-                            || lp.contains("deltaforce") || lp.contains("farlight") || lp.contains("private") || lp.contains("project")
-                            || lp.contains("combat") || lp.contains("tactical") || lp.contains("blockstrike") || lp.contains("polywar")
-                            || lp.contains("valorant") || lp.contains("fortnite") || lp.contains("apex") || lp.contains("fps")
-                            || lp.contains("netease") || lp.contains("tencent") || lp.contains("mlbb") || lp.contains("brawl")) {
-                        isGame = true;
+            String[] kws = new String[]{
+                "stand", "chillow", "so2", "axlebolt", "counter", "flame",
+                "standleo", "standknife", "standrise", "standprivate", "customrise", "evolute",
+                "pubg", "ig", "codm", "callofduty", "activision", "freefire", "garena",
+                "bloodstrike", "critical", "criticalops", "arenabreakout", "arena",
+                "combat", "combatmaster", "blockstrike", "forwardassault", "strikers",
+                "shooter", "warface", "breakout", "deltaforce", "farlight", "private",
+                "project", "tactical", "polywar", "valorant", "fortnite", "apex",
+                "fps", "netease", "tencent", "mlbb", "brawl"
+            };
+            for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+                if (ai == null || ai.packageName == null) continue;
+                String pn = ai.packageName;
+                if (pn.equals(self) || !pn.matches("[a-zA-Z0-9._]{3,120}")) continue;
+                String lp = pn.toLowerCase(java.util.Locale.US);
+                if (lp.startsWith("com.android.") || lp.startsWith("com.google.") || lp.startsWith("com.teleport.")) continue;
+                boolean isGame = (ai.flags & android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0
+                        || (android.os.Build.VERSION.SDK_INT >= 26 && ai.category == android.content.pm.ApplicationInfo.CATEGORY_GAME);
+                if (!isGame) {
+                    for (String kw : kws) {
+                        if (lp.contains(kw)) { isGame = true; break; }
                     }
                 }
-                if (isGame) { pkgs.add(p); if (pkgs.size() >= 128) break; }
+                if (isGame) {
+                    pkgs.add(pn);
+                    if (pkgs.size() >= 128) break;
+                }
             }
         } catch (Throwable ignored) {}
         return pkgs;
