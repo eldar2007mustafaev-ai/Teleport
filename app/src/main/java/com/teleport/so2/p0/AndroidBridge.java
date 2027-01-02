@@ -2290,6 +2290,48 @@ mainHandler.post(() -> {
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            if ("swastika".equals(type)) {
+                float dens = getResources().getDisplayMetrics().density;
+                float cx = getWidth() * 0.5f;
+                float cy = getHeight() * 0.5f;
+                float r = Math.max(4f, lengthDp * dens);
+                float sw = Math.max(1f, thicknessDp * dens);
+                int alpha = Math.max(0, Math.min(255, Math.round(opacity * 2.55f)));
+                canvas.save();
+                canvas.rotate(45f, cx, cy);
+                android.graphics.Path p1 = new android.graphics.Path();
+                p1.moveTo(cx + r, cy - r);
+                p1.lineTo(cx, cy - r);
+                p1.lineTo(cx, cy + r);
+                p1.lineTo(cx - r, cy + r);
+                android.graphics.Path p2 = new android.graphics.Path();
+                p2.moveTo(cx - r, cy - r);
+                p2.lineTo(cx - r, cy);
+                p2.lineTo(cx + r, cy);
+                p2.lineTo(cx + r, cy + r);
+                if (outline) {
+                    Paint op = new Paint(outlinePaint);
+                    op.setStyle(Paint.Style.STROKE);
+                    op.setStrokeCap(Paint.Cap.SQUARE);
+                    op.setStrokeJoin(Paint.Join.MITER);
+                    op.setStrokeWidth(sw + 2f * dens);
+                    op.setAlpha(alpha);
+                    canvas.drawPath(p1, op);
+                    canvas.drawPath(p2, op);
+                }
+                Paint fp = new Paint(paint);
+                fp.setColor(color);
+                fp.setAlpha(alpha);
+                fp.setStyle(Paint.Style.STROKE);
+                fp.setStrokeCap(Paint.Cap.SQUARE);
+                fp.setStrokeJoin(Paint.Join.MITER);
+                fp.setStrokeWidth(sw);
+                canvas.drawPath(p1, fp);
+                canvas.drawPath(p2, fp);
+                canvas.restore();
+                return;
+            }
+
             if (StrVault.d(30402, new byte[]{31,-24,-14}).equalsIgnoreCase(type)) return;
 
             float d = getResources().getDisplayMetrics().density;

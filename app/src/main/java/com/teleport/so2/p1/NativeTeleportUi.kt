@@ -4322,46 +4322,52 @@ body.addView(edRow1, LinearLayout.LayoutParams(
             body.addView(shapeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
             // Restored extra/custom shapes (overlay engine supports them; UI had lost them)
-            val shapeRow2 = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             val extraShapes = listOf(
                 Triple(StrVault.d(7777, byteArrayOf(-98,-6,-88,-98,-92,122)), "○", "Круг"),
                 Triple(StrVault.d(7777, byteArrayOf(-98,-6,-88,-98,-92,122,53,58,10)), "◉", "Круг·точка"),
                 Triple(StrVault.d(7777, byteArrayOf(27,-16,118)), "□", "Квадрат"),
                 Triple(StrVault.d(7777, byteArrayOf(-98,127,-25,-1,110,-100,-61)), "⌄", "Шеврон"),
-                Triple(StrVault.d(7777, byteArrayOf(-107)), "✕", "X"),
+                Triple(StrVault.d(7777, byteArrayOf(-107)), "X", "X"),
                 Triple(StrVault.d(7777, byteArrayOf(-98,1,-119,78,-13,-9,70,-111)), "⊕", "Кастом"),
-                Triple(StrVault.d(7777, byteArrayOf(-98,-66,45,-31,55,-110,108)), "♂", "Фигура")
+                Triple(StrVault.d(7777, byteArrayOf(-98,-66,45,-31,55,-110,108)), "σ", "Фигура"),
+                Triple("swastika", "卐", "Свастон")
             )
-            extraShapes.forEachIndexed { idx, (key, glyph, lbl) ->
-                val tile = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-               gravity = Gravity.CENTER
-                     gravity = Gravity.CENTER
-                minimumHeight = dp(86)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(4), dp(11), dp(4), dp(11))
-                    setOnClickListener { setCrosshairMode(key) }
+            extraShapes.chunked(4).forEachIndexed { rowIdx, rowItems ->
+                val shapeRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                rowItems.forEachIndexed { idx, (key, glyph, lbl) ->
+                    val tile = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        minimumHeight = dp(86)
+                        setPadding(dp(4), dp(11), dp(4), dp(11))
+                        setOnClickListener { setCrosshairMode(key) }
+                    }
+                    val ic = TextView(activity).apply {
+                        text = glyph
+                        textSize = 19f
+                        gravity = Gravity.CENTER
+                        setTextColor(try { Color.parseColor(chColorHex) } catch (_: Throwable) { theme().accentBright })
+                    }
+                    chShapeIcons.add(ic)
+                    tile.addView(ic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    tile.addView(TextView(activity).apply {
+                        text = lbl
+                        setTextColor(Color.WHITE)
+                        textSize = 10.5f
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                        typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+                    attachSpringPress(tile, 0.94f)
+                    chShapeTiles[key] = tile
+                    shapeRow.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (idx < rowItems.lastIndex) marginEnd = dp(8)
+                    })
                 }
-                val ic = TextView(activity).apply {
-                    text = glyph
-                    textSize = 19f
-                    setTextColor(try { Color.parseColor(chColorHex) } catch (_: Throwable) { theme().accentBright })
-                }
-                chShapeIcons.add(ic)
-                tile.addView(ic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                tile.addView(TextView(activity).apply {
-                    text = lbl
-                    setTextColor(Color.WHITE)
-                    textSize = 10.5f
-                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-                attachSpringPress(tile, 0.94f)
-                chShapeTiles[key] = tile
-                shapeRow2.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (idx < extraShapes.lastIndex) marginEnd = dp(8)
+                body.addView(shapeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = if (rowIdx == 0) dp(8) else dp(10)
                 })
             }
-            body.addView(shapeRow2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
             // .ch-subtoggle-grid-2
             val subRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
