@@ -543,6 +543,8 @@ class NativeTeleportUi(
             val box = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
+                gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(dp(20), dp(22), dp(20), dp(18))
                 applyGlass(this, GlassKind.SURFACE, 28, 1.2f)
                 elevation = dpf(14f)
@@ -2004,6 +2006,8 @@ class NativeTeleportUi(
 
         val scrollCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             val topPad = if (insetTopPx > 0) insetTopPx + dp(12) else dp(18)
             setPadding(dp(16), topPad, dp(16), dp(120) + insetBottomPx)
         }
@@ -2172,7 +2176,7 @@ class NativeTeleportUi(
             textSize = 11.5f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
         val editDonePill = TextView(activity).apply {
             text = "Готово"
@@ -2226,7 +2230,7 @@ class NativeTeleportUi(
             visibility = View.GONE
             elevation = dpf(24f)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         }
         toastView = toast
         rootLayout.addView(toast, FrameLayout.LayoutParams(
@@ -2254,6 +2258,8 @@ class NativeTeleportUi(
     private fun buildTopBrandHeader(): View {
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(2), dp(2), dp(2), dp(10))
             clipChildren = false
             clipToPadding = false
@@ -2274,7 +2280,7 @@ class NativeTeleportUi(
             letterSpacing = -0.02f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
             gravity = Gravity.CENTER_VERTICAL
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
 
@@ -2313,7 +2319,7 @@ class NativeTeleportUi(
             setTextColor(Color.argb(170, 232, 242, 255))
             textSize = 12.5f
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         }
         topPlayerNick = nickTv
         val subTv = TextView(activity).apply {
@@ -2323,7 +2329,7 @@ class NativeTeleportUi(
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             isSingleLine = true
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         }
         topSubMini = subTv
         metaRow.addView(nickTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -2559,6 +2565,8 @@ class NativeTeleportUi(
         titles.forEachIndexed { idx, title ->
             val item = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 gravity = Gravity.CENTER
                 isClickable = false
                 isFocusable = false
@@ -2569,7 +2577,7 @@ class NativeTeleportUi(
                 textSize = 10.5f
                 gravity = Gravity.CENTER
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
                 setTextColor(Color.argb(210, 255, 255, 255))
             }
             item.addView(icon, LinearLayout.LayoutParams(dp(21), dp(21)).apply { bottomMargin = dp(2) })
@@ -2900,6 +2908,8 @@ class NativeTeleportUi(
     ): LinearLayout {
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             applyGlass(this, GlassKind.SURFACE, 28, 1f)
             clipChildren = true
             clipToPadding = true
@@ -2924,14 +2934,16 @@ class NativeTeleportUi(
         }
         header.addView(iconView, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) })
 
-        val textCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val textCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
         textCol.addView(TextView(activity).apply {
             text = title
             setTextColor(Color.WHITE)
             textSize = 16f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         })
 
         if (!badgeText.isNullOrEmpty()) {
@@ -2954,8 +2966,8 @@ class NativeTeleportUi(
             text = subtitle
             setTextColor(Color.argb(165, 226, 236, 250))
             textSize = 12.5f
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MARQUEE
             setLineSpacing(dpf(1.5f), 1f)
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2975,6 +2987,8 @@ class NativeTeleportUi(
 
         val bodyWrap = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(15), dp(4), dp(15), dp(15))
             visibility = if (isOpen) View.VISIBLE else View.GONE
             pivotY = 0f
@@ -3249,7 +3263,9 @@ class NativeTeleportUi(
             applyGlass(this, GlassKind.CARD, 22, 1f)
         }
 
-        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
         col.addView(TextView(activity).apply {
             text = title
             setTextColor(Color.WHITE)
@@ -3293,7 +3309,9 @@ class NativeTeleportUi(
             setPadding(dp(16), dp(13), dp(16), dp(13))
             applyGlass(this, GlassKind.CARD, 22, 1f)
         }
-        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
         col.addView(TextView(activity).apply {
             text = title
             setTextColor(Color.WHITE)
@@ -3351,6 +3369,8 @@ class NativeTeleportUi(
         val initVal = (sliderValues[id] ?: minVal).coerceIn(minVal, maxVal)
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(15), dp(13), dp(15), dp(11))
             applyGlass(this, GlassKind.CARD, 22, 1f)
         }
@@ -3469,11 +3489,15 @@ class NativeTeleportUi(
     }
 
     private fun buildSensTab(): LinearLayout {
-        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
 
         // iOS 26 hero card: one clear status, one active profile, two actions.
         val hub = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(20), dp(18), dp(20), dp(20))
             applyGlass(this, GlassKind.SURFACE, 30, 1f)
         }
@@ -3516,7 +3540,7 @@ class NativeTeleportUi(
             tag = "mono_keep"
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
             setPadding(dp(13), dp(7), dp(13), dp(7))
             applyGlass(this, GlassKind.CHIP, 999, 1f)
         }
@@ -3531,7 +3555,7 @@ class NativeTeleportUi(
             textSize = 12.5f
             setLineSpacing(dpf(2f), 1f)
             maxLines = 3
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         }
         heroPresetTitle = presetTv
         hub.addView(presetTv, LinearLayout.LayoutParams(
@@ -3579,6 +3603,8 @@ class NativeTeleportUi(
 
             val container = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 clipChildren = false
                 clipToPadding = false
             }
@@ -3605,7 +3631,9 @@ class NativeTeleportUi(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) })
 
-            val demonHiddenWrap = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+            val demonHiddenWrap = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86); visibility = View.GONE }
             body.addView(demonHiddenWrap)
             demonHiddenWrap.addView(View(activity).apply { setBackgroundColor(Color.argb(38, 255, 255, 255)) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { bottomMargin = dp(6) })
@@ -3658,6 +3686,8 @@ class NativeTeleportUi(
 
             val daemonGuide = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 applyGlass(this, GlassKind.CARD, 18, 1f)
             }
@@ -3834,7 +3864,7 @@ class NativeTeleportUi(
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 gravity = Gravity.CENTER
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
                 minimumHeight = dp(44)
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 applyGlass(this, kind, 999, 1f)
@@ -3910,7 +3940,9 @@ class NativeTeleportUi(
                 applyGlass(this, GlassKind.CHIP, 12, 1f)
             }
             savedRow.addView(slotIc, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(11) })
-            val slotTxt = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val slotTxt = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             slotTxt.addView(TextView(activity).apply {
                 text = "Мой сохранённый конфиг"
                 setTextColor(Color.WHITE)
@@ -3979,6 +4011,8 @@ class NativeTeleportUi(
                     val (pid, title, sub) = shelfItems[r * 2 + c]
                     val scard = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                         minimumHeight = dp(88)
                         setPadding(dp(13), dp(13), dp(13), dp(13))
                         applyGlass(this, if (currentPresetId == pid) GlassKind.ACTIVE else GlassKind.CARD, 22, 1f)
@@ -4137,6 +4171,8 @@ class NativeTeleportUi(
             // .ch-color-palette-bar (8 exact swatches + 🌈 custom picker)
             val palBar = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 applyGlass(this, GlassKind.CARD, 20, 1f)
             }
@@ -4209,6 +4245,8 @@ class NativeTeleportUi(
             shapes.forEachIndexed { idx, (key, glyph, lbl) ->
                 val tile = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                     gravity = Gravity.CENTER
                     setPadding(dp(4), dp(11), dp(4), dp(11))
                     setOnClickListener { setCrosshairMode(key) }
@@ -4248,6 +4286,8 @@ class NativeTeleportUi(
             extraShapes.forEachIndexed { idx, (key, glyph, lbl) ->
                 val tile = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                     gravity = Gravity.CENTER
                     setPadding(dp(4), dp(11), dp(4), dp(11))
                     setOnClickListener { setCrosshairMode(key) }
@@ -4278,6 +4318,8 @@ class NativeTeleportUi(
             fun makeSubBox(title: String, chipLbl: String, modeKey: String): LinearLayout {
                 val box = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                     gravity = Gravity.CENTER
                     setPadding(dp(10), dp(10), dp(10), dp(10))
                     setOnClickListener { setCrosshairMode(modeKey) }
@@ -4345,7 +4387,9 @@ class NativeTeleportUi(
     // TAB 1: #tabScreen (ЭКРАН «T» — EXACT 9 RATIOS + PREVIEW + 6 PIXEL TILES)
     // =========================================================================
     private fun buildScreenTab(): LinearLayout {
-        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
 
         col.addView(registerMovableCard("acc_stretch", "Растяг экрана", createSpringAccordion(
             prefKey = "accScreenStretch",
@@ -4374,12 +4418,16 @@ class NativeTeleportUi(
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 applyGlass(this, GlassKind.CARD, 999, 1f)
             }
-            val ratioChoices = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val ratioChoices = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             fun addRatioRow(items: List<Triple<String, String, String>>, bottomMb: Int) {
                 val rRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
                 items.forEachIndexed { idx, (key, title, sub) ->
                     val pill = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                         gravity = Gravity.CENTER
                         setPadding(dp(2), dp(12), dp(2), dp(12))
                         setOnClickListener { selectRatioPill(key, silent = false) }
@@ -4520,7 +4568,9 @@ class NativeTeleportUi(
                 setPadding(dp(16), dp(13), dp(16), dp(13))
                 applyGlass(this, GlassKind.CARD, 22, 1f)
             }
-            val whCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val whCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             whCol.addView(TextView(activity).apply {
                 text = "Синхронизация под растяг"
                 setTextColor(Color.WHITE)
@@ -4632,21 +4682,23 @@ class NativeTeleportUi(
                 setPadding(dp(16), dp(13), dp(16), dp(13))
                 applyGlass(this, GlassKind.CARD, 22, 1f)
             }
-            val tgCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val tgCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             tgCol.addView(TextView(activity).apply {
                 text = "Упрощённая графика"
                 setTextColor(Color.WHITE)
                 textSize = 14.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             })
             val stTv = TextView(activity).apply {
                 text = formatBlurryGfxStatusLine()
                 setTextColor(Color.argb(170, 226, 236, 250))
                 textSize = 11.5f
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             }
             blurryGfxStatusTv = stTv
             tgCol.addView(stTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
@@ -4679,7 +4731,9 @@ class NativeTeleportUi(
             blurryAppPickerIconIv = appIconIv
             appPickerBtn.addView(appIconIv, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) })
 
-            val appTxtCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val appTxtCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             appTxtCol.addView(TextView(activity).apply {
                 text = "Приложение"
                 setTextColor(Color.argb(165, 226, 236, 250))
@@ -4692,7 +4746,7 @@ class NativeTeleportUi(
                 textSize = 14.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             }
             blurryAppPickerLabelTv = appNameTv
             appTxtCol.addView(appNameTv)
@@ -4720,6 +4774,8 @@ class NativeTeleportUi(
             // v293 Full-Width Blurred Scrollable 2-Column App Dropdown directly under the full-width button!
             val ddOuterRow = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 visibility = View.GONE
                 clipChildren = true
                 clipToPadding = true
@@ -4727,6 +4783,8 @@ class NativeTeleportUi(
             }
             val ddCard = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 setPadding(dp(7), dp(7), dp(7), dp(7))
                 elevation = dpf(8f)
                 // v294: Nested glass card inside acc_gfx_potato (avoids nested GPU RenderNode crash on Android 12!)
@@ -4753,6 +4811,8 @@ class NativeTeleportUi(
             }
             val ddListCol = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             }
             blurryAppListCol = ddListCol
             ddScroll.addView(ddListCol, FrameLayout.LayoutParams(
@@ -4771,13 +4831,17 @@ class NativeTeleportUi(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) })
 
-            val gfxOptsWrap = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val gfxOptsWrap = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             blurryOptionsContainer = gfxOptsWrap
             gfxOptsWrap.addView(createSectionEyebrow("Стиль текстур"), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
             val styleRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             val plastPill = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 gravity = Gravity.CENTER
                 setPadding(dp(8), dp(12), dp(8), dp(12))
                 setOnClickListener { selectTextureStyleMode(true) }
@@ -4794,7 +4858,7 @@ class NativeTeleportUi(
                 setTextColor(Color.argb(200, 224, 238, 255))
                 textSize = 9.5f
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(2)
             })
@@ -4803,6 +4867,8 @@ class NativeTeleportUi(
 
             val potPill = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 gravity = Gravity.CENTER
                 setPadding(dp(8), dp(12), dp(8), dp(12))
                 setOnClickListener { selectTextureStyleMode(false) }
@@ -4819,7 +4885,7 @@ class NativeTeleportUi(
                 setTextColor(Color.argb(200, 224, 238, 255))
                 textSize = 9.5f
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(2)
             })
@@ -4848,6 +4914,8 @@ class NativeTeleportUi(
             lodPresets.forEachIndexed { idx, (lvl, title, sub) ->
                 val pill = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                     gravity = Gravity.CENTER
                     setPadding(dp(3), dp(9), dp(3), dp(9))
                     setOnClickListener { selectBlurryLodPreset(lvl, applyIfEnabled = true) }
@@ -4867,7 +4935,7 @@ class NativeTeleportUi(
                     setTextColor(Color.argb(165, 226, 236, 250))
                     textSize = 10f
                     maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    ellipsize = TextUtils.TruncateAt.MARQUEE
                 }
                 blurryLodSubTvs[lvl] = sTv
                 pill.addView(sTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -4892,6 +4960,8 @@ class NativeTeleportUi(
             scales.forEachIndexed { idx, sc ->
                 val pill = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                     gravity = Gravity.CENTER
                     setPadding(dp(2), dp(9), dp(2), dp(9))
                     setOnClickListener {
@@ -4919,7 +4989,7 @@ class NativeTeleportUi(
                     setTextColor(Color.argb(195, 232, 242, 255))
                     textSize = 9.5f
                     maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    ellipsize = TextUtils.TruncateAt.MARQUEE
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = dp(2)
                 })
@@ -4938,21 +5008,23 @@ class NativeTeleportUi(
                 setPadding(dp(15), dp(12), dp(15), dp(12))
                 applyGlass(this, GlassKind.CARD, 20, 1f)
             }
-            val uCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val uCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             uCol.addView(TextView(activity).apply {
                 text = "Универсальный даунскейл"
                 setTextColor(Color.WHITE)
                 textSize = 14f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             })
             val uSubTv = TextView(activity).apply {
                 text = "Снижает разрешение рендера, если игровой режим недоступен."
                 setTextColor(Color.argb(165, 226, 236, 250))
                 textSize = 11f
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             }
             univDownscaleSubTv = uSubTv
             uCol.addView(uSubTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
@@ -5037,7 +5109,9 @@ class NativeTeleportUi(
     // TAB 2: #tabBoost (БУСТЕР — 1-CLICK + 6 TAGS + 5 MODULES + 5 OVERCLOCK SLIDERS)
     // =========================================================================
     private fun buildBoostTab(): LinearLayout {
-        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
 
         fun ensureBoostReady(turningOn: Boolean): Boolean {
             if (!turningOn) return true
@@ -5061,6 +5135,8 @@ class NativeTeleportUi(
 
             val mCard = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 setPadding(dp(18), dp(18), dp(18), dp(18))
                 applyGlass(this, if (isMasterOptOn) GlassKind.ACTIVE else GlassKind.SURFACE, 26, 1f)
             }
@@ -5076,7 +5152,9 @@ class NativeTeleportUi(
                 applyGlass(this, if (isMasterOptOn) GlassKind.SPHERE else GlassKind.BTN_DARK, 999, 1f)
             }
             topRow.addView(ic, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
-            val tCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val tCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             tCol.addView(TextView(activity).apply {
                 text = "Полная оптимизация"
                 setTextColor(Color.WHITE)
@@ -5089,7 +5167,7 @@ class NativeTeleportUi(
                 textSize = 11.5f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             }
             tCol.addView(telTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
             topRow.addView(tCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -5114,7 +5192,9 @@ class NativeTeleportUi(
             mCard.addView(optAvailTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
             masterOptChipViews.clear()
-            val chipGrid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val chipGrid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             val chipRows = listOf(
                 listOf("Плавный экран", "Термоконтроль"),
                 listOf("Без разгона", "Приложения в памяти")
@@ -5129,7 +5209,7 @@ class NativeTeleportUi(
                         typeface = Typeface.create(activeFont(), Typeface.BOLD)
                         gravity = Gravity.CENTER
                         maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
+                        ellipsize = TextUtils.TruncateAt.MARQUEE
                         setPadding(dp(8), dp(8), dp(8), dp(8))
                         if (isMasterOptOn) applyGlass(this, GlassKind.CHIP, 999, 1f) else applyGlass(this, GlassKind.CARD, 999, 1f)
                     }
@@ -5502,7 +5582,9 @@ class NativeTeleportUi(
             }
             hzOptions.forEachIndexed { idx, (hz, title, sub) ->
                 val pill = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(6), dp(11), dp(6), dp(11))
+                    orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86); gravity = Gravity.CENTER; setPadding(dp(6), dp(11), dp(6), dp(11))
                     setOnClickListener {
                         if (!ensureBoostReady(true)) return@setOnClickListener
                         selectedTouchHz = hz; savePersistedInt("boost_touch_hz", hz); refreshHzPills()
@@ -5536,7 +5618,9 @@ class NativeTeleportUi(
         ) { body ->
             val metricsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             fun makeDiagPill(lbl: String, initialVal: String): Pair<LinearLayout, TextView> {
-                val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(6), dp(10), dp(6), dp(10)); applyGlass(this, GlassKind.CARD, 18, 1f) }
+                val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86); gravity = Gravity.CENTER; setPadding(dp(6), dp(10), dp(6), dp(10)); applyGlass(this, GlassKind.CARD, 18, 1f) }
                 box.addView(TextView(activity).apply { text = lbl; setTextColor(Color.argb(170, 230, 240, 255)); textSize = 10.5f; typeface = Typeface.create(activeFont(), Typeface.BOLD); maxLines = 1 })
                 val vTv = TextView(activity).apply { text = initialVal; setTextColor(theme().accentBright); textSize = 13.5f; tag = "mono_keep"; typeface = Typeface.create(monoFont(), Typeface.BOLD); maxLines = 1 }
                 box.addView(vTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
@@ -5630,11 +5714,15 @@ class NativeTeleportUi(
     // TAB 3: #tabGyro (ГИРОСКОП — LIVE ROTATING SVG-REPLICA RADAR + TUNER)
     // =========================================================================
     private fun buildGyroTab(): LinearLayout {
-        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
 
         // Calibration hero card
         val calibCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
             applyGlass(this, GlassKind.SURFACE, 28, 1f)
@@ -5678,6 +5766,8 @@ class NativeTeleportUi(
         fun makeMetric(lbl: String, initVal: String): Pair<LinearLayout, TextView> {
             val box = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 gravity = Gravity.CENTER
                 setPadding(dp(6), dp(10), dp(6), dp(10))
                 applyGlass(this, GlassKind.CARD, 18, 1f)
@@ -5804,11 +5894,15 @@ class NativeTeleportUi(
     // TAB 4: #tabProfile (ПРОФИЛЬ — EXACT 1:1 FROM index.html)
     // =========================================================================
     private fun buildProfileTab(): LinearLayout {
-        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
 
         // ---------- Profile summary card ----------
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(18), dp(18), dp(16))
             applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
@@ -5825,14 +5919,16 @@ class NativeTeleportUi(
         profAvatarView = av
         head.addView(av, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(14) })
 
-        val headRight = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val headRight = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
         val pNick = TextView(activity).apply {
             text = nick
             setTextColor(Color.WHITE)
             textSize = 20f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         }
         profNickText = pNick
         headRight.addView(pNick)
@@ -5896,7 +5992,7 @@ class NativeTeleportUi(
                 setTextColor(valueColor)
                 textSize = 13.5f
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
                 if (mono) {
                     tag = "mono_keep"
                     typeface = Typeface.create(monoFont(), Typeface.BOLD)
@@ -5948,13 +6044,15 @@ class NativeTeleportUi(
         }
         attachSpringPress(replayTile, 0.98f)
         replayProfileTile = replayTile
-        val rTxtCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val rTxtCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
         rTxtCol.addView(TextView(activity).apply {
             text = "Откат 60 секунд"
             setTextColor(Color.WHITE)
             textSize = 16f
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
         })
         val rSubTv = TextView(activity).apply {
@@ -5962,7 +6060,7 @@ class NativeTeleportUi(
             setTextColor(Color.argb(170, 226, 236, 250))
             textSize = 12f
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         }
         replayProfileSubTv = rSubTv
         rTxtCol.addView(rSubTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
@@ -5976,6 +6074,8 @@ class NativeTeleportUi(
         // ---------- Appearance card ----------
         val appearanceCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(16), dp(18), dp(16))
             applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
@@ -6022,7 +6122,7 @@ class NativeTeleportUi(
             textSize = 13f
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
             gravity = Gravity.END
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         appearanceCard.addView(themeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12); bottomMargin = dp(10) })
@@ -6030,6 +6130,8 @@ class NativeTeleportUi(
         fun makeAppearanceTile(caption: String, initialValue: String, onClick: () -> Unit): Pair<LinearLayout, TextView> {
             val tile = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 gravity = Gravity.CENTER
                 setPadding(dp(8), dp(11), dp(8), dp(11))
                 applyGlass(this, GlassKind.CARD, 18, 1f)
@@ -6048,7 +6150,7 @@ class NativeTeleportUi(
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 gravity = Gravity.CENTER
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             }
             tile.addView(valueTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
             attachSpringPress(tile, 0.96f)
@@ -6076,6 +6178,8 @@ class NativeTeleportUi(
         // ---------- Actions card ----------
         val actionsCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(16), dp(18), dp(16))
             applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
@@ -6111,6 +6215,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(20), dp(18), dp(20))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -6198,6 +6304,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(24), dp(24), dp(24))
         }
@@ -6232,6 +6340,8 @@ class NativeTeleportUi(
         }
         val col = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(22), dp(22), dp(22))
         }
@@ -6278,6 +6388,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(20), dp(18), dp(20))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -6308,7 +6420,9 @@ class NativeTeleportUi(
         box.addView(previewStrip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply { bottomMargin = dp(12) })
 
         fun makeRgbRow(name: String, initV: Int, onCh: (Int) -> Unit): LinearLayout {
-            val row = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             val lbl = TextView(activity).apply {
                 text = (((name).toString()) + StrVault.x(34532, byteArrayOf(122,117)) + ((initV).toString()))
                 setTextColor(Color.WHITE)
@@ -6359,6 +6473,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(20), dp(18), dp(20))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -6380,6 +6496,8 @@ class NativeTeleportUi(
 
         val guide = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(13), dp(11), dp(13), dp(11))
             background = GradientDrawable().apply {
                 cornerRadius = dpf(18f)
@@ -6439,11 +6557,15 @@ class NativeTeleportUi(
         }
 
         val wrap = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86); gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(26), dp(20), dp(24))
         }
         val card = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(26), dp(22), dp(22))
+            orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86); setPadding(dp(22), dp(26), dp(22), dp(22))
             applyGlass(this, GlassKind.SURFACE, 30, 1f); elevation = 0f; outlineProvider = null
         }
         card.addView(TextView(activity).apply {
@@ -6557,7 +6679,7 @@ class NativeTeleportUi(
         }
         authSubmitBtn = submitBtn
         submitBtn.text = "Войти"
-        submitBtn.maxLines = 1; submitBtn.ellipsize = TextUtils.TruncateAt.END; submitBtn.gravity = Gravity.CENTER
+        submitBtn.maxLines = 1; submitBtn.ellipsize = TextUtils.TruncateAt.MARQUEE; submitBtn.gravity = Gravity.CENTER
 
         val buyBtn = createSecondaryButton("Купить ключ") { bridge.openTelegramBot() }
         val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -6914,7 +7036,9 @@ class NativeTeleportUi(
                     selectTeleportPreset(prof.id, silent = false)
                 }
             }
-            val leftCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val leftCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
             val titleTv = TextView(activity).apply {
                 text = displayTitle
                 setTextColor(Color.WHITE)
@@ -6943,7 +7067,7 @@ class NativeTeleportUi(
                     setTextColor(Color.argb(190, 232, 242, 255))
                     textSize = 12f
                     maxLines = 3
-                    ellipsize = TextUtils.TruncateAt.END
+                    ellipsize = TextUtils.TruncateAt.MARQUEE
                     setLineSpacing(dpf(1.5f), 1f)
                 }
                 leftCol.addView(descTv, LinearLayout.LayoutParams(
@@ -7620,7 +7744,7 @@ class NativeTeleportUi(
                         textSize = 11.5f
                         typeface = Typeface.create(activeFont(), if (selected) Typeface.BOLD else Typeface.NORMAL)
                         maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
+                        ellipsize = TextUtils.TruncateAt.MARQUEE
                     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     if (selected) {
                         item.addView(TextView(activity).apply {
@@ -8572,6 +8696,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(20), dp(18), dp(20))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -8659,6 +8785,8 @@ class NativeTeleportUi(
 
         val inner = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(12), insetTopPx + dp(10), dp(12), insetBottomPx + dp(10))
         }
         chatOverlayInner = inner
@@ -8692,7 +8820,9 @@ class NativeTeleportUi(
         }
         topBar.addView(backBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
 
-        val titleCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val titleCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
         titleCol.addView(TextView(activity).apply {
             text = StrVault.d(30569, byteArrayOf(14,43,-4,-104,-59,-66,74,119,66,118,23,117,-4,84,-27))
             setTextColor(Color.WHITE)
@@ -8715,7 +8845,7 @@ class NativeTeleportUi(
             setTextColor(Color.argb(200, 210, 225, 255))
             textSize = 11f
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
         }
         chatStatusTv = stTv
         stRow.addView(stDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(5) })
@@ -8768,7 +8898,7 @@ class NativeTeleportUi(
             textSize = 11.5f
             gravity = Gravity.CENTER
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MARQUEE
             typeface = Typeface.create(activeFont(), Typeface.BOLD)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             applyGlass(this, GlassKind.BTN_DARK, 14, 1f)
@@ -8781,9 +8911,9 @@ class NativeTeleportUi(
         }
         chatRoomDmBtn = btnDm
         btnGlobal.maxLines = 1
-        btnGlobal.ellipsize = TextUtils.TruncateAt.END
+        btnGlobal.ellipsize = TextUtils.TruncateAt.MARQUEE
         btnTeam.maxLines = 1
-        btnTeam.ellipsize = TextUtils.TruncateAt.END
+        btnTeam.ellipsize = TextUtils.TruncateAt.MARQUEE
         roomRow.addView(btnGlobal, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
         roomRow.addView(btnTeam, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
         roomRow.addView(btnDm, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -8794,6 +8924,8 @@ class NativeTeleportUi(
         // Messages scroll list
         val msgCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(2), dp(6), dp(2), dp(10))
         }
         chatMessagesCol = msgCol
@@ -8891,6 +9023,8 @@ class NativeTeleportUi(
 
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             applyGlass(this, GlassKind.SURFACE, 26, 1.1f)
             isClickable = true
@@ -9010,7 +9144,9 @@ class NativeTeleportUi(
                 }
                 capsuleRow.addView(av, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
 
-                val txtCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+                val txtCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
                 val topLine = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -9021,7 +9157,7 @@ class NativeTeleportUi(
                     textSize = 14f
                     typeface = Typeface.create(activeFont(), Typeface.BOLD)
                     maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    ellipsize = TextUtils.TruncateAt.MARQUEE
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
                 if (dlg.lastTime.isNotEmpty()) {
@@ -9041,7 +9177,7 @@ class NativeTeleportUi(
                     setTextColor(Color.argb(195, 224, 236, 255))
                     textSize = 12.5f
                     maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    ellipsize = TextUtils.TruncateAt.MARQUEE
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = dp(2)
                 })
@@ -9083,7 +9219,7 @@ class NativeTeleportUi(
                 textSize = 13f
                 typeface = Typeface.create(activeFont(), Typeface.BOLD)
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.MARQUEE
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             col.addView(dmHeader, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -9138,6 +9274,8 @@ class NativeTeleportUi(
 
             val bubble = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
                 minimumWidth = dp(96)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 applyGlass(this, if (isMine) GlassKind.ACTIVE else GlassKind.CARD, 18, 1f)
@@ -9158,7 +9296,7 @@ class NativeTeleportUi(
                     textSize = 11.5f
                     typeface = Typeface.create(activeFont(), Typeface.BOLD)
                     maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    ellipsize = TextUtils.TruncateAt.MARQUEE
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(2)
                 })
@@ -9280,6 +9418,8 @@ class NativeTeleportUi(
 
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             applyGlass(this, GlassKind.SURFACE, 28, 1f)
         }
@@ -9328,6 +9468,8 @@ class NativeTeleportUi(
 
         val hwInfoBox = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(12), dp(9), dp(12), dp(9))
             applyGlass(this, GlassKind.CARD, 18, 1f)
         }
@@ -10105,6 +10247,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -10197,6 +10341,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -10310,6 +10456,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -11371,6 +11519,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -11427,6 +11577,8 @@ class NativeTeleportUi(
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             applyGlass(this, GlassKind.SURFACE, 28, 1.1f)
             isClickable = true
@@ -11456,7 +11608,9 @@ class NativeTeleportUi(
             setPadding(dp(12), dp(10), dp(12), dp(10))
             applyGlass(this, GlassKind.CARD, 18, 1f)
         }
-        val tgCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val tgCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86) }
         tgCol.addView(TextView(activity).apply {
             text = StrVault.m(2066088625, byteArrayOf(-2,-17,-105,-30,92,-117,-3,24,20,19,-51,-100,-58,65,-14,48,90,-109,-56,98,117,5,-9,-5,63,-122,125,37,109,114,112,-38,71,-40,-69,102,62,72,-115,-53,127))
             setTextColor(Color.WHITE)
@@ -12130,6 +12284,8 @@ class NativeTeleportUi(
 
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(24), dp(22), dp(22))
             applyGlass(this, GlassKind.SURFACE, 30, 1f)
@@ -12190,6 +12346,8 @@ class NativeTeleportUi(
 
         val infoCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(86)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             applyGlass(this, GlassKind.CARD, 22, 1f)
         }
