@@ -13071,23 +13071,23 @@ body.addView(edRow1, LinearLayout.LayoutParams(
                         }
                         if (chOutline) {
                             val swOp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                color = Color.BLACK
-                                alpha = swAlpha
-                                style = android.graphics.Paint.Style.STROKE
-                                strokeCap = android.graphics.Paint.Cap.SQUARE
-                                strokeJoin = android.graphics.Paint.Join.MITER
-                                strokeWidth = swW + dpf(2f)
+                                this.setColor(Color.BLACK)
+                                this.setAlpha(swAlpha)
+                                this.setStyle(android.graphics.Paint.Style.STROKE)
+                                this.setStrokeCap(android.graphics.Paint.Cap.SQUARE)
+                                this.setStrokeJoin(android.graphics.Paint.Join.MITER)
+                                this.setStrokeWidth(swW + dpf(2f))
                             }
                             canvas.drawPath(swP1, swOp)
                             canvas.drawPath(swP2, swOp)
                         }
                         val swFp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                            color = swCol
-                            alpha = swAlpha
-                            style = android.graphics.Paint.Style.STROKE
-                            strokeCap = android.graphics.Paint.Cap.SQUARE
-                            strokeJoin = android.graphics.Paint.Join.MITER
-                            strokeWidth = swW
+                            this.setColor(swCol)
+                            this.setAlpha(swAlpha)
+                            this.setStyle(android.graphics.Paint.Style.STROKE)
+                            this.setStrokeCap(android.graphics.Paint.Cap.SQUARE)
+                            this.setStrokeJoin(android.graphics.Paint.Join.MITER)
+                            this.setStrokeWidth(swW)
                         }
                         canvas.drawPath(swP1, swFp)
                         canvas.drawPath(swP2, swFp)
