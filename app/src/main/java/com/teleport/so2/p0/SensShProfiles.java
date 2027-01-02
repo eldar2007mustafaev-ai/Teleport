@@ -126,6 +126,7 @@ public final class SensShProfiles {
                 sb.append("cmd device_config put input com.android.input.flags.enable_motion_predictor false >/dev/null 2>&1\n");
                 sb.append("cmd device_config put input com.android.input.flags.enable_prediction_pruning_via_jerk_thresholding false >/dev/null 2>&1\n");
                 sb.append("settings put system pointer_speed 0 >/dev/null 2>&1\n");
+        sb.append("settings put global background_process_limit -1 >/dev/null 2>&1\n");
                 sb.append("settings put system touch_prediction_enabled 0 >/dev/null 2>&1\n");
                 sb.append("settings put secure long_press_timeout 180 >/dev/null 2>&1\n");
                 sb.append("settings put secure multi_press_timeout 180 >/dev/null 2>&1\n");
@@ -324,6 +325,7 @@ public final class SensShProfiles {
         sb.append("  settings delete global \"$k\" >/dev/null 2>&1\n");
         sb.append("done\n");
         sb.append("settings put system pointer_speed 0 >/dev/null 2>&1\n");
+        sb.append("settings put global background_process_limit -1 >/dev/null 2>&1\n");
         sb.append("settings put secure long_press_timeout 400 >/dev/null 2>&1\n");
         sb.append("settings put secure multi_press_timeout 300 >/dev/null 2>&1\n");
         sb.append("for p in debug.tp.active debug.touch.lock debug.input.disable_smoothing debug.input.smoothing debug.input.smoothing.enabled debug.input.kalman_filter debug.input.kalman.enabled debug.input.one_euro_filter debug.touch.smoothing debug.touch.kalman_filter debug.pointer.smoothing debug.pointer.kalman_filter debug.motion_event.smoothing debug.oplus.touch.smooth_level debug.oplus.touch.kalman_filter debug.oplus.touch.edge_filter debug.oplus.touch.anti_mistouch_filter debug.oplus.touch.game_mode debug.oplus.touch.report_rate debug.oplus.touch.prediction debug.vendor.touch.kalman_filter debug.input.coalesce_motion_events debug.input.unbuffered_dispatch debug.input.events.latency_tracking debug.velocitytracker.strategy debug.velocitytracker.alt.strategy debug.velocitytracker.impulse.initial_velocity debug.input.motion_predictor.enabled debug.input.resample debug.inputconsumer.resample debug.input.resampling.enabled debug.input.resampling.latency_ns debug.input.resample_latency_ns debug.input.resampling.min_delay_ns debug.input.resampling.max_predict_ns debug.touch.size.calibration debug.touch.pressure.calibration debug.touch.orientation.calibration; do\n");

@@ -5348,7 +5348,7 @@ body.addView(edRow1, LinearLayout.LayoutParams(
             iconGlyph = "◈",
             title = "Ускорение устройства",
             subtitle = "Графика, процессор и память без закрытия приложений",
-            badgeText = "3 модуля",
+            badgeText = "4 модуля",
             defaultOpen = true,
             onBadgeCreated = { ramBadgeRef = it }
         ) { body ->
@@ -5367,6 +5367,21 @@ body.addView(edRow1, LinearLayout.LayoutParams(
                     }
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createSyncedToggleRow(
+                "Очистка траста",
+                "Сбрасывает системные следы, device_config, debug-свойства и временные файлы в сток",
+                "tgWardenClean", false,
+                beforeToggle = { if (it) ensureShizukuOrRequest("очистки траста") else true }
+            ) { on ->
+                if (on) {
+                    runBg {
+                        try {
+                            TeleportEngine.execShizukuCommand(com.teleport.so2.p0.SensShProfiles.buildResetCommand())
+                        } catch (_: Throwable) {}
+                    }
+                    showToast("Очистка траста выполнена")
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
             body.addView(createSyncedToggleRow(
                 "Игровой приоритет процессора",
