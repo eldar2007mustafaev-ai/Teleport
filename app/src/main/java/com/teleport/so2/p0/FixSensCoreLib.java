@@ -49,6 +49,9 @@ public final class FixSensCoreLib {
         if (ctx == null) 
         try {
             if (ctx != null && ctx.getPackageManager() != null) {
+                
+        try {
+            if (ctx != null && ctx.getPackageManager() != null) {
                 String[] kws = new String[]{
                     "stand", "chillow", "so2", "axlebolt", "counter", "flame",
                     "standleo", "standknife", "standrise", "standprivate",
