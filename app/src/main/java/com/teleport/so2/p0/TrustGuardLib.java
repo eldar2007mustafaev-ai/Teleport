@@ -36,13 +36,13 @@ public final class TrustGuardLib {
     private TrustGuardLib() {}
 
     /** Возвращает цветной бейдж траста для карточки конфига сенсы или гироскопа. */
-    public static TrustBadge badgeForConfig(String configId, boolean daemonEnabled) {
+        public static TrustBadge badgeForConfig(String configId, boolean daemonEnabled) {
         String id = configId == null ? "" : configId.toLowerCase(Locale.US);
         if (daemonEnabled) {
             if (id.contains("ios_smooth") || id.contains("raw") || id.contains("sniper") || id.contains("tourney")) {
                 return new TrustBadge(
                         LEVEL_YELLOW,
-                        "● Траст: Средний",
+                        "● Траст: Средний (Демон)",
                         Color.rgb(255, 214, 102),
                         Color.argb(48, 255, 196, 61)
                 );
@@ -54,15 +54,7 @@ public final class TrustGuardLib {
                     Color.argb(52, 255, 72, 66)
             );
         }
-        // Без демона (чистый Trust-Safe Java + SH)
-        if (id.contains("hyper") || id.contains("derganniy") || id.contains("razor") || id.contains("ultra")) {
-            return new TrustBadge(
-                    LEVEL_YELLOW,
-                    "● Траст: Средний",
-                    Color.rgb(255, 214, 102),
-                    Color.argb(44, 255, 196, 61)
-            );
-        }
+        // Без демона (чистый Trust-Safe Java + SH) — зелёный траст на всех конфигах и своём конфиге
         return new TrustBadge(
                 LEVEL_GREEN,
                 "● Траст: Высокий",
