@@ -1844,7 +1844,7 @@ class NativeTeleportUi(
 
     private fun makeTrustPill(configId: String, daemonOn: Boolean): TextView { return TextView(activity).apply { visibility = View.GONE } }
 
-    private fun updateTrustPill(tv: TextView, configId: String, daemonOn: Boolean) { pill.visibility = View.GONE }
+    private fun updateTrustPill(tv: TextView, configId: String, daemonOn: Boolean) {}
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), activity.resources.displayMetrics

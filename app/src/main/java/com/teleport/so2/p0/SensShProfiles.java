@@ -103,8 +103,6 @@ public final class SensShProfiles {
 
         sb.append("settings put secure tap_duration_threshold 0 >/dev/null 2>&1\n");
         sb.append("settings put secure touch_blocking_period 0 >/dev/null 2>&1\n");
-        sb.append("settings put secure back_gesture_inset_scale_left 0 >/dev/null 2>&1\n");
-        sb.append("settings put secure back_gesture_inset_scale_right 0 >/dev/null 2>&1\n");
         sb.append("settings put secure gesture_mistouch_prevention_enable 0 >/dev/null 2>&1\n");
         sb.append("settings put secure gesture_mistouch_in_game_mode 0 >/dev/null 2>&1\n");
         sb.append("settings put secure touch_exploration_enabled 0 >/dev/null 2>&1\n");
