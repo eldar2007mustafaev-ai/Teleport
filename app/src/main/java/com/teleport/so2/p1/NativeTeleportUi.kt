@@ -1798,6 +1798,34 @@ class NativeTeleportUi(
 
     private fun monoFont(): Typeface = loadedFonts[StrVault.x(5425, byteArrayOf(78,-57), byteArrayOf(50,93))] ?: Typeface.MONOSPACE
 
+    
+    private fun makeTrustPill(configId: String, daemonOn: Boolean): TextView {
+        val b = com.teleport.so2.p0.TrustGuardLib.badgeForConfig(configId, daemonOn)
+        return TextView(activity).apply {
+            text = b.label
+            setTextColor(b.textColor)
+            textSize = 9.5f
+            maxLines = 1
+            gravity = Gravity.CENTER
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dpf(10f)
+                setColor(b.bgColor)
+            }
+        }
+    }
+
+    private fun updateTrustPill(tv: TextView, configId: String, daemonOn: Boolean) {
+        val b = com.teleport.so2.p0.TrustGuardLib.badgeForConfig(configId, daemonOn)
+        tv.text = b.label
+        tv.setTextColor(b.textColor)
+        tv.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dpf(10f)
+            setColor(b.bgColor)
+        }
+    }
+
     private fun dp(v: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), activity.resources.displayMetrics
     ).toInt()
@@ -5839,6 +5867,7 @@ class NativeTeleportUi(
         ) { body ->
             var selectedGyroProf = prefs.getString("gyro_profile_id", com.teleport.so2.p0.GyroCoreLib.PROFILE_IOS_RAW) ?: com.teleport.so2.p0.GyroCoreLib.PROFILE_IOS_RAW
             val gyroCards = LinkedHashMap<String, LinearLayout>()
+            val gyroTrustPills = LinkedHashMap<String, TextView>()
 
             fun applyGyroBundle(enable: Boolean, notify: Boolean) {
                 gyroEnabled = enable
@@ -5891,6 +5920,9 @@ class NativeTeleportUi(
                     text = sub; setTextColor(Color.argb(185, 226, 238, 255)); textSize = 10f; maxLines = 1
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
                 attachSpringPress(pill, 0.94f)
+                val tp = makeTrustPill(id, readPersistedBool("tgDaemonMode", false))
+                pill.addView(tp, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) })
+                gyroTrustPills[id] = tp
                 gyroCards[id] = pill
                 profRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (idx < profs.lastIndex) marginEnd = dp(8)

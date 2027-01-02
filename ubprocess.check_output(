@@ -1,0 +1,15 @@
+[33mf18cbe9[m Add TouchInputMapper Java+SH with 6 profiles, remove DPI and animation tweaks
+[33mc3a5efe[m Cleanup fake tweaks, real-only sens/gyro/boost configs for all games
+[33m63fb90e[m Universal all-games and all-devices support with safe 120Hz anti-LTPO
+[33m0c41dba[m Add 3 sens profiles and fix derganniy lag
+[33m3ce024d[m Fix 60 FPS lock and add derganniy profile
+[33m57ceab0[m Fix 60 FPS lock and add derganniy profile
+[33maa55fa8[m Add derganniy sens profile
+[33me07b195[m v391 fix: move PingLock manifest components to obfuscated root classes (I0lI/lO0I) for R8 verifier
+[33m5286074[m v388 Teleport: real FPS lock 30-240 + custom with capability check, S25U SM8750 detection, 120Hz overlay/private fix, flick-snap chunks
+[33m4df5aa7[m v387 Teleport: 8 real sharp sliders (QTI/SF/chunks/flick-stop), S25U 120Hz fix, centered crosshairs
+[33m183889c[m v386 fix: Samsung LTPO refresh_rate_mode=1 so S25U stays 120Hz
+[33m6ecd1ed[m v385 Teleport: true zero-accel sharp 1:1 (int1/legacy + SF auto-latch + all-OEM touch + all-shooters GameMode)
+[33md848bc4[m ui: keep only real sensitivity sliders and tune preset defaults
+[33mfa834a3[m fix: strengthen sensitivity profiles and apply tuning to shell params
+[33mfc869e5[m fix: apply sensitivity tuning to system profiles
