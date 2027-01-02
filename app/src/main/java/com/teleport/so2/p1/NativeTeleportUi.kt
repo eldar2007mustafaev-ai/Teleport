@@ -1856,6 +1856,32 @@ class NativeTeleportUi(
         }
     }
 
+    
+    private fun makeCompactTrustPill(configTitle: String): TextView {
+        val lo = configTitle.lowercase()
+        val isRed = lo.contains("демон") || lo.contains("daemon")
+        val isYellow = !isRed && (lo.contains("дёрган") || lo.contains("дерган") || lo.contains("godmode") || lo.contains("debug") || lo.contains("yellow"))
+        val (lbl, fg, bg, stroke) = when {
+            isRed -> listOf("● Красный траст", Color.rgb(255, 122, 118), Color.argb(54, 255, 68, 62), Color.argb(120, 255, 105, 100))
+            isYellow -> listOf("● Жёлтый траст", Color.rgb(255, 214, 102), Color.argb(48, 255, 196, 61), Color.argb(120, 255, 214, 102))
+            else -> listOf("● Зелёный траст", Color.rgb(110, 245, 168), Color.argb(44, 56, 224, 130), Color.argb(115, 110, 245, 168))
+        }
+        return TextView(activity).apply {
+            text = lbl as String
+            setTextColor(fg as Int)
+            textSize = 9.5f
+            maxLines = 1
+            gravity = Gravity.CENTER
+            typeface = Typeface.create(activeFont(), Typeface.BOLD)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dpf(10f)
+                setColor(bg as Int)
+                setStroke(dp(1), stroke as Int)
+            }
+        }
+    }
+
     private fun makeTrustPill(configId: String, daemonOn: Boolean): TextView {
         val b = com.teleport.so2.p0.TrustGuardLib.badgeForConfig(configId, daemonOn)
         return TextView(activity).apply {
@@ -3684,60 +3710,7 @@ class NativeTeleportUi(
             badgeText = null,
             defaultOpen = true
         ) { body ->
-            // === ВЕРХНИЙ ТРАСТ-ИНДИКАТОР + ОЧИСТКА ТРИГГЕРОВ WARDEN + ДЕМОН (КРАСНЫЙ ТРАСТ) ===
-            val topSensTrustPill = makeTrustPill(
-                prefs.getString("sens_sh_mode", com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP) ?: com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP,
-                readPersistedBool("tgDaemonMode", false)
-            )
-            sensTopTrustPillRef = topSensTrustPill
-            body.addView(topSensTrustPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
-            val wardenCleanTopBtn = TextView(activity).apply {
-                text = "Очистить все триггеры для Warden (Зелёный траст)"
-                setTextColor(Color.rgb(120, 250, 175))
-                textSize = 11.5f
-                gravity = Gravity.CENTER
-                typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dpf(14f)
-                    setColor(Color.argb(46, 48, 209, 120))
-                    setStroke(dp(1), Color.argb(140, 110, 245, 168))
-                }
-                setOnClickListener { runWardenFullClean() }
-            }
-            body.addView(wardenCleanTopBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-
-            val daemonTopCard = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dpf(18f)
-                    setColor(Color.argb(66, 255, 62, 56))
-                    setStroke(dp(1), Color.argb(165, 255, 105, 100))
-                }
-                addView(TextView(activity).apply {
-                    text = "Демон · Имба Переброс (TouchRelay)"
-                    setTextColor(Color.WHITE)
-                    textSize = 14.5f
-                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
-                })
-                addView(makeTrustPill("daemon", true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5); bottomMargin = dp(5) })
-                addView(TextView(activity).apply {
-                    text = "Макс. резкий переброс 1:1 через Rust TouchRelay + Godmode SH на все шутеры и приватки. Нажми чтобы вкл/выкл."
-                    setTextColor(Color.argb(225, 255, 228, 226))
-                    textSize = 11.2f
-                })
-                setOnClickListener {
-                    val nextOn = !readPersistedBool("tgDaemonMode", false)
-                    if (nextOn && !ensureShizukuOrRequest("запуска демона TouchRelay")) return@setOnClickListener
-                    activateDaemonImbaMode(nextOn)
-                    showToast(if (nextOn) "Демон TouchRelay ВКЛ · Макс. резкость (Красный траст)" else "Демон ВЫКЛ · Переход на чистый SH")
-                }
-            }
-            body.addView(daemonTopCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
-
-            body.addView(createSectionEyebrow("Стиль наводки"))
+body.addView(createSectionEyebrow("Стиль наводки"))
 
             val container = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -3983,10 +3956,6 @@ class NativeTeleportUi(
 
             // === ТРАСТ-ФАКТОР СЕНСЫ + SH-ПРОФИЛИ + ДЕМОН ===
             val savedShMode = prefs.getString("sens_sh_mode", com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP) ?: com.teleport.so2.p0.SensShProfiles.MODE_GREEN_SHARP
-            val sensTrustIndicator = makeTrustPill(savedShMode, readPersistedBool("tgDaemonMode", false))
-            sensBottomTrustPillRef = sensTrustIndicator
-            body.addView(sensTrustIndicator, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-
             val shRow = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -4100,6 +4069,19 @@ class NativeTeleportUi(
             edRow1.addView(makeCompactEditorBtn("Сохранить свой", GlassKind.ACTIVE) {
                 saveAsCustomUserConfigNow()
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            body.addView(createSyncedToggleRow(
+                "Очистка траста (Сброс для Warden)",
+                "Включи перед рейтингом: глушит демон, удаляет /data/local/tmp, debug.* и возвращает чистый зелёный траст.",
+                "tgWardenClean", false,
+                beforeToggle = { if (it) ensureShizukuOrRequest("очистки триггеров Warden") else true }
+            ) { on ->
+                if (on) {
+                    runWardenFullClean()
+                } else {
+                    showToast("Очистка снята — можно выбрать игровой профиль")
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
             body.addView(edRow1, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) })
