@@ -141,7 +141,7 @@ public class ConfigManager {
                 root.put(StrVault.d(43836, new byte[]{-53,9,9,105,-74,65,102}), payload);
             }
             JSONArray cleaned = new JSONArray();
-            cleaned.put(buildInjectCapsule("hyper_direct", "Телепорт · Кусковой", "SH · КУСКОВОЙ СРЫВ · 480 ГЦ · БЕЗ DPI", "Жёсткий кусковой отклик и рывки: обнуление AOSP/OEM фильтров, осей касания и touch_slop, impulse-трекер и Auto-Latch SF.", 1));
+            cleaned.put(buildInjectCapsule("hyper_direct", "Телепорт · Переброс", "SH · КУСКОВОЙ СРЫВ · 480 ГЦ · БЕЗ DPI", "Жёсткий кусковой отклик и рывки: обнуление AOSP/OEM фильтров, осей касания и touch_slop, impulse-трекер и Auto-Latch SF.", 1));
             cleaned.put(buildInjectCapsule("derganniy", "Дёрганный · Резкий", "SH · IMPULSE · 480 ГЦ · БЕЗ DPI", "Резкий старт и мгновенный стоп под AWM и Deagle: impulse/int1, без предикта и ресэмплинга, нулевой touch_slop.", 2));
             cleaned.put(buildInjectCapsule("spray_ctrl", "Спрей · Контроль", "SH · INT1 · 360 ГЦ · БЕЗ DPI", "Ровный зажим и стабильная доводка по движущимся целям через int1/legacy, без сглаживания и без рывков.", 3));
             cleaned.put(buildInjectCapsule("ios_smooth", "Плавный · iOS", "SH · ONE-EURO · 240 ГЦ · БЕЗ DPI", "Мягкое плавное ведение прицела в стиле iOS: лёгкий one-euro фильтр, короткий предикт (1.1 мс) и мягкие таймауты.", 4));

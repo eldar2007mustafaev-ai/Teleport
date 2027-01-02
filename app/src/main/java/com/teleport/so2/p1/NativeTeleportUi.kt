@@ -139,7 +139,7 @@ class NativeTeleportUi(
 
     private fun defaultTuningForProfile(id: String): ProfileTuning {
         return when (id) {
-            "hyper_direct" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 55, predict = 0, inertia = 0, phaseLead = 250, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
+            "hyper_direct" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 55, predict = 6, inertia = 0, phaseLead = 250, microBoost = 0, settleMs = 0, touchFilter = 0, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
             "derganniy" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 40, predict = 0, inertia = 0, phaseLead = 200, microBoost = 0, settleMs = 2, touchFilter = 5, dz = 0, nz = 5, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
             "spray_ctrl" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 20, predict = 0, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 7, touchFilter = 25, dz = 0, nz = 4, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
             "ios_smooth" -> ProfileTuning(gain = 100, gainX = 100, gainY = 100, chunk = 10, predict = 1, inertia = 0, phaseLead = 0, microBoost = 0, settleMs = 11, touchFilter = 45, dz = 0, nz = 3, snap = 0, straighten = 0, anchor = true, antiTremorRecoil = true)
@@ -329,13 +329,13 @@ class NativeTeleportUi(
         customProfileName.trim().ifBlank { "Мой профиль" }.take(24)
 
     private fun shortProfileLabel(id: String): String = when (id) {
-        "hyper_direct" -> "Телепорт · Кусковой"
+        "hyper_direct" -> "Телепорт · Переброс"
         "derganniy" -> "Дёрганный · Резкий"
         "spray_ctrl" -> "Спрей · Контроль"
         "ios_smooth" -> "Плавный · iOS"
         "raw_ios" -> "Raw 1:1 · Чистый"
         "custom_user" -> getCustomProfileDisplayName()
-        else -> findImportedProfileMeta(id)?.name ?: "Телепорт · Кусковой"
+        else -> findImportedProfileMeta(id)?.name ?: "Телепорт · Переброс"
     }
 
     private fun saveAsCustomUserConfigNow() {
@@ -426,7 +426,7 @@ class NativeTeleportUi(
     }
 
     private val defaultProfiles = listOf(
-        AimProfile("hyper_direct", "Телепорт · Кусковой", "SH · КУСКОВОЙ СРЫВ · 480 ГЦ · БЕЗ DPI", "Жёсткий кусковой отклик и рывки: обнуление AOSP/OEM фильтров, осей касания и touch_slop, impulse-трекер и Auto-Latch SF."),
+        AimProfile("hyper_direct", "Телепорт · Переброс", "SH · КУСКОВОЙ СРЫВ · 480 ГЦ · БЕЗ DPI", "Жёсткий кусковой отклик и рывки: обнуление AOSP/OEM фильтров, осей касания и touch_slop, impulse-трекер и Auto-Latch SF."),
         AimProfile("derganniy", "Дёрганный · Резкий", "SH · IMPULSE · 480 ГЦ · БЕЗ DPI", "Резкий старт и мгновенный стоп под AWM и Deagle: impulse/int1, без предикта и ресэмплинга, нулевой touch_slop."),
         AimProfile("spray_ctrl", "Спрей · Контроль", "SH · INT1 · 360 ГЦ · БЕЗ DPI", "Ровный зажим и стабильная доводка по движущимся целям через int1/legacy, без сглаживания и без рывков."),
         AimProfile("ios_smooth", "Плавный · iOS", "SH · ONE-EURO · 240 ГЦ · БЕЗ DPI", "Мягкое плавное ведение прицела в стиле iOS: лёгкий one-euro фильтр, короткий предикт (1.1 мс) и мягкие таймауты."),
@@ -1569,7 +1569,7 @@ class NativeTeleportUi(
             }
             prefs.edit().putBoolean("v381_zero_accel_teleport", true).apply()
         }
-        if (!prefs.getBoolean("v403_touch_mapper_v1", false)) {
+        if (!prefs.getBoolean("v404_perebros_gyro_v1", false)) {
             for (pid in listOf("hyper_direct", "derganniy", "spray_ctrl", "ios_smooth", "raw_ios", "custom_user")) {
                 saveTuningObjectForProfile(pid, defaultTuningForProfile(pid))
             }
@@ -1577,7 +1577,7 @@ class NativeTeleportUi(
                 currentPresetId = "hyper_direct"
                 savePersistedStr("active_preset", "hyper_direct")
             }
-            prefs.edit().putBoolean("v403_touch_mapper_v1", true).apply()
+            prefs.edit().putBoolean("v404_perebros_gyro_v1", true).apply()
         }
         syncEditorSlidersFromProfile(currentPresetId)
         buildFullInterface()
@@ -3836,7 +3836,7 @@ class NativeTeleportUi(
 
             body.addView(createSectionEyebrow("TouchInputMapper (Java + SH)"))
             val fmtTracker: (Int) -> String = { v -> when { v >= 45 -> "$v · Телепорт"; v >= 35 -> "$v · Impulse"; v >= 15 -> "$v · Int1"; else -> "$v · Raw / Плавный" } }
-            val fmtPred: (Int) -> String = { v -> if (v == 0) "0 (Выкл · Резко)" else "$v (+${String.format(Locale.US, "%.1f", 0.65 + v * 0.45)} мс)" }
+            val fmtPred: (Int) -> String = { v -> if (v == 0) "0.0 мс (Сухо)" else String.format(Locale.US, "%.1f мс (Переброс)", v * 0.5) }
             val fmtSf: (Int) -> String = { v -> when { v >= 150 -> "Макс (Auto-Latch)"; v >= 50 -> "Быстрый SF"; else -> "Стабильный (Сток)" } }
             val fmtOemHz: (Int) -> String = { v -> when { v >= 5 -> "480 Гц"; v >= 3 -> "360 Гц"; v >= 1 -> "240 Гц"; else -> "Сток" } }
             val fmtSlop: (Int) -> String = { v -> if (v == 0) "0 px (Срыв)" else "Сток" }
@@ -3844,7 +3844,7 @@ class NativeTeleportUi(
             val fmtMultiTap: (Int) -> String = { "${20 + it} мс" }
 
             body.addView(createProSliderRow("sl_fs_chunk", "Характер ввода (Трекер / Срыв)", 0, 60, 5, "0–14: Raw/Плавный · 15–34: Int1 · 35–44: Impulse · 45+: Кусковой Телепорт.", fmtTracker) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-            body.addView(createProSliderRow("sl_fs_predict", "Предикт и сглаживание (InputReader)", 0, 5, 1, "0 — сухой резкий отклик; 1–2 — плавное ведение в стиле iOS.", fmtPred) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            body.addView(createProSliderRow("sl_fs_predict", "Сила рывка / Переброс (InputReader)", 0, 9, 1, "0.0 мс — сухой стоп; 2.5–4.5 мс — мощный резкий переброс при переводках.", fmtPred) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(createProSliderRow("sl_fs_phase_lead", "Пайплайн кадра (SurfaceFlinger)", 0, 300, 50, "Ускоряет вывод кадра без отключения тройного буфера (90/120 FPS сохраняются).", fmtSf) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(createProSliderRow("sl_fs_nz", "Профиль OEM-дигитайзера", 0, 5, 1, "Игровой профиль тача под Samsung / Xiaomi / Oplus / Vivo / AOSP (240–480 Гц).", fmtOemHz) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             body.addView(createProSliderRow("sl_fs_dz", "Порог старта (touch_slop)", 0, 100, 50, "0 px — мгновенный срыв с первого пикселя движения пальца.", fmtSlop) { markConfigEditorDirty() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -4000,7 +4000,7 @@ class NativeTeleportUi(
             // 2x2 .shelf-cards-grid
             shelfCardViews.clear()
             val shelfItems = listOf(
-                Triple("hyper_direct", "Телепорт · Кусковой", "Жёсткий срыв · 480 Гц"),
+                Triple("hyper_direct", "Телепорт · Переброс", "Жёсткий срыв · 480 Гц"),
                 Triple("derganniy", "Дёрганный · Резкий", "Impulse · Флики"),
                 Triple("spray_ctrl", "Спрей · Контроль", "Int1 · Ровный зажим"),
                 Triple("ios_smooth", "Плавный · iOS", "One-Euro · Мягкий")
@@ -5827,60 +5827,135 @@ class NativeTeleportUi(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
 
-        // Sensor tuner (real working system options only)
-        col.addView(registerMovableCard("acc_gyro_tuner", "Защита гироскопа", createSpringAccordion(
+        // Sensor tuner (iOS-style Gyro SH Engine + 3 configs)
+        col.addView(registerMovableCard("acc_gyro_tuner", "Гироскоп · iOS Engine", createSpringAccordion(
             prefKey = "accGyroTuner",
             iconGlyph = "◎",
-            title = "Защита гироскопа",
-            subtitle = "Только реально работающие системные настройки датчика",
+            title = "Гироскоп · iOS Engine",
+            subtitle = "3 конфига SH + анти-троттлинг Гц и минимальный лаг",
             badgeText = if (gyroEnabled) "Активно" else "Выкл",
             defaultOpen = true,
             onBadgeCreated = { gyroStateChip = it }
         ) { body ->
+            var selectedGyroProf = prefs.getString("gyro_profile_id", com.teleport.so2.p0.GyroCoreLib.PROFILE_IOS_RAW) ?: com.teleport.so2.p0.GyroCoreLib.PROFILE_IOS_RAW
+            val gyroCards = LinkedHashMap<String, LinearLayout>()
+
+            fun applyGyroBundle(enable: Boolean, notify: Boolean) {
+                gyroEnabled = enable
+                prefs.edit().putBoolean("tgGyroFix", enable).putString("gyro_profile_id", selectedGyroProf).apply()
+                syncedSwitchRenderers["tgGyroFix"]?.forEach { it(enable, true) }
+                updateGyroChipStyle(enable)
+                applyGyroToBridge(enable, showMsg = false)
+                val lockRot = readPersistedBool("tgGyroLockRot", true)
+                val sfLat = readPersistedBool("tgGyroSfLat", true)
+                val coolBg = readPersistedBool("tgGyroCool", true)
+                val devHz = bridge.getDeviceMaxRefreshRate().coerceIn(60, 240)
+                runBg {
+                    if (enable) com.teleport.so2.p0.GyroCoreLib.applyProfile(activity, selectedGyroProf, lockRot, sfLat, coolBg, devHz)
+                    else com.teleport.so2.p0.GyroCoreLib.resetProfile(activity)
+                }
+                persistMasterConfigSilent()
+                if (notify) showToast(if (enable) "Гироскоп применён ($selectedGyroProf)" else "Движок гироскопа выключен")
+            }
+
+            fun refreshGyroCards() {
+                gyroCards.forEach { (id, v) ->
+                    applyGlass(v, if (id == selectedGyroProf) GlassKind.ACTIVE else GlassKind.CARD, 18, 1f)
+                }
+            }
+
+            body.addView(createSectionEyebrow("Конфиг гироскопа (Java + SH)"))
+            val profRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            val profs = listOf(
+                Triple(com.teleport.so2.p0.GyroCoreLib.PROFILE_IOS_RAW, "iOS Raw", "0 лага SF"),
+                Triple(com.teleport.so2.p0.GyroCoreLib.PROFILE_SNIPER, "Снайпер", "Анти-дрифт"),
+                Triple(com.teleport.so2.p0.GyroCoreLib.PROFILE_TOURNEY, "Турнир", "Холод + Гц")
+            )
+            profs.forEachIndexed { idx, (id, title, sub) ->
+                val pill = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(4), dp(11), dp(4), dp(11))
+                    setOnClickListener {
+                        if (!ensureShizukuOrRequest("настройки гироскопа")) return@setOnClickListener
+                        selectedGyroProf = id
+                        refreshGyroCards()
+                        applyGyroBundle(true, notify = true)
+                    }
+                }
+                pill.addView(TextView(activity).apply {
+                    text = title; setTextColor(Color.WHITE); textSize = 12.5f; maxLines = 1
+                    typeface = Typeface.create(activeFont(), Typeface.BOLD)
+                })
+                pill.addView(TextView(activity).apply {
+                    text = sub; setTextColor(Color.argb(185, 226, 238, 255)); textSize = 10f; maxLines = 1
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+                attachSpringPress(pill, 0.94f)
+                gyroCards[id] = pill
+                profRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < profs.lastIndex) marginEnd = dp(8)
+                })
+            }
+            refreshGyroCards()
+            body.addView(profRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
             body.addView(createSyncedToggleRow(
-                "Монитор и анти-троттлинг датчика",
-                "Включает живой радар и держит игры в режиме performance (не даёт Android резать Гц гироскопа)",
-                "tgGyroFix", gyroEnabled
-            ) { on ->
-                gyroEnabled = on
-                updateGyroChipStyle(on)
-                applyGyroToBridge(on, showMsg = true)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+                "Движок гироскопа (SH + анти-троттлинг Гц)",
+                "Запускает выбранный конфиг и не даёт Android резать частоту датчика",
+                "tgGyroFix", gyroEnabled,
+                beforeToggle = { if (it) ensureShizukuOrRequest("движка гироскопа") else true }
+            ) { on -> applyGyroBundle(on, notify = true) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
             body.addView(createSyncedToggleRow(
                 "Блокировка автоповорота экрана",
-                "Фиксирует ориентацию (accelerometer_rotation = 0), чтобы экран не переворачивался при резких наклонах",
-                "tgGyroLockRot", false,
-                beforeToggle = { if (it) ensureShizukuOrRequest("блокировки автоповорота") else true }
+                "Фиксирует ориентацию (accelerometer_rotation = 0) при резких наклонах",
+                "tgGyroLockRot", true,
+                beforeToggle = { if (it) ensureShizukuOrRequest("блокировки поворота") else true }
             ) { on ->
-                TeleportEngine.execShizukuCommand(if (on) "settings put system accelerometer_rotation 0 2>/dev/null" else "settings put system accelerometer_rotation 1 2>/dev/null")
-                showToast(if (on) "Автоповорот экрана заблокирован" else "Автоповорот экрана разблокирован")
+                if (gyroEnabled) applyGyroBundle(true, notify = false)
+                else TeleportEngine.execShizukuCommand(if (on) "settings put system accelerometer_rotation 0 >/dev/null 2>&1" else "settings put system accelerometer_rotation 1 >/dev/null 2>&1")
+                showToast(if (on) "Автоповорот заблокирован" else "Автоповорот разблокирован")
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createSyncedToggleRow(
+                "SF Low-Latency (Gyro-to-Photon)",
+                "Убирает 1–2 кадра задержки между наклоном телефона и движением прицела",
+                "tgGyroSfLat", true,
+                beforeToggle = { if (it) ensureShizukuOrRequest("SF Low-Latency") else true }
+            ) { on ->
+                if (gyroEnabled) applyGyroBundle(true, notify = false)
+                showToast(if (on) "Gyro-to-Photon Low-Latency включён" else "SF Low-Latency выключен")
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
+            body.addView(createSyncedToggleRow(
+                "Анти-нагрев датчика (без дрифта)",
+                "Режет фоновые сканы Wi-Fi/BLE и блюр, чтобы гироскоп не плыл от нагрева",
+                "tgGyroCool", true,
+                beforeToggle = { if (it) ensureShizukuOrRequest("анти-нагрева датчика") else true }
+            ) { on ->
+                if (gyroEnabled) applyGyroBundle(true, notify = false)
+                showToast(if (on) "Анти-нагрев датчика включён" else "Анти-нагрев датчика выключен")
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
             body.addView(TextView(activity).apply {
-                text = "Чувствительность, сглаживание и мёртвая зона гироскопа на Android задаются только внутри самой игры — фейковые ползунки убраны. Здесь работают живая калибровка дрифта, анти-троттлинг Гц и блок автоповорота."
-                setTextColor(Color.argb(190, 224, 238, 255))
+                text = "Для эффекта iOS в самой игре поставь: Сглаживание гироскопа 0.00 · Мёртвая зона 0.00 · Частота опроса Макс."
+                setTextColor(Color.argb(195, 224, 238, 255))
                 textSize = 11.5f
                 setLineSpacing(dpf(2f), 1f)
                 setPadding(dp(13), dp(10), dp(13), dp(10))
                 applyGlass(this, GlassKind.CARD, 16, 1f)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
-            body.addView(createSecondaryButton("Сбросить калибровку и защиту") {
-                gyroEnabled = false
-                prefs.edit().putBoolean("tgGyroFix", false).apply()
-                syncedSwitchRenderers["tgGyroFix"]?.forEach { it(false, true) }
+            body.addView(createSecondaryButton("Сбросить гироскоп и калибровку") {
                 setSyncedToggleProgrammatic("tgGyroLockRot", false)
-                TeleportEngine.execShizukuCommand("settings put system accelerometer_rotation 1 2>/dev/null")
-                setSliderValueProgrammatic("sl_gyro_sens", 100)
-                setSliderValueProgrammatic("sl_gyro_smooth", 0)
-                setSliderValueProgrammatic("sl_gyro_deadzone", 0)
+                setSyncedToggleProgrammatic("tgGyroSfLat", false)
+                setSyncedToggleProgrammatic("tgGyroCool", false)
                 gyroOffsetPitch = 0f; gyroOffsetRoll = 0f
                 filteredPitchDeg = 0f; filteredRollDeg = 0f
                 gyroRadarView?.updateOrientation(0f, 0f)
-                updateGyroChipStyle(false)
-                applyGyroToBridge(false, showMsg = false)
-                showToast("Настройки гироскопа сброшены")
+                applyGyroBundle(false, notify = false)
+                showToast("Гироскоп полностью сброшен")
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             updateGyroChipStyle(gyroEnabled)
         }), LinearLayout.LayoutParams(
