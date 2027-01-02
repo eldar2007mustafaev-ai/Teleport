@@ -314,12 +314,12 @@ public class ShizukuManager {
      */
     private static boolean waitProcessSafe(Process process, long timeoutMs) {
         try {
-            return process.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
+            return com.teleport.so2.p0.ShizukuWaitFix.waitFor(process, timeoutMs, TimeUnit.MILLISECONDS);
         } catch (UnsupportedOperationException | AbstractMethodError | NoSuchMethodError ignored) {
             long deadline = SystemClock.elapsedRealtime() + timeoutMs;
             while (SystemClock.elapsedRealtime() < deadline) {
                 try {
-                    process.exitValue();
+                    com.teleport.so2.p0.ShizukuWaitFix.safeExitCode(process);
                     return true;
                 } catch (IllegalArgumentException notYet) { // covers IllegalThreadStateException (subclass) + Shizuku Process variant
                     try { Thread.sleep(25L); } catch (InterruptedException ie) {
@@ -425,7 +425,7 @@ public class ShizukuManager {
                 try { errReader.join(250); } catch (InterruptedException ignored) {}
                 int code = -1;
                 for (int i = 0; i < 25 && code < 0; i++) {
-                    try { code = process.exitValue(); } catch (Throwable ignored) {
+                    try { code = com.teleport.so2.p0.ShizukuWaitFix.safeExitCode(process); } catch (Throwable ignored) {
                         try { Thread.sleep(20L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
                     }
                 }
@@ -484,7 +484,7 @@ public class ShizukuManager {
                     try { process.destroyForcibly(); } catch (Throwable ignored) {}
                     return false;
                 }
-                try { return process.exitValue() == 0; } catch (Throwable ignored) { return false; }
+                try { return com.teleport.so2.p0.ShizukuWaitFix.safeExitCode(process) == 0; } catch (Throwable ignored) { return false; }
             }
         } catch (Throwable ignored) {
         } finally {

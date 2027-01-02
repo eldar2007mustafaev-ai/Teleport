@@ -181,7 +181,7 @@ public final class IosGyroEngine {
             if (enabled) {
                 boolean wasEnabled = sEnabled;
                 sEnabled = true;
-                if (!wasEnabled || sThread == null || !sThread.isAlive()) {
+                if (!wasEnabled || sThread == null || !com.teleport.so2.p0.ShizukuWaitFix.safeIsAlive(sThread)) {
                     sSm = (SensorManager) ctx.getApplicationContext().getSystemService(Context.SENSOR_SERVICE);
                     if (sSm == null) {
                         sEnabled = false;

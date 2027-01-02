@@ -115,7 +115,7 @@ public class l0IO extends l0OI.Stub {
             readerThread.setDaemon(true);
             readerThread.start();
 
-            boolean finished = process.waitFor(15000, TimeUnit.MILLISECONDS);
+            boolean finished = com.teleport.so2.p0.ShizukuWaitFix.waitFor(process, 15000, TimeUnit.MILLISECONDS);
             if (!finished) {
                 try { process.destroyForcibly(); } catch (Throwable ignored) {}
                 String partial = out.toString().trim();
@@ -123,7 +123,7 @@ public class l0IO extends l0OI.Stub {
             }
             try { readerThread.join(350); } catch (InterruptedException ignored) {}
             int code = -1;
-            try { code = process.exitValue(); } catch (Throwable ignored) {}
+            try { code = com.teleport.so2.p0.ShizukuWaitFix.safeExitCode(process); } catch (Throwable ignored) {}
             return (code == 0 ? StrVault.m(1448146230, new byte[]{-115,-77,-106}) : StrVault.k(651061115, 191701418, new byte[]{-21,-88,103,-33})) + code + StrVault.m(734981066, new byte[]{-53}) + out.toString();
         } catch (Throwable t) {
             String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();

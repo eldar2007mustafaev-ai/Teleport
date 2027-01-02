@@ -35,31 +35,47 @@ public final class TrustGuardLib {
 
     private TrustGuardLib() {}
 
-    /** Возвращает цветной бейдж траста для карточки конфига сенсы или гироскопа. */
-        public static TrustBadge badgeForConfig(String configId, boolean daemonEnabled) {
-        String id = configId == null ? "" : configId.toLowerCase(Locale.US);
+    /** Бейдж траста для сенсы: демон = всегда Красный, чистый Trust-Safe = Зелёный. */
+    public static TrustBadge badgeForConfig(String configId, boolean daemonEnabled) {
         if (daemonEnabled) {
-            if (id.contains("ios_smooth") || id.contains("raw") || id.contains("sniper") || id.contains("tourney")) {
-                return new TrustBadge(
-                        LEVEL_YELLOW,
-                        "● Траст: Средний (Демон)",
-                        Color.rgb(255, 214, 102),
-                        Color.argb(48, 255, 196, 61)
-                );
-            }
             return new TrustBadge(
                     LEVEL_RED,
-                    "● Траст: Риск (Демон)",
-                    Color.rgb(255, 120, 115),
-                    Color.argb(52, 255, 72, 66)
+                    "● Траст: Красный (Демон)",
+                    Color.rgb(255, 115, 110),
+                    Color.argb(58, 255, 68, 62)
             );
         }
-        // Без демона (чистый Trust-Safe Java + SH) — зелёный траст на всех конфигах и своём конфиге
         return new TrustBadge(
                 LEVEL_GREEN,
-                "● Траст: Высокий",
+                "● Траст: Зелёный (Высокий)",
                 Color.rgb(110, 245, 168),
-                Color.argb(44, 56, 224, 130)
+                Color.argb(46, 56, 224, 130)
+        );
+    }
+
+    /** Бейдж траста для раздела «Графика и текстуры». */
+    public static TrustBadge badgeForGraphics(boolean enabled, int lodLevel, int scalePct, boolean downscaleOn) {
+        if (!enabled && !downscaleOn && scalePct >= 100 && lodLevel <= 0) {
+            return new TrustBadge(
+                    LEVEL_GREEN,
+                    "● Траст: Зелёный (Сток)",
+                    Color.rgb(110, 245, 168),
+                    Color.argb(46, 56, 224, 130)
+            );
+        }
+        if (downscaleOn || scalePct <= 60 || lodLevel >= 20) {
+            return new TrustBadge(
+                    LEVEL_RED,
+                    "● Траст: Красный (Риск графики)",
+                    Color.rgb(255, 115, 110),
+                    Color.argb(58, 255, 68, 62)
+            );
+        }
+        return new TrustBadge(
+                LEVEL_YELLOW,
+                "● Траст: Средний (Лёгкий мод)",
+                Color.rgb(255, 214, 102),
+                Color.argb(48, 255, 196, 61)
         );
     }
 

@@ -4273,7 +4273,8 @@ class NativeTeleportUi(
             shapes.forEachIndexed { idx, (key, glyph, lbl) ->
                 val tile = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
+               gravity = Gravity.CENTER
+                     gravity = Gravity.CENTER
                 minimumHeight = dp(86)
                     gravity = Gravity.CENTER
                     setPadding(dp(4), dp(11), dp(4), dp(11))
@@ -4304,7 +4305,7 @@ class NativeTeleportUi(
             val shapeRow2 = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             val extraShapes = listOf(
                 Triple(StrVault.d(7777, byteArrayOf(-98,-6,-88,-98,-92,122)), "○", "Круг"),
-                Triple(StrVault.d(7777, byteArrayOf(-98,-6,-88,-98,-92,122,53,58,10)), "◉", "Круг+точка"),
+                Triple(StrVault.d(7777, byteArrayOf(-98,-6,-88,-98,-92,122,53,58,10)), "◉", "Круг·точка"),
                 Triple(StrVault.d(7777, byteArrayOf(27,-16,118)), "□", "Квадрат"),
                 Triple(StrVault.d(7777, byteArrayOf(-98,127,-25,-1,110,-100,-61)), "⌄", "Шеврон"),
                 Triple(StrVault.d(7777, byteArrayOf(-107)), "✕", "X"),
@@ -4314,7 +4315,8 @@ class NativeTeleportUi(
             extraShapes.forEachIndexed { idx, (key, glyph, lbl) ->
                 val tile = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
+               gravity = Gravity.CENTER
+                     gravity = Gravity.CENTER
                 minimumHeight = dp(86)
                     gravity = Gravity.CENTER
                     setPadding(dp(4), dp(11), dp(4), dp(11))
@@ -4673,6 +4675,17 @@ class NativeTeleportUi(
             defaultOpen = true,
             onBadgeCreated = { blurryGfxBadge = it }
         ) { body ->
+            val gfxTrustPill = makeTrustPill("gfx_stock", false).apply {
+                val b = com.teleport.so2.p0.TrustGuardLib.badgeForGraphics(
+                    readPersistedBool("tgGfxEnabled", false),
+                    prefs.getInt("gfx_lod", 0),
+                    prefs.getInt("gfx_scale", 100),
+                    readPersistedBool("tgGfxDownscale", false)
+                )
+                text = b.label; setTextColor(b.textColor)
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dpf(10f); setColor(b.bgColor) }
+            }
+            body.addView(gfxTrustPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             val pvWrap = FrameLayout(activity).apply {
                 applyGlass(this, GlassKind.PREVIEW_BOX, 22, 1f)
             }
@@ -5867,8 +5880,7 @@ class NativeTeleportUi(
         ) { body ->
             var selectedGyroProf = prefs.getString("gyro_profile_id", com.teleport.so2.p0.GyroCoreLib.PROFILE_IOS_RAW) ?: com.teleport.so2.p0.GyroCoreLib.PROFILE_IOS_RAW
             val gyroCards = LinkedHashMap<String, LinearLayout>()
-            val gyroTrustPills = LinkedHashMap<String, TextView>()
-
+            
             fun applyGyroBundle(enable: Boolean, notify: Boolean) {
                 gyroEnabled = enable
                 prefs.edit().putBoolean("tgGyroFix", enable).putString("gyro_profile_id", selectedGyroProf).apply()
@@ -5920,9 +5932,6 @@ class NativeTeleportUi(
                     text = sub; setTextColor(Color.argb(185, 226, 238, 255)); textSize = 10f; maxLines = 1
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
                 attachSpringPress(pill, 0.94f)
-                val tp = makeTrustPill(id, readPersistedBool("tgDaemonMode", false))
-                pill.addView(tp, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) })
-                gyroTrustPills[id] = tp
                 gyroCards[id] = pill
                 profRow.addView(pill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (idx < profs.lastIndex) marginEnd = dp(8)
@@ -7477,7 +7486,7 @@ class NativeTeleportUi(
         StrVault.k(1736255449, 374448875, byteArrayOf(36,-101,68,-14,-86,-26)) -> "Т-образ"
         StrVault.x(11527, byteArrayOf(-33,-70,61), byteArrayOf(-19,6,60,-84)) -> "Уголки"
         StrVault.d(7777, byteArrayOf(-98,-6,-88,-98,-92,122)) -> "Круг"
-        StrVault.d(7777, byteArrayOf(-98,-6,-88,-98,-92,122,53,58,10)) -> "Круг+точка"
+        StrVault.d(7777, byteArrayOf(-98,-6,-88,-98,-92,122,53,58,10)) -> "Круг·точка"
         StrVault.d(7777, byteArrayOf(27,-16,118)) -> "Квадрат"
         StrVault.d(7777, byteArrayOf(-98,127,-25,-1,110,-100,-61)) -> "Шеврон"
         StrVault.d(7777, byteArrayOf(-107)) -> "X"

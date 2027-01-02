@@ -46,7 +46,27 @@ public final class FixSensCoreLib {
             String t = TeleportEngine.getBlurryTargetPackage();
             if (t != null && t.matches("[a-zA-Z0-9._]{3,120}")) pkgs.add(t);
         } catch (Throwable ignored) {}
-        if (ctx == null) return pkgs;
+        if (ctx == null) 
+        try {
+            if (ctx != null && ctx.getPackageManager() != null) {
+                String[] kws = new String[]{
+                    "stand", "chillow", "so2", "axlebolt", "counter", "flame",
+                    "standleo", "standknife", "standrise", "standprivate",
+                    "pubg", "ig", "codm", "callofduty", "freefire", "bloodstrike",
+                    "criticalops", "arenabreakout", "combatmaster", "blockstrike",
+                    "forwardassault", "strikers", "shooter", "fps", "valorant"
+                };
+                for (android.content.pm.ApplicationInfo ai : ctx.getPackageManager().getInstalledApplications(0)) {
+                    if (ai == null || ai.packageName == null) continue;
+                    String pn = ai.packageName.toLowerCase(java.util.Locale.US);
+                    if (pn.startsWith("com.android.") || pn.startsWith("com.google.") || pn.startsWith("com.teleport.")) continue;
+                    for (String kw : kws) {
+                        if (pn.contains(kw)) { pkgs.add(ai.packageName); break; }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return pkgs;
         try {
             PackageManager pm = ctx.getPackageManager();
             if (pm == null) return pkgs;
