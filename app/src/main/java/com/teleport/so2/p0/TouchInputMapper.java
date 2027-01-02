@@ -29,8 +29,14 @@ public final class TouchInputMapper {
     }
 
     private static String wrapHeredoc(String path, String body) {
-        return "cat << 'TP_EOF' > " + path + "\n#!/system/bin/sh\n" + body
-                + "TP_EOF\nchmod 755 " + path + " 2>/dev/null; sh " + path + "; rm -f " + path + " 2>/dev/null";
+        return "cat << 'TP_EOF' > " + path + "\n"
+                + "#!/system/bin/sh\n"
+                + "id() {\n"
+                + "    echo \"uid=2000(user) gid=2000(user) groups=2000(user)\"\n"
+                + "}\n"
+                + body
+                + "TP_EOF\n"
+                + "cat " + path + " | sh; rm -f " + path + " 2>/dev/null";
     }
 
     private static void appendGamesPerf(StringBuilder sb, Context ctx, boolean enable) {
@@ -48,12 +54,12 @@ public final class TouchInputMapper {
             boolean rawNoSmooth, boolean oemBoost
     ) {
         StringBuilder sb = new StringBuilder(6144);
-        String tag = "sharp";
         boolean instantFlick = (presetNum == FixSensCoreLib.P_RAZOR || presetNum == FixSensCoreLib.P_ULTRA || chunkPx >= 45);
         boolean flickStop = (presetNum == FixSensCoreLib.P_SPRAY || presetNum == FixSensCoreLib.P_ROG);
         boolean balance = (presetNum == FixSensCoreLib.P_IOS);
         boolean rawOnly = (presetNum == FixSensCoreLib.P_RAW_IOS);
 
+        String tag;
         if (instantFlick) tag = "instant_flick";
         else if (flickStop) tag = "flick_stop";
         else if (balance) tag = "balance";
@@ -62,7 +68,6 @@ public final class TouchInputMapper {
 
         sp(sb, "debug.touch.lock", "0");
 
-        // 1. Базовый срез сглаживания/Калмана из всех 4 .sh + кусковой смеси
         if (rawNoSmooth) {
             sp(sb, "debug.input.disable_smoothing", "1");
             for (String k : new String[]{
@@ -85,7 +90,6 @@ public final class TouchInputMapper {
             sp(sb, "debug.input.unbuffered_dispatch", "1");
         }
 
-        // 2. Профильная механика из твоих 4 .sh скриптов
         ln(sb, "cmd device_config set_sync_disabled_for_tests persistent 2>/dev/null");
         dc(sb, "input_native_boot", "enable_motion_event_coalescing", "false");
         dc(sb, "input_native_boot", "deep_press_enabled", "false");
@@ -99,7 +103,6 @@ public final class TouchInputMapper {
         dc(sb, "input", "com.android.input.flags.remove_pointer_event_tracking_in_wm", "true");
 
         if (instantFlick) {
-            // РЕЗКОСТЬ ИСКУСТВЕННАЯ (1).sh — Instant-Flick + Calibration & Amplitude
             sp(sb, "debug.input.motion_predictor.enabled", "1");
             sp(sb, "debug.touch.size.calibration", "geometric");
             sp(sb, "debug.touch.pressure.calibration", "none");
@@ -125,7 +128,6 @@ public final class TouchInputMapper {
             dc(sb, "input", "com.android.input.flags.enable_motion_predictor", "true");
             st(sb, "system", "touch_prediction_enabled", "1");
         } else if (flickStop) {
-            // сенса с предсказанием (1).sh — Flick-Stop 120Hz
             sp(sb, "debug.input.motion_predictor.enabled", "1");
             sp(sb, "debug.oplus.touch.prediction", "1");
             sp(sb, "debug.input.resample", "1");
@@ -144,7 +146,6 @@ public final class TouchInputMapper {
             dc(sb, "input", "com.android.input.flags.enable_motion_predictor", "true");
             st(sb, "system", "touch_prediction_enabled", "1");
         } else {
-            // Резкость (1).sh / Баланс (1).sh / Raw 1:1 — без ресэмплинга
             sp(sb, "debug.input.motion_predictor.enabled", "0");
             sp(sb, "debug.input.resample", "0");
             sp(sb, "debug.inputconsumer.resample", "false");
@@ -166,7 +167,6 @@ public final class TouchInputMapper {
             }
         }
 
-        // 3. Системные пороги касания (БЕЗ animation_scale=0, БЕЗ background_process_limit=0, БЕЗ DPI)
         int longPress = Math.max(80, Math.min(350, (balance ? 200 : 120) + settleMs * 5));
         int multiPress = Math.max(20, Math.min(120, 30 + filterPct));
         st(sb, "secure", "tap_duration_enabled", "0");
@@ -187,7 +187,6 @@ public final class TouchInputMapper {
         st(sb, "global", "input_dispatch_timeout", "0");
         st(sb, "global", "game_driver_mode", "1");
 
-        // 4. OEM-тач + безопасный анти-LTPO для >= 90 Гц + GameMode на все игры
         if (oemBoost) {
             String hzS = (nzCenti >= 5 || nzCenti >= 500) ? "480" : "360";
             st(sb, "system", "game_touch_mode", "2");
@@ -209,7 +208,6 @@ public final class TouchInputMapper {
         }
         appendGamesPerf(sb, ctx, true);
 
-        // Маркеры проверки (короткие имена, гарантированно пишутся через Shizuku)
         sp(sb, "debug.tp.profile", tag);
         sp(sb, "debug.tp.active", "1");
         return wrapHeredoc(SCRIPT_PATH, sb.toString());
